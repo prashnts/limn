@@ -102,3 +102,9 @@ graph, once); probe lines later; return = into the switch and unlock (the magnet
 home), done; G28 after pickup kept for now (HOME=0 later, once steps aren't lost).
 Calibration passes skipped an X step at each 50 g wall (user heard it): 40 g guard, re-home after
 any contact > 25 g.
+
+## DOCK_CALIBRATE T=45 (2026-11-08 evening, slotted tool)
+12 passes + a pickup and a return: **Y176.5 Z7.4 lock X175.25, carried Z7.4** (hand-found in the
+morning: Y176.5 Z7.5 lock 175.5). Coarse Y skipped 177.5/178.5 (axis max 177); Y175.5 knocks the
+tool every time; Z7.3 pushes up (+32 g), Z7.6/7.7 press down and knock, Z7.4 best (to X177.5).
+Proof: switch at 175, ride 125 g. Force log `data/cal-45-3.jsonl`.
