@@ -207,11 +207,16 @@ def qwiic_open():
                 freq=I2C_SPEC.get('freq', 100000), timeout=I2C_SPEC.get('timeout_us', 25000))
 
 
-def qwiic_idle():
-    '''Both lines high: nobody holds the bus. Reading them takes the pins: the I2C gets them back.'''
-    idle = Pin(I2C_SPEC['sda'], Pin.IN, Pin.PULL_UP).value() and Pin(I2C_SPEC['scl'], Pin.IN, Pin.PULL_UP).value()
+def qwiic_lines():
+    '''(sda, scl), 1 = high. Reading them takes the pins: the I2C gets them back.'''
+    lines = (Pin(I2C_SPEC['sda'], Pin.IN, Pin.PULL_UP).value(), Pin(I2C_SPEC['scl'], Pin.IN, Pin.PULL_UP).value())
     qwiic_open()
-    return idle
+    return lines
+
+
+def qwiic_idle():
+    '''Both lines high: nobody holds the bus.'''
+    return all(qwiic_lines())
 
 
 def qwiic_recover():
@@ -671,7 +676,8 @@ def i2c_scan(rid):
     if not qwiic_idle():
         qwiic_recover()
     if not qwiic_idle():
-        host('i2c', {'id': rid, 'ok': False, 'error': 'the bus is held low', 'scan': []})
+        sda, scl = qwiic_lines()
+        host('i2c', {'id': rid, 'ok': False, 'error': 'the bus is held low', 'scan': [], 'sda': sda, 'scl': scl})
         return
     try:
         host('i2c', {'id': rid, 'ok': True, 'scan': qwiic.scan()})

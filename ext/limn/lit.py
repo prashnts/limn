@@ -179,7 +179,11 @@ class Lit:
             if now >= end:
                 raise OSError("LIT: no I2C scan reply")
             self.reactor.pause(now + READ_INTERVAL)
-        return self.i2c_replies.pop('scan').get('scan', [])
+        reply = self.i2c_replies.pop('scan')
+        if not reply.get('ok'):
+            lines = ''.join(f", {k} {'high' if reply[k] else 'LOW'}" for k in ('sda', 'scl') if k in reply)
+            raise OSError(f"LIT I2C scan: {reply.get('error')}{lines}")
+        return reply.get('scan', [])
 
     # -- debug lines ------------------------------------------------------
 
