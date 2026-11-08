@@ -12,6 +12,7 @@
     "sw_5v": 5,
     "tool_id": 26,
     "tool_pu": 27,
+    "i2c": {"id": 0, "sda": 16, "scl": 17, "freq": 100000},
     "led": 25,
     "threshold_g": 5.0,
     "release_g": 3.5,

@@ -472,6 +472,11 @@ def lit():
         check('lit: a bed is seen, then powered after a second',
               any(k == 'bed_detected' and d[0] == 'BED_4' for k, d in lines)
               and any(k == 'power' and d['on'] for k, d in lines))
+        got = board.command('i2c(7,32,w12,r2)', 'i2c')
+        check('lit: i2c() reads through the Qwiic port', got == {'id': '7', 'ok': True, 'data': ['0f80']})
+        got = board.command('i2c(8,99,r1)', 'i2c')
+        check('lit: i2c() to nobody answers ok false', got['id'] == '8' and got['ok'] is False)
+        check('lit: i2c_scan()', board.command('i2c_scan(s)', 'i2c').get('scan') == [0x20])
         bed = board.command('read_bed_id()', 'read_bed_id')
         check('lit: read_bed_id', bed[0] == 'BED_4' and bed[2]['placed'] == 1 and bed[2]['powered'])
         (SIM / 'stim_lit_probe').touch()

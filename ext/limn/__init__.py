@@ -5,7 +5,9 @@
 #
 #   [limn]
 #   serial: /dev/serial/by-id/usb-MicroPython_...
-#   tool_holder_i2c_bus: 1                  # optional, the Pi's I2C: holders and tags
+#   tool_holder_i2c_bus: lit                # optional: lit = LIT's Qwiic port (since 2026-11-08), or the
+#                                           #   Pi's /dev/i2c-<n>: holders (MCP23017) and tags (PN532)
+#   lit_buzzer_address: 0x1e                # the Modulino buzzer on LIT's Qwiic port (LIT_TONE, M300)
 #   tool_holder_address: 0x20
 #   tool_holder_pins: 15:41, 14:42, 13:45, 12:43, 11:44
 #   tool_holder_tag_address: 0x24
@@ -61,7 +63,7 @@ from .i2c import Bus
 from .tool_holder import ToolHolder, parse_pins
 from .leds import ToolLeds, tool_buttons, CHANGE_PHASES
 from .drying import Drying
-from .lit import Lit, STREAM_HZ, LOG_HZ
+from .lit import Lit, LitBus, tone, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
@@ -180,10 +182,20 @@ class Limn:
         self._key_open_seen = False
         self._cleared = None        # the tag that just took the tool docked by hand off, while held there
         self._check_move = None     # the kinematics' own check_move, while the dock is fenced off
-        bus = config.getint('tool_holder_i2c_bus', None)
+        lit = config.get('lit_serial', None)
+        self.lit = Lit(self.reactor, lit, say=self.gcode.respond_info,
+                       log_dir=config.get('lit_log_dir', '~/printer_data/logs/limn-cell')) if lit else None
+        self.buzzer_address = int(config.get('lit_buzzer_address', hex(BUZZER_ADDRESS)), 0)
+        bus = config.get('tool_holder_i2c_bus', None)
         if bus is not None:
+            if bus.strip().lower() == 'lit':
+                if not self.lit:
+                    raise config.error("tool_holder_i2c_bus: lit needs lit_serial")
+                bus = LitBus(self.lit)
+            else:
+                bus = Bus(int(bus))
             self._attach_holder(ToolHolder(
-                self.reactor, Bus(bus), parse_pins(config.get('tool_holder_pins', HOLDER_PINS)),
+                self.reactor, bus, parse_pins(config.get('tool_holder_pins', HOLDER_PINS)),
                 int(config.get('tool_holder_address', '0x20'), 0),
                 int(config.get('tool_holder_tag_address', '0x24'), 0),
                 say=self.gcode.respond_info))
@@ -199,9 +211,6 @@ class Limn:
             self.manual_x_max = float(config.get('manual_dock_x_max', MANUAL_X_MAX))
             self.fsr_map_dir = config.get('fsr_map_dir', '~/printer_data/logs/fsr-maps')
 
-        lit = config.get('lit_serial', None)
-        self.lit = Lit(self.reactor, lit, say=self.gcode.respond_info,
-                       log_dir=config.get('lit_log_dir', '~/printer_data/logs/limn-cell')) if lit else None
 
         for name, handler, desc in (
             ('LRT_CONNECT', self.cmd_CONNECT, "Connect to the Dock"),
@@ -252,6 +261,10 @@ class Limn:
             ('LIT_LOG', self.cmd_LIT_LOG,
              "LIT_LOG [START=1|0] [NAME=]: every sample, with where the toolhead was, to "
              "logs/limn-cell/<NAME>.jsonl (100/s while it runs)"),
+            ('LIT_TONE', self.cmd_LIT_TONE,
+             "LIT_TONE [F=2000] [MS=100]: the Modulino buzzer on LIT's Qwiic port plays F Hz for MS ms (M300 uses it)"),
+            ('LIT_I2C_SCAN', self.cmd_LIT_I2C_SCAN,
+             "LIT_I2C_SCAN: the addresses on LIT's Qwiic port (0x20 holders, 0x24 tag reader, 0x1e buzzer)"),
             ('TOOL_PICK', self.cmd_TOOL_PICK,
              "TOOL_PICK T=41 [PUSH=0.3] [SECOND=auto|holder|air]: take the tool out of its holder, guarded by "
              "LIT: in along X, the nudge, lock 1 (the grab), lock 2 in the air or, a pogo tool, in the holder. "
@@ -348,12 +361,12 @@ class Limn:
     def _on_connect(self):
         self._load_saved_profile()
         self._restore_meshes()
+        if self.lit:
+            self.lit.connect()          # first: the holders may be on its Qwiic port
         if self.holder:
             self.holder.start()
         if self.dock.connect():
             self.dock.send('read_bed_id()')
-        if self.lit:
-            self.lit.connect()
 
     def _on_ready(self):
         if self.holder:
@@ -1368,6 +1381,25 @@ class Limn:
             return None
         pos, speed = trapqs['toolhead'].get_trapq_position(mcu.estimated_print_time(eventtime))
         return None if pos is None else (pos[0], pos[1], pos[2], speed)
+
+    def cmd_LIT_TONE(self, gcmd):
+        '''Never an error: beeps run inside the routines (M300 from the _BUZZ_ macros).'''
+        freq = gcmd.get_float('F', 2000., minval=0.)
+        ms = gcmd.get_int('MS', 100, minval=0, maxval=10000)
+        if not self.lit or not self.lit.connect():
+            return
+        try:
+            tone(self.lit, freq, ms, self.buzzer_address)
+        except OSError as e:
+            logging.info("[LIT] buzzer: %s", e)
+
+    def cmd_LIT_I2C_SCAN(self, gcmd):
+        lit = self._lit(gcmd)
+        try:
+            found = lit.i2c_scan()
+        except OSError as e:
+            raise gcmd.error(f"[LIT] {e}")
+        gcmd.respond_info("[LIT] Qwiic: " + (', '.join(f'0x{a:02x}' for a in found) or 'nothing answers'))
 
     # Docking with LIT (docking.py)
     def _holder_geometry(self, tool):

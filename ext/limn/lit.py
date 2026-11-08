@@ -1,4 +1,4 @@
-# Limn - LIT, the head's load cell board, on its own USB serial
+# Limn - LIT, the head's load cell board, on its own USB serial; and its Qwiic I2C (LitBus)
 #
 # Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
 # This file may be distributed under the terms of the GNU GPLv3 license.
@@ -33,6 +33,7 @@ class Lit:
         self.link.on('data', self._on_data)
         self.link.on('log', self._on_log)
         self.link.on('armed', self._on_armed)
+        self.link.on('i2c', self._on_i2c)
         self.log_dir = os.path.expanduser(log_dir)
         self.recent = collections.deque()       # (eventtime, grams, flags)
         self.flags = 0
@@ -44,11 +45,19 @@ class Lit:
         self.debug_every = 0.0
         self.debug_timer = None
         self.log = None             # the force log while one runs: {'file', 'path', 'n', 'where'}
+        self.i2c_replies = {}       # request id -> its `i2c` line
+        self._i2c_id = 0
+        self._i2c_busy = False      # one transaction on the bus at a time
 
     # -- the stream -------------------------------------------------------
 
     def connect(self):
-        return self.link.connect()
+        '''Opens the port. LIT only talks to a host that talked to it: tell it the stream rate.'''
+        was = self.link.connected
+        ok = self.link.connect()
+        if ok and not was:
+            self.rate(STREAM_HZ if not self.log else LOG_HZ)
+        return ok
 
     def _on_data(self, data):
         if not isinstance(data, dict) or data.get('kind') != KIND_LOAD or data.get('hop', 0) != 0:
@@ -125,6 +134,53 @@ class Lit:
         kind, _, rest = reply.partition(' (adc ')
         return kind.strip(), int(rest.rstrip(')') or 0) if rest else None
 
+    # -- the Qwiic port ---------------------------------------------------
+
+    def _on_i2c(self, data):
+        if isinstance(data, dict) and 'id' in data:
+            self.i2c_replies[str(data['id'])] = data
+
+    def i2c(self, addr, *parts, timeout=REPLY_TIMEOUT):
+        '''One I2C transaction on LIT's Qwiic port, as i2c.Bus.transfer: each part bytes to write
+        or a count to read -> [bytes read]. Raises OSError (the bus or LIT not answering).'''
+        if not self.link.connected:
+            raise OSError("LIT: not connected")
+        end = self.reactor.monotonic() + timeout
+        while self._i2c_busy:
+            now = self.reactor.monotonic()
+            if now >= end:
+                raise OSError("LIT: the I2C bus stays busy")
+            self.reactor.pause(now + READ_INTERVAL / 4)
+        self._i2c_busy = True
+        try:
+            self._i2c_id = self._i2c_id % 9999 + 1
+            rid = str(self._i2c_id)
+            cmd = [rid, str(addr)] + [f'r{p}' if isinstance(p, int) else 'w' + bytes(p).hex() for p in parts]
+            self.link.send(f"i2c({','.join(cmd)})")
+            while rid not in self.i2c_replies:
+                now = self.reactor.monotonic()
+                if now >= end:
+                    raise OSError(f"LIT: no I2C reply (0x{addr:02x})")
+                self.reactor.pause(now + READ_INTERVAL / 4)
+            reply = self.i2c_replies.pop(rid)
+        finally:
+            self._i2c_busy = False
+        if not reply.get('ok'):
+            raise OSError(f"LIT I2C 0x{addr:02x}: {reply.get('error')}")
+        return [bytes.fromhex(h) for h in reply.get('data', [])]
+
+    def i2c_scan(self, timeout=REPLY_TIMEOUT):
+        '''The addresses answering on the Qwiic port.'''
+        self.i2c_replies.pop('scan', None)
+        self.link.send('i2c_scan(scan)')
+        end = self.reactor.monotonic() + timeout
+        while 'scan' not in self.i2c_replies:
+            now = self.reactor.monotonic()
+            if now >= end:
+                raise OSError("LIT: no I2C scan reply")
+            self.reactor.pause(now + READ_INTERVAL)
+        return self.i2c_replies.pop('scan').get('scan', [])
+
     # -- debug lines ------------------------------------------------------
 
     def debug(self, every):
@@ -194,3 +250,27 @@ class Lit:
             'debug': self.debug_every,
             'logging': self.log['path'] if self.log else None,
         }
+
+
+class LitBus:
+    '''LIT's Qwiic port as an i2c.Bus: the holders' MCP23017 and the PN532 work over it unchanged.'''
+
+    def __init__(self, lit):
+        self.lit = lit
+
+    def open(self):
+        pass
+
+    def close(self):
+        pass
+
+    def transfer(self, addr, *parts):
+        return self.lit.i2c(addr, *parts)
+
+
+# The Modulino buzzer on the Qwiic port: 8 bytes, the frequency and the length in ms (uint32, LE)
+BUZZER_ADDRESS = 0x1E
+
+
+def tone(lit, freq, ms, address=BUZZER_ADDRESS):
+    lit.i2c(address, int(freq).to_bytes(4, 'little') + int(ms).to_bytes(4, 'little'))

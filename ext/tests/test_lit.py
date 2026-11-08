@@ -4,7 +4,8 @@ import os
 import tempfile
 
 from fakes import FakeReactor, run_tests
-from limn.lit import Lit, TOUCH, ARMED, SUM_OK, TARING
+from limn.lit import Lit, LitBus, tone, TOUCH, ARMED, SUM_OK, TARING
+from limn.i2c import MCP23017
 from test_dock import FakeSerial
 
 
@@ -49,6 +50,34 @@ def test_tool_id_line():
     assert lit.tool() == ('passive', 812)
     reactor, lit, _ = connected_lit({'tool()': '!LRT>>log>>{"text": "tool>>none (adc 65535)"}>>\n'})
     assert lit.tool()[0] == 'none'
+
+
+def i2c_reply(rid, data=None, error=None):
+    d = {'id': rid, 'ok': error is None, 'data': data or []} if error is None else \
+        {'id': rid, 'ok': False, 'error': error}
+    return '!LRT>>i2c>>' + json.dumps(d) + '>>\n'
+
+
+def test_i2c_over_lit_runs_the_mcp23017_driver():
+    reactor, lit, _ = connected_lit({'i2c(1,32,w12,r2)': i2c_reply('1', ['0f80'])})
+    assert MCP23017(LitBus(lit), 0x20).read() == 0x800f
+
+
+def test_i2c_error_and_silence_are_oserrors():
+    reactor, lit, _ = connected_lit({'i2c(1,36,r1)': i2c_reply('1', error='OSError(5,)')})
+    for _ in range(2):              # the bus error, then no reply at all
+        try:
+            lit.i2c(0x24, 1)
+            assert False
+        except OSError:
+            pass
+    assert not lit._i2c_busy
+
+
+def test_tone_writes_frequency_and_length():
+    reactor, lit, _ = connected_lit({'i2c(1,30,wd007000064000000)': i2c_reply('1')})
+    tone(lit, 2000, 100)
+    assert lit.link.serial.written[-1].startswith('i2c(1,30,wd007000064000000)')
 
 
 def test_tare_failure_and_timeout():

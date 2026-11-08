@@ -244,6 +244,48 @@ class SPI:
         else:
             buf[:] = b'\xff' * len(buf)
 
+class FakeMCP23017:
+    '''Registers by pointer: a write sets it (and writes the bytes after), a read goes on from it.'''
+    def __init__(self):
+        self.regs = bytearray(0x16)
+        self.regs[0x12], self.regs[0x13] = 0x0F, 0x80      # GPIOA/B: some holders open
+        self.ptr = 0
+
+    def write(self, data):
+        if data:
+            self.ptr = data[0]
+            for i, b in enumerate(data[1:]):
+                self.regs[(self.ptr + i) % len(self.regs)] = b
+
+    def read(self, n):
+        out = bytes(self.regs[(self.ptr + i) % len(self.regs)] for i in range(n))
+        self.ptr = (self.ptr + n) % len(self.regs)
+        return out
+
+
+class I2C:
+    '''The Qwiic port: the holders' MCP23017 at 0x20; nobody else answers.'''
+    DEVICES = {0x20: FakeMCP23017()}
+
+    def __init__(self, id, sda=None, scl=None, freq=100000, **kw):
+        pass
+
+    def _dev(self, addr):
+        if addr not in self.DEVICES:
+            raise OSError(5)
+        return self.DEVICES[addr]
+
+    def writeto(self, addr, buf, stop=True):
+        self._dev(addr).write(bytes(buf))
+        return len(buf)
+
+    def readfrom(self, addr, n, stop=True):
+        return self._dev(addr).read(n)
+
+    def scan(self):
+        return sorted(self.DEVICES)
+
+
 class UART:
     def __init__(self, id, baud=115200, **kw):
         self.sock = socket.socket(fileno=os.dup(UART_FDS[id]))
@@ -325,7 +367,7 @@ def reset():
     os.execv(sys.executable, [sys.executable, '-u'] + ARGV)
 
 machine.Pin, machine.ADC, machine.UART, machine.Timer, machine.WDT = Pin, ADC, UART, Timer, WDT
-machine.SPI = SPI
+machine.SPI, machine.I2C = SPI, I2C
 
 # Hard IRQs run on the IRQ thread below; disable_irq() holds them off.
 IRQ_LOCK = threading.RLock()

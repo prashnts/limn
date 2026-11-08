@@ -26,6 +26,7 @@
 # Commands (USB, or down the chain like the other nodes):
 #   tare()  calibrate()  calibrate(<g>)  threshold(<g>)  threshold(<g>, <release g>)
 #   stream(on|off)  rate(<Hz>)  arm(lit)  disarm()  diag()  ping()  reset()
+#   i2c(id,addr,w<hex>|r<n>,..)  i2c_scan(id): the Qwiic port (holders, tag reader, buzzer)
 #   flip(): the cell's sign the other way (kept in cal.json); + must be the bed
 #   pushing the pen up, the touch line only fires on +
 #   debug_on()  debug_off()  power_on()  power_off()  read_bed_id()  sw5v(on|off)
@@ -34,7 +35,8 @@ import json
 import random
 import time
 from array import array
-from machine import ADC, Pin, SPI, Timer, WDT, reset, disable_irq, enable_irq
+import binascii
+from machine import ADC, I2C, Pin, SPI, Timer, WDT, reset, disable_irq, enable_irq
 from neopixel import NeoPixel
 from link import load_node, from_config, pack_load, Guard, T_CMD, T_HELLO, T_LOG, T_DATA
 from link import S_CALIBRATING, S_CAL_FAILED, S_CALIBRATED, S_SAMPLE
@@ -193,6 +195,11 @@ bed_detect = ADC(Pin(NODE['bed_detect']))
 tool_pu = Pin(NODE['tool_pu'], Pin.IN)          # high only for the tool's link, later
 tool_id = ADC(Pin(NODE['tool_id']))
 npx = NeoPixel(Pin(NODE.get('led', 25)), 1)
+# The Qwiic port (I2C0, GP16/17): the holders' MCP23017, the PN532 tag reader, the Modulino
+# buzzer (2026-11-08: moved off the Pi's bus). The host drives them through i2c() below.
+I2C_SPEC = NODE.get('i2c')
+qwiic = I2C(I2C_SPEC['id'], sda=Pin(I2C_SPEC['sda']), scl=Pin(I2C_SPEC['scl']),
+            freq=I2C_SPEC.get('freq', 100000)) if I2C_SPEC else None
 link = from_config(NODE)
 if link.down:
     link.down.active = False    # the bed's off: nobody to give the turn to
@@ -598,6 +605,28 @@ def parse(cmd):
     inner = cmd[i + 1:-1].decode().strip()
     return cmd[:i].decode(), [a.strip() for a in inner.split(',')] if inner else []
 
+# The host's I2C, one transaction per command (like Linux's I2C_RDWR): i2c(id,addr,part,..), each
+# part w<hex> to write or r<n> to read, repeated starts between them. -> an `i2c` line: id, ok, and
+# the hex of each read or the error.
+def i2c_transfer(args):
+    rid, addr, parts = args[0], int(args[1]), args[2:]
+    if qwiic is None:
+        host('i2c', {'id': rid, 'ok': False, 'error': 'no i2c in the node'})
+        return
+    out = []
+    try:
+        for i, part in enumerate(parts):
+            stop = i == len(parts) - 1
+            if part[0] == 'w':
+                qwiic.writeto(addr, binascii.unhexlify(part[1:]), stop)
+            else:
+                out.append(binascii.hexlify(qwiic.readfrom(addr, int(part[1:]), stop)).decode())
+    except (OSError, ValueError) as e:
+        host('i2c', {'id': rid, 'ok': False, 'error': repr(e)})
+        return
+    host('i2c', {'id': rid, 'ok': True, 'data': out})
+
+
 def handle(frame):
     global _debug, _stream, stream_ms, threshold_g, release_g, armed
     if frame.type != T_CMD:
@@ -653,6 +682,11 @@ def handle(frame):
     elif name == 'sw5v' and args:
         sw_5v.value(1 if args[0] == 'on' else 0)
         log('sw5v>>' + ('on' if sw_5v.value() else 'off'))
+    elif name == 'i2c' and len(args) >= 2:
+        i2c_transfer(args)
+    elif name == 'i2c_scan':
+        host('i2c', {'id': args[0] if args else '', 'ok': qwiic is not None,
+                     'scan': qwiic.scan() if qwiic else []})
     elif name == 'tool':
         val, kind = tool()
         log('tool>>%s (adc %d)' % (kind, val))
