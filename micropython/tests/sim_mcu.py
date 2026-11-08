@@ -56,7 +56,7 @@ pins = {}       # id -> [mode, value]
 irqs = {}       # id -> handler
 
 class Pin:
-    IN, OUT = 0, 1
+    IN, OUT, OPEN_DRAIN = 0, 1, 3
     PULL_UP, PULL_DOWN = 1, 2
     IRQ_FALLING, IRQ_RISING = 4, 8
 
@@ -64,14 +64,16 @@ class Pin:
         self.id = id
         if mode is not None:
             pins[id] = [mode, 0]
-            if mode == Pin.OUT:
+            if mode in (Pin.OUT, Pin.OPEN_DRAIN):
                 self.value(value or 0)
 
     def value(self, v=None):
         mode, current = pins.get(self.id, [Pin.IN, 0])
         if v is None:
-            if mode == Pin.OUT:
+            if mode in (Pin.OUT, Pin.OPEN_DRAIN):
                 return current
+            if 'i2c' in NODE and self.id in (NODE['i2c']['sda'], NODE['i2c']['scl']):
+                return 1                # the Qwiic lines, pulled up: the bus idle
             if ROLE == 'rtp' and self.id == XP:
                 return 0 if stim('rtp') else 1
             if ROLE == 'lit' and self.id == NODE['bed_probe']:
@@ -263,9 +265,18 @@ class FakeMCP23017:
         return out
 
 
+class TimingOut:
+    '''A device that times out (the PN532 of 2026-11-08): the bus must survive it.'''
+    def write(self, data):
+        raise OSError(110)
+
+    def read(self, n):
+        raise OSError(110)
+
+
 class I2C:
-    '''The Qwiic port: the holders' MCP23017 at 0x20; nobody else answers.'''
-    DEVICES = {0x20: FakeMCP23017()}
+    '''The Qwiic port: the holders' MCP23017 at 0x20, a PN532 at 0x24 that times out.'''
+    DEVICES = {0x20: FakeMCP23017(), 0x24: TimingOut()}
 
     def __init__(self, id, sda=None, scl=None, freq=100000, **kw):
         pass

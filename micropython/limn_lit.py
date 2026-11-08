@@ -198,8 +198,43 @@ npx = NeoPixel(Pin(NODE.get('led', 25)), 1)
 # The Qwiic port (I2C0, GP16/17): the holders' MCP23017, the PN532 tag reader, the Modulino
 # buzzer (2026-11-08: moved off the Pi's bus). The host drives them through i2c() below.
 I2C_SPEC = NODE.get('i2c')
-qwiic = I2C(I2C_SPEC['id'], sda=Pin(I2C_SPEC['sda']), scl=Pin(I2C_SPEC['scl']),
-            freq=I2C_SPEC.get('freq', 100000)) if I2C_SPEC else None
+qwiic = None
+
+
+def qwiic_open():
+    global qwiic
+    qwiic = I2C(I2C_SPEC['id'], sda=Pin(I2C_SPEC['sda']), scl=Pin(I2C_SPEC['scl']),
+                freq=I2C_SPEC.get('freq', 100000), timeout=I2C_SPEC.get('timeout_us', 25000))
+
+
+def qwiic_idle():
+    '''Both lines high: nobody holds the bus. Reading them takes the pins: the I2C gets them back.'''
+    idle = Pin(I2C_SPEC['sda'], Pin.IN, Pin.PULL_UP).value() and Pin(I2C_SPEC['scl'], Pin.IN, Pin.PULL_UP).value()
+    qwiic_open()
+    return idle
+
+
+def qwiic_recover():
+    '''After a failed transaction (2026-11-08: the PN532 kept SDA low after a timeout and every
+    transaction after it timed out): clock SCL until the device lets SDA go, a STOP, a new I2C.'''
+    scl = Pin(I2C_SPEC['scl'], Pin.OPEN_DRAIN, value=1)
+    sda = Pin(I2C_SPEC['sda'], Pin.IN, Pin.PULL_UP)
+    for _ in range(9):
+        if sda.value():
+            break
+        scl.value(0)
+        time.sleep_us(10)
+        scl.value(1)
+        time.sleep_us(10)
+    sda = Pin(I2C_SPEC['sda'], Pin.OPEN_DRAIN, value=0)       # STOP: SDA up while SCL is high
+    time.sleep_us(10)
+    sda.value(1)
+    time.sleep_us(10)
+    qwiic_open()
+
+
+if I2C_SPEC:
+    qwiic_open()
 link = from_config(NODE)
 if link.down:
     link.down.active = False    # the bed's off: nobody to give the turn to
@@ -622,9 +657,27 @@ def i2c_transfer(args):
             else:
                 out.append(binascii.hexlify(qwiic.readfrom(addr, int(part[1:]), stop)).decode())
     except (OSError, ValueError) as e:
+        qwiic_recover()
         host('i2c', {'id': rid, 'ok': False, 'error': repr(e)})
         return
     host('i2c', {'id': rid, 'ok': True, 'data': out})
+
+
+def i2c_scan(rid):
+    '''The addresses that answer. Not while the bus is held: 112 timeouts outlast the watchdog.'''
+    if qwiic is None:
+        host('i2c', {'id': rid, 'ok': False, 'error': 'no i2c in the node', 'scan': []})
+        return
+    if not qwiic_idle():
+        qwiic_recover()
+    if not qwiic_idle():
+        host('i2c', {'id': rid, 'ok': False, 'error': 'the bus is held low', 'scan': []})
+        return
+    try:
+        host('i2c', {'id': rid, 'ok': True, 'scan': qwiic.scan()})
+    except OSError as e:
+        qwiic_recover()
+        host('i2c', {'id': rid, 'ok': False, 'error': repr(e), 'scan': []})
 
 
 def handle(frame):
@@ -685,8 +738,7 @@ def handle(frame):
     elif name == 'i2c' and len(args) >= 2:
         i2c_transfer(args)
     elif name == 'i2c_scan':
-        host('i2c', {'id': args[0] if args else '', 'ok': qwiic is not None,
-                     'scan': qwiic.scan() if qwiic else []})
+        i2c_scan(args[0] if args else '')
     elif name == 'tool':
         val, kind = tool()
         log('tool>>%s (adc %d)' % (kind, val))
