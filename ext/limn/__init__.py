@@ -263,8 +263,8 @@ class Limn:
              "logs/limn-cell/<NAME>.jsonl (100/s while it runs)"),
             ('LIT_TONE', self.cmd_LIT_TONE,
              "LIT_TONE [F=2000] [MS=100]: the Modulino buzzer on LIT's Qwiic port plays F Hz for MS ms (M300 uses it)"),
-            ('LIT_I2C_SCAN', self.cmd_LIT_I2C_SCAN,
-             "LIT_I2C_SCAN: the addresses on LIT's Qwiic port (0x20 holders, 0x24 tag reader, 0x1e buzzer)"),
+            ('LIT_QWIIC_SCAN', self.cmd_LIT_QWIIC_SCAN,
+             "LIT_QWIIC_SCAN: the addresses on LIT's Qwiic port (0x20 holders, 0x24 tag reader, 0x1e buzzer)"),
             ('TOOL_PICK', self.cmd_TOOL_PICK,
              "TOOL_PICK T=41 [PUSH=0.3] [SECOND=auto|holder|air]: take the tool out of its holder, guarded by "
              "LIT: in along X, the nudge, lock 1 (the grab), lock 2 in the air or, a pogo tool, in the holder. "
@@ -1393,7 +1393,7 @@ class Limn:
         except OSError as e:
             logging.info("[LIT] buzzer: %s", e)
 
-    def cmd_LIT_I2C_SCAN(self, gcmd):
+    def cmd_LIT_QWIIC_SCAN(self, gcmd):
         lit = self._lit(gcmd)
         try:
             found = lit.i2c_scan()
