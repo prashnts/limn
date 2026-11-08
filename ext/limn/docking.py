@@ -31,7 +31,12 @@ RETURN_GUARD = 170.0    #   carried: rides +40..+115, closes the switch at up to
 LEAN_G = 45.0           # pogo tool: lean in until the cell reads this, then lock 2
 LEAN_MAX = 0.5          #   mm past the lock X at most
 CARRIED_MIN = 12.0      # g a carried tool weighs at least (the test tool: ~30)
-UNLOCK_DEPTH = 0.25     # mm past where the switch closes, so the holder takes the tool back
+PROFILE_GUARD = 40.0    # calibration passes stop here: over a Z-too-high drag (-20..-35 g), under
+                        #   the walls; a wall pushed to 50 g skipped an X step each pass (2026-11-08)
+PROFILE_HOME_G = 25.0   #   a pass that touched more than this homes X/Y after it
+UNLOCK_DEPTH = 0.0      # mm past where the switch closes (the holder's magnets pull the tool home)
+RETURN_CHECKS = (5.0, 1.5)  # mm before the lock X: one force check each, moving between them
+RETURN_CHECK_G = 150.0  #   off by more than this at a check: out (the ride is up to ~+115)
 SETTLE = 0.05           # s after a step before reading the force
 SAMPLE = 0.04           # s of force averaged (4 samples at 100/s)
 
@@ -67,6 +72,7 @@ class DockIO:
     def tool_kind(self): raise NotImplementedError                  # 'none' | 'passive' | 'id'
     def in_holder(self, tool): raise NotImplementedError            # raw switch read, None: unreadable
     def k_unlocks(self): raise NotImplementedError                  # K_UNLOCKs since the last K_LOCK, None: unknown
+    def y_limits(self): return (float('-inf'), float('inf'))        # the Y axis' range
     def run(self, script): raise NotImplementedError                # G-code (K_LOCK, G28 X, ..)
     def say(self, msg): raise NotImplementedError
 
@@ -168,12 +174,13 @@ class Docking:
             self.io.run("G28 Y")
         self.io.wait()
 
-    def _crawl(self, h, x_from, x_to, guard, base, until=None, step=0.5):
-        '''Guarded steps from x_from to x_to: [(x, g - base, in_holder)]. Stops at the guard
-        (backs out, homes, raises) or when until(rows) says so.'''
+    def _crawl(self, h, x_from, x_to, guard, base, until=None, step=0.5, coarse=True):
+        '''Guarded steps from x_from to x_to (1 mm ones up to 2 mm before it when coarse):
+        [(x, g - base, in_holder)]. Stops at the guard (backs out, homes, raises) or when
+        until(rows) says so.'''
         rows, x = [], x_from
         while x < x_to - 1e-6:
-            x = round(min(x_to, x + (1.0 if x < x_to - 2 else step)), 3)
+            x = round(min(x_to, x + (1.0 if coarse and x < x_to - 2 else step)), 3)
             g = self._at(x) - base
             rows.append((x, round(g, 1), self.io.in_holder(h.tool)))
             if abs(g) > guard:
@@ -242,9 +249,21 @@ class Docking:
         if base is None:
             raise DockError("LIT: no force samples")
         io.move(x=h.lock_x - RETURN_FROM, speed=FAST_IN)
-        io.wait()
-        rows = self._crawl(h, h.lock_x - RETURN_FROM, h.lock_x + 1.0, RETURN_GUARD, base,
-                           until=lambda rows: rows[-1][2], step=0.25)
+        # through the lip ride without stopping, the force read at a few points only
+        rows = []
+        for back in RETURN_CHECKS:
+            x = h.lock_x - back
+            g = self._at(x) - base
+            rows.append((x, round(g, 1), io.in_holder(h.tool)))
+            if abs(g) > RETURN_CHECK_G:
+                self._out(h, home=True)
+                raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} going in carried (Z{h.zc:g}): "
+                                f"out, X/Y homed, the tool still on")
+            if rows[-1][2]:
+                break
+        if not rows[-1][2]:
+            rows += self._crawl(h, rows[-1][0], h.lock_x + 1.0, RETURN_GUARD, base,
+                                until=lambda rows: rows[-1][2], step=0.25, coarse=False)
         if not rows or not rows[-1][2]:
             self._out(h, home=True)
             raise DockError(f"holder {h.tool}: its switch never closed (to X{h.lock_x + 1:g}): out, the tool still on")
@@ -259,9 +278,9 @@ class Docking:
         return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows)}
 
     # calibration
-    def profile(self, h, y, z, x_guess, span=(10.0, 2.5), guard=50.0, step=0.5):
+    def profile(self, h, y, z, x_guess, span=(10.0, 2.5), guard=PROFILE_GUARD, step=0.5):
         '''Empty head in at (y, z), 0.5 mm steps around x_guess: judge() + the rows. Homes X/Y
-        after a stop (the guard, or the tool knocked off its switch).'''
+        after any real contact (PROFILE_HOME_G: a wall can skip X steps) or a knocked tool.'''
         io = self.io
         p = Holder(h.tool, h.x, y, z, h.dx, h.zc)
         self._to_holder(p, z)
@@ -276,9 +295,9 @@ class Docking:
             rows.append((x, round(g, 1), held is not False))
             if abs(g) > guard or held is False:
                 break
-        stopped = bool(rows) and (abs(rows[-1][1]) > guard or not rows[-1][2])
-        self._out(p, home=stopped)
-        if stopped and io.in_holder(h.tool) is False:
+        touched = any(abs(g) > PROFILE_HOME_G for _, g, _ in rows) or (rows and not rows[-1][2])
+        self._out(p, home=touched)
+        if touched and io.in_holder(h.tool) is False:
             io.pause(1.0)
             if io.in_holder(h.tool) is False:
                 raise DockError(f"holder {h.tool}: the tool came off its seat at Y{y:g} Z{z:g}: put it back")
@@ -299,10 +318,12 @@ class Docking:
                    f"first contact {r['drag']:+.0f} g{', knocked' if r['knocked'] else ''}")
             return r
         # coarse Y at the given Z: the deepest of ±2 by 1
+        lo, hi = io.y_limits()
         coarse = {}
         for k in (0, -1, 1, -2, 2):
             y = round(h.y + k, 3)
-            coarse[y] = at(y, h.z, 'Y')
+            if lo <= y <= hi:
+                coarse[y] = at(y, h.z, 'Y')
         y0 = h.y
         for y, r in coarse.items():
             if better(r, coarse[y0]):
@@ -327,13 +348,13 @@ class Docking:
         n = int(round(y_span / 0.5))
         for k in sorted(range(-n, n + 1), key=abs):
             y = round(y0 + 0.5 * k, 3)
-            if y not in results:
+            if y not in results and lo <= y <= hi:
                 results[y] = at(y, z, 'band')
         y = band_centre(results)
         if y is None:
             raise DockError(f"holder {h.tool}: no Y goes in around Y{h.y:g}")
         # the lock X: a fine last pass at (y, z)
-        r = self.profile(h, y, z, x_guess, span=(4.0, 3.0), guard=LOCK_G + 20, step=0.25)
+        r = self.profile(h, y, z, x_guess, span=(4.0, 3.0), guard=LOCK_G, step=0.25)
         lock_x = lock_x_from(r['rows'])
         if lock_x is None:
             raise DockError(f"holder {h.tool}: no lock X at Y{y:g} Z{z:g}")

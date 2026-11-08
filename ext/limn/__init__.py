@@ -270,8 +270,9 @@ class Limn:
              "LIT: in along X, the nudge, lock 1 (the grab), lock 2 in the air or, a pogo tool, in the holder. "
              "The motion of DOCK; the macro keeps the checks and variables"),
             ('TOOL_RETURN', self.cmd_TOOL_RETURN,
-             "TOOL_RETURN T=41 [DEPTH=0.25]: put the carried tool back into its holder, guarded by LIT: in at "
-             "the carried Z until the holder's switch, DEPTH mm on, unlock, out. The motion of UNDOCK"),
+             "TOOL_RETURN T=41 [DEPTH=0]: put the carried tool back into its holder: in at the carried Z "
+             "(force read at 5 and 1.5 mm before the lock X) until the holder's switch, DEPTH mm on, unlock, out. "
+             "The motion of UNDOCK"),
             ('TOOL_HOLDER_CALIBRATE', self.cmd_TOOL_HOLDER_CALIBRATE,
              "TOOL_HOLDER_CALIBRATE T=41 [Y=] [Z=] [X=] [PROOF=1] [RESET=1]: find the holder's Y, Z, lock X "
              "(X: a guess of it) and carried Z with the head's cell, from the given or current values within "
@@ -1466,7 +1467,7 @@ class Limn:
 
     def cmd_TOOL_RETURN(self, gcmd):
         tool = gcmd.get_int('T')
-        depth = gcmd.get_float('DEPTH', 0.25, minval=0., maxval=1.)
+        depth = gcmd.get_float('DEPTH', 0., minval=0., maxval=1.)
         h, saved = self._holder_geometry(tool)
         r = self._dock_run(gcmd, lambda d: d.put_back(h, depth=depth))
         gcmd.respond_info(f"[Dock] returned {tool}: switch at X{r['switch_x']:g}, ride {r['ride_g']:.0f} g")
@@ -2302,6 +2303,10 @@ class _KlipperDockIO(DockIO):
         except (TypeError, ValueError):
             n = -1
         return None if n < 0 else n
+
+    def y_limits(self):
+        st = self.toolhead.get_status(self.reactor.monotonic())
+        return st['axis_minimum'][1], st['axis_maximum'][1]
 
     def run(self, script):
         self.limn.gcode.run_script_from_command(script)
