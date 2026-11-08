@@ -108,3 +108,11 @@ any contact > 25 g.
 morning: Y176.5 Z7.5 lock 175.5). Coarse Y skipped 177.5/178.5 (axis max 177); Y175.5 knocks the
 tool every time; Z7.3 pushes up (+32 g), Z7.6/7.7 press down and knock, Z7.4 best (to X177.5).
 Proof: switch at 175, ride 125 g. Force log `data/cal-45-3.jsonl`.
+
+## Macro vs extension, holder 45 (2026-11-08 evening)
+Time at X ≥ 160 / peak g / deepest X: DOCK ext 9.2 s, +69/-86, 175.55; macro 5.3 s, +34/-122,
+175.80. UNDOCK ext 12.6 s, +132/-45, 175.00; macro 5.2 s, +85/-155, 175.50. Whole: DOCK 29.4 s
+both; UNDOCK macro 11.7, ext 18.1 (its 2nd unlock: 3.2 s). The macro rams the hard stop (the
+-120..-155 g that skip X steps, hence its G28); the extension stops at the switch, slower. Next:
+the macro's continuous moves + checks at key points, stop at the switch/wall, unlock twice only
+when K is unknown; lock deeper + a slow first few mm after lock 1 (user: the grab was lucky).
