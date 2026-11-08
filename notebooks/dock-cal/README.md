@@ -58,3 +58,20 @@ Holder 41: Z 7.55 drags (-), Z 7.1 walls (+), Y16 Z7.3 clean to 173, wall 175 �
 - Speed: now ~0.5 s per 0.5 mm (Moonraker round trips). In Klipper: LIT touch line as an
   endstop (PA4) + a homing move toward X (like probing), or lit.py reacting to the stream
   in the reactor. Fast path F3000 to ~6 mm short, then the guarded crawl.
+
+## Two-stage lock ladder (holder 45, slotted test tool, no pogo force)
+`ladder.py`: grab = the macro's nudge + push 0.3 + K_LOCK; second lock A air (X160), B holder
+at lock X, C lean +0.5, D half out (-3.5), F lean to -45 g; return at its own Z, stepping in
+until the switch, unlock x2 (+0 or +0.5 deeper). Paths: the config's (X125, then X only).
+- 13/13 pickups; 11 returns by the script, 2 (A, while finding the return Z) by hand. Lock 1 pulls ~-14 g (key grabs); lock 2 in air barely shows (+2 g).
+  D (half out) pulls +16 g: the key draws the tool in.
+- After the full lock the tool sits ~0.5-1 deeper and rides the holder's front lip on return:
+  +70..+115 g rel. carried from X166 at Z7.5; Z7.7/7.9 never reach the switch (wall at 174.5).
+- Smooth returns (+6..+50 rel.) in 2/13 (both C); force lean F at -45 g: 0/3. The cause is
+  something else (tool twist on the key?). Unlock +0.5 deeper: no visible change on this tool.
+- Data: data/ladder-*.jsonl (LIT_LOG 100 Hz + trapq), data/ladder-45.out (per-cycle summary).
+- Side camera (overhead cam moved to the dock's end, 2026-11-08): `penangle.py` = the Stabilo's
+  tilt by colour, ±0.1°. In holder +0.25°; grabbed and carried in air -0.9..-1.3°; lock 2 pulls
+  it to the head's seat -0.2..-0.45° (in air or in the holder alike). Fully locked returns ride
+  the front lip +40..+90 g and close the switch hard (A at 175.25, -147 g): the ~0.5° holder/head
+  mismatch is the dock's margin. Pogo test next: tape the tool's slots, rerun A vs C.
