@@ -37,3 +37,14 @@ Files: `pen-draw-*.jsonl` (`['c', t, g, flags]` samples, `['q', …]` trapq), `p
 4. Seat check after pickup, a log per plot, press in grams.
 5. Slicer: split strokes for touchdown/heading trims.
 6. Offsets: beam break for XY, the cell for Z where needed (variable lines, Posca).
+
+## Second run (2026-11-08 evening): tool 45 docked by the extension
+`draw2.py` (all through Moonraker: Klipper owns LIT now; LIT_LOG for the samples), area X14-54
+Y105-150. Contact: 0.1 steps to 4 g, then 0.02 to 2 g; 5 points, plane residual 0.068.
+
+![draw2-map](draw2-map.png)
+
+0.1 / 0.2 / 0.3 press: line 16 / 49 / 57 g, W 36 / 54 / 59, circle 15 / 30 / 41, dots 38-47 /
+52-58 / 57-64 (yesterday's Stabilo T3: 4 / 9.5 / 27). The force grows with X, dots too (no
+motion): the paper is higher at X40-48 than the plane says; the 2 g contact also sits deeper than
+yesterday's knee. The tool stayed put (hover within 2.4 g over 18 strokes).
