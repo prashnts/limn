@@ -71,6 +71,8 @@ def cycle(h, y, z, lx, zr, kind, depth, name):
         snap(r, name, 'at2'); gc('K_LOCK'); r['lock2'] = g(); snap(r, name, 'lock2')
         r['carried'] = go(OUT_X, 1500); time.sleep(0.5); r['carried'] = g(8)
         r['picked'] = h not in state()[1]
+        if r['carried'] > -15:
+            r['dropped'] = True; snap(r, name, 'dropped'); return r
         # return, at its own Z: the locked tool hangs lower and sits deeper on the head
         gc(f'G1 Z{zr} F600\nM400'); r['approach'] = [go(x) for x in (166, 170, 172)]; snap(r, name, 'ret172')
         x = 172
@@ -98,6 +100,8 @@ def main():
         r = cycle(h, y, z, lx, zr, c[0], float(c[1:]), name)
         r['log'] = name
         print(json.dumps(r), flush=True)
+        if r.get('dropped'):
+            print('tool dropped: stop', flush=True); break
         if not r.get('home'):
             print('tool not home: stop', flush=True); break
 

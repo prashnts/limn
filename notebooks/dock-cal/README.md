@@ -75,3 +75,7 @@ until the switch, unlock x2 (+0 or +0.5 deeper). Paths: the config's (X125, then
   it to the head's seat -0.2..-0.45° (in air or in the holder alike). Fully locked returns ride
   the front lip +40..+90 g and close the switch hard (A at 175.25, -147 g): the ~0.5° holder/head
   mismatch is the dock's margin. Pogo test next: tape the tool's slots, rerun A vs C.
+- Pogo (tool slots taped, polyimide), 1 C + 5 A + 5 C, 11/11 picked and home, no drops: grab
+  -52..-64 g (slotted -8..-26). Pose after lock 2: A (air) +0.03 ± 0.28°, C (holder) -0.40 ±
+  0.09° = the slotted seat. Returns C ~15 g gentler; unlock in C -21..-40 g (pogos push the tool
+  home). **Pogo tools: second lock in the holder, leaning.** One tape stiffness, holder 45 only.
