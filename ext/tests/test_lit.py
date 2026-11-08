@@ -44,6 +44,13 @@ def test_tare_waits_for_its_reply():
     assert lit.tare() == '391574'
 
 
+def test_tool_id_line():
+    reactor, lit, _ = connected_lit({'tool()': '!LRT>>log>>{"text": "tool>>passive (adc 812)"}>>\n'})
+    assert lit.tool() == ('passive', 812)
+    reactor, lit, _ = connected_lit({'tool()': '!LRT>>log>>{"text": "tool>>none (adc 65535)"}>>\n'})
+    assert lit.tool()[0] == 'none'
+
+
 def test_tare_failure_and_timeout():
     reactor, lit, _ = connected_lit({'tare()': '!LRT>>log>>{"text": "tare>>failed: no samples"}>>\n'})
     try:

@@ -79,3 +79,11 @@ until the switch, unlock x2 (+0 or +0.5 deeper). Paths: the config's (X125, then
   -52..-64 g (slotted -8..-26). Pose after lock 2: A (air) +0.03 ± 0.28°, C (holder) -0.40 ±
   0.09° = the slotted seat. Returns C ~15 g gentler; unlock in C -21..-40 g (pogos push the tool
   home). **Pogo tools: second lock in the holder, leaning.** One tape stiffness, holder 45 only.
+
+## In the extension (2026-11-08)
+`ext/limn/docking.py` (tests: `ext/tests/test_docking.py`, a simulated holder with these shapes):
+TOOL_PICK / TOOL_RETURN are DOCK's / UNDOCK's moves when `_DOCK_HOME` engine is 'ext' (else
+`_DOCK_TOOL_MACRO`, the old moves); lock 2 by `second_lock` (auto: TOOL_ID → holder). DOCK_CALIBRATE
+(TOOL_HOLDER_CALIBRATE): coarse Y ±2, Z climb, Y band ±1, a 0.25 pass for the lock X (deepest
+≤ 70 g, ≤ 1.5 past contact), a pickup + return for the carried Z; saved as `dock_holders`.
+An approach scores reach − mean|g|/20 (holder 42: Z8.05 > Z8.5 > Y55.5).

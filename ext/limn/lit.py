@@ -118,6 +118,13 @@ class Lit:
     def rate(self, hz):
         self.link.send(f'rate({hz})')
 
+    def tool(self):
+        '''The carried tool's ID line (GP26): ('none'|'passive'|'id', adc). 'none' is open: a slotted
+        tool or no tool; a resistor to GND across the pogo pins reads 'passive' or 'id'.'''
+        reply = self._wait_log('tool()', 'tool')          # "passive (adc 1234)"
+        kind, _, rest = reply.partition(' (adc ')
+        return kind.strip(), int(rest.rstrip(')') or 0) if rest else None
+
     # -- debug lines ------------------------------------------------------
 
     def debug(self, every):

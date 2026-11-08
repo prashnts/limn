@@ -1,0 +1,190 @@
+# uv run python ext/tests/test_docking.py
+from fakes import run_tests
+from limn.docking import (Docking, DockIO, DockError, Holder, judge, band_centre, lock_x_from, better,
+                          CARRIED_MIN)
+
+# Holder 42 on 2026-11-08 (notebooks/dock-cal/data/42-xpf-*, h42u-*): Y56.5 Z8.05 clean to 173,
+# the face wall from 173.5; Y55.5 walls at 168.5; Z7.9 a + wall at 173; Z8.5 drags -20..-30.
+Y55_5 = [(167.0, 0.2, True), (167.5, 0.0, True), (168.0, 5.9, True), (168.5, 27.3, True), (169.0, 73.2, True)]
+Y56_5 = [(170.5, 0.4, True), (171.0, -5.3, True), (172.0, 1.0, True), (173.0, 7.2, True), (173.5, 12.3, True),
+         (174.0, 59.9, True)]
+Y57_5 = [(167.5, -14.0, True), (168.0, -11.0, True), (168.5, 3.4, True), (169.0, 24.3, True),
+         (169.5, 24.8, True), (170.0, 56.4, True)]
+Z8_5 = [(167.0, -3.0, True), (167.5, -14.0, True), (168.0, -19.7, True), (168.5, -22.9, True),
+        (169.0, -22.3, True)]
+KNOCKED = [(167.5, -11.7, True), (168.0, 15.2, True), (168.5, 32.4, True), (170.5, 36.8, False)]
+
+
+def test_judge_reads_the_approach():
+    r = judge(Y56_5)
+    assert r['clean_to'] == 173.5 and not r['knocked']
+    assert judge(Y55_5)['clean_to'] == 168.0 and judge(Y55_5)['drag'] > 0     # early + wall
+    assert judge(Z8_5)['drag'] < -15                                          # pressed down: Z high
+    assert judge(KNOCKED)['knocked']
+
+
+def test_band_centre_is_the_middle_of_the_deep_ones():
+    rows = {55.5: judge(Y55_5), 56.0: judge(Y56_5), 56.5: judge(Y56_5), 57.0: judge(Y56_5),
+            57.5: judge(Y57_5), 58.0: judge(KNOCKED)}
+    assert band_centre(rows) == 56.5
+    assert band_centre({55.5: judge(KNOCKED)}) is None
+
+
+def test_lock_x_is_the_deepest_under_70g_near_the_onset():
+    assert lock_x_from(Y56_5) == 174.0          # 60 g at 174, under 70: where holder 42 locked
+    rows = [(174.0, 7.2, True), (174.5, 26.8, True), (175.0, -19.1, True), (175.5, -90.0, True)]
+    assert lock_x_from(rows) == 175.0
+    assert better(judge(Y56_5), judge(Y55_5)) and not better(judge(Y55_5), judge(Y56_5))
+
+
+class SimHolder(DockIO):
+    '''One holder, its tool and the head, with the force shapes of 2026-11-08.'''
+
+    def __init__(self, y=56.5, z=8.05, lock_x=174.0, pogo=False, zc_ok=(7.95, 8.25)):
+        self.true = (y, z, lock_x)
+        self.pogo, self.zc_ok = pogo, zc_ok
+        self.pos = [0.0, 0.0, 9.2]
+        self.tare_g, self.on_head, self.grabbed, self.locked = 0.0, False, False, False
+        self.ran, self.said = [], []
+        self.knock = False
+
+    # the force the cell reads, + = nose pushed up
+    def _raw(self):
+        x, y, z = self.pos
+        ty, tz, lx = self.true
+        if self.on_head:
+            g = -30.0
+            if x > lx - 9:
+                lo, hi = self.zc_ok
+                g += 60 if lo <= z <= hi else (200 if z < lo else -200)
+            return g
+        if x < lx - 8:
+            return 0.0
+        if abs(y - ty) > 0.8:
+            return 90.0 * (x - (lx - 8))          # early wall
+        if z < tz - 0.1:                    # low: a + wall, the earlier the lower (42: Z7.9 at 173, Z7.5 at 170.5)
+            start = lx - 1 - 10 * (tz - z)
+            return 100.0 * (x - start) if x > start else 0.0
+        face = 0.0 if x <= lx - 0.5 else -60.0 * (x - (lx - 0.5)) / 0.5 - (40.0 if self.pogo and x >= lx else 0.0)
+        if z > tz + 0.1:
+            return -15.0 - 50 * (z - tz) + face             # pressed down all the way, then the face
+        return face
+
+    def move(self, x=None, y=None, z=None, speed=50.0):
+        for i, v in enumerate((x, y, z)):
+            if v is not None:
+                self.pos[i] = v
+        if self.grabbed and not self.on_head and self.pos[0] < self.true[2] - 2:
+            self.on_head = True             # the grab pulled it out
+
+    def position(self):
+        return list(self.pos)
+
+    def wait(self):
+        pass
+
+    def pause(self, seconds):
+        pass
+
+    def grams(self, seconds=0.06):
+        return self._raw() - self.tare_g
+
+    def tare(self):
+        self.tare_g = self._raw()
+        return '1'
+
+    def tool_kind(self):
+        return 'passive' if self.pogo else 'none'
+
+    def in_holder(self, tool):
+        x, lx = self.pos[0], self.true[2]
+        if self.on_head:
+            return x >= lx - 1.0
+        return not (self.knock and abs(self.pos[1] - self.true[0]) > 1.2)
+
+    def run(self, script):
+        self.ran.append(script)
+        x, lx = self.pos[0], self.true[2]
+        if script == 'K_LOCK' and abs(x - lx) <= 0.6 and abs(self.pos[1] - self.true[0]) <= 0.8:
+            self.grabbed = True
+        if script.startswith('K_UNLOCK') and self.on_head and x >= lx - 1.0:
+            self.on_head, self.grabbed = False, False
+        if script in ('G28 X', 'G28 Y'):
+            self.pos[0 if script.endswith('X') else 1] = 0.0
+
+    def say(self, msg):
+        self.said.append(msg)
+
+
+H42 = Holder(42, 125.0, 56.5, 8.05, 49.0, 8.05)
+
+
+def test_pick_slotted_locks_twice_second_in_the_air():
+    sim = SimHolder()
+    r = Docking(sim).pick(Holder(**{**H42.__dict__}))
+    assert r['second'] == 'air' and r['carried_g'] <= -CARRIED_MIN
+    assert sim.ran.count('K_UNLOCK') == 2 and sim.ran.count('K_LOCK') == 2
+    i = sim.ran.index('TOOL_CHANGE_PHASE PHASE=leave')
+    assert sim.ran[i + 1:] == ['K_LOCK']                      # lock 2 after leaving
+
+
+def test_pick_pogo_locks_twice_in_the_holder():
+    sim = SimHolder(pogo=True)
+    r = Docking(sim).pick(Holder(**{**H42.__dict__}))
+    assert r['kind'] == 'passive' and r['second'] == 'holder'
+    i = sim.ran.index('TOOL_CHANGE_PHASE PHASE=leave')
+    assert sim.ran[:i].count('K_LOCK') == 2
+
+
+def test_pick_off_in_y_stops_backs_out_and_homes():
+    sim = SimHolder(y=58.5)
+    try:
+        Docking(sim).pick(Holder(**{**H42.__dict__}))
+        assert False
+    except DockError as e:
+        assert 'homed' in str(e)
+    assert 'G28 X' in sim.ran and 'G28 Y' in sim.ran and 'K_LOCK' not in sim.ran
+
+
+def test_return_steps_to_the_switch_then_unlocks_twice():
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    r = d.put_back(Holder(**{**H42.__dict__}))
+    assert r['switch_x'] == 173.0 and not sim.on_head
+    assert sim.ran[-3:-1] == ['K_UNLOCK IN_HOLDER=1', 'K_UNLOCK IN_HOLDER=1']
+
+
+def test_return_at_a_wrong_carried_z_raises_with_the_tool_on():
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    try:
+        d.put_back(Holder(**{**H42.__dict__, 'zc': 7.5}))
+        assert False
+    except DockError:
+        assert sim.on_head and 'G28 X' in sim.ran
+
+
+def test_from_inside_the_dock_out_along_x_before_any_y_move():
+    sim = SimHolder()
+    sim.pos = [160.0, 20.0, 7.5]
+    moves = []
+    move = sim.move
+    sim.move = lambda x=None, y=None, z=None, speed=50.0: (moves.append((x, y, z)), move(x, y, z, speed))
+    Docking(sim)._to_holder(Holder(**{**H42.__dict__}), 8.05)
+    assert moves[0] == (125.0, None, None)
+    assert all(m[1] is None for m in moves[:2]) and sim.pos == [125.0, 56.5, 8.05]
+
+
+def test_calibrate_finds_the_holder_from_a_rough_guess():
+    sim = SimHolder(y=56.5, z=8.05, lock_x=174.0, zc_ok=(8.2, 8.5))
+    found = Docking(sim).calibrate(Holder(42, 125.0, 55.5, 8.45, 49.5, 8.45))
+    assert abs(found.y - 56.5) <= 0.5, found
+    assert abs(found.z - 8.05) <= 0.2, found
+    assert abs(found.lock_x - 174.0) <= 0.75, found
+    assert 8.2 <= found.zc <= 8.5 and not sim.on_head, found
+
+
+if __name__ == '__main__':
+    run_tests(globals())

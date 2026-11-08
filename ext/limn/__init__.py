@@ -41,6 +41,7 @@
 # leds.py      what the dock and UI LEDs show
 # drying.py    how long each known pen has been out of its cap
 # lit.py       LIT, the head's load cell: force, tare/arm/threshold, the force log
+# docking.py   tool pickup and return guarded by LIT's force, the two-stage lock, holder calibration
 import os
 import json
 import logging
@@ -60,11 +61,13 @@ from .i2c import Bus
 from .tool_holder import ToolHolder, parse_pins
 from .leds import ToolLeds, tool_buttons, CHANGE_PHASES
 from .drying import Drying
-from .lit import Lit
+from .lit import Lit, STREAM_HZ, LOG_HZ
+from .docking import Docking, DockIO, DockError, Holder, holder_dict
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
 STAGE_LEDS = ('ui_tool_', 'ui_icon', 'ui_progress')
 ACTIVITY_OF = {'LRT_CALIBRATE': 'calibrate', 'LRT_FSR_SURVEY': 'calibrate', 'LRT_PROBE_TOOL': 'probe',
+               'TOOL_HOLDER_CALIBRATE': 'calibrate',
                'LRT_MESH_CALIBRATE': 'mesh', 'LRT_MARK': 'mark'}
 
 LRT_CONF_VERSION = 'v2.0'
@@ -249,6 +252,18 @@ class Limn:
             ('LIT_LOG', self.cmd_LIT_LOG,
              "LIT_LOG [START=1|0] [NAME=]: every sample, with where the toolhead was, to "
              "logs/limn-cell/<NAME>.jsonl (100/s while it runs)"),
+            ('TOOL_PICK', self.cmd_TOOL_PICK,
+             "TOOL_PICK T=41 [PUSH=0.3] [SECOND=auto|holder|air]: take the tool out of its holder, guarded by "
+             "LIT: in along X, the nudge, lock 1 (the grab), lock 2 in the air or, a pogo tool, in the holder. "
+             "The motion of DOCK; the macro keeps the checks and variables"),
+            ('TOOL_RETURN', self.cmd_TOOL_RETURN,
+             "TOOL_RETURN T=41 [DEPTH=0.25]: put the carried tool back into its holder, guarded by LIT: in at "
+             "the carried Z until the holder's switch, DEPTH mm on, unlock, out. The motion of UNDOCK"),
+            ('TOOL_HOLDER_CALIBRATE', self.cmd_TOOL_HOLDER_CALIBRATE,
+             "TOOL_HOLDER_CALIBRATE T=41 [Y=] [Z=] [X=] [PROOF=1] [RESET=1]: find the holder's Y, Z, lock X "
+             "(X: a guess of it) and carried Z with the head's cell, from the given or current values within "
+             "~2 mm; the tool in its holder, none carried. PROOF=1 picks it up and puts it back. Saved as "
+             "dock_holders (over _DOCK_HOME's); RESET=1 drops this holder's"),
             ('TOOL_HOLDERS', self.cmd_TOOL_HOLDERS, "Show which tool holders have their tool"),
             ('TOOL_HOLDER_CHECK', self.cmd_TOOL_HOLDER_CHECK,
              "TOOL_HOLDER_CHECK T=41 EXPECT=occupied|empty [ARM=1]: stop unless the holder is so"),
@@ -1354,6 +1369,95 @@ class Limn:
         pos, speed = trapqs['toolhead'].get_trapq_position(mcu.estimated_print_time(eventtime))
         return None if pos is None else (pos[0], pos[1], pos[2], speed)
 
+    # Docking with LIT (docking.py)
+    def _holder_geometry(self, tool):
+        '''Holder `tool`: the saved calibration (dock_holders) over _DOCK_HOME's variables.'''
+        macro = self.printer.lookup_object('gcode_macro _DOCK_HOME', None)
+        v = macro.variables if macro else {}
+        p = f'tool_{tool}_'
+        if p + 'x' not in v:
+            raise DockError(f"no holder {tool} in _DOCK_HOME")
+        z = float(v[p + 'z'])
+        h = Holder(tool, float(v[p + 'x']), float(v[p + 'y']), z, float(v[p + 'dx']), float(v.get(p + 'zc', z)))
+        saved = (self._vars().get('dock_holders') or {}).get(str(tool))
+        if isinstance(saved, dict):
+            for k in ('x', 'y', 'z', 'dx', 'zc'):
+                if k in saved:
+                    setattr(h, k, float(saved[k]))
+        return h, isinstance(saved, dict)
+
+    def _docking(self, gcmd):
+        lit = self._lit(gcmd)
+        if self.manual:
+            raise gcmd.error("[Dock] a tool docked by hand is on the carriage: DOCK_CLEAR first")
+        toolhead = self.printer.lookup_object('toolhead')
+        if toolhead.get_status(self.reactor.monotonic())['homed_axes'] != 'xyz':
+            raise gcmd.error("[Dock] home first")
+        return Docking(_KlipperDockIO(self, gcmd, lit)), lit
+
+    def _dock_run(self, gcmd, fn):
+        '''Runs fn() with LIT at the log rate; a DockError becomes the command's error.'''
+        dock, lit = self._docking(gcmd)
+        if not lit.log:
+            lit.rate(LOG_HZ)
+        try:
+            return fn(dock)
+        except (DockError,) + ROUTINE_ERRORS as e:
+            raise gcmd.error(f"[Dock] {e}")
+        finally:
+            if not lit.log:
+                lit.rate(STREAM_HZ)
+
+    def cmd_TOOL_PICK(self, gcmd):
+        tool = gcmd.get_int('T')
+        push = gcmd.get_float('PUSH', 0.3, minval=0., maxval=1.)
+        second = gcmd.get('SECOND', 'auto').lower()
+        if second not in ('auto', 'holder', 'air'):
+            raise gcmd.error("[Dock] SECOND=auto|holder|air")
+        h, saved = self._holder_geometry(tool)
+        r = self._dock_run(gcmd, lambda d: d.pick(h, push=push, second=second))
+        gcmd.respond_info(f"[Dock] picked {tool} ({'calibrated' if saved else '_DOCK_HOME'}): tool {r['kind']}, "
+                          f"lock 2 in the {r['second']}, lock 1 at {r['lock1_g']:+.0f} g, carried "
+                          f"{r['carried_g']:+.0f} g, peak {r['peak_g']:.0f} g")
+
+    def cmd_TOOL_RETURN(self, gcmd):
+        tool = gcmd.get_int('T')
+        depth = gcmd.get_float('DEPTH', 0.25, minval=0., maxval=1.)
+        h, saved = self._holder_geometry(tool)
+        r = self._dock_run(gcmd, lambda d: d.put_back(h, depth=depth))
+        gcmd.respond_info(f"[Dock] returned {tool}: switch at X{r['switch_x']:g}, ride {r['ride_g']:.0f} g")
+
+    def cmd_TOOL_HOLDER_CALIBRATE(self, gcmd):
+        tool = gcmd.get_int('T')
+        saved = dict(self._vars().get('dock_holders') or {})
+        if gcmd.get_int('RESET', 0):
+            saved.pop(str(tool), None)
+            self._save_vars({'dock_holders': saved})
+            gcmd.respond_info(f"[Dock] {tool}: back to _DOCK_HOME's values")
+            return
+        if self._carried():
+            raise gcmd.error(f"[Dock] tool {self._carried()} is carried: UNDOCK first")
+        h, _ = self._holder_geometry(tool)
+        h.y = gcmd.get_float('Y', h.y)
+        h.z = h.zc = gcmd.get_float('Z', h.z)
+        h.dx = gcmd.get_float('X', h.lock_x) - h.x
+        proof = gcmd.get_int('PROOF', 1)
+        if self.holder and tool not in self.holder.sample():
+            raise gcmd.error(f"[Dock] holder {tool} is empty: its tool goes in first")
+        if self.holder:
+            self.holder.quiet(tool)     # in and out of the holder all along: ours
+        try:
+            found = self._dock_run(gcmd, lambda d: d.calibrate(h, proof=proof))
+        finally:
+            if self.holder:
+                self.holder.forget(tool)
+                self.holder.resync()
+        saved[str(tool)] = dict(holder_dict(found), at=time.strftime('%Y-%m-%d %H:%M'))
+        self._save_vars({'dock_holders': saved})
+        gcmd.respond_info(
+            f"[Dock] holder {tool}: Y{found.y:g} Z{found.z:g} lock X{found.lock_x:g} carried Z{found.zc:g} (saved). "
+            f"For limn.cfg: variable_tool_{tool}_y: {found.y:g} / _z: {found.z:g} / _dx: {found.dx:g} / _zc: {found.zc:g}")
+
     # Tool holder
     def _attach_holder(self, holder):
         self.holder = holder
@@ -2103,6 +2207,55 @@ class Limn:
             'leds': {k: v for k, v in self._led_states.items() if v},     # what the UI and dock LEDs show (leds.py)
             'lit': self.lit.status(eventtime) if self.lit else None,     # the head's load cell (lit.py)
         }
+
+
+class _KlipperDockIO(DockIO):
+    '''docking.py's machine: raw toolhead moves (no offsets, no mesh), LIT, the holders' switches.'''
+
+    def __init__(self, limn, gcmd, lit):
+        self.limn, self.gcmd, self.lit = limn, gcmd, lit
+        self.toolhead = limn.printer.lookup_object('toolhead')
+        self.reactor = limn.reactor
+
+    def move(self, x=None, y=None, z=None, speed=50.0):
+        self.toolhead.manual_move([None if v is None else float(v) for v in (x, y, z)], float(speed))
+
+    def position(self):
+        return list(self.toolhead.get_position()[:3])
+
+    def wait(self):
+        self.toolhead.wait_moves()
+
+    def pause(self, seconds):
+        self.reactor.pause(self.reactor.monotonic() + seconds)
+
+    def grams(self, seconds=0.06):
+        return self.lit.mean(seconds)
+
+    def tare(self):
+        return self.lit.tare()
+
+    def tool_kind(self):
+        try:
+            return self.lit.tool()[0]
+        except (TimeoutError, RuntimeError, ValueError) as e:
+            self.say(f"[Dock] LIT doesn't say the tool's ID ({e}): taken as slotted")
+            return 'none'
+
+    def in_holder(self, tool):
+        holder = self.limn.holder
+        if not holder:
+            return None
+        try:
+            return tool in holder.read()
+        except OSError:
+            return None
+
+    def run(self, script):
+        self.limn.gcode.run_script_from_command(script)
+
+    def say(self, msg):
+        self.gcmd.respond_info(msg)
 
 
 def load_config(config):

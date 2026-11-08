@@ -1,0 +1,366 @@
+# Limn - docking with the head's load cell: force-guarded moves into a holder, the two-stage lock
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# From the 2026-11-08 runs (notebooks/dock-cal): the empty head going into a holder reads the force
+# on LIT, + = the nose pushed up. Clean to the tool's face, then a wall. Off in Z: an early + wall
+# (low) or a steady - drag (high); off in Y: an early wall, or the tool lifted off its switch.
+#
+# Pickup: K open (twice: overdrive), in, the nudge, lock 1 = the grab. Then lock 2 turns the key on:
+# a slotted tool in the air (magnets seat it on the kinematics), a pogo tool (TOOL_ID to GND through
+# a resistor) still in the holder, leaning in, or the pogos twist it around the key. Return: in at
+# the carried Z until the holder's switch, a bit deeper, K open twice, out.
+#
+# Moves go to (holder x, holder y) at SAFE_Z first, then in and out along X only: the carried tool
+# reaches into the dock. A guard trip backs out along X and homes X and Y (a stall loses X steps).
+from dataclasses import dataclass, asdict
+
+SAFE_Z = 9.2
+TRAVEL, Z_SPEED, FAST_IN, CRAWL, NUDGE, LEAVE = 90.0, 10.0, 40.0, 10.0, 25.0, 33.0     # mm/s
+CRAWL_FROM = 8.0        # mm before the lock X: fast up to there, then guarded steps
+RETURN_FROM = 10.0      # the carried tool rides the holder's front lip from ~9 mm out
+CLEAN_G = 15.0          # |g| under this: nothing touching yet
+G_PER_MM = 20.0         # scoring an approach: 20 g of mean drag count as 1 mm less reach
+LOCK_G = 70.0           # calibration: lock at the deepest X under this,
+LOCK_PAST = 1.5         #   at most this far past where contact starts
+PICK_GUARD = 60.0       # g: stop going in (empty head)
+LOCK_GUARD = 120.0      #   the last step to the lock X (pogos push ~60)
+RETURN_GUARD = 170.0    #   carried: rides +40..+115, closes the switch at up to -160
+LEAN_G = 45.0           # pogo tool: lean in until the cell reads this, then lock 2
+LEAN_MAX = 0.5          #   mm past the lock X at most
+CARRIED_MIN = 12.0      # g a carried tool weighs at least (the test tool: ~30)
+UNLOCK_DEPTH = 0.25     # mm past where the switch closes, so the holder takes the tool back
+SETTLE = 0.08           # s after a step before reading the force
+SAMPLE = 0.06           # s of force averaged
+
+
+class DockError(RuntimeError):
+    pass
+
+
+@dataclass
+class Holder:
+    '''One holder: approach at (x, y), lock at x + dx, z empty, zc carried.'''
+    tool: int
+    x: float
+    y: float
+    z: float
+    dx: float
+    zc: float
+
+    @property
+    def lock_x(self):
+        return self.x + self.dx
+
+
+class DockIO:
+    '''What docking needs from the machine (the extension's, or a test's fake).'''
+
+    def move(self, x=None, y=None, z=None, speed=TRAVEL): raise NotImplementedError
+    def position(self): raise NotImplementedError                   # [x, y, z] commanded
+    def wait(self): raise NotImplementedError
+    def pause(self, seconds): raise NotImplementedError
+    def grams(self, seconds=SAMPLE): raise NotImplementedError      # mean force, None: no samples
+    def tare(self): raise NotImplementedError
+    def tool_kind(self): raise NotImplementedError                  # 'none' | 'passive' | 'id'
+    def in_holder(self, tool): raise NotImplementedError            # raw switch read, None: unreadable
+    def run(self, script): raise NotImplementedError                # G-code (K_LOCK, G28 X, ..)
+    def say(self, msg): raise NotImplementedError
+
+
+# -- reading a profile ----------------------------------------------------
+
+def judge(rows, clean_g=CLEAN_G):
+    '''rows [(x, g, in_holder)] of one approach (stopped at a guard or at its end) -> clean_to: the
+    last x before |g| reaches clean_g (None: touching from the start); drag: the mean of the first
+    contact (+ pushed up: Z low, - pressed down: Z high); knocked: the tool came off its switch;
+    score: how far it got less its mean drag (G_PER_MM), the higher the cleaner.'''
+    clean_to, i = None, 0
+    while i < len(rows) and abs(rows[i][1]) < clean_g:
+        clean_to = rows[i][0]
+        i += 1
+    contact = [g for _, g, _ in rows[i:i + 3]]
+    reach = rows[-1][0] if rows else float('-inf')
+    soft = sum(abs(g) for _, g, _ in rows[:-1]) / max(1, len(rows) - 1)
+    return {'clean_to': clean_to, 'drag': sum(contact) / len(contact) if contact else 0.0,
+            'knocked': any(not held for _, _, held in rows), 'peak': max((abs(g) for _, g, _ in rows), default=0.0),
+            'reach': reach, 'score': reach - soft / G_PER_MM}
+
+
+def lock_x_from(rows, lock_g=LOCK_G, past=LOCK_PAST, clean_g=CLEAN_G):
+    '''The lock X from a fine pass at the found (y, z): the deepest x still under lock_g,
+    at most `past` mm beyond where contact starts.'''
+    deepest = None
+    for x, g, _ in rows:
+        if abs(g) > lock_g:
+            break
+        deepest = x
+    onset = next((x for x, g, _ in rows if abs(g) >= clean_g), None)
+    if deepest is None:
+        return None
+    return min(deepest, onset + past) if onset is not None else deepest
+
+
+def band_centre(results, slack=1.0):
+    '''results {y: judge()} -> the middle of the run of Ys that score within slack of the best
+    one without knocking the tool. None when nothing went in.'''
+    ok = {y: r for y, r in results.items() if not r['knocked']}
+    if not ok:
+        return None
+    best = max(r['score'] for r in ok.values())
+    good = sorted(y for y, r in ok.items() if r['score'] >= best - slack)
+    top = max(good, key=lambda y: ok[y]['score'])
+    lo = hi = top                       # the run of good Ys around the best one
+    ys = sorted(results)
+    i = ys.index(top)
+    while i > 0 and ys[i - 1] in good:
+        i -= 1; lo = ys[i]
+    i = ys.index(top)
+    while i < len(ys) - 1 and ys[i + 1] in good:
+        i += 1; hi = ys[i]
+    return (lo + hi) / 2
+
+
+def better(a, b):
+    '''Is judge() a a cleaner approach than b (its score; a knocked tool never is).'''
+    if a['knocked']:
+        return False
+    return b is None or b['knocked'] or a['score'] > b['score']
+
+
+# -- the routines ---------------------------------------------------------
+
+class Docking:
+
+    def __init__(self, io: DockIO):
+        self.io = io
+
+    # moves
+    def _at(self, x, speed=CRAWL):
+        self.io.move(x=x, speed=speed)
+        self.io.wait()
+        self.io.pause(SETTLE)
+        g = self.io.grams()
+        if g is None:
+            raise DockError("LIT: no force samples")
+        return g
+
+    def _to_holder(self, h, z):
+        '''Up, over to the holder's approach point, down to z: Y moves only at X <= the holder's x
+        (deeper, the carried tool reaches into the dock: out along X first).'''
+        if self.io.position()[0] > h.x:
+            self.io.move(x=h.x, speed=LEAVE)
+        self.io.move(z=SAFE_Z, speed=Z_SPEED)
+        self.io.move(x=h.x, y=h.y, speed=TRAVEL)
+        self.io.move(z=z, speed=Z_SPEED)
+        self.io.wait()
+
+    def _out(self, h, home=False):
+        '''Back along X to the approach point; home X and Y when a stall may have lost steps.'''
+        self.io.move(x=h.x, speed=LEAVE)
+        if home:
+            self.io.move(z=SAFE_Z, speed=Z_SPEED)
+            self.io.wait()
+            self.io.run("G28 X")
+            self.io.run("G28 Y")
+        self.io.wait()
+
+    def _crawl(self, h, x_from, x_to, guard, base, until=None, step=0.5):
+        '''Guarded steps from x_from to x_to: [(x, g - base, in_holder)]. Stops at the guard
+        (backs out, homes, raises) or when until(rows) says so.'''
+        rows, x = [], x_from
+        while x < x_to - 1e-6:
+            x = round(min(x_to, x + (1.0 if x < x_to - 2 else step)), 3)
+            g = self._at(x) - base
+            rows.append((x, round(g, 1), self.io.in_holder(h.tool)))
+            if abs(g) > guard:
+                z = self.io.position()[2]
+                self._out(h, home=True)
+                raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} Y{h.y:g} Z{z:g}: out, X/Y homed")
+            if until and until(rows):
+                break
+        return rows
+
+    def unlock_open(self):
+        self.io.run("K_UNLOCK")
+        self.io.run("K_UNLOCK")
+
+    def pick(self, h, push=0.3, second='auto'):
+        '''Take the tool out of holder h. -> a summary dict.'''
+        io = self.io
+        self._to_holder(h, h.z)
+        self.unlock_open()
+        io.move(x=h.lock_x - CRAWL_FROM, speed=FAST_IN)
+        io.wait(); io.pause(SETTLE)
+        io.tare()
+        rows = self._crawl(h, h.lock_x - CRAWL_FROM, h.lock_x - 0.5, PICK_GUARD, 0.0)
+        rows += self._crawl(h, h.lock_x - 0.5, h.lock_x, LOCK_GUARD, 0.0)
+        # the grab: the macro's nudge, pushed in, lock 1
+        x0 = h.lock_x
+        for dx, dy, dz in ((-0.5, -0.5, 0.5), (0.5, 0.5, 0.0), (0.0, 0.0, -0.5)):
+            pos = io.position()
+            io.move(x=pos[0] + dx, y=pos[1] + dy, z=pos[2] + dz, speed=NUDGE)
+        io.move(x=x0 + push, speed=NUDGE)
+        io.wait()
+        io.run("K_LOCK")
+        g1 = self._at(x0)
+        kind = io.tool_kind()
+        pogo = kind != 'none'
+        where = 'holder' if second == 'holder' or (second == 'auto' and pogo) else 'air'
+        if where == 'holder':
+            x, g = x0, g1
+            while g > -LEAN_G and x < x0 + LEAN_MAX - 1e-6:
+                x = round(x + 0.1, 2)
+                g = self._at(x)
+                if abs(g) > LOCK_GUARD:
+                    break
+            io.run("K_LOCK")
+            self._at(x0)
+        io.run("TOOL_CHANGE_PHASE PHASE=leave")
+        io.move(x=h.x, speed=LEAVE)
+        io.wait()
+        if where == 'air':
+            io.run("K_LOCK")
+        io.pause(0.3)
+        carried = io.grams(0.3)
+        if carried is None or carried > -CARRIED_MIN:
+            raise DockError(f"holder {h.tool}: the tool is not on the head ({carried} g carried)")
+        return {'tool': h.tool, 'kind': kind, 'second': where, 'lock1_g': round(g1, 1),
+                'carried_g': round(carried, 1), 'peak_g': max(abs(r[1]) for r in rows) if rows else 0.0}
+
+    def put_back(self, h, depth=UNLOCK_DEPTH):
+        '''Return the carried tool to holder h. -> a summary dict.'''
+        io = self.io
+        self._to_holder(h, h.zc)
+        io.pause(0.2)
+        base = io.grams(0.2)
+        if base is None:
+            raise DockError("LIT: no force samples")
+        io.move(x=h.lock_x - RETURN_FROM, speed=FAST_IN)
+        io.wait()
+        rows = self._crawl(h, h.lock_x - RETURN_FROM, h.lock_x + 1.0, RETURN_GUARD, base,
+                           until=lambda rows: rows[-1][2], step=0.25)
+        if not rows or not rows[-1][2]:
+            self._out(h, home=True)
+            raise DockError(f"holder {h.tool}: its switch never closed (to X{h.lock_x + 1:g}): out, the tool still on")
+        switch_x = rows[-1][0]
+        if depth > 0 and abs(rows[-1][1]) < RETURN_GUARD - 30:
+            self._at(switch_x + depth)
+        io.run("K_UNLOCK IN_HOLDER=1")
+        io.run("K_UNLOCK IN_HOLDER=1")
+        io.run("TOOL_CHANGE_PHASE PHASE=leave")
+        io.move(x=h.x, speed=LEAVE)
+        io.wait()
+        return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows)}
+
+    # calibration
+    def profile(self, h, y, z, x_guess, span=(10.0, 2.5), guard=50.0, step=0.5):
+        '''Empty head in at (y, z), 0.5 mm steps around x_guess: judge() + the rows. Homes X/Y
+        after a stop (the guard, or the tool knocked off its switch).'''
+        io = self.io
+        p = Holder(h.tool, h.x, y, z, h.dx, h.zc)
+        self._to_holder(p, z)
+        io.move(x=x_guess - span[0], speed=FAST_IN)
+        io.wait(); io.pause(SETTLE)
+        io.tare()
+        rows, x = [], x_guess - span[0]
+        while x < x_guess + span[1] - 1e-6:
+            x = round(x + step, 3)
+            g = self._at(x)
+            held = io.in_holder(h.tool)
+            rows.append((x, round(g, 1), held is not False))
+            if abs(g) > guard or held is False:
+                break
+        stopped = bool(rows) and (abs(rows[-1][1]) > guard or not rows[-1][2])
+        self._out(p, home=stopped)
+        if stopped and io.in_holder(h.tool) is False:
+            io.pause(1.0)
+            if io.in_holder(h.tool) is False:
+                raise DockError(f"holder {h.tool}: the tool came off its seat at Y{y:g} Z{z:g}: put it back")
+        r = judge(rows)
+        r['rows'] = rows
+        return r
+
+    def calibrate(self, h, z_step_mm=0.2, y_span=1.0, proof=True):
+        '''Find Y, Z, the lock X and the carried Z of holder h from its current values (Y within
+        ~±2 mm, Z ~±0.6): coarse Y, Z, the Y band, a fine pass for the lock X, then a pickup and a
+        return (proof). The holder must have its tool, the head none. -> a Holder.'''
+        io = self.io
+        self.unlock_open()
+        x_guess = h.lock_x
+        def at(y, z, what):
+            r = self.profile(h, y, z, x_guess)
+            io.say(f"[Dock] {h.tool} {what} Y{y:.2f} Z{z:.2f}: to X{r['reach']:g}, score {r['score']:.2f}, "
+                   f"first contact {r['drag']:+.0f} g{', knocked' if r['knocked'] else ''}")
+            return r
+        # coarse Y at the given Z: the deepest of ±2 by 1
+        coarse = {}
+        for k in (0, -1, 1, -2, 2):
+            y = round(h.y + k, 3)
+            coarse[y] = at(y, h.z, 'Y')
+        y0 = h.y
+        for y, r in coarse.items():
+            if better(r, coarse[y0]):
+                y0 = y
+        # Z: climb toward the deepest clean approach; the first contact's sign says which way first
+        z, best = h.z, coarse[y0]
+        way, step, tried = (1 if best['drag'] > 0 else -1), z_step_mm, {z}
+        while step >= 0.1 - 1e-9:
+            cand = round(z + way * step, 3)
+            r = at(y0, cand, 'Z') if cand not in tried else None
+            tried.add(cand)
+            if r is not None and better(r, best):
+                z, best = cand, r
+            elif round(z - way * step, 3) not in tried:
+                way = -way
+            else:
+                step /= 2
+        if best['knocked'] or best['reach'] < x_guess - 6:
+            raise DockError(f"holder {h.tool}: nothing goes in around Y{h.y:g} Z{h.z:g}: measure it again")
+        # Y: the band that goes in as deep, its middle
+        results = {y0: best}
+        n = int(round(y_span / 0.5))
+        for k in sorted(range(-n, n + 1), key=abs):
+            y = round(y0 + 0.5 * k, 3)
+            if y not in results:
+                results[y] = at(y, z, 'band')
+        y = band_centre(results)
+        if y is None:
+            raise DockError(f"holder {h.tool}: no Y goes in around Y{h.y:g}")
+        # the lock X: a fine last pass at (y, z)
+        r = self.profile(h, y, z, x_guess, span=(4.0, 3.0), guard=LOCK_G + 20, step=0.25)
+        lock_x = lock_x_from(r['rows'])
+        if lock_x is None:
+            raise DockError(f"holder {h.tool}: no lock X at Y{y:g} Z{z:g}")
+        found = Holder(h.tool, h.x, y, z, round(lock_x - h.x, 2), z)
+        io.say(f"[Dock] {h.tool}: Y{y:g} Z{z:g} lock X{lock_x:g}")
+        if proof:
+            found.zc = self.prove(found)
+        return found
+
+    def prove(self, h, tries=(0.0, 0.2, 0.4, -0.2)):
+        '''A pickup (0.5 deeper once if the grab misses) and a return; the carried Z from the first
+        return that closes the switch.'''
+        try:
+            self.pick(h)
+        except DockError as e:
+            if 'not on the head' not in str(e) or self.io.in_holder(h.tool) is False:
+                raise
+            self.io.say(f"[Dock] {h.tool}: {e}; again 0.5 deeper")
+            h.dx = round(h.dx + 0.5, 2)
+            self.unlock_open()
+            self.pick(h)
+        for dz in tries:
+            p = Holder(h.tool, h.x, h.y, h.z, h.dx, round(h.z + dz, 3))
+            try:
+                r = self.put_back(p)
+                self.io.say(f"[Dock] {h.tool}: back at Z{p.zc:g}, switch X{r['switch_x']:g}, ride {r['ride_g']:.0f} g")
+                return p.zc
+            except DockError as e:
+                self.io.say(f"[Dock] {h.tool}: return at Z{p.zc:g}: {e}")
+        raise DockError(f"holder {h.tool}: no return Z worked, the tool is still on the head")
+
+
+def holder_dict(h):
+    return {k: v for k, v in asdict(h).items() if k != 'tool'}
