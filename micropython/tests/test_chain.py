@@ -476,6 +476,8 @@ def lit():
         check('lit: i2c() reads through the Qwiic port', got == {'id': '7', 'ok': True, 'data': ['0f80']})
         got = board.command('i2c(8,99,r1)', 'i2c')
         check('lit: i2c() to nobody answers ok false', got['id'] == '8' and got['ok'] is False)
+        got = board.command('i2c(11,32,t250000,w12,r2)', 'i2c')
+        check('lit: i2c() with its own timeout', got == {'id': '11', 'ok': True, 'data': ['0f80']})
         got = board.command('i2c(9,36,w00,r1)', 'i2c')
         check('lit: a device timing out answers ok false', got['id'] == '9' and got['ok'] is False)
         got = board.command('i2c(10,32,w12,r2)', 'i2c')

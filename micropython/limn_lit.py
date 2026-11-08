@@ -201,10 +201,15 @@ I2C_SPEC = NODE.get('i2c')
 qwiic = None
 
 
-def qwiic_open():
-    global qwiic
+QWIIC_TIMEOUT = I2C_SPEC.get('timeout_us', 25000) if I2C_SPEC else 0
+_qwiic_timeout = None
+
+
+def qwiic_open(timeout=None):
+    global qwiic, _qwiic_timeout
+    _qwiic_timeout = timeout or QWIIC_TIMEOUT
     qwiic = I2C(I2C_SPEC['id'], sda=Pin(I2C_SPEC['sda']), scl=Pin(I2C_SPEC['scl']),
-                freq=I2C_SPEC.get('freq', 100000), timeout=I2C_SPEC.get('timeout_us', 25000))
+                freq=I2C_SPEC.get('freq', 100000), timeout=_qwiic_timeout)
 
 
 def qwiic_lines():
@@ -646,13 +651,19 @@ def parse(cmd):
     return cmd[:i].decode(), [a.strip() for a in inner.split(',')] if inner else []
 
 # The host's I2C, one transaction per command (like Linux's I2C_RDWR): i2c(id,addr,part,..), each
-# part w<hex> to write or r<n> to read, repeated starts between them. -> an `i2c` line: id, ok, and
-# the hex of each read or the error.
+# part w<hex> to write or r<n> to read, repeated starts between them; a first part t<us> sets the
+# timeout for this one (a PN532 stretches the clock while it wakes: cut off mid-byte, it holds the
+# bus). -> an `i2c` line: id, ok, and the hex of each read or the error.
 def i2c_transfer(args):
     rid, addr, parts = args[0], int(args[1]), args[2:]
     if qwiic is None:
         host('i2c', {'id': rid, 'ok': False, 'error': 'no i2c in the node'})
         return
+    timeout = QWIIC_TIMEOUT
+    if parts and parts[0][0] == 't':
+        timeout, parts = int(parts[0][1:]), parts[1:]
+    if timeout != _qwiic_timeout:
+        qwiic_open(timeout)
     out = []
     try:
         for i, part in enumerate(parts):

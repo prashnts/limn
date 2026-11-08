@@ -1447,7 +1447,7 @@ class Limn:
             lit.rate(LOG_HZ)
         try:
             return fn(dock)
-        except (DockError,) + ROUTINE_ERRORS as e:
+        except (DockError, OSError) + ROUTINE_ERRORS as e:
             raise gcmd.error(f"[Dock] {e}")
         finally:
             if not lit.log:
@@ -1487,16 +1487,23 @@ class Limn:
         h.z = h.zc = gcmd.get_float('Z', h.z)
         h.dx = gcmd.get_float('X', h.lock_x) - h.x
         proof = gcmd.get_int('PROOF', 1)
-        if self.holder and tool not in self.holder.sample():
-            raise gcmd.error(f"[Dock] holder {tool} is empty: its tool goes in first")
         if self.holder:
+            try:
+                occupied = self.holder.sample()
+            except (OSError, RuntimeError) as e:
+                raise gcmd.error(f"[Dock] can't read the holders: {e}")
+            if tool not in occupied:
+                raise gcmd.error(f"[Dock] holder {tool} is empty: its tool goes in first")
             self.holder.quiet(tool)     # in and out of the holder all along: ours
         try:
             found = self._dock_run(gcmd, lambda d: d.calibrate(h, proof=proof))
         finally:
             if self.holder:
                 self.holder.forget(tool)
-                self.holder.resync()
+                try:
+                    self.holder.resync()
+                except (OSError, RuntimeError):
+                    pass
         saved[str(tool)] = dict(holder_dict(found), at=time.strftime('%Y-%m-%d %H:%M'))
         self._save_vars({'dock_holders': saved})
         gcmd.respond_info(

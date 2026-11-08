@@ -140,9 +140,10 @@ class Lit:
         if isinstance(data, dict) and 'id' in data:
             self.i2c_replies[str(data['id'])] = data
 
-    def i2c(self, addr, *parts, timeout=REPLY_TIMEOUT):
+    def i2c(self, addr, *parts, timeout=REPLY_TIMEOUT, bus_timeout_us=None):
         '''One I2C transaction on LIT's Qwiic port, as i2c.Bus.transfer: each part bytes to write
-        or a count to read -> [bytes read]. Raises OSError (the bus or LIT not answering).'''
+        or a count to read -> [bytes read]. bus_timeout_us: LIT's I2C timeout for this one (None:
+        its default). Raises OSError (the bus or LIT not answering).'''
         if not self.link.connected:
             raise OSError("LIT: not connected")
         end = self.reactor.monotonic() + timeout
@@ -155,7 +156,8 @@ class Lit:
         try:
             self._i2c_id = self._i2c_id % 9999 + 1
             rid = str(self._i2c_id)
-            cmd = [rid, str(addr)] + [f'r{p}' if isinstance(p, int) else 'w' + bytes(p).hex() for p in parts]
+            cmd = [rid, str(addr)] + ([f't{int(bus_timeout_us)}'] if bus_timeout_us else []) \
+                + [f'r{p}' if isinstance(p, int) else 'w' + bytes(p).hex() for p in parts]
             self.link.send(f"i2c({','.join(cmd)})")
             while rid not in self.i2c_replies:
                 now = self.reactor.monotonic()
@@ -256,11 +258,17 @@ class Lit:
         }
 
 
+# LIT's I2C timeout per device, µs: the PN532 stretches the clock while it wakes; cut off mid-byte
+# by the default 25 ms it held the bus until a power cycle (2026-11-08, twice at startup).
+SLOW_DEVICES = {0x24: 250000}
+
+
 class LitBus:
     '''LIT's Qwiic port as an i2c.Bus: the holders' MCP23017 and the PN532 work over it unchanged.'''
 
-    def __init__(self, lit):
+    def __init__(self, lit, slow=None):
         self.lit = lit
+        self.slow = SLOW_DEVICES if slow is None else slow
 
     def open(self):
         pass
@@ -269,7 +277,7 @@ class LitBus:
         pass
 
     def transfer(self, addr, *parts):
-        return self.lit.i2c(addr, *parts)
+        return self.lit.i2c(addr, *parts, bus_timeout_us=self.slow.get(addr))
 
 
 # The Modulino buzzer on the Qwiic port: 8 bytes, the frequency and the length in ms (uint32, LE)

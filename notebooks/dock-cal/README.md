@@ -87,3 +87,18 @@ TOOL_PICK / TOOL_RETURN are DOCK's / UNDOCK's moves when `_DOCK_HOME` engine is 
 (TOOL_HOLDER_CALIBRATE): coarse Y ±2, Z climb, Y band ±1, a 0.25 pass for the lock X (deepest
 ≤ 70 g, ≤ 1.5 past contact), a pickup + return for the carried Z; saved as `dock_holders`.
 An approach scores reach − mean|g|/20 (holder 42: Z8.05 > Z8.5 > Y55.5).
+
+## First DOCK / UNDOCK by the extension (holder 45, slotted test tool)
+
+![dock-45](dock-45.png)
+
+`plot_dock.py`. DOCK 40 s: travel 3.7, K open x2 8.8 (unknown after a restart; skipped after an
+UNDOCK), in + 7 guarded steps 5.0 (0.4 s each: the holder read over LIT), grab + ID 4.3, out 1.7,
+lock 2 in the air 4.8, tag read 4.4, G28 7.4. UNDOCK 21 s.
+Key points of holder 45: empty head clean to X171; carried, the lip ride starts at X162 (+70 g
+rel.), +93 at 172-174, switch at 175; carried weight -20 g (-30 in the morning).
+Toward speed (user): unguarded moves, the force read at a few key points per holder (from such a
+graph, once); probe lines later; return = into the switch and unlock (the magnets pull the tool
+home), done; G28 after pickup kept for now (HOME=0 later, once steps aren't lost).
+Calibration passes skipped an X step at each 50 g wall (user heard it): 40 g guard, re-home after
+any contact > 25 g.

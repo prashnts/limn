@@ -63,6 +63,13 @@ def test_i2c_over_lit_runs_the_mcp23017_driver():
     assert MCP23017(LitBus(lit), 0x20).read() == 0x800f
 
 
+def test_the_pn532_gets_a_long_bus_timeout_the_holders_not():
+    reactor, lit, _ = connected_lit({'i2c(1,36,t250000,r1)': i2c_reply('1', ['01']),
+                                     'i2c(2,32,w12,r2)': i2c_reply('2', ['0000'])})
+    bus = LitBus(lit)
+    assert bus.transfer(0x24, 1) == [b'\x01'] and bus.transfer(0x20, b'\x12', 2) == [b'\x00\x00']
+
+
 def test_i2c_error_and_silence_are_oserrors():
     reactor, lit, _ = connected_lit({'i2c(1,36,r1)': i2c_reply('1', error='OSError(5,)')})
     for _ in range(2):              # the bus error, then no reply at all
