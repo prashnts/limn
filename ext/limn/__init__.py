@@ -262,7 +262,7 @@ class Limn:
              "LIT_LOG [START=1|0] [NAME=]: every sample, with where the toolhead was, to "
              "logs/limn-cell/<NAME>.jsonl (100/s while it runs)"),
             ('LIT_TONE', self.cmd_LIT_TONE,
-             "LIT_TONE [F=2000] [MS=100]: the Modulino buzzer on LIT's Qwiic port plays F Hz for MS ms (M300 uses it)"),
+             "LIT_TONE [F=2000] [MS=100] [GAP=0]: the Modulino buzzer on LIT's Qwiic port plays F Hz for MS ms, then GAP ms of silence, timed on the motion queue (M300 uses it)"),
             ('LIT_QWIIC_SCAN', self.cmd_LIT_QWIIC_SCAN,
              "LIT_QWIIC_SCAN: the addresses on LIT's Qwiic port (0x20 holders, 0x24 tag reader, 0x1e buzzer)"),
             ('TOOL_PICK', self.cmd_TOOL_PICK,
@@ -1383,10 +1383,22 @@ class Limn:
         return None if pos is None else (pos[0], pos[1], pos[2], speed)
 
     def cmd_LIT_TONE(self, gcmd):
-        '''Never an error: beeps run inside the routines (M300 from the _BUZZ_ macros).'''
+        '''On the motion queue's clock, as the old PWM beeper was: the tone starts when the moves
+        queued before it are done, and its MS + GAP are a dwell in the queue (M300's G4), so a
+        melody's notes follow each other. Never an error: beeps run inside the routines.'''
         freq = gcmd.get_float('F', 2000., minval=0.)
         ms = gcmd.get_int('MS', 100, minval=0, maxval=10000)
-        if not self.lit or not self.lit.connect():
+        gap = gcmd.get_int('GAP', 0, minval=0, maxval=10000)
+        toolhead = self.printer.lookup_object('toolhead')
+        mcu = self.printer.lookup_object('mcu')
+        now = self.reactor.monotonic()
+        start = now + max(0., toolhead.get_last_move_time() - mcu.estimated_print_time(now))
+        toolhead.dwell((ms + gap) / 1000.)
+        if freq > 0 and ms > 0 and self.lit:
+            self.reactor.register_callback(lambda e: self._play(freq, ms), start)
+
+    def _play(self, freq, ms):
+        if not self.lit.connect():
             return
         try:
             tone(self.lit, freq, ms, self.buzzer_address)
