@@ -2251,6 +2251,14 @@ class _KlipperDockIO(DockIO):
         except OSError:
             return None
 
+    def k_unlocks(self):
+        macro = self.limn.printer.lookup_object('gcode_macro _K_STATE', None)
+        try:
+            n = int(macro.variables.get('unlocks', -1)) if macro else -1
+        except (TypeError, ValueError):
+            n = -1
+        return None if n < 0 else n
+
     def run(self, script):
         self.limn.gcode.run_script_from_command(script)
 

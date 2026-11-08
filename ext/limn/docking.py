@@ -17,8 +17,9 @@
 from dataclasses import dataclass, asdict
 
 SAFE_Z = 9.2
-TRAVEL, Z_SPEED, FAST_IN, CRAWL, NUDGE, LEAVE = 90.0, 10.0, 40.0, 10.0, 25.0, 33.0     # mm/s
-CRAWL_FROM = 8.0        # mm before the lock X: fast up to there, then guarded steps
+TRAVEL, Z_SPEED, FAST_IN, CRAWL, NUDGE, LEAVE = 120.0, 15.0, 40.0, 10.0, 25.0, 40.0    # mm/s
+CRAWL_FROM = 3.0        # mm before the lock X: fast up to there, then guarded steps (a calibrated
+                        #   holder is clean to ~1 mm out; calibration's own passes start 10 out)
 RETURN_FROM = 10.0      # the carried tool rides the holder's front lip from ~9 mm out
 CLEAN_G = 15.0          # |g| under this: nothing touching yet
 G_PER_MM = 20.0         # scoring an approach: 20 g of mean drag count as 1 mm less reach
@@ -31,8 +32,8 @@ LEAN_G = 45.0           # pogo tool: lean in until the cell reads this, then loc
 LEAN_MAX = 0.5          #   mm past the lock X at most
 CARRIED_MIN = 12.0      # g a carried tool weighs at least (the test tool: ~30)
 UNLOCK_DEPTH = 0.25     # mm past where the switch closes, so the holder takes the tool back
-SETTLE = 0.08           # s after a step before reading the force
-SAMPLE = 0.06           # s of force averaged
+SETTLE = 0.05           # s after a step before reading the force
+SAMPLE = 0.04           # s of force averaged (4 samples at 100/s)
 
 
 class DockError(RuntimeError):
@@ -65,6 +66,7 @@ class DockIO:
     def tare(self): raise NotImplementedError
     def tool_kind(self): raise NotImplementedError                  # 'none' | 'passive' | 'id'
     def in_holder(self, tool): raise NotImplementedError            # raw switch read, None: unreadable
+    def k_unlocks(self): raise NotImplementedError                  # K_UNLOCKs since the last K_LOCK, None: unknown
     def run(self, script): raise NotImplementedError                # G-code (K_LOCK, G28 X, ..)
     def say(self, msg): raise NotImplementedError
 
@@ -183,8 +185,10 @@ class Docking:
         return rows
 
     def unlock_open(self):
-        self.io.run("K_UNLOCK")
-        self.io.run("K_UNLOCK")
+        '''K open, overdriven: two K_UNLOCKs since the last K_LOCK (a return leaves it so).'''
+        done = self.io.k_unlocks() or 0
+        for _ in range(max(0, 2 - done)):
+            self.io.run("K_UNLOCK")
 
     def pick(self, h, push=0.3, second='auto'):
         '''Take the tool out of holder h. -> a summary dict.'''
@@ -222,8 +226,8 @@ class Docking:
         io.wait()
         if where == 'air':
             io.run("K_LOCK")
-        io.pause(0.3)
-        carried = io.grams(0.3)
+        io.pause(0.15)
+        carried = io.grams(0.2)
         if carried is None or carried > -CARRIED_MIN:
             raise DockError(f"holder {h.tool}: the tool is not on the head ({carried} g carried)")
         return {'tool': h.tool, 'kind': kind, 'second': where, 'lock1_g': round(g1, 1),

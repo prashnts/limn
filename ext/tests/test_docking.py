@@ -47,6 +47,7 @@ class SimHolder(DockIO):
         self.tare_g, self.on_head, self.grabbed, self.locked = 0.0, False, False, False
         self.ran, self.said = [], []
         self.knock = False
+        self.unlocks = None
 
     # the force the cell reads, + = nose pushed up
     def _raw(self):
@@ -104,6 +105,10 @@ class SimHolder(DockIO):
 
     def run(self, script):
         self.ran.append(script)
+        if script.startswith('K_UNLOCK'):
+            self.unlocks = min(2, (self.unlocks or 0) + 1)
+        elif script == 'K_LOCK':
+            self.unlocks = 0
         x, lx = self.pos[0], self.true[2]
         if script == 'K_LOCK' and abs(x - lx) <= 0.6 and abs(self.pos[1] - self.true[0]) <= 0.8:
             self.grabbed = True
@@ -114,6 +119,9 @@ class SimHolder(DockIO):
 
     def say(self, msg):
         self.said.append(msg)
+
+    def k_unlocks(self):
+        return self.unlocks
 
 
 H42 = Holder(42, 125.0, 56.5, 8.05, 49.0, 8.05)
@@ -144,6 +152,16 @@ def test_pick_off_in_y_stops_backs_out_and_homes():
     except DockError as e:
         assert 'homed' in str(e)
     assert 'G28 X' in sim.ran and 'G28 Y' in sim.ran and 'K_LOCK' not in sim.ran
+
+
+def test_a_pickup_after_a_return_does_not_unlock_again():
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    d.put_back(Holder(**{**H42.__dict__}))
+    n = len(sim.ran)
+    d.pick(Holder(**{**H42.__dict__}))
+    assert 'K_UNLOCK' not in sim.ran[n:] and sim.ran[n:].count('K_LOCK') == 2
 
 
 def test_return_steps_to_the_switch_then_unlocks_twice():
