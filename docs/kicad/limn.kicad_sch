@@ -21,7 +21,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "ff8ce735-75ab-481c-9aa6-2b523a7034fd")
+		(uuid "3b1d7570-bc9f-4b1b-b4f1-e4ad3cdcd3a8")
 	)
 	(text "Open a block for its sheet. Sheets meet through global labels and named power rails.\nSolid boxes: one board or assembly. Dashed: planned, or going (its parts DNP). Wires turn at 45 degrees.\nGathered from the code and docs (2026-10-16): notebooks/pinout.md, micropython/nodes, klipper/*.cfg,\nprojects/limn/content/electronics.md, docs/block-diagrams.md, docs/load-cell.md. Missing details: marked \"to fill in\"."
 		(exclude_from_sim no)
@@ -32,7 +32,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "e5bda4e6-9a3c-46ce-b09d-98581243d073")
+		(uuid "32d35c40-fc8b-4002-bb4d-6a6e784e26a9")
 	)
 	(rectangle
 		(start 17.78 40.64)
@@ -45,7 +45,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "6b53741c-6f9a-4664-ad7a-33f0cf7d60f4")
+		(uuid "66b384ed-e3b1-40b5-b686-be6268530a7b")
 	)
 	(text "Supply"
 		(exclude_from_sim no)
@@ -57,7 +57,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "474b093f-db04-40e6-a7b0-ce4f2c91930b")
+		(uuid "4fdf761f-18bc-4c7b-be89-9f8406c60a4c")
 	)
 	(rectangle
 		(start 17.78 99.06)
@@ -70,7 +70,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "00b594d0-b21f-4d42-a5fc-65d96ca85886")
+		(uuid "7b322d46-ef0e-4438-a06f-19f5b46cffc9")
 	)
 	(text "At the back"
 		(exclude_from_sim no)
@@ -82,7 +82,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "f7aab59b-6365-402d-a4c8-1b2c94ec991d")
+		(uuid "7df6c191-c2a2-47e6-a0ce-b2378802dbe0")
 	)
 	(rectangle
 		(start 104.14 40.64)
@@ -95,7 +95,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "a7efa866-a3d9-47f8-b44b-a800e38d0341")
+		(uuid "44ddeebf-39ed-4792-82ce-edf5484cd473")
 	)
 	(text "Host"
 		(exclude_from_sim no)
@@ -107,7 +107,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "5986f37c-71ba-4d5c-96d4-d36cad61e063")
+		(uuid "1955565b-522f-4311-8ed5-155acccb5e82")
 	)
 	(rectangle
 		(start 104.14 99.06)
@@ -120,7 +120,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "305bdb36-354a-4f56-8a0f-5c2062092721")
+		(uuid "b02d043a-aa5c-4e78-986a-1fafe7aea904")
 	)
 	(text "Motion and the toolhead"
 		(exclude_from_sim no)
@@ -132,7 +132,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "d992e78a-b6b4-47c5-9542-b1c6f7a5ef41")
+		(uuid "318a0eb9-0aca-4f50-81d6-f5fa8b9ec931")
 	)
 	(rectangle
 		(start 180.34 40.64)
@@ -145,7 +145,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "9002e2ad-0191-4ed2-82d3-72ef467312f4")
+		(uuid "5baf1189-0f80-41dc-90a4-eae948afba38")
 	)
 	(text "Docks"
 		(exclude_from_sim no)
@@ -157,7 +157,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "fd9aeaac-d5ec-4dbb-8083-1a9d708b9cc3")
+		(uuid "30a12488-8f3e-4952-b8ab-909120cb219d")
 	)
 	(rectangle
 		(start 256.54 99.06)
@@ -170,7 +170,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "3c0d0583-2e72-49bb-b901-627b3511a8b3")
+		(uuid "fc878e9c-7bda-4c2d-a26e-97a189a20895")
 	)
 	(text "Beds"
 		(exclude_from_sim no)
@@ -182,9 +182,9 @@
 			)
 			(justify left top)
 		)
-		(uuid "e2cb7da4-ccd4-4813-bc47-179c752c6fa2")
+		(uuid "562b0a32-1d8d-41fb-9ae2-ad529e91eaaa")
 	)
-	(text "USB-C PD charger: 12 V (motion,\nswitched), 9 V (the 5 V bucks),\nthe Pi's port. Rails: +12V,\n+7V5_ZK, +9V, +5V_LED, +5V_TOOL."
+	(text "Nexode 100W: C1 12 V (motion,\nswitched), C2 the Pi, C3 =\n+5V_AUX, A never. No bucks.\nRails: +12V, +5V_AUX, +5V_LOAD."
 		(exclude_from_sim no)
 		(at 27.94 53.34 0)
 		(effects
@@ -193,9 +193,9 @@
 			)
 			(justify left top)
 		)
-		(uuid "71e3ead9-5707-4e4d-867f-46a552ca61d5")
+		(uuid "6a486c74-8ee6-4e3c-9b3c-e794cc6060f9")
 	)
-	(text "Pi 4: the cameras, the hub\nboard (the MCUs, the tool),\nI2C1 to the tool dock."
+	(text "Pi 4: the overhead camera, the\nhub on LIT (data), the Unicorn\nHAT HD, I2C1 to the MPU9250."
 		(exclude_from_sim no)
 		(at 116.84 53.34 0)
 		(effects
@@ -204,7 +204,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "b1c07d5d-3220-4b9a-9b5a-a190aeaaf32a")
+		(uuid "661595cd-b17c-4379-ac9d-326f7d98aabc")
 	)
 	(text "Melzi v2.0: motors A, B, Z, K,\nthe endstops, the EXT header,\nthe probe pin (PROBE_A4)."
 		(exclude_from_sim no)
@@ -215,7 +215,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "01c46260-3925-4290-9608-6d5b369778bf")
+		(uuid "5385e3eb-4954-4581-99d4-01fe6461c890")
 	)
 	(text "The toolchanger PCB (coupling,\nK lock, cell pads, FFC), the\naxis, the drag chain."
 		(exclude_from_sim no)
@@ -226,20 +226,9 @@
 			)
 			(justify left top)
 		)
-		(uuid "debda15a-0658-4766-bc75-bfadffdd1450")
+		(uuid "24275203-e656-4e41-9f7a-3e5696fe0024")
 	)
-	(text "RP2040-Zero (Klipper rpi) +\nMP_Buck0: the NeoPixels, the\nbuzzer, the MPU9250's I2C."
-		(exclude_from_sim no)
-		(at 193.04 111.76 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left top)
-		)
-		(uuid "b05ef35a-1dce-495f-bf20-90e2b9a6798e")
-	)
-	(text "MCP23017 + 5 holder switches,\nthe PN532 tag reader, the\nindockator strip."
+	(text "MCP23017 + 5 holder switches,\nthe PN532 (LIT's Qwiic), the\nindockator strip (LIT DO)."
 		(exclude_from_sim no)
 		(at 193.04 53.34 0)
 		(effects
@@ -248,7 +237,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "e393a871-f002-4138-ab68-92fcca979741")
+		(uuid "40c707ae-d5d6-4cf8-8be4-66fa69f018b3")
 	)
 	(text "The detachable bed: ID resistor,\nthe FSR node and its 4 x 8\nsheet, on the pogo."
 		(exclude_from_sim no)
@@ -259,9 +248,9 @@
 			)
 			(justify left top)
 		)
-		(uuid "2d178786-362a-4841-ab42-7cf8089f8753")
+		(uuid "9df26520-b863-4880-94a6-626ff5ac14f1")
 	)
-	(text "limn.kicad_pcb: the head cell\n(CAT6), ADS1220, the touch line,\ntool ID/EN, the bed dock."
+	(text "limn.kicad_pcb: the head cell,\nADS1220, touch, tool ID, bed\ndock, C3, +5V_LOAD, USB hub."
 		(exclude_from_sim no)
 		(at 193.04 154.94 0)
 		(effects
@@ -270,20 +259,9 @@
 			)
 			(justify left top)
 		)
-		(uuid "49af3697-0f0b-4757-affe-311dedf2c4d8")
+		(uuid "e6f7b18b-9660-4d75-8459-f2e4e210f6b3")
 	)
-	(text "FE1.1s hub on the Pi's cable,\nMP_Buck1 + switch: the tool's\n5 V, its USB-C cable."
-		(exclude_from_sim no)
-		(at 27.94 111.76 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left top)
-		)
-		(uuid "554c6bcb-81b9-43b9-9f38-c6376dd2cdfc")
-	)
-	(text "RP2040-Tiny, two IR LEDs +\nPT1206BS in an L: X and Y\nedges, trigger on BED_PROBE."
+	(text "RP2040-Tiny on LIT's link\n(GP8/9), two IR LEDs + PT1206BS\nin an L, a servo slide."
 		(exclude_from_sim no)
 		(at 269.24 167.64 0)
 		(effects
@@ -292,7 +270,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "217eb171-57e2-4cea-bb84-89303850298c")
+		(uuid "6c17577f-dcfb-4af7-9bc3-d45cdcbde3e5")
 	)
 	(sheet
 		(at 25.4 50.8)
@@ -463,48 +441,6 @@
 		)
 	)
 	(sheet
-		(at 190.5 109.22)
-		(size 50.8 25.4)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(stroke
-			(width 0.1524)
-			(type solid)
-		)
-		(fill
-			(color 0 0 0 0.0000)
-		)
-		(uuid "ac5becbc-fc0e-584d-9afd-4635a301ffa3")
-		(property "Sheetname" "Aux MCU (rpi)"
-			(at 190.5 108.508 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Sheetfile" "aux.kicad_sch"
-			(at 190.5 135.205 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
-					(page "6")
-				)
-			)
-		)
-	)
-	(sheet
 		(at 190.5 50.8)
 		(size 50.8 25.4)
 		(exclude_from_sim no)
@@ -541,7 +477,7 @@
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
-					(page "7")
+					(page "6")
 				)
 			)
 		)
@@ -583,7 +519,7 @@
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
-					(page "8")
+					(page "7")
 				)
 			)
 		)
@@ -625,49 +561,7 @@
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
-					(page "9")
-				)
-			)
-		)
-	)
-	(sheet
-		(at 25.4 109.22)
-		(size 50.8 25.4)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(stroke
-			(width 0.1524)
-			(type solid)
-		)
-		(fill
-			(color 0 0 0 0.0000)
-		)
-		(uuid "1c2225d5-548a-559b-a290-f960b40a7a62")
-		(property "Sheetname" "Hub board (USB + tool 5 V)"
-			(at 25.4 108.508 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Sheetfile" "hub.kicad_sch"
-			(at 25.4 135.205 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
-					(page "10")
+					(page "8")
 				)
 			)
 		)
@@ -687,8 +581,8 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "10e0d1e6-69a6-55b0-b822-7b4ef3750f49")
-		(property "Sheetname" "Beam bed (XY)"
+		(uuid "1341c4fc-f301-59b7-91a6-c88a2359a904")
+		(property "Sheetname" "Beam slide (XY)"
 			(at 266.7 164.388 0)
 			(effects
 				(font
@@ -697,7 +591,7 @@
 				(justify left bottom)
 			)
 		)
-		(property "Sheetfile" "beam_bed.kicad_sch"
+		(property "Sheetfile" "beam_slide.kicad_sch"
 			(at 266.7 191.085 0)
 			(effects
 				(font
@@ -709,7 +603,7 @@
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
-					(page "11")
+					(page "9")
 				)
 			)
 		)

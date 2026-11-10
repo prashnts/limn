@@ -19,7 +19,7 @@
 			(in_bom yes)
 			(on_board yes)
 			(property "Reference" "U"
-				(at -12.7 8.89 0)
+				(at -12.7 10.16 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -28,7 +28,7 @@
 				)
 			)
 			(property "Value" "UGREEN Nexode 100W"
-				(at -12.7 6.35 0)
+				(at -12.7 7.62 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -54,7 +54,7 @@
 					(hide yes)
 				)
 			)
-			(property "Description" "UGREEN Nexode 100 W GaN, 3 USB-C ports (the plotter's supply)"
+			(property "Description" "UGREEN Nexode 100 W (CD328): USB-C1/C2/C3 + USB-A (the plotter's supply)"
 				(at 0 0 0)
 				(effects
 					(font
@@ -65,8 +65,8 @@
 			)
 			(symbol "USB_PD_charger_0_1"
 				(rectangle
-					(start -12.7 5.08)
-					(end 12.7 -5.08)
+					(start -12.7 6.35)
+					(end 12.7 -6.35)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -96,9 +96,9 @@
 					)
 				)
 				(pin passive line
-					(at 15.24 2.54 180)
+					(at 15.24 3.81 180)
 					(length 2.54)
-					(name "C0 45W"
+					(name "C1 45W"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -114,9 +114,9 @@
 					)
 				)
 				(pin passive line
-					(at 15.24 0 180)
+					(at 15.24 1.27 180)
 					(length 2.54)
-					(name "C1 30W"
+					(name "C2 30W"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -132,9 +132,9 @@
 					)
 				)
 				(pin passive line
-					(at 15.24 -2.54 180)
+					(at 15.24 -1.27 180)
 					(length 2.54)
-					(name "C2 22.5W"
+					(name "C3 22.5W"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -142,6 +142,24 @@
 						)
 					)
 					(number "4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 15.24 -3.81 180)
+					(length 2.54)
+					(name "A 22.5W"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "5"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -752,257 +770,6 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "limn:PD_trigger_9V"
-			(pin_names
-				(offset 0.762)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(property "Reference" "U"
-				(at -8.89 7.62 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left)
-				)
-			)
-			(property "Value" "PD trigger 9 V"
-				(at -8.89 5.08 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left)
-				)
-			)
-			(property "Footprint" ""
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Description" "USB-C PD trigger cable / board, asks for 9 V"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(symbol "PD_trigger_9V_0_1"
-				(rectangle
-					(start -8.89 3.81)
-					(end 8.89 -3.81)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-			)
-			(symbol "PD_trigger_9V_1_1"
-				(pin passive line
-					(at -11.43 0 0)
-					(length 2.54)
-					(name "USB-C"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_out line
-					(at 11.43 1.27 180)
-					(length 2.54)
-					(name "OUT+"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 11.43 -1.27 180)
-					(length 2.54)
-					(name "OUT-"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
-		(symbol "power:+9V"
-			(power)
-			(pin_numbers
-				(hide yes)
-			)
-			(pin_names
-				(offset 0)
-				(hide yes)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(property "Reference" "#PWR"
-				(at 0 -3.81 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Value" "+9V"
-				(at 0 3.556 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" ""
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Description" "Power symbol creates a global label with name \"+9V\""
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "ki_keywords" "global power"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(symbol "+9V_0_1"
-				(polyline
-					(pts
-						(xy -0.762 1.27)
-						(xy 0 2.54)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0 2.54)
-						(xy 0.762 1.27)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0 0)
-						(xy 0 2.54)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-			)
-			(symbol "+9V_1_1"
-				(pin power_in line
-					(at 0 0 90)
-					(length 0)
-					(name "~"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 	)
 	(text "POWER: one USB-C PD charger, three branches"
 		(exclude_from_sim no)
@@ -1014,7 +781,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "e355a447-e812-4d54-a4ea-ad871e558d22")
+		(uuid "8cef423f-8f94-4b43-a6cd-1d9908a27b49")
 	)
 	(symbol
 		(lib_id "limn:USB_PD_charger")
@@ -1026,7 +793,7 @@
 		(dnp no)
 		(uuid "5c7f8bbc-5f26-586c-be17-b212ebcd5e58")
 		(property "Reference" "PS101"
-			(at 33.02 71.12 0)
+			(at 33.02 69.85 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -1035,7 +802,7 @@
 			)
 		)
 		(property "Value" "UGREEN Nexode 100W (USB-C PD)"
-			(at 33.02 73.66 0)
+			(at 33.02 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -1071,16 +838,19 @@
 			)
 		)
 		(pin "1"
-			(uuid "8548c73b-3c86-4be0-813f-31eb59116771")
+			(uuid "52408bce-5c76-4a79-808d-f282f85964ef")
 		)
 		(pin "2"
-			(uuid "2406f4cf-a7d0-44bc-8ff8-d95999a5413d")
+			(uuid "b260819a-bb3c-4739-9748-730dab0785c2")
 		)
 		(pin "3"
-			(uuid "d4962742-d99f-4929-a941-5fd9c8d0d284")
+			(uuid "14815047-45ad-427f-ad57-26c4d3ad5494")
 		)
 		(pin "4"
-			(uuid "0b99dc3b-6d8d-4323-bea8-eadb7270b3b9")
+			(uuid "c3474cb1-940b-4c7b-8f1f-3e75ec4a30b5")
+		)
+		(pin "5"
+			(uuid "70dabd3c-0101-45f8-b129-c87e7801b82b")
 		)
 		(instances
 			(project "limn"
@@ -1093,7 +863,7 @@
 	)
 	(no_connect
 		(at 30.48 80.01)
-		(uuid "23812b3d-f463-42be-b29d-db42f80b8b0e")
+		(uuid "c45cbcb5-b3d7-42d4-a565-1fa0b24b0eeb")
 	)
 	(symbol
 		(lib_id "limn:PD_trigger_12V")
@@ -1150,13 +920,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "a65711c2-67e2-4477-92cd-b55a908856aa")
+			(uuid "c4c6cc9b-3ccd-4261-aea7-c255255333de")
 		)
 		(pin "2"
-			(uuid "04a015be-24e8-4b38-b42f-76c0ed7b5afb")
+			(uuid "7167969c-e5c9-47ec-bfd6-1ae113632954")
 		)
 		(pin "3"
-			(uuid "6ffa87d6-de3f-4154-98d6-27306ae6be7e")
+			(uuid "97984da1-cb10-4370-ac5e-36c101be9b20")
 		)
 		(instances
 			(project "limn"
@@ -1169,36 +939,36 @@
 	)
 	(wire
 		(pts
-			(xy 60.96 77.47)
-			(xy 71.12 77.47)
+			(xy 60.96 76.2)
+			(xy 71.12 76.2)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "662e1f0d-3138-4764-95b9-efcbbd8cf150")
+		(uuid "379e1af4-c0af-472f-857c-be91906a9064")
 	)
 	(wire
 		(pts
-			(xy 71.12 77.47)
-			(xy 73.66 74.93)
+			(xy 71.12 76.2)
+			(xy 73.66 73.66)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "b103fc64-2c5a-498c-9f06-af52491b2cf6")
+		(uuid "cdf81612-abad-4d4c-91eb-d67e7fcd30ea")
 	)
 	(wire
 		(pts
-			(xy 73.66 74.93)
+			(xy 73.66 73.66)
 			(xy 73.66 48.26)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "e07f4892-6ecb-438c-ac6e-ae7ba502f770")
+		(uuid "fa51c607-dd8d-44ff-8480-b61be275ca39")
 	)
 	(wire
 		(pts
@@ -1209,7 +979,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "c87ccfeb-4d5e-495c-8651-019496388a38")
+		(uuid "70ea7ca4-a8f6-4d79-9c0b-d9870b076306")
 	)
 	(wire
 		(pts
@@ -1220,7 +990,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "dd0c907f-6dd9-4c8d-9fff-e5f005739a3a")
+		(uuid "9e8fc5f9-0436-4445-82de-4dc21dc5f653")
 	)
 	(symbol
 		(lib_id "Switch:SW_SPST")
@@ -1277,10 +1047,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "12bfe3c8-47e5-492b-8e8d-539d1274847f")
+			(uuid "59d89846-4487-4bd6-8a2f-63f50edf7755")
 		)
 		(pin "2"
-			(uuid "56fcd017-b8ba-4db6-9557-96d0f8bd392e")
+			(uuid "3b2e5196-0468-46e1-b8e8-13a3ebfb5f37")
 		)
 		(instances
 			(project "limn"
@@ -1300,7 +1070,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "4aadc266-fd7d-4574-ab35-efaabfcd93aa")
+		(uuid "0778430c-61ba-417b-8a2d-ecc140216b82")
 	)
 	(wire
 		(pts
@@ -1311,7 +1081,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "be60b17a-761c-455a-a79c-4b87cbf5ce0b")
+		(uuid "c253d841-30d3-429c-a885-d5d7aec99eea")
 	)
 	(wire
 		(pts
@@ -1322,7 +1092,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "70c2eebf-8748-4cab-9b2a-49b20ec0b7e3")
+		(uuid "3bf36b76-f2ca-428c-8d68-101be5295f94")
 	)
 	(wire
 		(pts
@@ -1333,7 +1103,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "0b698579-cb2f-4a31-9ab9-754fea6cf15a")
+		(uuid "0e7bd66b-0576-4c21-b554-00e6dde0b97f")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -1343,7 +1113,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "5cffa5f7-b90e-4e21-b522-00b371c89e68")
+		(uuid "09f03756-cea7-4be5-a9ad-22868fc9ffa0")
 		(property "Reference" "#PWR001"
 			(at 120.65 46.99 0)
 			(effects
@@ -1391,7 +1161,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "dc66d6d1-3d41-416c-9005-f327377b200b")
+			(uuid "ea6975e6-93c8-4e71-abc5-4c164fbf9664")
 		)
 		(instances
 			(project "limn"
@@ -1410,7 +1180,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "5fb5c60c-0c3a-416b-b311-fe6aee0a06e9")
+		(uuid "3a338f05-602b-40aa-8bd9-805072e9e824")
 		(property "Reference" "#FLG002"
 			(at 120.65 46.99 0)
 			(effects
@@ -1457,7 +1227,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "a18761d9-6049-46dd-8912-4985f9dc7453")
+			(uuid "e4fcfed3-cebe-424d-bafe-4cb9ee439973")
 		)
 		(instances
 			(project "limn"
@@ -1477,7 +1247,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d5d91dc0-2168-491f-9d82-5c98660b2b20")
+		(uuid "049ae9fa-9676-41dc-9af3-e5a3ca2f0882")
 	)
 	(symbol
 		(lib_id "power:+12V")
@@ -1487,7 +1257,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "592b16d4-8add-490b-b11f-6eb28b37ada4")
+		(uuid "6f93100f-234b-4904-84d6-85644c9a7499")
 		(property "Reference" "#PWR003"
 			(at 157.48 43.18 0)
 			(effects
@@ -1534,7 +1304,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "a6aa804f-11f4-460d-8594-f176ed43c39b")
+			(uuid "6fb8d771-1ff8-4826-bf5a-e0c92caf4455")
 		)
 		(instances
 			(project "limn"
@@ -1553,7 +1323,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "338c259b-9975-4c75-b7ec-f7b9c6b1fc5f")
+		(uuid "1e2d3de7-b4d5-453d-9583-9be8ac31be9a")
 		(property "Reference" "#FLG004"
 			(at 157.48 43.18 0)
 			(effects
@@ -1600,7 +1370,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "eec0f3c2-bb14-4ca5-ba63-c7789518839f")
+			(uuid "626cdb9f-3603-4869-9afa-08aaa0435687")
 		)
 		(instances
 			(project "limn"
@@ -1611,7 +1381,7 @@
 			)
 		)
 	)
-	(text "+12V (switched): the Melzi's VIN and the LM2596 (sheet Melzi).\nThe switch only cuts motion."
+	(text "+12V (switched): the Melzi's VIN, all four drivers (sheet Melzi).\nThe switch only cuts motion."
 		(exclude_from_sim no)
 		(at 162.56 30.48 0)
 		(effects
@@ -1620,9 +1390,9 @@
 			)
 			(justify left top)
 		)
-		(uuid "442e609b-ea9d-455e-8ad5-cce43e7366c0")
+		(uuid "7ec27fb8-2085-46a8-af67-41053d07430c")
 	)
-	(text "+12V also feeds the LM2596 (LM_Buck0) by the Melzi\n(sheet Melzi): +7V5_ZK, the motors only."
+	(text "Z and K at 12 V since 2026-11-09: LM_Buck0 (7.5 V) out,\ntheir trace bridged. The A4982 chops: motor heat\nis Vref (sheet Melzi), the 12 V buys speed."
 		(exclude_from_sim no)
 		(at 210.82 50.8 0)
 		(effects
@@ -1631,18 +1401,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "f3e12eb4-6b38-40eb-9aec-94745c34fc20")
-	)
-	(text "+7V5_ZK: the Melzi's Z and K drivers (their 12 V trace cut).\nSet 7.2-7.5 V today. The A4982 wants VBB >= 8 V:\n9 V for margin (motor heat is Vref, not the supply)."
-		(exclude_from_sim no)
-		(at 236.22 40.64 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left top)
-		)
-		(uuid "12ca31f4-1904-4f48-b161-ca292b84c4a7")
+		(uuid "da67bff9-6b96-460b-8d54-9cd9ed81a284")
 	)
 	(rectangle
 		(start 91.44 25.4)
@@ -1655,9 +1414,9 @@
 		(fill
 			(type none)
 		)
-		(uuid "10fa24a8-9ba1-4731-a639-95ff7cf050ec")
+		(uuid "cfe40430-64a3-45ca-8aae-fa4a1385ad3b")
 	)
-	(text "C0 45 W: 12 V, motion"
+	(text "USB-C1 (45 W): 12 V, motion"
 		(exclude_from_sim no)
 		(at 92.71 26.67 0)
 		(effects
@@ -1667,341 +1426,22 @@
 			)
 			(justify left top)
 		)
-		(uuid "b282b0f9-5a40-484f-ae5d-81d30f59ec80")
-	)
-	(symbol
-		(lib_id "limn:PD_trigger_9V")
-		(at 106.68 99.06 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "e6a28119-dbed-594a-aa4d-32aa6cbd7199")
-		(property "Reference" "U103"
-			(at 97.79 91.44 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "PD trigger 9 V (Trigger1)"
-			(at 97.79 93.98 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 106.68 99.06 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 106.68 99.06 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 106.68 99.06 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "704b39cb-2807-4d05-8485-3a54fb8b7c5c")
-		)
-		(pin "2"
-			(uuid "0e2b0313-35be-4bc4-a450-dc844489bd2a")
-		)
-		(pin "3"
-			(uuid "362cb569-c44e-48c4-9a7f-1bad1eec5afa")
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/5da87dc0-dbb1-5a4a-a8ab-769ec5bb8951"
-					(reference "U103")
-					(unit 1)
-				)
-			)
-		)
+		(uuid "42d2a7a6-dfda-4d76-a880-a1da9dd0aa60")
 	)
 	(wire
 		(pts
-			(xy 60.96 80.01)
-			(xy 81.28 80.01)
+			(xy 60.96 78.74)
+			(xy 71.12 78.74)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "b88f6735-7824-48aa-8d39-502f0e16e0d6")
-	)
-	(wire
-		(pts
-			(xy 81.28 80.01)
-			(xy 83.82 82.55)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c5a370de-0589-4487-8012-638ebc6d4cbe")
-	)
-	(wire
-		(pts
-			(xy 83.82 82.55)
-			(xy 83.82 96.52)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3bdccd5d-cbeb-4016-9201-2a4623690577")
-	)
-	(wire
-		(pts
-			(xy 83.82 96.52)
-			(xy 86.36 99.06)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9923dcaf-a96b-4c10-b99d-4d06eabe74a9")
-	)
-	(wire
-		(pts
-			(xy 86.36 99.06)
-			(xy 95.25 99.06)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "f8af1523-037d-41fe-824c-c977db4031d1")
-	)
-	(wire
-		(pts
-			(xy 118.11 97.79)
-			(xy 123.19 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "874ee9f0-b727-4846-aab2-d171b82eb21e")
-	)
-	(symbol
-		(lib_id "power:+9V")
-		(at 123.19 97.79 270)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "7f417c20-e8ac-4f66-92a8-2dd9435c360b")
-		(property "Reference" "#PWR005"
-			(at 123.19 97.79 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+9V"
-			(at 128.27 97.79 270)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 123.19 97.79 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 123.19 97.79 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 123.19 97.79 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "7c145f9e-a31b-4a6f-953f-04ae1d71186c")
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/5da87dc0-dbb1-5a4a-a8ab-769ec5bb8951"
-					(reference "#PWR005")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 118.11 100.33)
-			(xy 120.65 100.33)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d0d0e449-e5fb-4266-bd8f-3879badb5ac6")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 120.65 100.33 90)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "8f045325-46e3-4c89-81da-a2a3f8212681")
-		(property "Reference" "#PWR006"
-			(at 120.65 100.33 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 125.73 100.33 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-				(hide yes)
-			)
-		)
-		(property "Footprint" ""
-			(at 120.65 100.33 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 120.65 100.33 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 120.65 100.33 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "f5c5255a-d462-4010-90b2-88cce5285bb6")
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/5da87dc0-dbb1-5a4a-a8ab-769ec5bb8951"
-					(reference "#PWR006")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(text "+9V feeds the two MP1495s:\n- MP_Buck0 on the Aux PCB (sheet Aux MCU): +5V_LED, the Aux MCU,\n  the LEDs, the buzzer.\n- MP_Buck1 on the hub board (sheet Hub board): +5V_TOOL_IN, the\n  tool (switched by U1006 + F1001) the bed and +5V_SW (U956, U957 on the plot bed board)."
-		(exclude_from_sim no)
-		(at 167.64 93.98 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left top)
-		)
-		(uuid "d6049e27-6904-47a1-a5e3-3808bcf00ba6")
-	)
-	(rectangle
-		(start 91.44 76.2)
-		(end 300.99 157.48)
-		(stroke
-			(width 0.2)
-			(type dash)
-			(color 132 0 0 1)
-		)
-		(fill
-			(type none)
-		)
-		(uuid "c3bf6f4d-560d-4145-8a5d-4ff8ad60ef1e")
-	)
-	(text "C1 30 W: 9 V, 5 V branches (planned, the user's 2026-10-15 layout)"
-		(exclude_from_sim no)
-		(at 92.71 77.47 0)
-		(effects
-			(font
-				(size 1.5 1.5)
-				(bold yes)
-				(italic yes)
-			)
-			(justify left top)
-		)
-		(uuid "6532a1d5-3310-41a8-9706-523814d8b250")
-	)
-	(wire
-		(pts
-			(xy 60.96 82.55)
-			(xy 71.12 82.55)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "57c151f2-8f78-4e19-9ae9-841fa7a3f7c5")
+		(uuid "ef8cc45c-60fc-4a7f-806b-832fc68d4b34")
 	)
 	(global_label "PI_USBC"
 		(shape bidirectional)
-		(at 71.12 82.55 0)
+		(at 71.12 78.74 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2009,9 +1449,9 @@
 			)
 			(justify left)
 		)
-		(uuid "a76af8b0-2fbc-4095-9e89-dbfa6b04171d")
+		(uuid "768f3d51-1764-4247-a16e-6cdd69ec6044")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 83.82 82.55 0)
+			(at 83.82 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2021,16 +1461,100 @@
 			)
 		)
 	)
-	(text "C2 22.5 W: the Pi 4 at 5 V 3 A (sheet Host).\nNever from a 12 V -> 5 V buck."
+	(text "USB-C2: the Pi 4 at 5 V 3 A (sheet Host): the Pi, the\nUnicorn HAT HD, the overhead camera. USB: data only."
 		(exclude_from_sim no)
-		(at 66.04 170.18 0)
+		(at 106.68 83.82 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify left top)
 		)
-		(uuid "847d193f-90af-460b-93a1-febfe86fbbd1")
+		(uuid "5536fd22-4537-421f-9133-071ca46232d9")
+	)
+	(wire
+		(pts
+			(xy 60.96 81.28)
+			(xy 71.12 81.28)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "89243c4f-2c02-4b2f-b11c-3c37cc0a834a")
+	)
+	(global_label "AUX_USBC"
+		(shape bidirectional)
+		(at 71.12 81.28 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "fbeb815b-38dc-441f-b22c-d260d4c30778")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 83.82 81.28 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+				(hide yes)
+			)
+		)
+	)
+	(text "USB-C3: +5V_AUX, the port's plain 5 V 3 A (no PD: LIT's USB-C\nbreakout U980, 5.1k on CC). The MCUs, the tool, the bed,\nthe LEDs and the servo (sheet Plot bed board)."
+		(exclude_from_sim no)
+		(at 106.68 96.52 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "1ea9daff-7304-4273-8c6f-8b0efa556141")
+	)
+	(no_connect
+		(at 60.96 83.82)
+		(uuid "22cc1f6b-5a18-4a34-bd1f-7530f042aa66")
+	)
+	(text "USB-A: never used. In use, it drops C3 to 5 V 2.1 A\n(the charger's port table) and every port renegotiates."
+		(exclude_from_sim no)
+		(at 106.68 109.22 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "6897b2db-4fc9-429b-b95b-dfcbaf3a484a")
+	)
+	(rectangle
+		(start 91.44 76.2)
+		(end 300.99 119.38)
+		(stroke
+			(width 0.254)
+			(type solid)
+			(color 72 72 72 1)
+		)
+		(fill
+			(type none)
+		)
+		(uuid "4f377763-3ea3-4df4-82a5-473d1f01e646")
+	)
+	(text "USB-C2 (30 W) + USB-C3 (22.5 W): 5 V, no bucks (2026-11-09)"
+		(exclude_from_sim no)
+		(at 92.71 77.47 0)
+		(effects
+			(font
+				(size 1.5 1.5)
+				(bold yes)
+			)
+			(justify left top)
+		)
+		(uuid "541ab314-6fc2-4c69-8a28-386e8befc3a1")
 	)
 	(text "NOTES"
 		(exclude_from_sim no)
@@ -2042,9 +1566,9 @@
 			)
 			(justify left top)
 		)
-		(uuid "cdf71a5c-ea39-4d15-b59b-4d8be7bd5295")
+		(uuid "5da631dd-05d0-495c-bc31-be0a5b26b6c6")
 	)
-	(text "- Grounds: one ground point near the Melzi, one solid GND wire between the 9 V and 12 V branches there, so stepper\n  return never uses USB cables or signal wires. All GND on these sheets is that one net.\n- No backfeed: ~1 k in series on every line crossing supplies; USB VBUS of the Pi never tied to a buck's 5 V.\n- A fuse or e-fuse per branch (to do): a short anywhere trips the whole charger, every port off.\n- The charger cuts all its ports when a device is plugged into another: careful with hot-plugging.\n- 47-100 uF electrolytic at each MP1495's input (hot-plug ringing ~2 x Vin).\n- From docs/block-diagrams.md (the user's layout) and limn/TODO.md, Toolhead and harness rework."
+	(text "- Grounds: one ground point near the Melzi, one solid GND wire between the 5 V (C3) and 12 V branches there, so stepper\n  return never uses USB cables or signal wires. All GND on these sheets is that one net.\n- No backfeed: ~1 k in series on every line crossing supplies; the Pi's VBUS never tied to +5V_AUX (VBUS cut on the\n  hub runs on the Pi's 5 V, no 5V wire on its pigtails).\n- +5V_AUX budget 3 A: critical (LIT, beam MCU) unfused; the tool and the bed behind their switches + 1 A fuses;\n  the LEDs + the servo on +5V_LOAD behind one 1 A fuse (F980, LIT), brightness <= 0.2. Port table: CD328, C1/C2/C3/A.\n- A fuse or e-fuse per branch (to do): a short anywhere trips the whole charger, every port off.\n- The charger cuts all its ports when a device is plugged into another: plug everything before boot.\n- Was (to 2026-11-09): a 9 V trigger into two MP1495s (+5V_LED, +5V_TOOL_IN), LM_Buck0 for Z/K, the Aux PCB."
 		(exclude_from_sim no)
 		(at 15.24 205.74 0)
 		(effects
@@ -2053,7 +1577,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "0ba1c103-9946-4212-a710-29c395e48eef")
+		(uuid "8a6aa1ec-7887-4b23-8143-79cdf4a01cbd")
 	)
 	(embedded_fonts no)
 )

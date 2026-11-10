@@ -46,9 +46,10 @@ def board(cols=38, rows=17, x0=50.8, y0=50.8, margin=3.81, title='Limn plot bed 
     return dump(['kicad_pcb'] + keep + items + [['embedded_fonts', 'no']]) + '\n'
 
 
-def strips(cols=38, rows=17, x0=50.8, y0=50.8, group=3):
+def strips(cols=38, rows=17, x0=50.8, y0=50.8, group=3, seam=None):
     '''The board\'s copper, drawn on Dwgs.User between the hole dots (the user\'s board, 2026-10-23): the top and
-    bottom rows each one strip across, the rows between joined down each column in groups of 3 (17 rows: 5 groups).'''
+    bottom rows each one strip across, the rows between joined down each column in groups of 3 (17 rows: 5 groups).
+    seam: two snappable halves (LIT: 19 + 19, 2026-11-10), the top and bottom strips broken between columns seam-1 and seam.'''
     r, items = 0.5, []
 
     def line(a, b):
@@ -56,6 +57,8 @@ def strips(cols=38, rows=17, x0=50.8, y0=50.8, group=3):
                       ['stroke', ['width', '0.3'], ['type', 'solid']], ['layer', Q('Dwgs.User')], ['uuid', Q(str(uuid.uuid4()))]])
     for j in (0, rows - 1):
         for i in range(cols - 1):
+            if seam and i == seam - 1:
+                continue
             x, y = x0 + i * P, y0 + j * P
             line((x + r, y), (x + P - r, y))
     for i in range(cols):

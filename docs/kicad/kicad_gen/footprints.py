@@ -30,8 +30,9 @@ def _fp(name, descr, ref_at, pads, outline, texts=(), smd=False, model=None):
             out.append(f'\t(pad "{num}" smd circle (at {x} {y}) (size 2.4 2.4) (layers "F.Cu" "F.Paste" "F.Mask"))')
         elif kind == 'slot':        # a flat solder tab through a slot
             out.append(f'\t(pad "{num}" thru_hole oval (at {x} {y}) (size 1.2 2.0) (drill oval 0.6 1.4) (layers "*.Cu" "*.Mask"))')
-        elif kind == 'npth':        # a mounting hole, M3
-            out.append(f'\t(pad "" np_thru_hole circle (at {x} {y}) (size 3.3 3.3) (drill 3.3) (layers "*.Cu" "*.Mask"))')
+        elif kind in ('npth', 'm25', 'tie'):   # a mounting hole, M3 or M2.5; a cable tie's hole (a perfboard hole)
+            d = {'npth': 3.3, 'm25': 2.7, 'tie': 1.0}[kind]
+            out.append(f'\t(pad "" np_thru_hole circle (at {x} {y}) (size {d} {d}) (drill {d}) (layers "*.Cu" "*.Mask"))')
         else:
             shape = 'rect' if num == '1' else 'circle'
             d, size = (1.3, 2.4) if kind == 'big' else (1.0, 1.7)
@@ -62,12 +63,16 @@ def pro_micro_rp2040():
     # top view, USB-C up: 1-12 down the left, 13-24 down the right, rows 0.6" apart; 29 = the USB-C
     pads = [(str(i + 1), 0, round(i * P, 2), 'th') for i in range(12)]
     pads += [(str(i + 13), round(6 * P, 2), round(i * P, 2), 'th') for i in range(12)]
-    pads.append(('29', round(3 * P, 2), -1.6, 'smd'))
-    pads += [('30', round(2 * P, 2), 1.6, 'smd'), ('31', round(4 * P, 2), 1.6, 'smd')]   # D+/D- underneath: place to check
+    pads.append(('29', round(3 * P, 2), -4.0, 'smd'))                     # the USB-C (a marker, on the connector)
+    # underneath, at the USB-C edge (SparkFun's photo, ~/limn-shot/limn_pcb_lit/18288-...-04.webp): four pads
+    # ~1.69 apart, centred between the rows: G, D+, D-, V from the TX side (top view). Wires: D+ 30, D- 31
+    pads += [('30', 6.77, -2.09, 'smd'), ('31', 8.47, -2.09, 'smd')]
+    pads.append(('32', 14.8, -2.54, 'smd'))     # DO: the onboard pixel's data out, a pad at the RAW corner (photo)
     pads += [(str(25 + i), round(3.81 + 2.54 * i, 2), 29.4, 'smd') for i in range(4)]   # the Qwiic (not wired)
-    texts = [(round(3 * P, 2), 1.0, 'USB-C', 0.8), (round(3 * P, 2), 27.6, 'Qwiic (not wired)', 0.6)]
+    texts = [(round(3 * P, 2), 1.0, 'USB-C', 0.8), (round(3 * P, 2), 27.6, 'Qwiic (not wired)', 0.6),
+             (5.08, -0.6, 'G', 0.5), (6.77, -0.6, 'D+', 0.5), (8.47, -0.6, 'D-', 0.5), (10.16, -0.6, 'V', 0.5)]
     return _fp('SparkFun_Pro_Micro_RP2040', 'SparkFun Pro Micro RP2040 (DEV-18288), 2 x 12 pins, rows 15.24 mm apart, '
-               'top view; pad 29 = the USB-C, 30/31 = D+/D- underneath (wires), 25-28 = the Qwiic (connectors, not soldered)', (7.62, -4.5), pads, (-1.27, -2.54, 16.51, 30.48), texts)
+               'top view; pad 29 = the USB-C, 30/31 = D+/D- underneath (wires; G D+ D- V at the USB-C edge, ~1.69 apart), 25-28 = the Qwiic (connectors, not soldered)', (7.62, -4.5), pads, (-1.27, -2.54, 16.51, 30.48), texts)
 
 
 def mini_buck():
@@ -156,6 +161,65 @@ def fe11s_hub():
                (-1.8, -1.8, 19.6, 25.9), texts)
 
 
+def ch334f_hub():
+    # Adafruit #5997, from its EAGLE board (Adafruit-CH334F-Breakout-PCB, ~/limn-shot/ada_usb_hub): 20.32 x 30.48,
+    # top view, the USB-C at the top edge, the USBHOST header at the bottom. Origin: the board's top-left corner.
+    # Pads as the symbol numbers them: 5V 1 (VBUS, x5), GND 2 (x5), UP D+ 3, UP D- 4, DN1-DN4 D+/D- 5-12.
+    # Each 4-pin header reads 5V, D+, D-, GND from pin 1; PORT1/2 top left/right, PORT3/4 bottom left/right
+    H = 30.48
+
+    def at(x, y):                               # EAGLE (y up, origin bottom-left) to KiCad
+        return round(x, 2), round(H - y, 2)
+
+    pads = [(n, *at(x, 2.54), 'th') for n, x in (('1', 13.97), ('3', 11.43), ('4', 8.89), ('2', 6.35))]
+    for (x, yc), port in (((2.54, 20.32), 1), ((17.78, 20.32), 2), ((2.54, 10.16), 3), ((17.78, 10.16), 4)):
+        dp, dn = str(3 + 2 * port), str(4 + 2 * port)
+        pads += [(n, *at(x, yc + 3.81 - i * P), 'th') for i, n in enumerate(('1', dp, dn, '2'))]
+    pads += [('', *at(x, y), 'm25') for x in (2.54, 17.78) for y in (2.54, 27.94)]
+    texts = [(10.16, 2.0, 'USB-C (unused)', 0.6), (10.16, 25.6, 'GND D- D+ 5V', 0.6)]
+    texts += [(round(x, 2), round(H - y, 2), f'P{p}', 0.6)
+              for (x, y), p in (((4.6, 20.32), 1), ((15.7, 20.32), 2), ((4.6, 10.16), 3), ((15.7, 10.16), 4))]
+    return _fp('Adafruit_CH334F_hub', 'Adafruit CH334F Mini 4-Port USB Hub Breakout (#5997), 20.32 x 30.48, from '
+               'Adafruit\'s EAGLE board; pads = the symbol pins (5V and GND x5 each), M2.5 holes at the corners; '
+               'the model on 2.54 header plastic', (10.16, -1.5), pads, (0, 0, 20.32, H), texts,
+               model=('Adafruit_CH334F_hub.stpZ', (0, -H, 2.54)))
+
+
+def wire_pad():
+    # one wire soldered in (a pigtail's wire, a cable's): a bare pad, no silk, the reference small on F.Fab
+    return '\n'.join([
+        '(footprint "Wire_pad"', '\t(version 20241229)', '\t(generator "limn_gen")', '\t(layer "F.Cu")',
+        '\t(descr "One wire soldered in: a 1.7 mm pad, D 1.0; no silk, so a row of them stays quiet on the board")',
+        '\t(property "Reference" "REF**" (at 0 -1.4 0) (layer "F.Fab") (effects (font (size 0.5 0.5) (thickness 0.08))))',
+        '\t(property "Value" "Wire_pad" (at 0 1.4 0) (layer "F.Fab") (hide yes) (effects (font (size 0.5 0.5) (thickness 0.08))))',
+        '\t(attr through_hole)',
+        '\t(fp_circle (center 0 0) (end 1.1 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',
+        '\t(pad "1" thru_hole circle (at 0 0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask"))',
+        ')']) + '\n'
+
+
+def cable_tie(pitches):
+    # where a cable enters the board: two holes `pitches` x 2.54 apart for a zip tie (or a thread) over the
+    # bundle; the cable arrives from -y (the arrow on F.Fab), its wires land on Wire_pads past the tie.
+    # Origin: the left hole. The silk: the strap between the holes and the value (the cable's name), nothing else
+    w = round(pitches * P, 2)
+    name = f'Cable_tie_{w:.2f}'
+    out = [f'(footprint "{name}"', '\t(version 20241229)', '\t(generator "limn_gen")', '\t(layer "F.Cu")',
+           f'\t(descr "A cable\'s entry: two holes {w} mm apart for a zip tie over the bundle (strain relief); '
+           'the cable comes from -y, its wires land on Wire_pads past it")',
+           '\t(property "Reference" "REF**" (at {0} 1.6 0) (layer "F.Fab") (effects (font (size 0.5 0.5) (thickness 0.08))))'.format(w / 2),
+           f'\t(property "Value" "{name}" (at {w / 2} -1.5 0) (layer "F.SilkS") (effects (font (size 0.8 0.8) (thickness 0.12))))',
+           '\t(attr through_hole exclude_from_bom)',
+           f'\t(fp_line (start 0.8 0) (end {w - 0.8:.2f} 0) (stroke (width 0.2) (type solid)) (layer "F.SilkS"))',
+           f'\t(fp_line (start {w / 2} -4) (end {w / 2} -0.6) (stroke (width 0.1) (type solid)) (layer "F.Fab"))',
+           f'\t(fp_line (start {w / 2 - 0.6} -1.4) (end {w / 2} -0.6) (stroke (width 0.1) (type solid)) (layer "F.Fab"))',
+           f'\t(fp_line (start {w / 2 + 0.6} -1.4) (end {w / 2} -0.6) (stroke (width 0.1) (type solid)) (layer "F.Fab"))',
+           f'\t(fp_rect (start -0.8 -0.8) (end {w + 0.8:.2f} 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',
+           f'\t(pad "" np_thru_hole circle (at 0 0) (size 1.0 1.0) (drill 1.0) (layers "*.Cu" "*.Mask"))',
+           f'\t(pad "" np_thru_hole circle (at {w} 0) (size 1.0 1.0) (drill 1.0) (layers "*.Cu" "*.Mask"))', ')']
+    return '\n'.join(out) + '\n'
+
+
 def fpc20_breakout():
     # top view, the FFC connector at the bottom edge (the photo, ~/limn-shot/Capture d’écran 2026-10-29 à 18.02.34.png):
     # odd contacts 1-19 on the lower row right to left, even 2-20 on the upper row; the board 33 x 26 mm, the
@@ -205,4 +269,5 @@ ALL = {'FPC20_breakout': fpc20_breakout, 'Pogo_pin_D2.0_L5.0': pogo_pin, 'Micro_
        'Stepper_slider_5mm_flex4': stepper_slider,
        'Waveshare_RP2040_Zero': rp2040_zero, 'Waveshare_RP2040_Tiny': lambda: rp2040_zero(tiny=True),
        'Adafruit_USB_C_breakout': usb_c_breakout, 'USB_cable_pads': usb_cable, 'FE1.1s_USB_hub_breakout': fe11s_hub,
-       'Pololu_Mini_MOSFET_Slide_Switch': pololu_slide_switch, 'ADS1220_module': ads1220_module, 'SparkFun_Pro_Micro_RP2040': pro_micro_rp2040, 'Mini_buck_3A': mini_buck}
+       'Adafruit_CH334F_hub': ch334f_hub, 'Wire_pad': wire_pad,
+       'Cable_tie_5.08': lambda: cable_tie(2), 'Cable_tie_7.62': lambda: cable_tie(3), 'Pololu_Mini_MOSFET_Slide_Switch': pololu_slide_switch, 'ADS1220_module': ads1220_module, 'SparkFun_Pro_Micro_RP2040': pro_micro_rp2040, 'Mini_buck_3A': mini_buck}

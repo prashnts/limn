@@ -14,9 +14,9 @@ P, B, I, O, PI, PO = 'passive', 'bidirectional', 'input', 'output', 'power_in', 
 
 
 def charger():
-    return block('USB_PD_charger', 'UGREEN Nexode 100 W GaN, 3 USB-C ports (the plotter\'s supply)',
+    return block('USB_PD_charger', 'UGREEN Nexode 100 W (CD328): USB-C1/C2/C3 + USB-A (the plotter\'s supply)',
                  left=[('AC in', P)],
-                 right=[('C0 45W', P), ('C1 30W', P), ('C2 22.5W', P)], value='UGREEN Nexode 100W')
+                 right=[('C1 45W', P), ('C2 30W', P), ('C3 22.5W', P), ('A 22.5W', P)], value='UGREEN Nexode 100W')
 
 
 def pd_trigger(volts):
@@ -69,9 +69,24 @@ def usb_hub():
                  value='FE1.1s USB hub')
 
 
+def ch334f_hub():
+    return block('CH334F_USB_hub', 'Adafruit CH334F Mini 4-Port USB Hub Breakout (#5997): MTT (a TT per port), 6 kV ESD; '
+                 'upstream on 0.1" header or USB-C, 4 x 4-pin downstream',
+                 left=[('5V', PI), ('GND', P), None, ('UP D+', B), ('UP D-', B)],
+                 right=[('DN1 D+', B), ('DN1 D-', B), None, ('DN2 D+', B), ('DN2 D-', B), None,
+                        ('DN3 D+', B), ('DN3 D-', B), None, ('DN4 D+', B), ('DN4 D-', B)],
+                 value='CH334F USB hub (MTT)')
+
+
 def usb_pads(name, desc, value, vbus=P):
     '''A USB cable (or a USB-C breakout) on the board: its four wires as pads, the cable as one pin.'''
     return block(name, desc, left=[('VBUS', vbus), ('D+', B), ('D-', B), ('GND', P)], right=[('cable', P)], value=value)
+
+
+def usb_wires(name, desc, value, vbus=None):
+    '''A USB cable cut and crimped to an MX1.25 pigtail: its wires (VBUS only if `vbus`), the cable as one pin.'''
+    left = ([('VBUS', vbus)] if vbus else []) + [('D+', B), ('D-', B), ('GND', P)]
+    return block(name, desc, left=left, right=[('cable', P)], ref='W', value=value)
 
 
 def uvc(name, desc, value):
@@ -258,8 +273,9 @@ def pro_micro():
     pins.append(pin(P, 0, 24.13, 270, 'USB-C', '29', length=5.08))
     pins.append(pin(B, 10.16, -24.13, 90, 'D+', '30', length=5.08))     # the USB's D+/D- pads underneath
     pins.append(pin(B, 15.24, -24.13, 90, 'D-', '31', length=5.08))
+    pins.append(pin(O, 10.16, 24.13, 270, 'DO', '32', length=5.08))     # the onboard pixel's (GP25) data out
     return _box('Pro_Micro_RP2040', 'SparkFun Pro Micro RP2040 (DEV-18288); pins numbered by header position, '
-                '25-28 Qwiic, 29 USB-C, 30/31 the D+/D- pads underneath', 19.05, 19.05, pins, 'Pro Micro RP2040'), 19.05, 19.05
+                '25-28 Qwiic, 29 USB-C, 30/31 the D+/D- pads underneath, 32 DO (the onboard pixel\'s out)', 19.05, 19.05, pins, 'Pro Micro RP2040'), 19.05, 19.05
 
 
 def gpio_numbers(sym):

@@ -28,7 +28,7 @@ def power_sheet(s):
     # 45 W: 12 V, the slide switch, motion
     T12 = s.add_block(*boards.pd_trigger(12))
     s.place(T12, 'U101', 'PD trigger 12 V (Trigger0)', 106.68, 45.72)
-    s.connect('PS101', 'C0 45W', 'U101', 'USB-C', lane=-2)
+    s.connect('PS101', 'C1 45W', 'U101', 'USB-C', lane=-2)
     sw = s.use('Switch', 'SW_SPST')
     s.place(sw, 'SW101', 'slide switch (Bambu, 12 V 3 A)', 147.32, 43.18)
     s.connect('U101', 'OUT+', 'SW101', '1')
@@ -36,33 +36,30 @@ def power_sheet(s):
     s.flag_at(s.out('U101', 'OUT-', 2.54))          # GND: the charger's, via the trigger
     s.power('+12V', 'SW101', '2', stub=5.08)
     s.flag_at(s.out('SW101', '2', 5.08))
-    s.text('+12V (switched): the Melzi\'s VIN and the LM2596 (sheet Melzi).\nThe switch only cuts motion.', 162.56, 30.48)
-    s.text('+12V also feeds the LM2596 (LM_Buck0) by the Melzi\n(sheet Melzi): +7V5_ZK, the motors only.', 210.82, 50.8)
-    s.text('+7V5_ZK: the Melzi\'s Z and K drivers (their 12 V trace cut).\nSet 7.2-7.5 V today. The A4982 wants VBB >= 8 V:\n9 V for margin (motor heat is Vref, not the supply).', 236.22, 40.64)
-    s.enclose(91.44, 25.4, 300.99, 66.04, 'C0 45 W: 12 V, motion')
+    s.text('+12V (switched): the Melzi\'s VIN, all four drivers (sheet Melzi).\nThe switch only cuts motion.', 162.56, 30.48)
+    s.text('Z and K at 12 V since 2026-11-09: LM_Buck0 (7.5 V) out,\ntheir trace bridged. The A4982 chops: motor heat\nis Vref (sheet Melzi), the 12 V buys speed.', 210.82, 50.8)
+    s.enclose(91.44, 25.4, 300.99, 66.04, 'USB-C1 (45 W): 12 V, motion')
 
-    # 30 W: 9 V, the MP1495s (planned)
-    T9 = s.add_block(*boards.pd_trigger(9))
-    s.place(T9, 'U103', 'PD trigger 9 V (Trigger1)', 106.68, 99.06)
-    s.connect('PS101', 'C1 30W', 'U103', 'USB-C', lane=2)
-    s.power('+9V', 'U103', 'OUT+', stub=5.08)
-    gnd(s, 'U103', 'OUT-', stub=2.54)
-    s.text('+9V feeds the two MP1495s:\n- MP_Buck0 on the Aux PCB (sheet Aux MCU): +5V_LED, the Aux MCU,\n  the LEDs, the buzzer.\n'
-           '- MP_Buck1 on the hub board (sheet Hub board): +5V_TOOL_IN, the\n  tool (switched by U1006 + F1001) the bed and +5V_SW (U956, U957 on the plot bed board).', 167.64, 93.98)
-    s.enclose(91.44, 76.2, 300.99, 157.48, 'C1 30 W: 9 V, 5 V branches (planned, the user\'s 2026-10-15 layout)', planned=True)
-
-    # 22.5 W: the Pi
-    s.glabel('PI_USBC', 'PS101', 'C2 22.5W', stub=10.16)
-    s.text('C2 22.5 W: the Pi 4 at 5 V 3 A (sheet Host).\nNever from a 12 V -> 5 V buck.', 66.04, 170.18)
+    # C2: the Pi; C3: 5 V straight from the port, no trigger, no buck (2026-11-09); A: never
+    s.glabel('PI_USBC', 'PS101', 'C2 30W', stub=10.16)
+    s.text('USB-C2: the Pi 4 at 5 V 3 A (sheet Host): the Pi, the\nUnicorn HAT HD, the overhead camera. USB: data only.', 106.68, 83.82)
+    s.glabel('AUX_USBC', 'PS101', 'C3 22.5W', stub=10.16)
+    s.text('USB-C3: +5V_AUX, the port\'s plain 5 V 3 A (no PD: LIT\'s USB-C\nbreakout U980, 5.1k on CC). The MCUs, the tool, the bed,\n'
+           'the LEDs and the servo (sheet Plot bed board).', 106.68, 96.52)
+    s.nc('PS101', 'A 22.5W')
+    s.text('USB-A: never used. In use, it drops C3 to 5 V 2.1 A\n(the charger\'s port table) and every port renegotiates.', 106.68, 109.22)
+    s.enclose(91.44, 76.2, 300.99, 119.38, 'USB-C2 (30 W) + USB-C3 (22.5 W): 5 V, no bucks (2026-11-09)')
 
     s.title_text('NOTES', 15.24, 200.66)
-    s.text('- Grounds: one ground point near the Melzi, one solid GND wire between the 9 V and 12 V branches there, so stepper\n'
+    s.text('- Grounds: one ground point near the Melzi, one solid GND wire between the 5 V (C3) and 12 V branches there, so stepper\n'
            '  return never uses USB cables or signal wires. All GND on these sheets is that one net.\n'
-           '- No backfeed: ~1 k in series on every line crossing supplies; USB VBUS of the Pi never tied to a buck\'s 5 V.\n'
+           '- No backfeed: ~1 k in series on every line crossing supplies; the Pi\'s VBUS never tied to +5V_AUX (VBUS cut on the\n'
+           '  hub runs on the Pi\'s 5 V, no 5V wire on its pigtails).\n'
+           '- +5V_AUX budget 3 A: critical (LIT, beam MCU) unfused; the tool and the bed behind their switches + 1 A fuses;\n'
+           '  the LEDs + the servo on +5V_LOAD behind one 1 A fuse (F980, LIT), brightness <= 0.2. Port table: CD328, C1/C2/C3/A.\n'
            '- A fuse or e-fuse per branch (to do): a short anywhere trips the whole charger, every port off.\n'
-           '- The charger cuts all its ports when a device is plugged into another: careful with hot-plugging.\n'
-           '- 47-100 uF electrolytic at each MP1495\'s input (hot-plug ringing ~2 x Vin).\n'
-           '- From docs/block-diagrams.md (the user\'s layout) and limn/TODO.md, Toolhead and harness rework.', 15.24, 205.74)
+           '- The charger cuts all its ports when a device is plugged into another: plug everything before boot.\n'
+           '- Was (to 2026-11-09): a 9 V trigger into two MP1495s (+5V_LED, +5V_TOOL_IN), LM_Buck0 for Z/K, the Aux PCB.', 15.24, 205.74)
 
 
 def host_sheet(s):
@@ -79,17 +76,17 @@ def host_sheet(s):
     s.nc('U201', 'DSI')
     s.nc('U201', 'CSI')
     s.nc('U201', 'Ethernet')
-    s.text('DSI: a 4.5" display, maybe: powered from the 9 V side, not from the Pi.', 55.88, 116.84)
-    s.text('I2C1 (header pins 3, 5): the holder switches and the tag reader, sheet Tool dock.', 55.88, 121.92)
+    s.text('Header: a Unicorn HAT HD (SPI0, its 5 V from the header; its own process, Klipper via Moonraker).\n'
+           'I2C1 (pins 3, 5): the MPU9250 (sheet Toolhead), a bodge under the HAT. Klipper [mcu host].', 55.88, 116.84)
     CAM = s.add_block(*boards.uvc('UVC_camera', 'USB (UVC) camera', 'UVC camera'))
     s.place(CAM, 'U203', 'UVC camera 0 (which one? ask)', 182.88, 50.8)
     s.connect('U201', 'USB-A 1', 'U203', 'USB')
     s.glabel('USB_ENDO', 'U201', 'USB-A 2', stub=10.16)
     s.text('USB_ENDO: the endoscope\'s board, on the\ntoolhead (USB-C cable in the chain).', 147.32, 66.04)
     s.glabel('USB_HUB', 'U201', 'USB-A 3', stub=10.16)
-    s.text('USB_HUB: the hub board (sheet Hub board): the\nMelzi, the tool, the plot bed board, the Aux\nMCU. Its 5 V from this port.', 147.32, 83.82)
+    s.text('USB_HUB: the hub (U990, sheet Plot bed board):\nthe Melzi, the tool, LIT, the beam slide. The hub runs on this port\'s 5 V\n(a reboot or uhubctl resets it).', 147.32, 83.82)
     s.nc('U201', 'USB-A 4')
-    s.text('USB-A 4: free (the Aux MCU is on the hub\'s DN4;\nthe LEDs\' 5 V from MP_Buck0 on the Aux PCB).', 147.32, 99.06)
+    s.text('USB-A 4: free (cameras that come and go). Camera 0:\nthe overhead one, always there.', 147.32, 99.06)
     s.enclose(55.88, 68.58, 132.08, 111.76, 'Raspberry Pi 4')
 
 
@@ -97,10 +94,10 @@ def tool_dock_sheet(s):
     s.title_text('TOOL DOCK: holder switches, tag reader, indockator', 15.24, 15.24)
     M = s.add_block(*boards.mcp23017())
     s.place(M, 'U301', 'Adafruit MCP23017 (0x20)', 96.52, 76.2)
-    s.power('+3V3', 'U301', 'VIN', net='+3V3_PI', stub=7.62)
+    s.power('+3V3', 'U301', 'VIN', net='+3V3_PH', stub=7.62)
     gnd(s, 'U301', 'GND', stub=5.08)
-    s.glabel('I2C1_SCL', 'U301', 'SCL', shape='input', stub=7.62)
-    s.glabel('I2C1_SDA', 'U301', 'SDA', stub=7.62)
+    s.glabel('QWIIC_SCL', 'U301', 'SCL', shape='input', stub=7.62)
+    s.glabel('QWIIC_SDA', 'U301', 'SDA', stub=7.62)
     for a in ('A0', 'A1', 'A2'):
         gnd(s, 'U301', a, stub=5.08)
     s.nc('U301', 'RST')
@@ -117,10 +114,10 @@ def tool_dock_sheet(s):
     s.enclose(66.04, 45.72, 210.82, 121.92, 'Tool dock (Limn Export 42): 5 holders')
     N = s.add_block(*boards.pn532())
     s.place(N, 'U302', 'PN532 (0x24, I2C mode)', 96.52, 160.02)
-    s.power('+3V3', 'U302', 'VCC', net='+3V3_PI', stub=7.62)
+    s.power('+3V3', 'U302', 'VCC', net='+3V3_PH', stub=7.62)
     gnd(s, 'U302', 'GND', stub=5.08)
-    s.glabel('I2C1_SDA', 'U302', 'SDA', stub=7.62)
-    s.glabel('I2C1_SCL', 'U302', 'SCL', shape='input', stub=7.62)
+    s.glabel('QWIIC_SDA', 'U302', 'SDA', stub=7.62)
+    s.glabel('QWIIC_SCL', 'U302', 'SCL', shape='input', stub=7.62)
     s.nc('U302', 'IRQ')
     s.nc('U302', 'RSTO')
     s.text('NTAG tags on the pens: dx/dy/dz on pages 6-8, the name 11-15,\nthe pen and colour (format 2) 4-5 and 10. ext/limn/tool_holder.py.', 66.04, 180.34)
@@ -128,9 +125,10 @@ def tool_dock_sheet(s):
     W = s.add_block(*boards.ws2812(30, 'WS2812 strip, 30 px, GRB: the indockator', 'WS2812 x 30 (indockator)'))
     s.place(W, 'U303', 'WS2812 x 30, GRB (indockator)', 241.3, 157.48)
     s.glabel('NEOPIXEL_INDOCK', 'U303', 'DIN', shape='input', stub=7.62)
-    s.power('+5V', 'U303', '5V', net='+5V_LED', stub=7.62)
+    s.power('+5V', 'U303', '5V', net='+5V_LOAD', stub=7.62)
     gnd(s, 'U303', 'GND', stub=5.08)
-    s.text('[neopixel indockator], rpi:gpio17 today, gpio13 on the next Aux PCB (sheet Aux MCU).\n3.3 V data into a 5 V strip: borderline (a 74AHCT125,\nor the first LED through a diode).', 205.74, 172.72)
+    s.text('Data: LIT\'s DO (after the Pro Micro\'s own pixel, GP25: pixel 0). 5 V:\n+5V_LOAD (F980, LIT J980), brightness <= 0.2. The small strip (< 12 px,\n'
+           'if ever): chained on DOUT. 3.3 V data into 5 V: borderline\n(a 74AHCT125, or the first LED through a diode).', 205.74, 172.72)
     s.enclose(200.66, 139.7, 299.72, 190.5, 'Indockator strip')
 
 
@@ -141,7 +139,7 @@ def melzi_sheet(s):
     s.power('+12V', 'U401', 'VIN 12V', stub=7.62)
     for n in pins_named(s, 'U401', 'GND'):
         gnd(s, 'U401', n, stub=5.08)
-    s.power('+7.5V', 'U401', 'VMOT Z/K', net='+7V5_ZK', stub=7.62)
+    s.power('+12V', 'U401', 'VMOT Z/K', stub=7.62)
     s.glabel('USB_MELZI', 'U401', 'USB', stub=12.7)
     s.text('USB: the FT232R; VBUS not connected\n(the Melzi runs from its own 12 V).', 66.04, 81.28)
     sw = s.use('Switch', 'SW_Push')
@@ -188,12 +186,7 @@ def melzi_sheet(s):
     s.text('The plot bed board\'s touch line (open\ncollector, sheet Plot bed board): its pull-up here at the\nMelzi. endstop_pin: ^PA4 (or this 10k), no !.\nHigh = triggered.', 281.94, 175.26)
     s.enclose(271.78, 144.78, 345.44, 195.58, 'Plot bed touch (planned)', planned=True)
     s.enclose(60.96, 33.02, 228.6, 152.4, 'Melzi (in the controller bay)')
-    LM = s.add_block(*boards.buck('LM2596_module', 'LM2596 buck module (LM_Buck0): the motors (Z, K) only', 'LM2596 (LM_Buck0)'))
-    s.place(LM, 'U403', 'LM2596 (LM_Buck0)', 119.38, 172.72)
-    s.power('+12V', 'U403', 'IN+', stub=2.54)
-    gnd(s, 'U403', 'IN-', stub=2.54)
-    s.power('+7.5V', 'U403', 'OUT+', net='+7V5_ZK', stub=5.08)
-    gnd(s, 'U403', 'OUT-', stub=2.54)
-    s.text('+12V (switched) to +7V5_ZK: the Z and K\ndrivers only (VMOT Z/K above).', 96.52, 185.42)
-    s.enclose(66.04, 160.02, 172.72, 193.04, 'LM_Buck0 (by the Melzi): the motors')
+    s.text('VMOT Z/K on +12V since 2026-11-09 (LM_Buck0 out, the trace bridged).\n'
+           'Vref = 0.88 x I_peak (Rs 0.11): Z 0.44 V = 0.50 A (NEMA8, 0.4 A, 5.2 ohm, held),\n'
+           'K 0.49 V = 0.56 A (14.5 ohm, bursts only: ENABLE=0 after each move). Whine at hold: normal.', 190.5, 205.74)
 

@@ -7,8 +7,8 @@
 #   --check: ERC, the netlist audit (audit.py) and one SVG per sheet in svg/
 #
 # The root sheet is the overview, one sheet per role or board: power, host, tool dock, Melzi, toolhead,
-# Aux MCU, calibration bed, plot bed board, hub board, beam bed. Sheets meet through global labels (USB_*, I2C1_*,
-# MOT_*, ENDSTOP_*, PROBE_*, BED_*, ...) and the named power rails (+12V, +7V5_ZK, +5V_LED, ...).
+# calibration bed, plot bed board (with the USB hub), beam bed. Sheets meet through global labels (USB_*, I2C1_*,
+# MOT_*, ENDSTOP_*, PROBE_*, BED_*, ...) and the named power rails (+12V, +5V_AUX, +5V_TOOL, ...).
 # Gathered from the code and the docs (see kicad_gen/boards.py). Once the files are edited in
 # KiCad, don't regenerate over them: --force overwrites.
 import json
@@ -29,12 +29,10 @@ SHEETS = [  # file, name, builder, title, root position (x, y), size (w, h)
     ('host.kicad_sch', 'Host (Pi 4)', sheets_a.host_sheet, 'Limn: host, Raspberry Pi 4', (114.3, 50.8), (50.8, 25.4)),
     ('melzi.kicad_sch', 'Melzi (motion)', sheets_a.melzi_sheet, 'Limn: Melzi, motion', (114.3, 109.22), (50.8, 25.4)),
     ('toolhead.kicad_sch', 'Toolhead', sheets_b.toolhead_sheet, 'Limn: toolhead PCB, the FFC and the drag chain', (114.3, 152.4), (50.8, 25.4)),
-    ('aux.kicad_sch', 'Aux MCU (rpi)', sheets_b.aux_sheet, 'Limn: Aux MCU, Klipper rpi', (190.5, 109.22), (50.8, 25.4)),
     ('tool_dock.kicad_sch', 'Tool dock', sheets_a.tool_dock_sheet, 'Limn: tool dock, holders and tags', (190.5, 50.8), (50.8, 25.4)),
     ('cal_bed.kicad_sch', 'Calibration bed', sheets_b.cal_bed_sheet, 'Limn: calibration bed', (266.7, 109.22), (50.8, 25.4)),
     ('plot_bed_board.kicad_sch', 'Plot bed board', sheets_b.plot_bed_board_sheet, 'Limn: the plot bed board (head cell, tool ID, bed dock)', (190.5, 152.4), (50.8, 25.4)),
-    ('hub.kicad_sch', 'Hub board (USB + tool 5 V)', sheets_b.hub_sheet, 'Limn: the hub board, USB hub + the tool\'s 5 V', (25.4, 109.22), (50.8, 25.4)),
-    ('beam_bed.kicad_sch', 'Beam bed (XY)', sheets_b.beam_bed_sheet, 'Limn: the beam bed, XY by two IR break-beams', (266.7, 165.1), (50.8, 25.4)),
+    ('beam_slide.kicad_sch', 'Beam slide (XY)', sheets_b.beam_slide_sheet, 'Limn: the beam slide, XY by two IR break-beams', (266.7, 165.1), (50.8, 25.4)),
 ]
 
 
@@ -45,16 +43,14 @@ STANDALONE = [  # file, project, builder, title
 ]
 
 DESCRIPTIONS = [
-    'USB-C PD charger: 12 V (motion,\nswitched), 9 V (the 5 V bucks),\nthe Pi\'s port. Rails: +12V,\n+7V5_ZK, +9V, +5V_LED, +5V_TOOL.',
-    'Pi 4: the cameras, the hub\nboard (the MCUs, the tool),\nI2C1 to the tool dock.',
+    'Nexode 100W: C1 12 V (motion,\nswitched), C2 the Pi, C3 =\n+5V_AUX, A never. No bucks.\nRails: +12V, +5V_AUX, +5V_LOAD.',
+    'Pi 4: the overhead camera, the\nhub on LIT (data), the Unicorn\nHAT HD, I2C1 to the MPU9250.',
     'Melzi v2.0: motors A, B, Z, K,\nthe endstops, the EXT header,\nthe probe pin (PROBE_A4).',
     'The toolchanger PCB (coupling,\nK lock, cell pads, FFC), the\naxis, the drag chain.',
-    'RP2040-Zero (Klipper rpi) +\nMP_Buck0: the NeoPixels, the\nbuzzer, the MPU9250\'s I2C.',
-    'MCP23017 + 5 holder switches,\nthe PN532 tag reader, the\nindockator strip.',
+    'MCP23017 + 5 holder switches,\nthe PN532 (LIT\'s Qwiic), the\nindockator strip (LIT DO).',
     'The detachable bed: ID resistor,\nthe FSR node and its 4 x 8\nsheet, on the pogo.',
-    'limn.kicad_pcb: the head cell\n(CAT6), ADS1220, the touch line,\ntool ID/EN, the bed dock.',
-    'FE1.1s hub on the Pi\'s cable,\nMP_Buck1 + switch: the tool\'s\n5 V, its USB-C cable.',
-    'RP2040-Tiny, two IR LEDs +\nPT1206BS in an L: X and Y\nedges, trigger on BED_PROBE.',
+    'limn.kicad_pcb: the head cell,\nADS1220, touch, tool ID, bed\ndock, C3, +5V_LOAD, USB hub.',
+    'RP2040-Tiny on LIT\'s link\n(GP8/9), two IR LEDs + PT1206BS\nin an L, a servo slide.',
 ]
 
 

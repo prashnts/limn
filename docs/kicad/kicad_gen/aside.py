@@ -8,11 +8,14 @@
 #   rtp_node         on sheet Calibration bed: the resistive touch node and its panel, gone
 #   toolhead_mcu     on sheet Toolhead: a toolhead MCU by the coupling (K, its endstop, ADXL345, ...), not explored
 #   qre              on sheet Plot bed board: the QRE1113 on the toolhead (tool seated), gone from the toolchanger
+#   beam_bed_sheet   sheet Beam bed: the detachable beam bed on the pogo, became the beam slide (2026-11-09)
+#   aux_sheet        sheet Aux MCU: the Aux PCB (RP2040-Zero, LEDs, buzzer), gone 2026-11-09: the MPU9250 to the Pi,
+#                    the LEDs and the buzzer to LIT, the UI matrix a Unicorn HAT HD on the Pi
 import json
 from . import boards
 from .core import g
 from .sheets_a import gnd
-from .sheets_b import NODES, avdd_entry, pro_micro_mcu, touch_line, _pin_rail
+from .sheets_b import NODES, avdd_entry, pro_micro_mcu, touch_line, _pin_rail, own_board
 
 
 def rtp_node(s):
@@ -211,3 +214,151 @@ def plot_bed_sheet(s):
         s.text(body, x, 195.58)
     s.enclose(15.24, 17.78, 152.4, 182.88, 'Front end (on the board, feet off it)')
     s.enclose(154.94, 17.78, 314.96, 182.88, 'The ADCs and the MCU')
+
+
+def aux_sheet(s):
+    '''The Aux PCB, next version (the user, 2026-10-20): smaller, a Waveshare RP2040-Zero (Klipper [mcu rpi]) for
+    the LEDs, the buzzer and the accelerometer's I2C. Since 2026-11-09 no buck: +5V_AUX (the charger's C2, via the hub board)
+    for the MCU, the LEDs and the buzzer.'''
+    s.title_text('AUX MCU: Klipper [mcu rpi], an RP2040-Zero on the Aux PCB', 15.24, 15.24)
+    Z = s.add_block(*boards.rp2040_zero('RP2040_Zero_aux', 'Waveshare RP2040-Zero: Klipper [mcu rpi] on the Aux PCB. '
+                                        'Used pins only', 'RP2040-Zero (rpi)',
+                                        [('GP4 MPU_SCL', 'output'), ('GP5 MPU_SDA', 'bidirectional'), None, ('GP9 BUZZER', 'output'),
+                                         None, ('GP13 INDOCK', 'output'), ('GP14 LAMP', 'output'), ('GP15 UI', 'output')]))
+    s.place(Z, 'U601', 'RP2040-Zero (rpi)', 101.6, 88.9)
+    _pin_rail(s, 'U601', '5V', '+5V', '+5V_AUX')
+    s.power('+3V3', 'U601', '3V3', net='+3V3_AUX', stub=10.16)
+    gnd(s, 'U601', 'GND', stub=5.08)
+    s.glabel('USB_AUX', 'U601', 'USB', stub=7.62)
+    s.text('USB: the hub\'s DN4, data only (VBUS cut): the\nZero runs from +5V_AUX on its 5V pin, which is\n'
+           'its USB VBUS too: flash it on USB with J601 out.\n+3V3_AUX: the MPU9250 (sheet Toolhead).', 35.56, 111.76)
+    s.glabel('MPU_SCL', 'U601', 'GP4 MPU_SCL', shape='output', stub=12.7)
+    s.glabel('MPU_SDA', 'U601', 'GP5 MPU_SDA', stub=12.7)
+    s.glabel('NEOPIXEL_INDOCK', 'U601', 'GP13 INDOCK', shape='output', stub=12.7)
+    fet = s.use('Transistor_FET', '2N7000')
+    s.place(fet, 'Q601', '2N7000', 172.72, 76.2)
+    s.connect('U601', 'GP9 BUZZER', 'Q601', 'G')
+    gnd(s, 'Q601', 'S', stub=2.54)
+    bz = s.use('Device', 'Buzzer')
+    s.place(bz, 'BZ601', 'buzzer', 177.8, 63.5)
+    s.wire(s.P('Q601', 'D'), (g(s.P('Q601', 'D')[0]), g(s.P('BZ601', '2')[1])), s.P('BZ601', '2'))
+    s.power('+5V', 'BZ601', '1', net='+5V_AUX', stub=5.08)
+    s.text('[pwm_cycle_time beeper], gpio9, 1 ms.\nBuzzer at +5V_AUX; a flyback diode\nif it is a magnetic one.', 190.5, 55.88)
+    W1 = s.add_block(*boards.ws2812(32, 'Pimoroni Unicorn pHAT: 8 x 4 WS2812, GRB: the UI matrix', 'Unicorn pHAT (32 px)'))
+    s.place(W1, 'U602', 'Unicorn pHAT, 32 px GRB (picam)', 297.18, 104.14)
+    s.connect('U601', 'GP15 UI', 'U602', 'DIN', lane=1)
+    s.power('+5V', 'U602', '5V', net='+5V_AUX', stub=7.62)
+    gnd(s, 'U602', 'GND', stub=5.08)
+    W2 = s.add_block(*boards.ws2812(30, 'WS2812-type strip, 30 px, GRBW: the lamp', 'WS2812 x 30 GRBW (lamp)', name='WS2812_30_GRBW'))
+    s.place(W2, 'U603', 'lamp, 30 px GRBW', 297.18, 132.08)
+    s.connect('U601', 'GP14 LAMP', 'U603', 'DIN', lane=-1)
+    s.power('+5V', 'U603', '5V', net='+5V_AUX', stub=7.62)
+    gnd(s, 'U603', 'GND', stub=5.08)
+    s.text('GP13: the indockator, sheet Tool dock.\nAll at +5V_AUX: brightness <= 0.2\n(full white ~5 A, C2 gives ~2.1 A). 3.3 V data: borderline.', 266.7, 152.4)
+    s.enclose(266.7, 86.36, 360.68, 144.78, 'LEDs (off the board)')
+    s.place(s.use('Connector_Generic', 'Conn_01x02'), 'J601', '5 V in (+5V_AUX)', 43.18, 147.32)
+    _pin_rail(s, 'J601', '1', '+5V', '+5V_AUX')
+    _pin_rail(s, 'J601', '2', 'GND', up=False)
+    s.text('J601: +5V_AUX from the hub board\'s J1001 (the charger\'s\nC2, no buck since 2026-11-09). 47-100 uF here; the\nLED current on its own wires, not past the Zero.', 66.04, 144.78)
+    s.text('Pins for the new version: lamp GP16 -> GP14 (GP16 is the Zero\'s own RGB LED), indockator\n'
+           'GP17 -> GP13 (no header pin on the Zero). klipper/leds.cfg changes with the board.', 30.48, 170.18)
+    s.enclose(25.4, 45.72, 248.92, 162.56, 'Aux PCB (next version): Klipper rpi, the buzzer')
+    # its own perfboard (aux_board.kicad_pcb); the LEDs off the board
+    own_board(s, {'limn:Waveshare_RP2040_Zero': 'U601',
+                  'Package_TO_SOT_THT:TO-92_Inline_Wide': 'Q601', 'Buzzer_Beeper:Buzzer_12x9.5RM7.6': 'BZ601',
+                  'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical': 'J601'})
+
+
+def beam_bed_sheet(s):
+    '''The beam bed (2026-10-21): XY by two IR break-beams in an L, Z from the head's load cell. A detachable bed
+    like the FSR bed (pogo, ID resistor, BED_DATA, BED_PROBE) with its own RP2040-Tiny.
+    Refs 85x (the calibration beds' 8xx).'''
+    s.title_text('BEAM BED: XY by two IR break-beams (Z: the head\'s load cell)', 15.24, 15.24)
+    R = s.use('Device', 'R')
+    J = s.use('Connector_Generic', 'Conn_01x05')
+    s.place(J, 'J851', 'pogo, bed side', 58.42, 88.9)
+    for p, net in (('1', 'BED_PWR'), ('3', 'BED_DETECT'), ('4', 'BED_DATA'), ('5', 'BED_PROBE')):
+        s.glabel(net, 'J851', p, stub=7.62)
+    gnd(s, 'J851', '2', stub=2.54)
+    s.place(R, 'R851', 'BED_? (a free ID)', 58.42, 124.46)
+    s.glabel('BED_DETECT', 'R851', '1', stub=2.54)
+    gnd(s, 'R851', '2', stub=2.54)
+    s.text('The bed ID: a free one of BED_1..6\n(the Dock\'s bands end at 33k): to pick.', 25.4, 142.24)
+
+    T = s.add_block(*boards.rp2040_zero('RP2040_Tiny_beam', 'RP2040-Tiny: the beam node. Used pins only',
+                                        'RP2040-Tiny (beam)',
+                                        [('GP0 data (PIO)', 'bidirectional'), None, ('GP1 probe', 'output'), None,
+                                         ('GP6 LED X', 'output'), ('GP7 LED Y', 'output'), None,
+                                         ('GP26 ADC0 beam X', 'input'), ('GP27 ADC1 beam Y', 'input')]))
+    s.place(T, 'U851', 'RP2040-Tiny (beam node)', 132.08, 66.04)
+    for i, (p, net) in enumerate((('GP0 data (PIO)', 'BED_DATA'), ('GP1 probe', 'BED_PROBE'))):
+        r = f'R{860 + i}'                    # series 100R: hot plug, and the bed unpowered while the board isn't
+        s.place(R, r, '100R', g(s.P('U851', p)[0] + 7.62 + 12.7 * i), s.P('U851', p)[1], rot=90)
+        s.wire(s.P('U851', p), s.P(r, '1'))
+        s.glabel(net, r, '2', stub=5.08)
+    s.glabel('BED_PWR', 'U851', '5V', shape='input', stub=7.62)
+    v = s.P('U851', '3V3')                  # out under GND: the rail's name clear of the 5V row
+    s.wire(v, (g(v[0] - 7.62), v[1]), (g(v[0] - 7.62), g(v[1] + 12.7)))
+    s.power_at('+3V3', (g(v[0] - 7.62), g(v[1] + 12.7)), ang=270, net='+3V3_BEAM')
+    gnd(s, 'U851', 'GND', stub=2.54)
+    s.nc('U851', 'USB')
+    for axis in 'XY':
+        s.label(f'LED_{axis}', 'U851', f'GP{6 if axis == "X" else 7} LED {axis}', stub=7.62)
+        s.label(f'BEAM_{axis}', 'U851', f'GP{26 if axis == "X" else 27} ADC{0 if axis == "X" else 1} beam {axis}', stub=7.62)
+    s.text('GP0: BED_DATA, a half-duplex UART on one wire (PIO).\nGP1: BED_PROBE, high = OK; low when armed and the beam\'s\nedge is seen. On the plot bed board it is in series with\nthe touch line (Q952): Klipper\'s probe pin, no relay in\nfirmware. DETECT: the ID resistor only.\nGP28/29 (ADC2/3): free, for a second pair later.', 91.44, 99.06)
+
+    s.title_text('IR LEDS (940 nm, 1206), pulsed', 210.82, 30.48)
+    q, led = s.use('Transistor_FET', 'Q_NMOS_GSD'), s.use('Device', 'LED')
+    for i, axis in enumerate('XY'):
+        qx, qy = 236.22 + 45.72 * i, 81.28
+        rb, rl, qr, d, rg = f'R{852 + 3 * i}', f'R{853 + 3 * i}', f'Q{851 + i}', f'D{852 + i}', f'R{854 + 3 * i}'
+        s.place(q, qr, 'AO3400', qx, qy)
+        s.place(led, d, f'IR 1206 940 nm ({axis})', g(qx + 2.54), g(qy - 17.78), rot=90, on_board=False,
+                note=f'in the {axis} slot, behind its slit')
+        s.place(R, rl, '100R', g(qx + 2.54), g(qy - 29.21))
+        s.place(R, rb, '100R', g(qx - 12.7), qy, rot=90)
+        s.wire(s.P(d, 'K'), s.P(qr, 'D'))
+        s.wire(s.P(rl, '2'), s.P(d, 'A'))
+        s.glabel('BED_PWR', rl, '1', shape='input', stub=2.54)
+        node = s.P(rb, '2')
+        s.wire(node, s.P(qr, 'G'))
+        s.place(R, rg, '100k', node[0], g(node[1] + 6.35))
+        s.wire(node, s.P(rg, '1'))
+        s.junction(node)
+        gnd(s, rg, '2')
+        s.label(f'LED_{axis}', rb, '1', stub=2.54)
+        gnd(s, qr, 'S', stub=2.54)
+    s.text('AO3400: logic level, the 100k holds it off through a reset.\n~35 mA pulsed from BED_PWR (5 V): (5 - 1.3) / 100R.\nOn minus off at a few kHz cancels room light.\nX and Y on their own pins: only one lit at a time,\nso the X LED can\'t leak into the Y phototransistor.', 210.82, 101.6)
+
+    s.title_text('PHOTOTRANSISTORS (PT1206BS)', 210.82, 119.38)
+    pt = s.use('Device', 'Q_Photo_NPN')
+    for i, axis in enumerate('XY'):
+        px, py = 233.68 + 45.72 * i, 139.7
+        qr, rl = f'Q{853 + i}', f'R{858 + i}'
+        s.place(pt, qr, f'PT1206BS ({axis} beam)', px, py, on_board=False, note=f'in the {axis} slot, behind its slit')
+        s.power('+3V3', qr, 'C', net='+3V3_BEAM', stub=2.54)
+        e = s.P(qr, 'E')
+        s.place(R, rl, '10k', e[0], g(e[1] + 7.62))
+        node = (e[0], g(e[1] + 2.54))
+        s.wire(e, node)
+        s.wire(node, s.P(rl, '1'))
+        s.wire(node, (g(node[0] + 7.62), node[1]))
+        s.junction(node)
+        s.label_at(f'BEAM_{axis}', (g(node[0] + 7.62), node[1]), 0)
+        gnd(s, rl, '2', stub=2.54)
+    s.text('Emitter follower into the ADC: more light = higher.\nLoad: 10k to start; 4k7-100k so the open beam\nreads ~2/3 of full scale with its slits in.', 210.82, 165.1)
+    s.enclose(91.44, 22.86, 320.04, 180.34, 'Beam node (under the beam block)')
+
+    s.title_text('THE BEAM BLOCK', 15.24, 190.5)
+    s.text('Two slots in an L, on the bed outside the paper area (it moves with the bed). Each slot 15 mm long,\n'
+           'an IR LED at one end, a PT1206BS at the other (on its side: it is top-view), each behind a slit.\n'
+           'X beam: along Y, crossed by moving in X. Y beam: along X, crossed in Y. The pen does the L.\n'
+           'Slits: two razor-blade edges, 0.2-0.3 mm apart, narrow across the pen\'s travel. Beam 1-2 mm over the bed:\n'
+           'crossed 0.5-1.5 mm over the tip (its z from the load cell). Measure Y first, then cross X at every\n'
+           'pen\'s same spot along the beam (a beam off square reads X off by its angle). Notes: limn/TODO.md, break-beam.', 15.24, 198.12)
+    # its own board (thin, in the bed: beam_bed_board.kicad_pcb): 0805 resistors, off limn.kicad_pcb
+    own_board(s, {'Resistor_SMD:R_0805_2012Metric': ' '.join(f'R{n}' for n in range(851, 862)),
+                  'LED_SMD:LED_1206_3216Metric': 'D852 D853 Q853 Q854',
+                  'Package_TO_SOT_SMD:SOT-23': 'Q851 Q852',
+                  'Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical': 'J851',
+                  'limn:Waveshare_RP2040_Tiny': 'U851'})

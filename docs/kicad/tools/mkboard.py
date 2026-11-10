@@ -1,9 +1,9 @@
-# Make a board of its own for one sheet (the hub board, the Aux PCB, the beam bed): the sheet's parts that have a
+# Make a board of its own for one sheet (the Aux PCB, the beam bed; the hub board: merged into LIT 2026-11-10): the sheet's parts that have a
 # footprint, with the netlist's nets, placed in rows on the board (not routed). limn.kicad_pcb stays the plot bed
 # board's: these sheets' parts are "not on board" there (sheets_b.own_board), so Update PCB never brings them in.
 # Never writes over an existing board (--force does); later changes: by hand, or a sync like tools/sync.py.
 #
-#   python3 tools/mkboard.py hub|aux|beam|head [--force]
+#   python3 tools/mkboard.py aux|beam|head [--force]
 import re, sys, subprocess, tempfile
 from pathlib import Path
 import pcbnew
@@ -16,10 +16,7 @@ P = 2.54
 # a first placement, to move: perfboards in holes from the first one (col, row; SMD at .5 bridges two holes),
 # the beam bed in mm from the board's first grid point; (col, row, rotation)
 LAYOUT = {
-    'hub': {'U1001': (2, 1, 0), 'U1002': (12, 0, 0), 'U1003': (22, 1, 0), 'U1004': (22, 4, 0), 'J1002': (27, 0, 0),
-            'J1001': (0, 7, 0), 'U1005': (0, 10, 0), 'U1006': (21, 11, 0), 'R1001': (21.5, 8, 0), 'R1002': (24.5, 8, 0),
-            'F1001': (30, 13, 0), 'U1007': (33, 8, 0)},
-    'aux': {'U601': (1, 1, 0), 'Q601': (11, 4, 0), 'BZ601': (16, 4, 0), 'J601': (7, 12, 0), 'U604': (10, 10, 0)},
+    'aux': {'U601': (1, 1, 0), 'Q601': (11, 4, 0), 'BZ601': (16, 4, 0), 'J601': (7, 12, 0)},
     'beam': {'U851': (1.27, 2.54, 0), 'R860': (20.3, 1.5, 0), 'R861': (20.3, 5.0, 0),
              'R852': (25.0, 2.0, 0), 'R854': (25.0, 5.0, 0), 'Q851': (29.5, 3.5, 0), 'R853': (34.0, 2.0, 0), 'D852': (38.5, 2.0, 0),
              'R855': (25.0, 10.0, 0), 'R857': (25.0, 13.0, 0), 'Q852': (29.5, 11.5, 0), 'R856': (34.0, 10.0, 0), 'D853': (38.5, 10.0, 0),
@@ -32,9 +29,8 @@ LAYOUT = {
              'C501': (16.0, 32.0, 90), 'C502': (16.0, 36.0, 90), 'R501': (16.0, 41.0, 90), 'D501': (16.0, 45.0, 90)},
 }
 BOARDS = {   # sheet name, file, title, perfboard args
-    'hub': ('Hub board (USB + tool 5 V)', 'hub_board.kicad_pcb', 'Limn hub board: perfboard', {}),
     'aux': ('Aux MCU (rpi)', 'aux_board.kicad_pcb', 'Limn Aux PCB: perfboard', {}),
-    'beam': ('Beam bed (XY)', 'beam_bed_board.kicad_pcb', 'Limn beam bed: the beam node',
+    'beam': ('Beam slide (XY)', 'beam_bed_board.kicad_pcb', 'Limn beam slide: the beam node',
              dict(cols=17, rows=13, margin=1.27, holes=False)),       # 43.2 x 33.0 mm, to fit the bed
     'head': ('', 'toolhead_board.kicad_pcb', 'Limn toolhead PCB: the toolchanger',        # its own project's root
              dict(cols=25, rows=21, margin=1.27, holes=False)),       # 61 x 50.8 mm: a first outline, to fit the head

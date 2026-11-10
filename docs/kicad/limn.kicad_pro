@@ -637,10 +637,6 @@
       "Toolhead"
     ],
     [
-      "ac5becbc-fc0e-584d-9afd-4635a301ffa3",
-      "Aux MCU (rpi)"
-    ],
-    [
       "95af495f-bcc1-57f9-97c2-3609d645333a",
       "Tool dock"
     ],
@@ -653,12 +649,8 @@
       "Plot bed board"
     ],
     [
-      "1c2225d5-548a-559b-a290-f960b40a7a62",
-      "Hub board (USB + tool 5 V)"
-    ],
-    [
-      "10e0d1e6-69a6-55b0-b822-7b4ef3750f49",
-      "Beam bed (XY)"
+      "1341c4fc-f301-59b7-91a6-c88a2359a904",
+      "Beam slide (XY)"
     ]
   ],
   "text_variables": {}
