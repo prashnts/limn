@@ -4750,7 +4750,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "U"
-			(at -22.86 17.78 0)
+			(at -22.86 19.05 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4759,7 +4759,7 @@
 			)
 		)
 		(property "Value" "RP2040-Tiny (beam)"
-			(at -22.86 15.24 0)
+			(at -22.86 16.51 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4796,8 +4796,8 @@
 		)
 		(symbol "RP2040_Tiny_beam_0_1"
 			(rectangle
-				(start -22.86 13.97)
-				(end 22.86 -13.97)
+				(start -22.86 15.24)
+				(end 22.86 -15.24)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -4881,7 +4881,7 @@
 				)
 			)
 			(pin bidirectional line
-				(at 25.4 11.43 180)
+				(at 25.4 12.7 180)
 				(length 2.54)
 				(name "GP0 LINK"
 					(effects
@@ -4899,7 +4899,7 @@
 				)
 			)
 			(pin output line
-				(at 25.4 8.89 180)
+				(at 25.4 10.16 180)
 				(length 2.54)
 				(name "GP1 PROBE"
 					(effects
@@ -4917,7 +4917,7 @@
 				)
 			)
 			(pin output line
-				(at 25.4 3.81 180)
+				(at 25.4 5.08 180)
 				(length 2.54)
 				(name "GP2 SERVO"
 					(effects
@@ -4934,8 +4934,26 @@
 					)
 				)
 			)
+			(pin input line
+				(at 25.4 2.54 180)
+				(length 2.54)
+				(name "GP3 STOWED"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
 			(pin output line
-				(at 25.4 -1.27 180)
+				(at 25.4 -2.54 180)
 				(length 2.54)
 				(name "GP6 LED X"
 					(effects
@@ -4953,7 +4971,7 @@
 				)
 			)
 			(pin output line
-				(at 25.4 -3.81 180)
+				(at 25.4 -5.08 180)
 				(length 2.54)
 				(name "GP7 LED Y"
 					(effects
@@ -4971,7 +4989,7 @@
 				)
 			)
 			(pin input line
-				(at 25.4 -8.89 180)
+				(at 25.4 -10.16 180)
 				(length 2.54)
 				(name "GP26 ADC0 beam X"
 					(effects
@@ -4989,7 +5007,7 @@
 				)
 			)
 			(pin input line
-				(at 25.4 -11.43 180)
+				(at 25.4 -12.7 180)
 				(length 2.54)
 				(name "GP27 ADC1 beam Y"
 					(effects

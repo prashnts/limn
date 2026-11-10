@@ -299,11 +299,16 @@ def beam_slide_sheet(s):
     T = s.add_block(*boards.rp2040_zero('RP2040_Tiny_beam', 'RP2040-Tiny: the beam node. Used pins only',
                                         'RP2040-Tiny (beam)',
                                         [('GP0 LINK', 'bidirectional'), ('GP1 PROBE', 'output'), None,
-                                         ('GP2 SERVO', 'output'), None,
+                                         ('GP2 SERVO', 'output'), ('GP3 STOWED', 'input'), None,
                                          ('GP6 LED X', 'output'), ('GP7 LED Y', 'output'), None,
                                          ('GP26 ADC0 beam X', 'input'), ('GP27 ADC1 beam Y', 'input')]))
     s.place(T, 'U851', 'RP2040-Tiny (beam slide)', 132.08, 66.04)
-    _pin_rail(s, 'U851', '5V', '+5V', '+5V_AUX')
+    s.label('BEAM_5V', 'U851', '5V', stub=5.08)
+    s.place(s.use('Diode', 'SS14'), 'D851', 'SS14', 114.3, 43.18, rot=180)   # +5V_AUX -> the Tiny's 5V
+    s.power('+5V', 'D851', '2', net='+5V_AUX', stub=5.08)
+    s.label('BEAM_5V', 'D851', '1', stub=5.08)
+    s.flag_at(s.P('D851', '1'))
+    s.text('D851: its 5V pin is its USB VBUS too: a laptop on its\nUSB (recovery only) powers the Tiny, never +5V_AUX.', 91.44, 30.48)
     v = s.P('U851', '3V3')                  # out under GND: the rail's name clear of the 5V row
     s.wire(v, (g(v[0] - 7.62), v[1]), (g(v[0] - 7.62), g(v[1] + 12.7)))
     s.power_at('+3V3', (g(v[0] - 7.62), g(v[1] + 12.7)), ang=270, net='+3V3_BEAM')
@@ -312,14 +317,15 @@ def beam_slide_sheet(s):
     s.glabel('BEAM_DATA', 'U851', 'GP0 LINK', stub=7.62)
     s.glabel('BEAM_PROBE', 'U851', 'GP1 PROBE', stub=7.62)
     s.label('SERVO', 'U851', 'GP2 SERVO', stub=7.62)
+    s.label('STOWED', 'U851', 'GP3 STOWED', stub=7.62)
     for axis in 'XY':
         s.label(f'LED_{axis}', 'U851', f'GP{6 if axis == "X" else 7} LED {axis}', stub=7.62)
         s.label(f'BEAM_{axis}', 'U851', f'GP{26 if axis == "X" else 27} ADC{0 if axis == "X" else 1} beam {axis}', stub=7.62)
     s.text('A node like the FSR\'s (2026-11-10): its link on GP0 (half-duplex,\none wire, LIT leads), its trigger on GP1 (high = OK, low = a beam\n'
-           'broken), into LIT\'s touch line (Q953): no detect pin. USB: only to\nflash it (its adapter, J851 out: its 5V pin is its USB VBUS too).\n'
-           'Ignore the beams while the servo moves. GP28/29: free.', 91.44, 99.06)
+           'broken), into LIT\'s touch line (Q953): no detect pin. USB: only to\nflash it: over the link (mcu.py --hop); USB for recovery (D851).\n'
+           'Ignore the beams while the servo moves. GP28/29: free.\nGP3: the stow switch (pull-up inside, closed = stowed).', 91.44, 99.06)
 
-    s.title_text('SERVO (micro, SG90 class)', 25.4, 137.16)
+    s.title_text('SERVO (Bambu PG002, continuous)', 25.4, 137.16)
     s.place(J3, 'J852', 'servo (GND, 5V, signal)', 58.42, 152.4)
     _pin_rail(s, 'J852', '1', 'GND', up=False)
     _pin_rail(s, 'J852', '2', '+5V', '+5V_LOAD')
@@ -327,8 +333,15 @@ def beam_slide_sheet(s):
     s.place(R, 'R851', '220R', g(j3[0] - 12.7), j3[1], rot=90)
     s.wire(j3, s.P('R851', '2'))
     s.label('SERVO', 'R851', '1', stub=5.08)
-    s.text('Brown GND, red +5V_LOAD, orange signal (3.3 V PWM\nis enough, 220R in series). 100-470 uF at the\n'
-           'header: a stall peaks ~0.6 A on F1001\'s branch.', 25.4, 167.64)
+    s.text('Brown GND, red +5V_LOAD, orange signal (3.3 V PWM,\n220R). PG002 9g, clutch, continuous: the pulse sets\n'
+           'speed and direction. A move: into the hard stop for a\nfixed time a bit over the travel, then PWM off (silent,\n'
+           'no creep). ~60 mA moving, <= 0.55 A while the clutch\nslips (F980). 100-470 uF at the header.', 25.4, 167.64)
+    s.place(s.use('Switch', 'SW_Push'), 'SW851', 'stow switch', 83.82, 165.1, rot=90, on_board=False,
+            note='at the parked end: closed = stowed')
+    sw = sorted((s.P('SW851', '1'), s.P('SW851', '2')), key=lambda p: p[1])
+    s.label_at('STOWED', sw[0], 0)
+    s.power_at('GND', sw[1])
+    s.text('SW851: the interlock: Klipper\nplots only while it reads stowed.', 76.2, 182.88)
 
     s.title_text('IR LEDS (940 nm, 1206), pulsed', 210.82, 30.48)
     q, led = s.use('Transistor_FET', 'Q_NMOS_GSD'), s.use('Device', 'LED')
@@ -372,18 +385,18 @@ def beam_slide_sheet(s):
     s.text('Emitter follower into the ADC: more light = higher.\nLoad: 10k to start; 4k7-100k so the open beam\nreads ~2/3 of full scale with its slits in.', 210.82, 165.1)
     s.enclose(91.44, 22.86, 320.04, 180.34, 'Beam slide node (on the slide)')
 
-    s.title_text('THE SLIDE', 15.24, 190.5)
+    s.title_text('THE SLIDE', 15.24, 195.58)
     s.text('Parked past the bed\'s top (+Y) edge, cantilevered into reach by the servo; beam >= 2 mm above the paper.\n'
            'Two slots in an L, each 15 mm, an IR LED at one end, a PT1206BS at the other, each behind a razor slit\n'
            '(0.2-0.3 mm). Not an absolute reference: each deployment measures a reference first (an old pen, or a\n'
-           'fixed carriage pointer), then the tool. Notes: limn/TODO.md, Beam slide (XY).', 15.24, 198.12)
+           'fixed carriage pointer), then the tool. Notes: limn/TODO.md, Beam slide (XY).', 15.24, 203.2)
     # its own board (beam_bed_board.kicad_pcb, stale: still the bed's): 0805 resistors, off limn.kicad_pcb
     own_board(s, {'Resistor_SMD:R_0805_2012Metric': ' '.join(f'R{n}' for n in range(851, 860)),
                   'LED_SMD:LED_1206_3216Metric': 'D852 D853 Q853 Q854',
                   'Package_TO_SOT_SMD:SOT-23': 'Q851 Q852',
                   'Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical': 'J852',
                   'Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical': 'J851',
-                  'limn:Waveshare_RP2040_Tiny': 'U851'})
+                  'limn:Waveshare_RP2040_Tiny': 'U851', 'Diode_SMD:D_SMA': 'D851'})
 
 
 def own_board(s, fps, standalone=False):

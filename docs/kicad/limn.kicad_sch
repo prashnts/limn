@@ -21,7 +21,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "3b1d7570-bc9f-4b1b-b4f1-e4ad3cdcd3a8")
+		(uuid "c0695dd6-4269-460b-b710-1dec0a9a4457")
 	)
 	(text "Open a block for its sheet. Sheets meet through global labels and named power rails.\nSolid boxes: one board or assembly. Dashed: planned, or going (its parts DNP). Wires turn at 45 degrees.\nGathered from the code and docs (2026-10-16): notebooks/pinout.md, micropython/nodes, klipper/*.cfg,\nprojects/limn/content/electronics.md, docs/block-diagrams.md, docs/load-cell.md. Missing details: marked \"to fill in\"."
 		(exclude_from_sim no)
@@ -32,7 +32,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "32d35c40-fc8b-4002-bb4d-6a6e784e26a9")
+		(uuid "3dafa741-d604-43d1-9eac-a36600ecffd3")
 	)
 	(rectangle
 		(start 17.78 40.64)
@@ -45,7 +45,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "66b384ed-e3b1-40b5-b686-be6268530a7b")
+		(uuid "c184ed1e-4daf-46e2-891f-67566ec3350c")
 	)
 	(text "Supply"
 		(exclude_from_sim no)
@@ -57,7 +57,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "4fdf761f-18bc-4c7b-be89-9f8406c60a4c")
+		(uuid "ff990300-4718-4211-b7c5-52e4f0636c18")
 	)
 	(rectangle
 		(start 17.78 99.06)
@@ -70,7 +70,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "7b322d46-ef0e-4438-a06f-19f5b46cffc9")
+		(uuid "03bb6acd-2a96-4620-8f91-6a8b1172b00c")
 	)
 	(text "At the back"
 		(exclude_from_sim no)
@@ -82,7 +82,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "7df6c191-c2a2-47e6-a0ce-b2378802dbe0")
+		(uuid "84aab307-756e-4f7d-a682-f8ba85ec6bec")
 	)
 	(rectangle
 		(start 104.14 40.64)
@@ -95,7 +95,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "44ddeebf-39ed-4792-82ce-edf5484cd473")
+		(uuid "64bf7a44-f885-4ccf-876f-ee8fee072603")
 	)
 	(text "Host"
 		(exclude_from_sim no)
@@ -107,7 +107,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "1955565b-522f-4311-8ed5-155acccb5e82")
+		(uuid "ae067ffc-f924-4bb3-ad86-b3daf136ae22")
 	)
 	(rectangle
 		(start 104.14 99.06)
@@ -120,7 +120,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "b02d043a-aa5c-4e78-986a-1fafe7aea904")
+		(uuid "e6f98be5-0173-4b61-a6fb-4c1ddc000a7a")
 	)
 	(text "Motion and the toolhead"
 		(exclude_from_sim no)
@@ -132,7 +132,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "318a0eb9-0aca-4f50-81d6-f5fa8b9ec931")
+		(uuid "8951d718-1d3e-41f9-88fb-cf5d1aac34d0")
 	)
 	(rectangle
 		(start 180.34 40.64)
@@ -145,7 +145,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "5baf1189-0f80-41dc-90a4-eae948afba38")
+		(uuid "9d89a80c-05f4-4396-a880-2083cf5a8dbb")
 	)
 	(text "Docks"
 		(exclude_from_sim no)
@@ -157,7 +157,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "30a12488-8f3e-4952-b8ab-909120cb219d")
+		(uuid "c558a010-a86b-4033-9cf9-310ae623dceb")
 	)
 	(rectangle
 		(start 256.54 99.06)
@@ -170,7 +170,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "fc878e9c-7bda-4c2d-a26e-97a189a20895")
+		(uuid "17a8562f-3d22-4279-8a88-33f83455b2cf")
 	)
 	(text "Beds"
 		(exclude_from_sim no)
@@ -182,7 +182,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "562b0a32-1d8d-41fb-9ae2-ad529e91eaaa")
+		(uuid "dcd56e0f-5a64-42c8-b9de-edf10bede370")
 	)
 	(text "Nexode 100W: C1 12 V (motion,\nswitched), C2 the Pi, C3 =\n+5V_AUX, A never. No bucks.\nRails: +12V, +5V_AUX, +5V_LOAD."
 		(exclude_from_sim no)
@@ -193,7 +193,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "6a486c74-8ee6-4e3c-9b3c-e794cc6060f9")
+		(uuid "90f7e96d-f4a1-4f05-b320-3fcaa0380736")
 	)
 	(text "Pi 4: the overhead camera, the\nhub on LIT (data), the Unicorn\nHAT HD, I2C1 to the MPU9250."
 		(exclude_from_sim no)
@@ -204,7 +204,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "661595cd-b17c-4379-ac9d-326f7d98aabc")
+		(uuid "a7dc52a0-e008-428a-b4d4-82547dd53ae3")
 	)
 	(text "Melzi v2.0: motors A, B, Z, K,\nthe endstops, the EXT header,\nthe probe pin (PROBE_A4)."
 		(exclude_from_sim no)
@@ -215,7 +215,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "5385e3eb-4954-4581-99d4-01fe6461c890")
+		(uuid "71c33dc1-8d25-4c32-98e7-938bba6eba9a")
 	)
 	(text "The toolchanger PCB (coupling,\nK lock, cell pads, FFC), the\naxis, the drag chain."
 		(exclude_from_sim no)
@@ -226,7 +226,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "24275203-e656-4e41-9f7a-3e5696fe0024")
+		(uuid "a1b9f513-81e7-4f8f-a70f-29750a62b742")
 	)
 	(text "MCP23017 + 5 holder switches,\nthe PN532 (LIT's Qwiic), the\nindockator strip (LIT DO)."
 		(exclude_from_sim no)
@@ -237,7 +237,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "40c707ae-d5d6-4cf8-8be4-66fa69f018b3")
+		(uuid "d91c0a87-a617-4d5c-9dde-d0ff944f42f6")
 	)
 	(text "The detachable bed: ID resistor,\nthe FSR node and its 4 x 8\nsheet, on the pogo."
 		(exclude_from_sim no)
@@ -248,7 +248,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "9df26520-b863-4880-94a6-626ff5ac14f1")
+		(uuid "82f72d29-6937-4b4e-bb0f-5d51d75659d1")
 	)
 	(text "limn.kicad_pcb: the head cell,\nADS1220, touch, tool ID, bed\ndock, C3, +5V_LOAD, USB hub."
 		(exclude_from_sim no)
@@ -259,7 +259,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "e6f7b18b-9660-4d75-8459-f2e4e210f6b3")
+		(uuid "b1c8ba3b-aaa4-4219-89cd-0c12e44dcdf3")
 	)
 	(text "RP2040-Tiny on LIT's link\n(GP8/9), two IR LEDs + PT1206BS\nin an L, a servo slide."
 		(exclude_from_sim no)
@@ -270,7 +270,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "6c17577f-dcfb-4af7-9bc3-d45cdcbde3e5")
+		(uuid "f0e4075d-3f5f-4b7f-a581-cecf1107ffd1")
 	)
 	(sheet
 		(at 25.4 50.8)
