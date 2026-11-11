@@ -752,7 +752,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "706d4d4f-f759-49bd-9622-c760eb844ee6")
+		(uuid "2b9d6b5c-a6ec-4590-a61f-87bbe5b02cef")
 	)
 	(symbol
 		(lib_id "limn:Raspberry_Pi_4")
@@ -809,43 +809,43 @@
 			)
 		)
 		(pin "1"
-			(uuid "1b77865b-d885-46cc-abbf-4f98b5f5337d")
+			(uuid "08fdafd0-2b67-4cfb-a997-916ddedb9044")
 		)
 		(pin "2"
-			(uuid "558726a6-eabc-4f53-be6d-2036c1ac74fc")
+			(uuid "2e8cd433-0c43-41d6-b584-a00b593a73dd")
 		)
 		(pin "3"
-			(uuid "a0f77736-6530-43e2-86bb-0dc75617d8b6")
+			(uuid "65534bbc-6a09-41a4-a76f-be9e634d14cd")
 		)
 		(pin "4"
-			(uuid "38307624-d8e8-4973-979e-2e55b43fb4f8")
+			(uuid "25cbdf9d-56f4-4c7c-8d8b-9592299635ce")
 		)
 		(pin "5"
-			(uuid "fb32f85f-e518-4139-9189-51998f19df93")
+			(uuid "86f87f32-b6d8-4e7c-8b78-180e289acc9d")
 		)
 		(pin "6"
-			(uuid "d0827f21-dd68-4791-8576-eaee3c154b33")
+			(uuid "60b1ff35-c998-4801-8be6-209714895668")
 		)
 		(pin "7"
-			(uuid "0324673f-3f77-4b82-8a43-ede2f0625fa8")
+			(uuid "df1fd7a5-a37a-450f-80d6-f60c95802b36")
 		)
 		(pin "8"
-			(uuid "2a624f90-f609-4650-87a6-dafa67f67756")
+			(uuid "6bc806c3-5e16-469c-91db-4915f92c1431")
 		)
 		(pin "9"
-			(uuid "47b38a0a-a239-408d-a092-eb0e63e7f099")
+			(uuid "9c42541c-b4d3-4922-b52c-b6490fe39be0")
 		)
 		(pin "10"
-			(uuid "ecdcde5d-be00-48e0-9f81-7360575b7e6a")
+			(uuid "83eee7f7-7df0-468e-9a77-17f0846751b4")
 		)
 		(pin "11"
-			(uuid "f67bfec2-fdcf-4385-9493-d294d1108ad9")
+			(uuid "388c596c-9ec0-4866-836d-36c4e8584b98")
 		)
 		(pin "12"
-			(uuid "76a1552e-3515-41b2-96e4-0b23b2aa1d62")
+			(uuid "09460544-3ca3-4480-b039-01f679db6c82")
 		)
 		(pin "13"
-			(uuid "f3770945-6e66-4041-b61b-e5d8a927917d")
+			(uuid "01753c78-0fb9-4f77-b5cd-6c14c793d5ed")
 		)
 		(instances
 			(project "limn"
@@ -865,7 +865,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "4ebc634b-13a7-4f90-8a79-6565d4dd5cfc")
+		(uuid "d6798737-39b5-4559-890d-567852e63db9")
 	)
 	(global_label "PI_USBC"
 		(shape bidirectional)
@@ -877,7 +877,7 @@
 			)
 			(justify right)
 		)
-		(uuid "200ca16b-bbef-4ec0-a10c-710be51bd906")
+		(uuid "54f1f4c7-f9a9-47a8-8809-ced76b5b3d09")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 60.96 78.74 0)
 			(effects
@@ -897,7 +897,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "16695483-2e60-4c3a-a4b3-2888d0e26b1d")
+		(uuid "01db6c70-e4d4-414d-a166-3674fa1ab326")
 		(property "Reference" "#FLG001"
 			(at 73.66 78.74 0)
 			(effects
@@ -944,7 +944,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "1640593c-e182-47b1-bcb0-b6568bbccf41")
+			(uuid "0745e776-37bd-41f7-a241-060533055558")
 		)
 		(instances
 			(project "limn"
@@ -964,7 +964,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "a7da88a6-8e38-4f91-b154-5393c1af5811")
+		(uuid "48794dd7-8805-4e0d-8853-37bf1831e036")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -974,7 +974,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "8efd9fc4-bd2e-4dc8-9562-3eae83f4f183")
+		(uuid "98b0149e-840f-4435-8485-8773131d5f20")
 		(property "Reference" "#PWR002"
 			(at 76.2 81.28 0)
 			(effects
@@ -1022,7 +1022,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "6b6436c1-db5e-483f-a4e4-2c97c9662e19")
+			(uuid "abc4c4eb-c4d3-43cc-a775-598659f43cce")
 		)
 		(instances
 			(project "limn"
@@ -1042,7 +1042,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "12e62641-81e0-407a-8702-3af2ae52d966")
+		(uuid "fd30739c-42f2-46f7-b2e9-6f2381631b96")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -1052,7 +1052,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "f03ee503-9575-440e-a8a8-a24b9c994e9e")
+		(uuid "f88d5b9b-2ef7-4ff1-8f66-f1ffacf55459")
 		(property "Reference" "#PWR003"
 			(at 73.66 86.36 0)
 			(effects
@@ -1099,7 +1099,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "0a51d796-678b-4f3b-80f3-22d1e6c6a828")
+			(uuid "8527ed27-78ab-4074-a1fc-38a906eae895")
 		)
 		(instances
 			(project "limn"
@@ -1119,7 +1119,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "f0ed44e8-3916-40d5-9b50-75ef287cd3c6")
+		(uuid "c1db223e-1a38-49a1-9d19-49d42607a534")
 	)
 	(global_label "I2C1_SDA"
 		(shape bidirectional)
@@ -1131,7 +1131,7 @@
 			)
 			(justify right)
 		)
-		(uuid "89766f03-3c88-4ae6-8f75-46b3b2169570")
+		(uuid "8985fc54-9dcb-4e32-9c2a-d2a082ecef3a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 60.96 88.9 0)
 			(effects
@@ -1152,7 +1152,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "08069e1c-81b9-47c8-958f-176c82b8deb5")
+		(uuid "8012bcbf-5a03-4f73-b172-68b82a3f6c1e")
 	)
 	(global_label "I2C1_SCL"
 		(shape bidirectional)
@@ -1164,7 +1164,7 @@
 			)
 			(justify right)
 		)
-		(uuid "b8bfbf63-f135-4384-84fb-1fa925042996")
+		(uuid "d0ea74f6-f949-4b50-9fae-21b1f2a00949")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 60.96 91.44 0)
 			(effects
@@ -1185,7 +1185,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "ca1d893e-a55b-4be8-83da-e12387534ab7")
+		(uuid "a7d35a34-e1bb-44db-b332-c39277dcb639")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -1195,7 +1195,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "9f6fc334-645a-4d09-b7c8-dedafc375ed1")
+		(uuid "89d67a3f-e83b-471d-9d3b-187be7a886a9")
 		(property "Reference" "#PWR004"
 			(at 76.2 93.98 0)
 			(effects
@@ -1243,7 +1243,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "80031489-7909-41d9-88fa-0f590a9da23b")
+			(uuid "20954bba-c610-4e9c-96c2-257a83faedff")
 		)
 		(instances
 			(project "limn"
@@ -1256,15 +1256,15 @@
 	)
 	(no_connect
 		(at 81.28 99.06)
-		(uuid "801d2e3d-ac0f-4945-9e36-4221fad3e00c")
+		(uuid "862c841e-1782-4a60-955c-2b2aa67ad0e3")
 	)
 	(no_connect
 		(at 121.92 93.98)
-		(uuid "35870af2-e864-457d-87e5-8b66f3441afd")
+		(uuid "b399d3d2-05c4-46c1-9295-42256b0070cb")
 	)
 	(no_connect
 		(at 121.92 96.52)
-		(uuid "1bad9d62-9f38-4312-94d6-62ec5768bcd6")
+		(uuid "4d03869d-a45e-44e2-8731-edf2985c31c6")
 	)
 	(text "Header: a Unicorn HAT HD (SPI0, its 5 V from the header; its own process, Klipper via Moonraker).\nI2C1 (pins 3, 5): the MPU9250 (sheet Toolhead), a bodge under the HAT. Klipper [mcu host]."
 		(exclude_from_sim no)
@@ -1275,7 +1275,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "d2763775-49ab-4b1a-b4c4-080f473336c7")
+		(uuid "5c88cb82-9757-4110-be20-a9e93d3003a0")
 	)
 	(symbol
 		(lib_id "limn:UVC_camera")
@@ -1332,7 +1332,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "dc28c45f-0414-44f3-a2a9-23ec872fb215")
+			(uuid "1e5aefb9-c11d-4d5d-9481-7692b3ab6423")
 		)
 		(instances
 			(project "limn"
@@ -1352,7 +1352,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "18a051ad-9782-48e9-990a-aab351a2abb3")
+		(uuid "c3f67e26-6783-4d3e-83b5-b818e4e8975f")
 	)
 	(wire
 		(pts
@@ -1363,7 +1363,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "cb697e82-7b9c-450e-b699-ef5579b4fbba")
+		(uuid "703eea06-a135-4ed6-bb1e-96e8b6af958f")
 	)
 	(wire
 		(pts
@@ -1374,7 +1374,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "27adf8a5-6a92-450c-91cf-cf5162169ecd")
+		(uuid "1bacbd81-09a3-4ed8-81d7-f08f770c5eff")
 	)
 	(wire
 		(pts
@@ -1385,7 +1385,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d22aa9a9-e604-4484-9231-3c9644452b13")
+		(uuid "fa22793e-5e52-4ab6-b8e9-01e3c5111d9b")
 	)
 	(wire
 		(pts
@@ -1396,7 +1396,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "f2e3b791-e7d6-40cd-bcfb-594b4e9b091f")
+		(uuid "65314e53-2ee3-4bd8-9dd5-d1ae8833dac7")
 	)
 	(wire
 		(pts
@@ -1407,7 +1407,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "11a48a99-cb5f-4d34-b45f-03bde0166a54")
+		(uuid "763a16da-9663-4c36-ac2b-14f0ab008662")
 	)
 	(global_label "USB_ENDO"
 		(shape bidirectional)
@@ -1419,7 +1419,7 @@
 			)
 			(justify left)
 		)
-		(uuid "0658f94b-83ab-426e-ada1-156f1ff2cb8f")
+		(uuid "b9d9eb9a-8069-45d7-a171-540f867ad790")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 144.78 83.82 0)
 			(effects
@@ -1440,7 +1440,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "aa3bb3e0-9307-49fd-8b29-2beb39bcc41a")
+		(uuid "3d0ca762-e3a2-43d1-b3f8-5b1fc5570a94")
 	)
 	(wire
 		(pts
@@ -1451,7 +1451,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "926d1678-3cf4-4bd2-90ff-d696bfeb1be7")
+		(uuid "a61f1bcc-5376-40b2-9c1c-f3aab087ebcd")
 	)
 	(global_label "USB_HUB"
 		(shape bidirectional)
@@ -1463,7 +1463,7 @@
 			)
 			(justify left)
 		)
-		(uuid "b683251e-beea-41a4-893c-4058abfa145d")
+		(uuid "fe082c78-7a0b-4aa3-8889-db067dfd4679")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 144.78 86.36 0)
 			(effects
@@ -1484,11 +1484,11 @@
 			)
 			(justify left top)
 		)
-		(uuid "102abf08-3b20-4b57-806f-505da79b89b8")
+		(uuid "ce76e7f3-9783-48c7-b3c8-c6e36becda64")
 	)
 	(no_connect
 		(at 121.92 88.9)
-		(uuid "45f280e6-4b15-4469-a4c2-d4fc979746af")
+		(uuid "0d70df90-cc96-4363-88ac-9707a2ec2925")
 	)
 	(text "USB-A 4: free (cameras that come and go). Camera 0:\nthe overhead one, always there."
 		(exclude_from_sim no)
@@ -1499,7 +1499,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "52171d60-c028-40e5-bb7b-9c87e51b7bc9")
+		(uuid "d35249db-d57a-421d-af07-650cb38b8ee0")
 	)
 	(rectangle
 		(start 55.88 68.58)
@@ -1512,7 +1512,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "3eaace7d-d1bc-4b6c-97c8-c7cdbb1fd4e4")
+		(uuid "093068b0-4aaa-400d-8a8c-c6aefaebc12b")
 	)
 	(text "Raspberry Pi 4"
 		(exclude_from_sim no)
@@ -1524,7 +1524,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "21625163-74a1-4bc9-b4f9-b752bb474d4a")
+		(uuid "fa2509bd-17ea-4f1d-ae5a-2fcc322059b1")
 	)
 	(embedded_fonts no)
 )

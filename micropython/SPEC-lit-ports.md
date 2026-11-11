@@ -20,14 +20,14 @@ House style: short readable code, PEP 8, comments that say why; the user's terse
 
 | | LIT (Pro Micro RP2040) | Beam node (Waveshare RP2040-Tiny) |
 |---|---|---|
-| Link data | **GP8** = BEAM_IO → R975 100R → BEAM_DATA; R976 4k7 pull-up to 3V3 | **GP0** = BEAM_DATA |
-| Trigger | **GP9** = BEAM_PROBE_IN (input, reads it); R978 10k pull-up: no slide = OK | **GP1** = BEAM_PROBE, high = OK, low = triggered |
+| Link data | **GP3** = BEAM_IO → R975 100R → BEAM_DATA; R976 4k7 pull-up to 3V3 | **GP0** = BEAM_DATA |
+| Trigger | **GP4** = BEAM_PROBE_IN (input, reads it); R978 10k pull-up: no slide = OK | **GP1** = BEAM_PROBE, high = OK, low = triggered |
 | Touch line | Q953 (AO3400) in series under Q951/Q952: a low BEAM_PROBE fires Klipper's probe pin in hardware | |
 | Other | onboard pixel GP25 (`"led": 25`), its DO → indockator DIN (30 px, GRB, `+5V_LOAD`) | GP2 servo (PWM, 220R), GP3 stow switch SW851 (to GND, internal pull-up, closed = stowed), GP6/GP7 IR LED X/Y (AO3400, pulsed), GP26/GP27 = ADC0/1 phototransistors X/Y |
 | Power | | `+5V_AUX` through D851 (Schottky) into its 5V pin; servo on `+5V_LOAD`; USB VBUS can't backfeed |
 
 - Cable J981 ↔ J851, 5 wires: `+5V_LOAD`, `+5V_AUX`, BEAM_DATA, BEAM_PROBE, GND.
-- Free on LIT now: GP3, GP6 (the indockator left it), GP28.
+- Free on LIT now: GP5, GP6 (the indockator left it), GP28.
 - BED_DATA stays GP0 / BED_PROBE GP1 (Q952). The bed and the beam are two separate one-wire ports.
 
 ## Why two ports, not one shared wire
@@ -58,14 +58,14 @@ would make the bed depend on the slide. Hence a second `down` port on LIT.
 
 ### 2. `limn_lit.py`
 
-- Second port on GP8: `HalfWire(8, baud, sm=6)` (PIO1 SM6/7; the bed's uses SM4/5). Check that two
+- Second port on GP3: `HalfWire(3, baud, sm=6)` (PIO1 SM6/7; the bed's uses SM4/5). Check that two
   `HalfWire`s can share PIO1's program memory (the same `_tx`/`_rx` programs loaded once), and that
-  DMA channels are free. `nodes/lit.json`: `"down2": {"pin": 8, "sm": 6}` (pass `sm` through
-  `from_config`), `"beam_probe": 9`.
+  DMA channels are free. `nodes/lit.json`: `"down2": {"pin": 3, "sm": 6}` (pass `sm` through
+  `from_config`), `"beam_probe": 4`.
 - The beam port is always `active` (the slide is always wired, always powered when LIT is). No
   slide: the token is lost every TOKEN_MS (150 ms): fine, but don't log it as an error, and keep
   `lost` in `stats()`. Consider backing off empty turns when nothing has answered for a while.
-- `check_probe()` for GP9 as for GP1 (`host('beam_probe', ...)` on change), and in `diag()`.
+- `check_probe()` for GP4 as for GP1 (`host('beam_probe', ...)` on change), and in `diag()`.
 - The touch line itself needs nothing: Q953 is hardware. Klipper's probe now fires on the head cell,
   the bed's trigger or the beam's.
 - Arming: `arm(beam)` / `disarm()` reach the beam node; LIT handles its own `arm(lit)` as today.
