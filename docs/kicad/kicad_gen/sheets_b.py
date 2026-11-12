@@ -282,48 +282,37 @@ def cal_bed_sheet(s):
 
 
 def beam_slide_sheet(s):
-    '''The beam slide (2026-11-09): the beam bed\'s node and beams on a slide parked past the bed\'s top edge,
-    a micro servo swings it into reach. Its own RP2040-Tiny on the hub\'s DN4 (data only), wires always attached
-    (no pogo). Not an absolute reference: each deployment measures a reference first. Refs 85x.'''
+    '''The beam slide (2026-11-09; seesaw 2026-11-12): beams on a slide parked past the bed\'s top edge, a
+    micro servo swings it into reach. An Adafruit ATtiny1616 seesaw on LIT\'s Qwiic does it all (no MCU of its
+    own, no link): the cable is a Qwiic cable + the servo\'s power. Not an absolute reference. Refs 85x.'''
     s.title_text('BEAM SLIDE: XY by two IR break-beams, on a servo slide', 15.24, 15.24)
     R = s.use('Device', 'R')
     J3 = s.use('Connector_Generic', 'Conn_01x03')
-    s.place(s.use('Connector_Generic', 'Conn_01x05'), 'J851', 'to LIT (J981, wires)', 58.42, 88.9)
+    s.place(s.use('Connector_Generic', 'Conn_01x02'), 'J851', 'servo power (J981 1 + 5)', 58.42, 88.9)
     _pin_rail(s, 'J851', '1', '+5V', '+5V_LOAD')
-    s.power('+5V', 'J851', '2', net='+5V_AUX', stub=12.7)
-    s.glabel('BEAM_DATA', 'J851', '3', stub=7.62)
-    s.glabel('BEAM_PROBE', 'J851', '4', stub=7.62)
-    _pin_rail(s, 'J851', '5', 'GND', up=False)
-    s.text('From LIT (J981): 1 +5V_LOAD (F980: the\nservo), 2 +5V_AUX (the node, the LEDs),\n3 BEAM_DATA (the link), 4 BEAM_PROBE,\n5 GND. Wires, always attached; PROBE\ntwisted with GND.', 25.4, 116.84)
+    _pin_rail(s, 'J851', '2', 'GND', up=False)
+    s.text('From LIT\'s J981: only 1 +5V_LOAD (F980)\nand 5 GND, for the servo; its 2-4 unused\n(LIT unchanged). The rest is the Qwiic\ncable: 4 + 2 wires drag, nothing else.', 25.4, 116.84)
 
-    T = s.add_block(*boards.rp2040_zero('RP2040_Tiny_beam', 'RP2040-Tiny: the beam node. Used pins only',
-                                        'RP2040-Tiny (beam)',
-                                        [('GP0 LINK', 'bidirectional'), ('GP1 PROBE', 'output'), None,
-                                         ('GP2 SERVO', 'output'), ('GP3 STOWED', 'input'), None,
-                                         ('GP6 LED X', 'output'), ('GP7 LED Y', 'output'), None,
-                                         ('GP26 ADC0 beam X', 'input'), ('GP27 ADC1 beam Y', 'input')]))
-    s.place(T, 'U851', 'RP2040-Tiny (beam slide)', 132.08, 66.04)
-    s.label('BEAM_5V', 'U851', '5V', stub=5.08)
-    s.place(s.use('Diode', 'SS14'), 'D851', 'SS14', 114.3, 43.18, rot=180)   # +5V_AUX -> the Tiny's 5V
-    s.power('+5V', 'D851', '2', net='+5V_AUX', stub=5.08)
-    s.label('BEAM_5V', 'D851', '1', stub=5.08)
-    s.flag_at(s.P('D851', '1'))
-    s.text('D851: its 5V pin is its USB VBUS too: a laptop on its\nUSB (recovery only) powers the Tiny, never +5V_AUX.', 91.44, 30.48)
-    v = s.P('U851', '3V3')                  # out under GND: the rail's name clear of the 5V row
-    s.wire(v, (g(v[0] - 7.62), v[1]), (g(v[0] - 7.62), g(v[1] + 12.7)))
-    s.power_at('+3V3', (g(v[0] - 7.62), g(v[1] + 12.7)), ang=270, net='+3V3_BEAM')
-    gnd(s, 'U851', 'GND', stub=2.54)
-    s.nc('U851', 'USB')                    # programming only: its own USB adapter, plugged when needed
-    s.glabel('BEAM_DATA', 'U851', 'GP0 LINK', stub=7.62)
-    s.glabel('BEAM_PROBE', 'U851', 'GP1 PROBE', stub=7.62)
-    s.label('SERVO', 'U851', 'GP2 SERVO', stub=7.62)
-    s.label('STOWED', 'U851', 'GP3 STOWED', stub=7.62)
-    for axis in 'XY':
-        s.label(f'LED_{axis}', 'U851', f'GP{6 if axis == "X" else 7} LED {axis}', stub=7.62)
-        s.label(f'BEAM_{axis}', 'U851', f'GP{26 if axis == "X" else 27} ADC{0 if axis == "X" else 1} beam {axis}', stub=7.62)
-    s.text('A node like the FSR\'s (2026-11-10): its link on GP0 (half-duplex,\none wire, LIT leads), its trigger on GP1 (high = OK, low = a beam\n'
-           'broken), into LIT\'s touch line (Q953): no detect pin. USB: only to\nflash it: over the link (mcu.py --hop); USB for recovery (D851).\n'
-           'Ignore the beams while the servo moves. GP28/29: free.\nGP3: the stow switch (pull-up inside, closed = stowed).', 91.44, 99.06)
+    T = s.add_block(*boards.block('Adafruit_ATtiny1616_seesaw', 'Adafruit ATtiny1616 breakout, seesaw firmware, '
+                                  'I2C 0x49; seesaw pin numbers. Used pins only',
+                                  left=[('VIN', 'power_in'), None, ('SCL', 'input'), ('SDA', 'bidirectional'), None, ('GND', 'passive')],
+                                  right=[('0 LED X', 'output'), ('1 LED Y', 'output'), None,
+                                         ('2 ADC beam X', 'input'), ('3 ADC beam Y', 'input'), None,
+                                         ('4 STOWED', 'input'), ('7 PWM SERVO', 'output')],
+                                  value='ATtiny1616 seesaw (0x49)'))
+    s.place(T, 'U851', 'Adafruit ATtiny1616 seesaw (0x49)', 132.08, 66.04)
+    _pin_rail(s, 'U851', 'VIN', '+3V3', '+3V3_PH')
+    _pin_rail(s, 'U851', 'GND', 'GND', up=False)
+    s.glabel('QWIIC_SCL', 'U851', 'SCL', shape='input', stub=7.62)
+    s.glabel('QWIIC_SDA', 'U851', 'SDA', stub=7.62)
+    s.label('SERVO', 'U851', '7 PWM SERVO', stub=7.62)
+    s.label('STOWED', 'U851', '4 STOWED', stub=7.62)
+    for i, axis in enumerate('XY'):
+        s.label(f'LED_{axis}', 'U851', f'{i} LED {axis}', stub=7.62)
+        s.label(f'BEAM_{axis}', 'U851', f'{2 + i} ADC beam {axis}', stub=7.62)
+    s.text('On LIT\'s Qwiic bus (2026-11-12) with the MCP23017, the PN532 and the\nbuzzer: 3.3 V from LIT (+3V3_PH), its own pull-ups (10k). LIT polls it\n'
+           'and fires the touch line itself (GP2): the beam link (GP3/GP4, Q953)\nstays on LIT, unused. Stock seesaw firmware: no flashing, no OTA.\n'
+           'Pin numbers are seesaw\'s (PWM 0/1/7/11/16, ADC 0-5/14-16): check\nAdafruit\'s pinout. Spare: 5 (activity LED), 6, 14-16.', 91.44, 99.06)
 
     s.title_text('SERVO (Bambu PG002, continuous)', 25.4, 137.16)
     s.place(J3, 'J852', 'servo (GND, 5V, signal)', 58.42, 152.4)
@@ -343,36 +332,27 @@ def beam_slide_sheet(s):
     s.power_at('GND', sw[1])
     s.text('SW851: the interlock: Klipper\nplots only while it reads stowed.', 76.2, 182.88)
 
-    s.title_text('IR LEDS (940 nm, 1206), pulsed', 210.82, 30.48)
-    q, led = s.use('Transistor_FET', 'Q_NMOS_GSD'), s.use('Device', 'LED')
+    s.title_text('IR LEDS (940 nm, 1206), straight off the pins', 210.82, 30.48)
+    led = s.use('Device', 'LED')
     for i, axis in enumerate('XY'):
-        qx, qy = 236.22 + 45.72 * i, 81.28
-        rb, rl, qr, d, rg = f'R{852 + 3 * i}', f'R{853 + 3 * i}', f'Q{851 + i}', f'D{852 + i}', f'R{854 + 3 * i}'
-        s.place(q, qr, 'AO3400', qx, qy)
-        s.place(led, d, f'IR 1206 940 nm ({axis})', g(qx + 2.54), g(qy - 17.78), rot=90, on_board=False,
+        x, y = 236.22 + 45.72 * i, 52.07
+        rl, d = f'R{852 + i}', f'D{852 + i}'
+        s.place(R, rl, '82R', x, y)
+        s.place(led, d, f'IR 1206 940 nm ({axis})', x, g(y + 11.43), rot=90, on_board=False,
                 note=f'in the {axis} slot, behind its slit')
-        s.place(R, rl, '100R', g(qx + 2.54), g(qy - 29.21))
-        s.place(R, rb, '100R', g(qx - 12.7), qy, rot=90)
-        s.wire(s.P(d, 'K'), s.P(qr, 'D'))
         s.wire(s.P(rl, '2'), s.P(d, 'A'))
-        s.power('+5V', rl, '1', net='+5V_AUX', stub=2.54)
-        node = s.P(rb, '2')
-        s.wire(node, s.P(qr, 'G'))
-        s.place(R, rg, '100k', node[0], g(node[1] + 6.35))
-        s.wire(node, s.P(rg, '1'))
-        s.junction(node)
-        gnd(s, rg, '2')
-        s.label(f'LED_{axis}', rb, '1', stub=2.54)
-        gnd(s, qr, 'S', stub=2.54)
-    s.text('AO3400: logic level, the 100k holds it off through a reset.\n~35 mA pulsed from +5V_AUX: (5 - 1.3) / 100R.\nOn minus off at a few kHz cancels room light.\nX and Y on their own pins: only one lit at a time,\nso the X LED can\'t leak into the Y phototransistor.', 210.82, 101.6)
+        s.label(f'LED_{axis}', rl, '1', stub=2.54)
+        gnd(s, d, 'K', stub=2.54)
+    s.text('No MOSFET: ~20 mA from a 3.3 V pin, (3.3 - 1.3 - ~0.3) / 82R,\nfine for the ATtiny (40 mA max). One lit at a time, so the X LED\n'
+           'can\'t leak into the Y phototransistor; on minus off cancels room light.', 210.82, 88.9)
 
     s.title_text('PHOTOTRANSISTORS (PT1206BS)', 210.82, 119.38)
     pt = s.use('Device', 'Q_Photo_NPN')
     for i, axis in enumerate('XY'):
         px, py = 233.68 + 45.72 * i, 139.7
-        qr, rl = f'Q{853 + i}', f'R{858 + i}'
+        qr, rl = f'Q{851 + i}', f'R{854 + i}'
         s.place(pt, qr, f'PT1206BS ({axis} beam)', px, py, on_board=False, note=f'in the {axis} slot, behind its slit')
-        s.power('+3V3', qr, 'C', net='+3V3_BEAM', stub=2.54)
+        s.power('+3V3', qr, 'C', net='+3V3_PH', stub=2.54)
         e = s.P(qr, 'E')
         s.place(R, rl, '10k', e[0], g(e[1] + 7.62))
         node = (e[0], g(e[1] + 2.54))
@@ -382,8 +362,8 @@ def beam_slide_sheet(s):
         s.junction(node)
         s.label_at(f'BEAM_{axis}', (g(node[0] + 7.62), node[1]), 0)
         gnd(s, rl, '2', stub=2.54)
-    s.text('Emitter follower into the ADC: more light = higher.\nLoad: 10k to start; 4k7-100k so the open beam\nreads ~2/3 of full scale with its slits in.', 210.82, 165.1)
-    s.enclose(91.44, 22.86, 320.04, 180.34, 'Beam slide node (on the slide)')
+    s.text('Emitter follower into the ADC (10-bit): more light = higher.\nLoad: 10k to start; 4k7-100k so the open beam\nreads ~2/3 of full scale with its slits in.', 210.82, 165.1)
+    s.enclose(91.44, 22.86, 320.04, 180.34, 'Beam slide: the seesaw and the beams (on the slide)')
 
     s.title_text('THE SLIDE', 15.24, 195.58)
     s.text('Parked past the bed\'s top (+Y) edge, cantilevered into reach by the servo; beam >= 2 mm above the paper.\n'
@@ -391,12 +371,10 @@ def beam_slide_sheet(s):
            '(0.2-0.3 mm). Not an absolute reference: each deployment measures a reference first (an old pen, or a\n'
            'fixed carriage pointer), then the tool. Notes: limn/TODO.md, Beam slide (XY).', 15.24, 203.2)
     # its own board (beam_bed_board.kicad_pcb, stale: still the bed's): 0805 resistors, off limn.kicad_pcb
-    own_board(s, {'Resistor_SMD:R_0805_2012Metric': ' '.join(f'R{n}' for n in range(851, 860)),
-                  'LED_SMD:LED_1206_3216Metric': 'D852 D853 Q853 Q854',
-                  'Package_TO_SOT_SMD:SOT-23': 'Q851 Q852',
+    own_board(s, {'Resistor_SMD:R_0805_2012Metric': ' '.join(f'R{n}' for n in range(851, 856)),
+                  'LED_SMD:LED_1206_3216Metric': 'D852 D853 Q851 Q852',
                   'Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical': 'J852',
-                  'Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical': 'J851',
-                  'limn:Waveshare_RP2040_Tiny': 'U851', 'Diode_SMD:D_SMA': 'D851'})
+                  'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical': 'J851'})
 
 
 def own_board(s, fps, standalone=False):
