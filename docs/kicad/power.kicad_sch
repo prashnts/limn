@@ -781,7 +781,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "ef218ed1-a077-41be-8219-fe27254ccb60")
+		(uuid "7e63926d-dfe2-4570-870e-9ede04a63f75")
 	)
 	(symbol
 		(lib_id "limn:USB_PD_charger")
@@ -838,19 +838,19 @@
 			)
 		)
 		(pin "1"
-			(uuid "a79148f2-135d-48f5-8474-ab6fa97e87b9")
+			(uuid "905b7977-5889-41d2-af74-7daf0f824cca")
 		)
 		(pin "2"
-			(uuid "f77f66b0-29b8-4ffd-8d53-ca55ef7e5665")
+			(uuid "3754a670-571a-434c-9d06-d8fd20625bab")
 		)
 		(pin "3"
-			(uuid "0dbb6c20-91ef-4c6b-8195-e3b45c1464da")
+			(uuid "7a87b8b6-83e7-4b76-8787-8a4db32015b6")
 		)
 		(pin "4"
-			(uuid "8474f0a3-9b77-432a-9b32-1800679d6b17")
+			(uuid "cbf297ff-e9be-45b5-a61b-41eb06b06414")
 		)
 		(pin "5"
-			(uuid "1344c28c-980f-48e6-86cf-65787064dd7e")
+			(uuid "63e91be3-d8a9-4451-a9f8-06755a1c2a23")
 		)
 		(instances
 			(project "limn"
@@ -863,7 +863,7 @@
 	)
 	(no_connect
 		(at 30.48 80.01)
-		(uuid "54a2cf6e-eb27-4208-b8e7-39ea80a8b2bb")
+		(uuid "ae885492-3f8c-495b-a94e-52c1cc363a01")
 	)
 	(symbol
 		(lib_id "limn:PD_trigger_12V")
@@ -920,13 +920,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "b586e31f-b1c6-4370-836a-842f528ef2aa")
+			(uuid "9b984342-23c8-436f-8339-2cd51dbef527")
 		)
 		(pin "2"
-			(uuid "f026d669-2cc2-48db-94e6-dd0f18555a2c")
+			(uuid "5dbc9223-61ff-4541-a4d8-a4f2423b3350")
 		)
 		(pin "3"
-			(uuid "0f5ed917-f6b4-48f1-a74c-321a6265bb02")
+			(uuid "4b16cabf-4136-4652-9a66-6c0b77ce2361")
 		)
 		(instances
 			(project "limn"
@@ -946,7 +946,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "a6e41f27-237a-4181-82ff-16e70dd74077")
+		(uuid "99b77385-38f3-4550-85de-75add4481025")
 	)
 	(wire
 		(pts
@@ -957,7 +957,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8dfcca9c-b267-4fba-afd7-a18767616609")
+		(uuid "cf93646d-7b28-40c9-9c66-ea4bf1ed8ffb")
 	)
 	(wire
 		(pts
@@ -968,7 +968,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "21a9dab0-4b38-4b3c-ab36-3ec777c9f729")
+		(uuid "035452a7-f61e-47b5-a2bd-f033bf8e5b05")
 	)
 	(wire
 		(pts
@@ -979,7 +979,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "82cdae4e-84c5-46e3-bf41-1d03101680c4")
+		(uuid "5298ad60-e38f-436f-b778-5973c5528336")
 	)
 	(wire
 		(pts
@@ -990,7 +990,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "6238a894-dca7-43b0-a381-8998b13a7f11")
+		(uuid "3a0d1369-2e94-4d0f-9f1a-9e37bf3e010c")
 	)
 	(symbol
 		(lib_id "Switch:SW_SPST")
@@ -1047,10 +1047,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "e87e33da-a10a-49cc-80ee-53989556a8d5")
+			(uuid "6981358b-fa35-499c-bb54-e428ac7b4d71")
 		)
 		(pin "2"
-			(uuid "26a205e3-5e81-4ddf-b93a-7c816e56a6f1")
+			(uuid "23022f44-20d7-4787-a57c-cc603948d8a6")
 		)
 		(instances
 			(project "limn"
@@ -1070,7 +1070,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "ec63a741-01a0-4c9f-ab5b-0ecb54d39f4b")
+		(uuid "3ccd79d2-e2e5-4451-a90f-4a44b1fabeae")
 	)
 	(wire
 		(pts
@@ -1081,7 +1081,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "692708bf-255c-4cd5-a0af-2074dde353c9")
+		(uuid "a2f270ef-246d-4c03-adb2-ce1fe1d51470")
 	)
 	(wire
 		(pts
@@ -1092,7 +1092,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "58bb7684-4db0-444b-840c-eb63c846fb43")
+		(uuid "7100404e-008e-45f8-8f36-ad4631dca048")
 	)
 	(wire
 		(pts
@@ -1103,7 +1103,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "20cdd4b4-c8f2-44e9-91e6-36c538fb9277")
+		(uuid "7e682e75-a9ee-4d0b-a285-be55126df03d")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -1113,7 +1113,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "24ada4e9-ac30-472f-b737-fdc47fd105f8")
+		(uuid "9fdbe117-054a-4dd0-b420-7297b3e6930d")
 		(property "Reference" "#PWR001"
 			(at 120.65 46.99 0)
 			(effects
@@ -1161,7 +1161,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "e40808f0-569c-4631-b69b-47000f97be12")
+			(uuid "78b94a82-73f7-4520-a8e8-49ad7cf6d4c7")
 		)
 		(instances
 			(project "limn"
@@ -1180,7 +1180,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "0407157f-a4e3-4ebf-a15c-e45c401af518")
+		(uuid "ecde1c1f-8a26-4fa9-8780-87d261553bc0")
 		(property "Reference" "#FLG002"
 			(at 120.65 46.99 0)
 			(effects
@@ -1227,7 +1227,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "a5b4d706-6f58-4d4f-940a-1798f5164e6f")
+			(uuid "f9e792fb-8daa-43d2-8262-41ce47a6dcca")
 		)
 		(instances
 			(project "limn"
@@ -1247,7 +1247,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "b6118128-4804-4e00-854b-802a98c39de1")
+		(uuid "8a0dc55a-6a71-43ff-82c1-fd073e906fcc")
 	)
 	(symbol
 		(lib_id "power:+12V")
@@ -1257,7 +1257,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "5ac19a5f-0916-4143-8b16-055924926b43")
+		(uuid "9cb29d71-19b6-440a-83de-d70ba530e0cd")
 		(property "Reference" "#PWR003"
 			(at 157.48 43.18 0)
 			(effects
@@ -1304,7 +1304,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "02dc5e53-ba90-4506-8cad-8bcbcb7f5f0b")
+			(uuid "90651a0f-702f-422e-9cbc-543abf045a1f")
 		)
 		(instances
 			(project "limn"
@@ -1323,7 +1323,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "09b65c44-2d57-40a3-92ed-00d4c938da23")
+		(uuid "9b19f800-d74b-4ef1-ac7c-eb2d5fb68acd")
 		(property "Reference" "#FLG004"
 			(at 157.48 43.18 0)
 			(effects
@@ -1370,7 +1370,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "ac26bb6b-d399-4532-abf6-a66d9454816f")
+			(uuid "33ebc80c-db84-455b-a140-7be28383f18d")
 		)
 		(instances
 			(project "limn"
@@ -1390,7 +1390,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "bc145d7a-097f-4f2b-8756-e82cf0a38032")
+		(uuid "5908f0ee-e4e5-47a9-aa26-ca3591528ff4")
 	)
 	(text "Z and K at 12 V since 2026-11-09: LM_Buck0 (7.5 V) out,\ntheir trace bridged. The A4982 chops: motor heat\nis Vref (sheet Melzi), the 12 V buys speed."
 		(exclude_from_sim no)
@@ -1401,7 +1401,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "ad27581e-a86a-468a-8478-85d38765fab9")
+		(uuid "0816592e-e02c-4ae9-bb60-7e04d094e9d7")
 	)
 	(rectangle
 		(start 91.44 25.4)
@@ -1414,7 +1414,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "bc22102e-7f75-4703-821b-5b2a4b38f175")
+		(uuid "2b2542de-87f5-4ef0-bb32-22147facd457")
 	)
 	(text "USB-C1 (45 W): 12 V, motion"
 		(exclude_from_sim no)
@@ -1426,7 +1426,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "6162fe78-99f8-4671-9f1e-5c7e8ec51417")
+		(uuid "befc1d3d-9dc5-40de-847f-6e132f5eb814")
 	)
 	(wire
 		(pts
@@ -1437,7 +1437,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "3c3ffa5d-e55c-45e0-808e-35b8136cf8ed")
+		(uuid "838e74fb-dc3c-4202-835b-1c2eff2f2882")
 	)
 	(global_label "PI_USBC"
 		(shape bidirectional)
@@ -1449,7 +1449,7 @@
 			)
 			(justify left)
 		)
-		(uuid "49cba583-9c25-47da-bf41-b9972547b195")
+		(uuid "a21a0e91-4791-47a3-8362-3df620543523")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 83.82 78.74 0)
 			(effects
@@ -1470,7 +1470,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "99d6691a-581c-4984-88cd-51fef2161984")
+		(uuid "9d3498e0-aeb4-406e-8313-3ad5c15e48cb")
 	)
 	(wire
 		(pts
@@ -1481,7 +1481,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d87e234d-25b2-4d35-a6d0-15422774ce70")
+		(uuid "8d3c6396-430f-403a-b1ee-0e544bd2ea32")
 	)
 	(global_label "AUX_USBC"
 		(shape bidirectional)
@@ -1493,7 +1493,7 @@
 			)
 			(justify left)
 		)
-		(uuid "d2b96462-5480-49eb-9f96-246836b173dd")
+		(uuid "191f08e4-1a5c-4fe3-8e21-65b8c0f95b8f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 83.82 81.28 0)
 			(effects
@@ -1514,11 +1514,11 @@
 			)
 			(justify left top)
 		)
-		(uuid "ec2f2b4e-b046-439c-8ded-f853174223dc")
+		(uuid "0a5a5236-d59c-47ce-a51d-841f60597c1f")
 	)
 	(no_connect
 		(at 60.96 83.82)
-		(uuid "82bbf430-399a-43c8-8193-79068313cfc3")
+		(uuid "55f826ee-b627-4766-aa9b-05bbe84fe96c")
 	)
 	(text "USB-A: never used. In use, it drops C3 to 5 V 2.1 A\n(the charger's port table) and every port renegotiates."
 		(exclude_from_sim no)
@@ -1529,7 +1529,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "c648eea0-f669-459f-8087-7939125b55e0")
+		(uuid "a1f00c85-756a-4e80-b425-df64e8371f54")
 	)
 	(rectangle
 		(start 91.44 76.2)
@@ -1542,7 +1542,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "142d600e-1278-4b57-a829-01ab7e847c4c")
+		(uuid "81f6f610-f20c-4749-9e7b-7932dcd0bf95")
 	)
 	(text "USB-C2 (30 W) + USB-C3 (22.5 W): 5 V, no bucks (2026-11-09)"
 		(exclude_from_sim no)
@@ -1554,7 +1554,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "ac44844c-c083-4be3-ae34-d4a5ab0d1ee6")
+		(uuid "1c011590-9988-4a9d-8e64-b690076fd9b7")
 	)
 	(text "NOTES"
 		(exclude_from_sim no)
@@ -1566,7 +1566,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "10d05db3-e869-4823-9605-8b781cf11e28")
+		(uuid "34bec0b4-9dc3-4db5-9579-401041a887d3")
 	)
 	(text "- Grounds: one ground point near the Melzi, one solid GND wire between the 5 V (C3) and 12 V branches there, so stepper\n  return never uses USB cables or signal wires. All GND on these sheets is that one net.\n- No backfeed: ~1 k in series on every line crossing supplies; the Pi's VBUS never tied to +5V_AUX (VBUS cut on the\n  hub runs on the Pi's 5 V, no 5V wire on its pigtails).\n- +5V_AUX budget 3 A: critical (LIT, beam MCU) unfused; the tool and the bed behind their switches + 1 A fuses;\n  the LEDs + the servo on +5V_LOAD behind one 1 A fuse (F980, LIT), brightness <= 0.2. Port table: CD328, C1/C2/C3/A.\n- A fuse or e-fuse per branch (to do): a short anywhere trips the whole charger, every port off.\n- The charger cuts all its ports when a device is plugged into another: plug everything before boot.\n- Was (to 2026-11-09): a 9 V trigger into two MP1495s (+5V_LED, +5V_TOOL_IN), LM_Buck0 for Z/K, the Aux PCB."
 		(exclude_from_sim no)
@@ -1577,7 +1577,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "a3d40150-0c5e-4c16-bbbf-0acfebbc227c")
+		(uuid "a9fd88ba-3c85-4edd-9cc7-cf4588f133ab")
 	)
 	(embedded_fonts no)
 )

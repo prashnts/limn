@@ -11,7 +11,7 @@ House style: short readable code, PEP 8, comments that say why; the user's terse
 
 1. **LIT drives the beam slide over I2C**: an Adafruit ATtiny1616 seesaw (stock firmware, 0x49) on
    the Qwiic bus it already owns. LIT pulses the IR LEDs, reads the phototransistors, drives the
-   servo, reads the stow switch, and fires the touch line itself. **Optional**: no seesaw answering =
+   servo (its own GP3), reads the stow switch, and fires the touch line itself. **Optional**: no seesaw answering =
    no slide fitted; LIT and everything else behave exactly as today.
 2. **LIT's pixel chain**: the indockator strip hangs off the Pro Micro's onboard pixel (DO pad); the
    onboard pixel stays LIT's status LED as pixel 0. A LIT command sets the strip's colours.
@@ -23,15 +23,15 @@ House style: short readable code, PEP 8, comments that say why; the user's terse
 | 0 / 1 | IR LED X / Y | output, straight off the pin (82R, ~20 mA at 3.3 V), high = lit |
 | 2 / 3 | phototransistor X / Y | ADC (10-bit), emitter follower, 10k load: more light = higher |
 | 4 | stow switch SW851 | input, pull-up on; closed (low) = stowed |
-| 7 | servo signal | PWM (8-bit duty, 50 Hz: ~78 us a step), 220R |
 
 - Seesaw pin numbers, not the chip's; check them against Adafruit's ATtiny1616 pinout before wiring
-  (their guide disagrees with itself in places). Spare: 5 (activity LED), 6, 14-16.
+  (their guide disagrees with itself in places). Spare: 5 (activity LED), 6, 7, 14-16.
 - Bus: LIT's Qwiic, I2C0 GP16/17, shared with the MCP23017 (0x20), the PN532 (0x24), the buzzer
   (0x1e). 3.3 V from LIT (`+3V3_PH`). The user keeps it shared (the PN532 hang is unexplained).
-- Servo power: J981 pin 1 `+5V_LOAD` (F980) and pin 5 GND only. The drag: a Qwiic cable + those 2.
-- LIT unchanged: GP3/GP4 (the old beam link), R975-R978 and Q953 stay populated and unused; R978
-  keeps Q953 on, so the touch line is as before. Don't drive GP4 (it would fire the probe).
+- Servo on LIT itself (2026-11-13): GP3 PWM (machine.PWM, 50 Hz, us pulses) through R980 100R on
+  J981.2, `+5V_LOAD` (F980) on J981.1, GND J981.3. The slide drags only the Qwiic cable.
+- GP4 = CAM_LED_EN: Q953 switches the overhead camera's LED (J982), high = on, off at boot (R978).
+  Not part of this spec beyond leaving GP4 low.
 
 ## Work
 
@@ -44,9 +44,9 @@ House style: short readable code, PEP 8, comments that say why; the user's terse
   pin + 16-bit duty, FREQ 0x02: pin + 16-bit Hz), ADC 0x09 (CHANNEL_OFFSET 0x07 + pin). Reads need a
   short wait between the register write and the read (the Arduino lib waits ~0.5 ms for ADC): measure.
 - `nodes/lit.json`: `"beam": {"addr": 73, "led": [0, 1], "pt": [2, 3], "stowed": 4,
-  "servo": {"pin": 7, "deploy_us": ..., "stow_us": ..., "move_ms": ...}}`. No `"beam"` key = no slide.
+  "servo": {"gp": 3, "deploy_us": ..., "stow_us": ..., "move_ms": ...}}`. No `"beam"` key = no slide.
 - Probe at boot and every few s while absent (HW_ID read, swallow OSError 5/110): `beam_present`.
-  On (re)appearance: set directions, pull-up on the switch, LEDs off, servo PWM off, 50 Hz.
+  On (re)appearance: set directions, pull-up on the switch, LEDs off, servo PWM off (GP3 duty 0).
 - **Never block the cell's IRQ**: every seesaw access from the main loop only (the DRDY IRQ preempts
   it; a 100 kHz transaction is ~0.3 ms). The host's own `i2c()` commands run from the same loop, so
   the bus is never shared mid-transaction.

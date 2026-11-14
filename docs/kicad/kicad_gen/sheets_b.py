@@ -288,43 +288,36 @@ def beam_slide_sheet(s):
     s.title_text('BEAM SLIDE: XY by two IR break-beams, on a servo slide', 15.24, 15.24)
     R = s.use('Device', 'R')
     J3 = s.use('Connector_Generic', 'Conn_01x03')
-    s.place(s.use('Connector_Generic', 'Conn_01x02'), 'J851', 'servo power (J981 1 + 5)', 58.42, 88.9)
-    _pin_rail(s, 'J851', '1', '+5V', '+5V_LOAD')
-    _pin_rail(s, 'J851', '2', 'GND', up=False)
-    s.text('From LIT\'s J981: only 1 +5V_LOAD (F980)\nand 5 GND, for the servo; its 2-4 unused\n(LIT unchanged). The rest is the Qwiic\ncable: 4 + 2 wires drag, nothing else.', 25.4, 116.84)
+    s.text('The slide drags the Qwiic cable only (4 wires).\nThe servo is LIT\'s (J981: GP3 PWM, +5V_LOAD).', 25.4, 116.84)
 
     T = s.add_block(*boards.block('Adafruit_ATtiny1616_seesaw', 'Adafruit ATtiny1616 breakout, seesaw firmware, '
                                   'I2C 0x49; seesaw pin numbers. Used pins only',
                                   left=[('VIN', 'power_in'), None, ('SCL', 'input'), ('SDA', 'bidirectional'), None, ('GND', 'passive')],
                                   right=[('0 LED X', 'output'), ('1 LED Y', 'output'), None,
                                          ('2 ADC beam X', 'input'), ('3 ADC beam Y', 'input'), None,
-                                         ('4 STOWED', 'input'), ('7 PWM SERVO', 'output')],
+                                         ('4 STOWED', 'input')],
                                   value='ATtiny1616 seesaw (0x49)'))
     s.place(T, 'U851', 'Adafruit ATtiny1616 seesaw (0x49)', 132.08, 66.04)
     _pin_rail(s, 'U851', 'VIN', '+3V3', '+3V3_PH')
     _pin_rail(s, 'U851', 'GND', 'GND', up=False)
     s.glabel('QWIIC_SCL', 'U851', 'SCL', shape='input', stub=7.62)
     s.glabel('QWIIC_SDA', 'U851', 'SDA', stub=7.62)
-    s.label('SERVO', 'U851', '7 PWM SERVO', stub=7.62)
     s.label('STOWED', 'U851', '4 STOWED', stub=7.62)
     for i, axis in enumerate('XY'):
         s.label(f'LED_{axis}', 'U851', f'{i} LED {axis}', stub=7.62)
         s.label(f'BEAM_{axis}', 'U851', f'{2 + i} ADC beam {axis}', stub=7.62)
     s.text('On LIT\'s Qwiic bus (2026-11-12) with the MCP23017, the PN532 and the\nbuzzer: 3.3 V from LIT (+3V3_PH), its own pull-ups (10k). LIT polls it\n'
-           'and fires the touch line itself (GP2): the beam link (GP3/GP4, Q953)\nstays on LIT, unused. Stock seesaw firmware: no flashing, no OTA.\n'
-           'Pin numbers are seesaw\'s (PWM 0/1/7/11/16, ADC 0-5/14-16): check\nAdafruit\'s pinout. Spare: 5 (activity LED), 6, 14-16.', 91.44, 99.06)
+           'and fires the touch line itself (GP2).\nStock seesaw firmware: no flashing, no OTA.\n'
+           'Pin numbers are seesaw\'s (PWM 0/1/7/11/16, ADC 0-5/14-16): check\nAdafruit\'s pinout. Spare: 5 (activity LED), 6, 7, 14-16.', 91.44, 99.06)
 
     s.title_text('SERVO (Bambu PG002, continuous)', 25.4, 137.16)
     s.place(J3, 'J852', 'servo (GND, 5V, signal)', 58.42, 152.4)
-    _pin_rail(s, 'J852', '1', 'GND', up=False)
-    _pin_rail(s, 'J852', '2', '+5V', '+5V_LOAD')
-    j3 = s.P('J852', '3')
-    s.place(R, 'R851', '220R', g(j3[0] - 12.7), j3[1], rot=90)
-    s.wire(j3, s.P('R851', '2'))
-    s.label('SERVO', 'R851', '1', stub=5.08)
-    s.text('Brown GND, red +5V_LOAD, orange signal (3.3 V PWM,\n220R). PG002 9g, clutch, continuous: the pulse sets\n'
+    gnd(s, 'J852', '1', stub=7.62)          # side stubs: two rails at one x overlapped (GND = +5V_LOAD once KiCad saved)
+    s.power('+5V', 'J852', '2', net='+5V_LOAD', stub=7.62)
+    s.glabel('SERVO_PWM', 'J852', '3', stub=7.62)
+    s.text('Brown GND, red +5V_LOAD, orange signal (LIT GP3,\nR980 100R, 3.3 V). PG002 9g, clutch, continuous: the pulse sets\n'
            'speed and direction. A move: into the hard stop for a\nfixed time a bit over the travel, then PWM off (silent,\n'
-           'no creep). ~60 mA moving, <= 0.55 A while the clutch\nslips (F980). 100-470 uF at the header.', 25.4, 167.64)
+           'no creep). ~60 mA moving, <= 0.55 A while the clutch\nslips (F980). C981/C982 220 uF at LIT\'s headers.', 25.4, 167.64)
     s.place(s.use('Switch', 'SW_Push'), 'SW851', 'stow switch', 83.82, 165.1, rot=90, on_board=False,
             note='at the parked end: closed = stowed')
     sw = sorted((s.P('SW851', '1'), s.P('SW851', '2')), key=lambda p: p[1])
@@ -371,10 +364,9 @@ def beam_slide_sheet(s):
            '(0.2-0.3 mm). Not an absolute reference: each deployment measures a reference first (an old pen, or a\n'
            'fixed carriage pointer), then the tool. Notes: limn/TODO.md, Beam slide (XY).', 15.24, 203.2)
     # its own board (beam_bed_board.kicad_pcb, stale: still the bed's): 0805 resistors, off limn.kicad_pcb
-    own_board(s, {'Resistor_SMD:R_0805_2012Metric': ' '.join(f'R{n}' for n in range(851, 856)),
+    own_board(s, {'Resistor_SMD:R_0805_2012Metric': ' '.join(f'R{n}' for n in range(852, 856)),
                   'LED_SMD:LED_1206_3216Metric': 'D852 D853 Q851 Q852',
-                  'Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical': 'J852',
-                  'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical': 'J851'})
+                  'Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical': 'J852'})
 
 
 def own_board(s, fps, standalone=False):
@@ -474,7 +466,7 @@ def avdd_entry(s, cp, c, x, y, V='+3V3_PB'):
         gnd(s, ref, '2')
 
 
-def touch_line(s, q_ref, rb, rpd, j, x0, y0, q_sym='Q_NPN_CBE', q_value='BC547', bed=None, beam=None):
+def touch_line(s, q_ref, rb, rpd, j, x0, y0, q_sym='Q_NPN_CBE', q_value='BC547', bed=None):
     '''GP6 -> NPN, open collector down the wire to the Melzi (its pull-up there). Title at (x0, y0).
     bed = (q, r): an AO3400 in series under the NPN, its gate from BED_PROBE_IN: the line is OK only while the
     head and the bed both say OK. A MOSFET: a base would clamp BED_PROBE at ~0.9 V and GP1 reads it too.'''
@@ -498,23 +490,11 @@ def touch_line(s, q_ref, rb, rpd, j, x0, y0, q_sym='Q_NPN_CBE', q_value='BC547',
         e = s.P(q_ref, 'E')
         s.place(s.use('Transistor_FET', 'Q_NMOS_GSD'), q2, 'AO3400', 363.22 + dx, g(e[1] + 12.7))
         s.wire(e, s.P(q2, 'D'))
-        if beam:                           # the beam slide's AO3400 under the bed's: all three must say OK
-            q3, r3 = beam
-            src = s.P(q2, 'S')
-            s.place(s.use('Transistor_FET', 'Q_NMOS_GSD'), q3, 'AO3400', 363.22 + dx, g(src[1] + 12.7))
-            s.wire(src, s.P(q3, 'D'))
-            gnd(s, q3, 'S')
-            s.place(R, r3, '1k', 344.17 + dx, s.P(q3, 'G')[1], rot=270)
-            s.glabel('BEAM_PROBE', r3, '2', stub=0)
-            s.wire(s.P(r3, '1'), s.P(q3, 'G'))
-        else:
-            gnd(s, q2, 'S')
+        gnd(s, q2, 'S')
         s.place(R, r2, '1k', 344.17 + dx, s.P(q2, 'G')[1], rot=270)   # turned (the user, 2026-10-29)
         s.glabel('BED_PROBE', r2, '2', stub=0)    # as built (the user, 2026-10-24): the gate off the cable side of R969
         s.wire(s.P(r2, '1'), s.P(q2, 'G'))
-        note = ('TOUCH_GP, BED_PROBE (and BEAM_PROBE) high =\nQ951, Q952 (and Q953) conduct = the Melzi pin\nlow = OK. A touch, a node\'s trigger (its PROBE\nlow), a dead MCU (100k holds the base low)\nor a cut wire: the Melzi\'s pull-up (R401) wins\n= triggered. No bed: R970 holds BED_PROBE high.', g(x0 + 17.78), 83.82 + dy)
-        if beam:
-            note = (note[0] + '\nNo beam slide: R978 holds BEAM_PROBE high.', note[1], g(note[2] + 15.24))
+        note = ('TOUCH_GP and BED_PROBE high =\nQ951 and Q952 conduct = the Melzi pin\nlow = OK. A touch, a node\'s trigger (its PROBE\nlow), a dead MCU (100k holds the base low)\nor a cut wire: the Melzi\'s pull-up (R401) wins\n= triggered. No bed: R970 holds BED_PROBE high.', g(x0 + 17.78), 83.82 + dy)
     else:
         gnd(s, q_ref, 'E')
     col = s.P(q_ref, 'C')
@@ -746,15 +726,14 @@ def plot_bed_board_sheet(s):
     pro_micro_mcu(s, 'U952', 350.52, 76.2, {spi['sck']: 'SCK', spi['mosi']: 'COPI', spi['miso']: 'CIPO',
                                             21: 'CS2', total['drdy']: 'DRDY2', 2: 'TOUCH_GP',   # the user's: GP2, not GP6
                                             26: 'TOOL_ID_IN', 27: 'ID_PU', 29: 'BED_DET_IN',   # GP3 (LED), GP9 (tool 5 V): out (the user, 2026-10-24)
-                                            0: 'BED_IO', 1: 'BED_PROBE_IN', 3: 'BEAM_IO', 4: 'BEAM_PROBE_IN',   # pads 6/7 for the soldering (the user, 2026-11-11)
+                                            0: 'BED_IO', 1: 'BED_PROBE_IN', 3: 'SERVO_GP', 4: 'CAM_LED_EN',   # pads 6/7 (2026-11-13)
                                             8: 'BED_EN', 9: 'SW_5V_EN', 16: 'QWIIC_SDA', 17: 'QWIIC_SCL'}, V,
                   raw='+5V_AUX', qwiic=True, usb_pads=('PM_USB_DP', 'PM_USB_DN'), do='NEOPIXEL_INDOCK',
-                  glob={'BED_DET_IN', 'BED_IO', 'BED_PROBE_IN', 'BED_EN', 'SW_5V_EN', 'BEAM_IO', 'BEAM_PROBE_IN',
+                  glob={'BED_DET_IN', 'BED_IO', 'BED_PROBE_IN', 'BED_EN', 'SW_5V_EN', 'SERVO_GP', 'CAM_LED_EN',
                         'QWIIC_SDA', 'QWIIC_SCL'})
     s.text('USB: the hub\'s DN3 (U990), wired to\nthe pads underneath. Its USB-C: never\n(two hosts): flash through the hub.\n'
-           'Qwiic (GP16/17): the MCP23017, the\nPN532, the buzzer (sheet Tool dock).\nDO (the onboard pixel\'s out): the\nindockator. GP3/4: the beam slide\'s link.', 370.84, 109.22)
-    touch_line(s, 'Q951', 'R954', 'R955', 'J953', 317.5, 114.3, 'Q_NPN_BEC', 'MMBT3904 / BC847 (SOT-23)', bed=('Q952', 'R959'),
-               beam=('Q953', 'R979'))
+           'Qwiic (GP16/17): the MCP23017, the\nPN532, the buzzer (sheet Tool dock).\nDO (the onboard pixel\'s out): the\nindockator. GP3: the beam servo, GP4: the cam LED.', 370.84, 109.22)
+    touch_line(s, 'Q951', 'R954', 'R955', 'J953', 317.5, 114.3, 'Q_NPN_BEC', 'MMBT3904 / BC847 (SOT-23)', bed=('Q952', 'R959'))
     j = s.P('J953', '1')
     s.place(hole, 'H953', 'tie J953', g(j[0] + 20.32), g(j[1] + 1.27), footprint='limn:Cable_tie_5.08')
 
@@ -762,7 +741,7 @@ def plot_bed_board_sheet(s):
         (22.86, 'POWER', 'C3 lands here (U980): +5V_AUX on RAW and the switches, +3V3_PH = E+.\nThe hub (U990) on its own 5 V (+5V_HUB, the Pi\'s): never on the perfboard.\nThe tool\'s 5 V: U957 + F953, out on U959 (USB-C) with DN2.'),
         (110.49, 'THE BRIDGE', 'One full bridge, closed at the gauges: orange = E, blue = S.\nWhite-green: the tool\'s ID. Green and the browns: spare.\nSign and grams on the bench; diag() noise with a tool going on and off.'),
         (198.12, 'THE ADC', 'The plot bed board\'s sum chip: AIN0-AIN1, 330/s, DRDY2 = the touch IRQ.\nRatiometric: REFP0/REFN0 on the 3V3 that feeds E+.\nThe feet chip (CS1/DRDY1) is not fitted: firmware reports it missing.'),
-        (288.29, 'THE TOOL', 'GP26: the ID (later the link), GP27: its pull-up, GP9\n(U957): the tool\'s 5 V. Data pins inputs until the tool has 5 V.\nGP21: CS2 now (was GP8; no feet chip: plot_bed.json\'s feet CS),\nGP2: TOUCH_GP (was GP6). GP3/4: the beam link. GP5, GP6, GP28 free.'),
+        (288.29, 'THE TOOL', 'GP26: the ID (later the link), GP27: its pull-up, GP9\n(U957): the tool\'s 5 V. Data pins inputs until the tool has 5 V.\nGP21: CS2 now (was GP8; no feet chip: plot_bed.json\'s feet CS),\nGP2: TOUCH_GP (was GP6). GP3: the beam servo, GP4: the cam LED.\nGP5, GP6, GP28 free.'),
     ]
     for x, head, body in notes:
         s.title_text(head, x, 218.44)
@@ -784,11 +763,11 @@ def plot_bed_board_sheet(s):
     power_in_part(s)
     hub_part(s)
     for ref, keep in (('J952', '134568'), ('J953', None), ('J958', None),
-                      ('J980', None), ('J981', None)):
+                      ('J980', None), ('J981', None), ('J982', None)):
         s.split(ref, keep, footprint='limn:Wire_pad')   # 1x1s (the user, 2026-10-23), quiet pads (2026-11-10)
 
     # footprints for a perfboard layout: SMD in 0805 (the user's, 2026-10-23), modules from limn.pretty
-    fps = {'Resistor_SMD:R_0805_2012Metric': 'R951 R952 R954 R955 R956 R957 R958 R959 R979',
+    fps = {'Resistor_SMD:R_0805_2012Metric': 'R951 R952 R954 R955 R956 R957 R958 R959',
            'Capacitor_SMD:C_0805_2012Metric': 'C951 C952 C953 C956',
            'Capacitor_THT:CP_Radial_D5.0mm_P2.50mm': 'C955',
            'Diode_SMD:D_SOD-123F': 'D951',
@@ -867,30 +846,39 @@ def hub_part(s):
     s.footprint('U990', 'limn:Adafruit_CH334F_hub')
 
 
-def beam_link_part(s, x0, y0):
-    '''LIT's second link port (2026-11-10): the beam slide, a node like the bed's FSR: BEAM_DATA on GP3 (one
-    wire, half-duplex, PIO), BEAM_PROBE on GP4 and into the touch line (Q953). As the bed's, without a detect.'''
-    R, V = s.use('Device', 'R'), '+3V3_PH'
-    s.title_text('BEAM SLIDE LINK + PROBE', x0, y0)
-    for i, (rs, rp, cable, mcu, pull) in enumerate((('R975', 'R976', 'BEAM_DATA', 'BEAM_IO', '4k7'),
-                                                     ('R977', 'R978', 'BEAM_PROBE', 'BEAM_PROBE_IN', '10k'))):
-        yy = g(y0 + 20.32 * (i + 1))
-        xg, xt, xr, xp, xm = (g(x0 + d) for d in (2.54, 10.16, 20.32, 33.02, 48.26))
-        s.place(R, rs, '100R', xr, yy, rot=90)
-        s.wire((xg, yy), (xt, yy))
-        s.wire((xt, yy), s.P(rs, '1'))     # no TVS (D958 out, 2026-11-11): wired for good, no pogo; leakage vs R978
-        s.glabel_at(cable, (xg, yy), 180)
-        s.place(R, rp, pull, xp, g(yy - 3.81))
-        s.power('+3V3', rp, '1', net=V)
-        s.wire(s.P(rs, '2'), (xp, yy))
-        s.wire((xp, yy), (xm, yy))
-        s.junction((xp, yy))
-        s.glabel_at(mcu, (xm, yy), 0)
-    s.text('As the bed\'s (R967-R970), no TVS: GP3\nthe link, GP4 reads PROBE, Q953 puts it in\nthe touch line. R978: OK with no slide.',
-           x0, g(y0 + 60.96))
-    for fp, refs in {'Resistor_SMD:R_0805_2012Metric': 'R975 R976 R977 R978'}.items():
-        for ref in refs.split():
-            s.footprint(ref, fp)
+def cam_servo_part(s, x0, y0):
+    '''What was the beam probe (2026-11-13): Q953 a low-side switch for the overhead camera's LED on GP4 (J982,
+    off at boot: R978 pulls the gate down), and GP3 the beam servo's PWM straight out on J981 (the slide's seesaw
+    only on the Qwiic).'''
+    R = s.use('Device', 'R')
+    s.title_text('CAMERA LED (Q953, GP4)', x0, y0)
+    yy = g(y0 + 20.32)
+    xg, xp, xr, xr2, xq = (g(x0 + d) for d in (2.54, 12.7, 22.86, 35.56, 50.8))
+    s.place(R, 'R978', '10k', xp, g(yy + 3.81))           # on GP4's side: the old tracks fit (2026-11-13)
+    gnd(s, 'R978', '2')
+    s.place(R, 'R977', '100R', xr, yy, rot=90)
+    s.wire((xg, yy), (xp, yy), s.P('R977', '1'))
+    s.junction((xp, yy))
+    s.glabel_at('CAM_LED_EN', (xg, yy), 180)
+    s.place(R, 'R979', '1k', xr2, yy, rot=90)
+    s.place(s.use('Transistor_FET', 'Q_NMOS_GSD'), 'Q953', 'AO3400', xq, yy)
+    s.wire(s.P('R977', '2'), s.P('R979', '1'))
+    s.wire(s.P('R979', '2'), s.P('Q953', 'G'))
+    gnd(s, 'Q953', 'S')
+    s.label('CAM_LED_K', 'Q953', 'D', stub=5.08)
+    pigtail(s, 'J982', 'the camera LED', g(x0 + 22.86), g(y0 + 45.72), ['+5V_LOAD', 'CAM_LED_K'], 'H982')
+    s.text('GP4 high = the LED on. Its resistor at the LED\n(the user picks it), <= ~0.5 A on F980.', x0, g(y0 + 53.34))
+
+    s.title_text('BEAM SERVO (GP3, 3.3 V PWM to J852)', x0, g(y0 + 63.5))
+    ys = g(y0 + 73.66)
+    s.place(R, 'R980', '100R', xr, ys, rot=90)   # the old R975, kept (the user, 2026-11-13)
+    s.wire((xg, ys), s.P('R980', '1'))
+    s.glabel_at('SERVO_GP', (xg, ys), 180)
+    s.wire(s.P('R980', '2'), (xq, ys))
+    s.glabel_at('SERVO_PWM', (xq, ys), 0)
+    for ref in ('R977', 'R978', 'R979', 'R980'):
+        s.footprint(ref, 'Resistor_SMD:R_0805_2012Metric')
+    s.footprint('Q953', 'Package_TO_SOT_SMD:SOT-23')
 
 
 def power_in_part(s):
@@ -926,14 +914,18 @@ def power_in_part(s):
     s.power_at('+5V', (a[0], g(a[1] - 5.08)), net='+5V_LOAD')
     s.flag_at(f2)
     pigtail(s, 'J980', 'the indockator', g(x0 + 66.04), g(y0 + 106.68), ['+5V_LOAD', 'g:NEOPIXEL_INDOCK', 'GND'], 'H980')
-    pigtail(s, 'J981', 'the beam slide (J851)', g(x0 + 66.04), g(y0 + 139.7),
-            ['+5V_LOAD', '+5V_AUX', 'g:BEAM_DATA', 'g:BEAM_PROBE', 'GND'], 'H981')
-    beam_link_part(s, g(x0 + 99.06), g(y0 + 81.28))
+    pigtail(s, 'J981', 'the beam servo (J852)', g(x0 + 66.04), g(y0 + 139.7),
+            ['+5V_LOAD', 'g:SERVO_PWM', 'GND'], 'H981')
+    for ref, yc in (('C982', 116.84), ('C981', 139.7)):    # 2 x 220u, one at each header (2026-11-13)
+        s.place(s.use('Device', 'C_Polarized'), ref, '220u 10V', g(x0 + 12.7), g(y0 + yc))
+        s.power('+5V', ref, '1', net='+5V_LOAD')
+        gnd(s, ref, '2')
+    cam_servo_part(s, g(x0 + 99.06), g(y0 + 81.28))
     s.text('+5V_LOAD: the loads behind one 1 A fuse, so a\nstall or a short never drops the MCUs. J980: the\n'
-           'indockator (DO, <= 0.2). J981: the beam slide\n(servo +5V_LOAD, node +5V_AUX, link + probe:\nPROBE twisted with GND, apart from the servo).', g(x0 + 5.08), g(y0 + 154.94))
+           'indockator (DO, <= 0.2). J981: the beam servo,\nJ982: the camera LED. C981/C982: their sag.', g(x0 + 5.08), g(y0 + 154.94))
     s.enclose(x0, y0, g(x0 + 157.48), g(y0 + 167.64), 'On the plot bed board: power in (C3), +5V_LOAD out')
     for fp, refs in {'limn:Adafruit_USB_C_breakout': 'U980', 'Fuse:Fuse_1812_4532Metric': 'F980',
-                     'Capacitor_THT:CP_Radial_D6.3mm_P2.50mm': 'C980'}.items():
+                     'Capacitor_THT:CP_Radial_D6.3mm_P2.50mm': 'C980 C981 C982'}.items():
         for ref in refs.split():
             s.footprint(ref, fp)
 

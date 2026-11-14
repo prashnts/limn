@@ -306,28 +306,29 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Connector_Generic:Conn_01x02"
+		(symbol "limn:Adafruit_ATtiny1616_seesaw"
 			(pin_names
-				(offset 1.016)
-				(hide yes)
+				(offset 0.762)
 			)
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
-			(property "Reference" "J"
-				(at 0 2.54 0)
+			(property "Reference" "U"
+				(at -17.78 13.97 0)
 				(effects
 					(font
 						(size 1.27 1.27)
 					)
+					(justify left)
 				)
 			)
-			(property "Value" "Conn_01x02"
-				(at 0 -5.08 0)
+			(property "Value" "ATtiny1616 seesaw (0x49)"
+				(at -17.78 11.43 0)
 				(effects
 					(font
 						(size 1.27 1.27)
 					)
+					(justify left)
 				)
 			)
 			(property "Footprint" ""
@@ -339,7 +340,7 @@
 					(hide yes)
 				)
 			)
-			(property "Datasheet" "~"
+			(property "Datasheet" ""
 				(at 0 0 0)
 				(effects
 					(font
@@ -348,7 +349,7 @@
 					(hide yes)
 				)
 			)
-			(property "Description" "Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(property "Description" "Adafruit ATtiny1616 breakout, seesaw firmware, I2C 0x49; seesaw pin numbers. Used pins only"
 				(at 0 0 0)
 				(effects
 					(font
@@ -357,28 +358,10 @@
 					(hide yes)
 				)
 			)
-			(property "ki_keywords" "connector"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "ki_fp_filters" "Connector*:*_1x??_*"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(symbol "Conn_01x02_1_1"
+			(symbol "Adafruit_ATtiny1616_seesaw_0_1"
 				(rectangle
-					(start -1.27 1.27)
-					(end 1.27 -3.81)
+					(start -17.78 10.16)
+					(end 17.78 -10.16)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -387,32 +370,12 @@
 						(type background)
 					)
 				)
-				(rectangle
-					(start -1.27 0.127)
-					(end 0 -0.127)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start -1.27 -2.413)
-					(end 0 -2.667)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(pin passive line
-					(at -5.08 0 0)
-					(length 3.81)
-					(name "Pin_1"
+			)
+			(symbol "Adafruit_ATtiny1616_seesaw_1_1"
+				(pin power_in line
+					(at -20.32 6.35 0)
+					(length 2.54)
+					(name "VIN"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -427,10 +390,10 @@
 						)
 					)
 				)
-				(pin passive line
-					(at -5.08 -2.54 0)
-					(length 3.81)
-					(name "Pin_2"
+				(pin input line
+					(at -20.32 1.27 0)
+					(length 2.54)
+					(name "SCL"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -445,10 +408,136 @@
 						)
 					)
 				)
+				(pin bidirectional line
+					(at -20.32 -1.27 0)
+					(length 2.54)
+					(name "SDA"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -20.32 -6.35 0)
+					(length 2.54)
+					(name "GND"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin output line
+					(at 20.32 7.62 180)
+					(length 2.54)
+					(name "0 LED X"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin output line
+					(at 20.32 5.08 180)
+					(length 2.54)
+					(name "1 LED Y"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at 20.32 0 180)
+					(length 2.54)
+					(name "2 ADC beam X"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at 20.32 -2.54 180)
+					(length 2.54)
+					(name "3 ADC beam Y"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at 20.32 -7.62 180)
+					(length 2.54)
+					(name "4 STOWED"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "9"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
 			)
 			(embedded_fonts no)
 		)
-		(symbol "power:+5V"
+		(symbol "power:+3V3"
 			(power)
 			(pin_numbers
 				(hide yes)
@@ -469,7 +558,7 @@
 					(hide yes)
 				)
 			)
-			(property "Value" "+5V"
+			(property "Value" "+3V3"
 				(at 0 3.556 0)
 				(effects
 					(font
@@ -495,7 +584,7 @@
 					(hide yes)
 				)
 			)
-			(property "Description" "Power symbol creates a global label with name \"+5V\""
+			(property "Description" "Power symbol creates a global label with name \"+3V3\""
 				(at 0 0 0)
 				(effects
 					(font
@@ -513,7 +602,7 @@
 					(hide yes)
 				)
 			)
-			(symbol "+5V_0_1"
+			(symbol "+3V3_0_1"
 				(polyline
 					(pts
 						(xy -0.762 1.27)
@@ -554,7 +643,7 @@
 					)
 				)
 			)
-			(symbol "+5V_1_1"
+			(symbol "+3V3_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 0)
@@ -682,256 +771,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "limn:Adafruit_ATtiny1616_seesaw"
-			(pin_names
-				(offset 0.762)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(property "Reference" "U"
-				(at -17.78 15.24 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left)
-				)
-			)
-			(property "Value" "ATtiny1616 seesaw (0x49)"
-				(at -17.78 12.7 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left)
-				)
-			)
-			(property "Footprint" ""
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(property "Description" "Adafruit ATtiny1616 breakout, seesaw firmware, I2C 0x49; seesaw pin numbers. Used pins only"
-				(at 0 0 0)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(hide yes)
-				)
-			)
-			(symbol "Adafruit_ATtiny1616_seesaw_0_1"
-				(rectangle
-					(start -17.78 11.43)
-					(end 17.78 -11.43)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-			)
-			(symbol "Adafruit_ATtiny1616_seesaw_1_1"
-				(pin power_in line
-					(at -20.32 6.35 0)
-					(length 2.54)
-					(name "VIN"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at -20.32 1.27 0)
-					(length 2.54)
-					(name "SCL"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at -20.32 -1.27 0)
-					(length 2.54)
-					(name "SDA"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -20.32 -6.35 0)
-					(length 2.54)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at 20.32 8.89 180)
-					(length 2.54)
-					(name "0 LED X"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at 20.32 6.35 180)
-					(length 2.54)
-					(name "1 LED Y"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at 20.32 1.27 180)
-					(length 2.54)
-					(name "2 ADC beam X"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "7"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at 20.32 -1.27 180)
-					(length 2.54)
-					(name "3 ADC beam Y"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "8"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at 20.32 -6.35 180)
-					(length 2.54)
-					(name "4 STOWED"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "9"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at 20.32 -8.89 180)
-					(length 2.54)
-					(name "7 PWM SERVO"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "10"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
-		(symbol "power:+3V3"
+		(symbol "power:+5V"
 			(power)
 			(pin_numbers
 				(hide yes)
@@ -952,7 +792,7 @@
 					(hide yes)
 				)
 			)
-			(property "Value" "+3V3"
+			(property "Value" "+5V"
 				(at 0 3.556 0)
 				(effects
 					(font
@@ -978,7 +818,7 @@
 					(hide yes)
 				)
 			)
-			(property "Description" "Power symbol creates a global label with name \"+3V3\""
+			(property "Description" "Power symbol creates a global label with name \"+5V\""
 				(at 0 0 0)
 				(effects
 					(font
@@ -996,7 +836,7 @@
 					(hide yes)
 				)
 			)
-			(symbol "+3V3_0_1"
+			(symbol "+5V_0_1"
 				(polyline
 					(pts
 						(xy -0.762 1.27)
@@ -1037,7 +877,7 @@
 					)
 				)
 			)
-			(symbol "+3V3_1_1"
+			(symbol "+5V_1_1"
 				(pin power_in line
 					(at 0 0 90)
 					(length 0)
@@ -1644,252 +1484,9 @@
 			)
 			(justify left top)
 		)
-		(uuid "73b32fb3-3f7c-4285-97a0-62a527eac2db")
+		(uuid "9049e2b5-5dbf-4a63-8318-37bd862e700d")
 	)
-	(symbol
-		(lib_id "Connector_Generic:Conn_01x02")
-		(at 58.42 88.9 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board no)
-		(dnp no)
-		(uuid "32d0371d-e0c9-5d83-a4f0-99d0ab64ae41")
-		(property "Reference" "J851"
-			(at 60.96 87.63 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "servo power (J981 1 + 5)"
-			(at 60.96 90.17 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
-			(at 58.42 88.9 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 58.42 88.9 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 58.42 88.9 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "92c4f4d6-90fb-406b-ab44-d0491a8d39f0")
-		)
-		(pin "2"
-			(uuid "8ff42d38-bdc4-4948-a4e1-139a25a13a85")
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "J851")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 53.34 88.9)
-			(xy 50.8 88.9)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d032f00f-f5aa-4c11-bf76-c2ec458430b7")
-	)
-	(wire
-		(pts
-			(xy 50.8 88.9)
-			(xy 50.8 83.82)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "550f3dfa-c62d-4851-8b60-69d8c794726d")
-	)
-	(symbol
-		(lib_id "power:+5V")
-		(at 50.8 83.82 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "416cb2e7-8c8d-4be4-b76a-1b9e0bd927b7")
-		(property "Reference" "#PWR001"
-			(at 50.8 83.82 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+5V_LOAD"
-			(at 50.8 78.74 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 50.8 83.82 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 50.8 83.82 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 50.8 83.82 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "f7fde77a-b411-4ed9-a0db-0b8c42bd7b11")
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR001")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 53.34 91.44)
-			(xy 50.8 91.44)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "831592a1-6e45-4c65-bfda-c2e54912fb18")
-	)
-	(wire
-		(pts
-			(xy 50.8 91.44)
-			(xy 50.8 96.52)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1c5510f3-388d-4c7c-a06e-7f95ea763ee4")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 50.8 96.52 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "d9265017-bcc7-4618-8ba5-d229299d6ce5")
-		(property "Reference" "#PWR002"
-			(at 50.8 96.52 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 50.8 101.6 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 50.8 96.52 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 50.8 96.52 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 50.8 96.52 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "251c21c6-d872-4fa1-8eb4-2b9b89b08d41")
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR002")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(text "From LIT's J981: only 1 +5V_LOAD (F980)\nand 5 GND, for the servo; its 2-4 unused\n(LIT unchanged). The rest is the Qwiic\ncable: 4 + 2 wires drag, nothing else."
+	(text "The slide drags the Qwiic cable only (4 wires).\nThe servo is LIT's (J981: GP3 PWM, +5V_LOAD)."
 		(exclude_from_sim no)
 		(at 25.4 116.84 0)
 		(effects
@@ -1898,7 +1495,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "67a4910b-0a52-40d2-b1db-65e3c84deea0")
+		(uuid "b496089c-fc2f-439b-bc1b-44036a8208de")
 	)
 	(symbol
 		(lib_id "limn:Adafruit_ATtiny1616_seesaw")
@@ -1910,7 +1507,7 @@
 		(dnp no)
 		(uuid "1a4f6478-d75b-53b6-a9e6-778dac8d3cc3")
 		(property "Reference" "U851"
-			(at 114.3 50.8 0)
+			(at 114.3 52.07 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -1919,7 +1516,7 @@
 			)
 		)
 		(property "Value" "Adafruit ATtiny1616 seesaw (0x49)"
-			(at 114.3 53.34 0)
+			(at 114.3 54.61 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -1955,34 +1552,31 @@
 			)
 		)
 		(pin "1"
-			(uuid "146fd462-c410-46b5-b93b-a19578aa5ecf")
+			(uuid "4be8dd6f-7da9-4c0c-8b36-e42b0c8a6fbf")
 		)
 		(pin "2"
-			(uuid "ef3e952d-f22f-46fb-82d4-221b13acafe2")
+			(uuid "8deb53e0-45d2-4f98-980d-05fdb2b0cbb0")
 		)
 		(pin "3"
-			(uuid "6e0f452d-2cd5-4a28-a1bd-1b09cbd244d5")
+			(uuid "6bcf1b97-44d9-4986-9c42-951b56529ba5")
 		)
 		(pin "4"
-			(uuid "596079b8-546b-42b7-b712-dfe92a4a7984")
+			(uuid "047573d0-1867-40c1-a601-c5c245c8dc6d")
 		)
 		(pin "5"
-			(uuid "37cb4be5-97f6-4c55-9582-345566c2dbed")
+			(uuid "29d4b2b0-13ed-48e3-bf7e-ecc83f11a9e2")
 		)
 		(pin "6"
-			(uuid "47870e5f-6b77-4453-9065-a411d20ae6de")
+			(uuid "f4e9202d-723a-4456-91a5-de57a49d1798")
 		)
 		(pin "7"
-			(uuid "72db78b7-d7fe-4945-b9a8-57e0bb96106d")
+			(uuid "82efda6c-17fe-4634-8688-bd0a38bb009a")
 		)
 		(pin "8"
-			(uuid "f2225eff-b975-4954-8ecd-f4c6e45ca0e1")
+			(uuid "70fb16c5-0c24-4c4a-a4ae-a24005e2eba5")
 		)
 		(pin "9"
-			(uuid "e715c964-b1be-4a82-a886-172a1f2a2007")
-		)
-		(pin "10"
-			(uuid "71f4c107-c7f5-44ed-8f87-9733b2f1fb1b")
+			(uuid "39fea8da-cab6-4210-b72e-4c3b538a339e")
 		)
 		(instances
 			(project "limn"
@@ -2002,7 +1596,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "a0d96d02-0e50-49b2-8831-708a7a5b8147")
+		(uuid "bd2a8194-1b3e-4237-8e4f-b153b55b2368")
 	)
 	(wire
 		(pts
@@ -2013,7 +1607,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "de5ae11b-fb9d-4c25-872e-350a5cd8d0e4")
+		(uuid "13b74553-0e82-4a31-868b-78b2fec7e366")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -2023,8 +1617,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "0b87a8bf-3ce5-487f-a819-c71e37151247")
-		(property "Reference" "#PWR003"
+		(uuid "fceecd84-9a21-464d-bf76-5d3cbdc65b76")
+		(property "Reference" "#PWR001"
 			(at 109.22 54.61 0)
 			(effects
 				(font
@@ -2069,12 +1663,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "62383327-d90a-4948-8e9d-7f266ad24f6c")
+			(uuid "479f3f5a-5884-457a-9aed-8ac79883865c")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR003")
+					(reference "#PWR001")
 					(unit 1)
 				)
 			)
@@ -2089,7 +1683,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "124bed07-11d2-4e6d-a315-e38f93dfcfac")
+		(uuid "e275a4b8-1f3f-41cd-95d4-9e436f4692c4")
 	)
 	(wire
 		(pts
@@ -2100,7 +1694,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "b817c466-f74c-44e9-996c-e32fed3488fb")
+		(uuid "d8dffc4f-5760-438e-b644-52c0bc865ad2")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -2110,8 +1704,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "43ee8555-6feb-4d3d-892f-d290e0daf9cb")
-		(property "Reference" "#PWR004"
+		(uuid "0220c1bb-565e-4cec-8cd5-dc68d2df1c04")
+		(property "Reference" "#PWR002"
 			(at 109.22 77.47 0)
 			(effects
 				(font
@@ -2156,12 +1750,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "1cc22414-b012-4820-b2ee-3e1285be750b")
+			(uuid "8721ad6c-e0ee-4f47-86ca-48734bb5a3c1")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR004")
+					(reference "#PWR002")
 					(unit 1)
 				)
 			)
@@ -2176,7 +1770,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "0a834fb0-7b89-4602-b64a-5e17b3235ae9")
+		(uuid "be75fc68-8dda-4c3e-a2e5-466decdbe460")
 	)
 	(global_label "QWIIC_SCL"
 		(shape input)
@@ -2188,7 +1782,7 @@
 			)
 			(justify right)
 		)
-		(uuid "0cf9ba63-0fa6-4da3-8a0b-8e77d295f787")
+		(uuid "b6bdcf84-f8dc-45fe-bf89-2ea2c6897be2")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 91.44 64.77 0)
 			(effects
@@ -2209,7 +1803,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8ae8547b-425d-430d-a663-42f87173d790")
+		(uuid "d9962dfa-0cec-4776-96ce-21d2ea2464ae")
 	)
 	(global_label "QWIIC_SDA"
 		(shape bidirectional)
@@ -2221,7 +1815,7 @@
 			)
 			(justify right)
 		)
-		(uuid "8d5fe922-3698-4115-a8f4-f46a94d03511")
+		(uuid "a9be60e2-6cfc-4823-b350-231e4bc7d689")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 91.44 67.31 0)
 			(effects
@@ -2235,39 +1829,17 @@
 	)
 	(wire
 		(pts
-			(xy 152.4 74.93)
-			(xy 160.02 74.93)
+			(xy 152.4 73.66)
+			(xy 160.02 73.66)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "0d810a08-e117-4b4e-a1da-76d6060c0604")
-	)
-	(label "SERVO"
-		(at 160.02 74.93 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "ec712a7a-652b-4e1b-aeaa-f8d764357472")
-	)
-	(wire
-		(pts
-			(xy 152.4 72.39)
-			(xy 160.02 72.39)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "fb03f5fe-157d-407a-a2c4-7953669cef5e")
+		(uuid "fd68f2fb-44b5-4998-af26-bcee3ccbc836")
 	)
 	(label "STOWED"
-		(at 160.02 72.39 0)
+		(at 160.02 73.66 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2275,21 +1847,21 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "b09e91af-f407-4f3b-b2b9-5c32def33bb3")
+		(uuid "89a419f6-2d14-4b4b-90c5-bec486647dfb")
 	)
 	(wire
 		(pts
-			(xy 152.4 57.15)
-			(xy 160.02 57.15)
+			(xy 152.4 58.42)
+			(xy 160.02 58.42)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "969f7433-a55b-4b3a-9fbd-b6693db8570f")
+		(uuid "be0a0e81-127e-42f8-b623-9bc54a76df53")
 	)
 	(label "LED_X"
-		(at 160.02 57.15 0)
+		(at 160.02 58.42 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2297,21 +1869,21 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "3d04feeb-5f97-4a55-8d55-c6a84724d89c")
+		(uuid "d82aaf51-1264-4e05-8f91-4bd6a4b57018")
 	)
 	(wire
 		(pts
-			(xy 152.4 64.77)
-			(xy 160.02 64.77)
+			(xy 152.4 66.04)
+			(xy 160.02 66.04)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "c92b6e46-cb52-4fda-8cea-7ebe60acf9f4")
+		(uuid "f888788a-d26d-43f4-a295-974b8bf76718")
 	)
 	(label "BEAM_X"
-		(at 160.02 64.77 0)
+		(at 160.02 66.04 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2319,21 +1891,21 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "03a8b2cf-6393-4a19-b494-585c707108aa")
+		(uuid "8ab695b9-47a2-4a4f-8136-d04dc09f4d89")
 	)
 	(wire
 		(pts
-			(xy 152.4 59.69)
-			(xy 160.02 59.69)
+			(xy 152.4 60.96)
+			(xy 160.02 60.96)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "b7e8f48d-9941-4047-9197-b57d24f79570")
+		(uuid "6b6ae628-6508-451e-ab05-2aedfeda39da")
 	)
 	(label "LED_Y"
-		(at 160.02 59.69 0)
+		(at 160.02 60.96 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2341,21 +1913,21 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "a7f9eb1e-bfa6-4291-b364-53a567c92c4f")
+		(uuid "1fcb0b28-aaf7-4ce6-9a02-872b1c26c893")
 	)
 	(wire
 		(pts
-			(xy 152.4 67.31)
-			(xy 160.02 67.31)
+			(xy 152.4 68.58)
+			(xy 160.02 68.58)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "81f498fa-31b2-4b3e-a3fb-515d75d9e3c8")
+		(uuid "705abc0e-1542-41f2-8f0e-74dcd334b0c7")
 	)
 	(label "BEAM_Y"
-		(at 160.02 67.31 0)
+		(at 160.02 68.58 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2363,9 +1935,9 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "b4a23233-1f55-4f10-a42f-5e2897bbc919")
+		(uuid "bf5175e8-8699-42dc-b339-8ec9a49f852a")
 	)
-	(text "On LIT's Qwiic bus (2026-11-12) with the MCP23017, the PN532 and the\nbuzzer: 3.3 V from LIT (+3V3_PH), its own pull-ups (10k). LIT polls it\nand fires the touch line itself (GP2): the beam link (GP3/GP4, Q953)\nstays on LIT, unused. Stock seesaw firmware: no flashing, no OTA.\nPin numbers are seesaw's (PWM 0/1/7/11/16, ADC 0-5/14-16): check\nAdafruit's pinout. Spare: 5 (activity LED), 6, 14-16."
+	(text "On LIT's Qwiic bus (2026-11-12) with the MCP23017, the PN532 and the\nbuzzer: 3.3 V from LIT (+3V3_PH), its own pull-ups (10k). LIT polls it\nand fires the touch line itself (GP2).\nStock seesaw firmware: no flashing, no OTA.\nPin numbers are seesaw's (PWM 0/1/7/11/16, ADC 0-5/14-16): check\nAdafruit's pinout. Spare: 5 (activity LED), 6, 7, 14-16."
 		(exclude_from_sim no)
 		(at 91.44 99.06 0)
 		(effects
@@ -2374,7 +1946,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "c657209b-7b43-4f24-a63f-dcb5deb9d3c3")
+		(uuid "8c111ebf-9169-4612-a1b3-bcd321019ee3")
 	)
 	(text "SERVO (Bambu PG002, continuous)"
 		(exclude_from_sim no)
@@ -2386,7 +1958,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "e1bb7cd3-05b1-45e1-b42c-a44106d99f85")
+		(uuid "60e63fd6-e06c-465c-aae4-40db1831b880")
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x03")
@@ -2443,13 +2015,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "ad20b0bc-9638-4c19-9752-807d968d4691")
+			(uuid "e1a65074-8e51-48a9-a06e-df2886b5d493")
 		)
 		(pin "2"
-			(uuid "622e338b-0b82-412b-a02c-6f29490e6a5b")
+			(uuid "451c3a4e-a70b-4d07-a29d-7add017bb8ee")
 		)
 		(pin "3"
-			(uuid "fb2bf966-82ca-4efd-927e-f1d90ba17d08")
+			(uuid "9d356f6b-eb14-4bb2-bcd7-78e78c333d3d")
 		)
 		(instances
 			(project "limn"
@@ -2463,36 +2035,25 @@
 	(wire
 		(pts
 			(xy 53.34 149.86)
-			(xy 50.8 149.86)
+			(xy 45.72 149.86)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "3126fafa-9745-4da6-b373-d3d4bc31e2c7")
-	)
-	(wire
-		(pts
-			(xy 50.8 149.86)
-			(xy 50.8 154.94)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4327f96b-84a4-426f-8463-e3ef069f84da")
+		(uuid "f3e4e20b-0e8a-4a27-a01d-78434228943e")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 50.8 154.94 0)
+		(at 45.72 149.86 270)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "2fd1785c-2231-48b2-b6ef-b692ba56bf0a")
-		(property "Reference" "#PWR005"
-			(at 50.8 154.94 0)
+		(uuid "2d98c9ae-dcf1-4591-93cf-4af041ac8a73")
+		(property "Reference" "#PWR003"
+			(at 45.72 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2501,15 +2062,17 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 50.8 160.02 0)
+			(at 40.64 149.86 270)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
+				(hide yes)
 			)
 		)
 		(property "Footprint" ""
-			(at 50.8 154.94 0)
+			(at 45.72 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2518,7 +2081,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 50.8 154.94 0)
+			(at 45.72 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2527,7 +2090,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 50.8 154.94 0)
+			(at 45.72 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2536,12 +2099,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "9c2328d3-9153-4c47-8677-1a71c1257be4")
+			(uuid "2ff4fb0f-c188-4b19-9a22-f1064b4150c2")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR005")
+					(reference "#PWR003")
 					(unit 1)
 				)
 			)
@@ -2550,36 +2113,25 @@
 	(wire
 		(pts
 			(xy 53.34 152.4)
-			(xy 50.8 152.4)
+			(xy 45.72 152.4)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "15d3d437-5540-4e62-8991-b765bf71fbda")
-	)
-	(wire
-		(pts
-			(xy 50.8 152.4)
-			(xy 50.8 147.32)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "fc4800ff-ad37-4ee3-af90-ae5141b49fc7")
+		(uuid "98384b99-a963-43b5-92f8-566ebe2e3ae9")
 	)
 	(symbol
 		(lib_id "power:+5V")
-		(at 50.8 147.32 0)
+		(at 45.72 152.4 90)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4d7bf018-787c-4d3c-a660-10fe9df75b7a")
-		(property "Reference" "#PWR006"
-			(at 50.8 147.32 0)
+		(uuid "e1af97b5-11f8-457f-9bf2-2da63de95309")
+		(property "Reference" "#PWR004"
+			(at 45.72 152.4 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2588,79 +2140,16 @@
 			)
 		)
 		(property "Value" "+5V_LOAD"
-			(at 50.8 142.24 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 50.8 147.32 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 50.8 147.32 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 50.8 147.32 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "e896e149-38ff-4de0-8bc9-929de3dc8419")
-		)
-		(instances
-			(project "limn"
-				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR006")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 40.64 154.94 90)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board no)
-		(dnp no)
-		(uuid "42d7b192-ae0e-520b-b892-03d8fab21762")
-		(property "Reference" "R851"
 			(at 40.64 152.4 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
 			)
 		)
-		(property "Value" "220R"
-			(at 40.64 157.48 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 40.64 154.94 0)
+		(property "Footprint" ""
+			(at 45.72 152.4 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2669,7 +2158,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 40.64 154.94 0)
+			(at 45.72 152.4 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2678,7 +2167,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 40.64 154.94 0)
+			(at 45.72 152.4 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2687,15 +2176,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "77b2cef6-edde-42d9-92a1-c1e7a3a0684b")
-		)
-		(pin "2"
-			(uuid "bbd695f1-29c4-49ce-9b34-82b266ad8f33")
+			(uuid "bbef5450-ab2e-465f-8ccb-6536443ee3ab")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "R851")
+					(reference "#PWR004")
 					(unit 1)
 				)
 			)
@@ -2704,37 +2190,37 @@
 	(wire
 		(pts
 			(xy 53.34 154.94)
-			(xy 44.45 154.94)
+			(xy 45.72 154.94)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "62ca00c2-902c-47f1-b088-e6c9ac25feb7")
+		(uuid "f87ab78f-bf2f-49c7-b894-464a2bc642e0")
 	)
-	(wire
-		(pts
-			(xy 36.83 154.94)
-			(xy 31.75 154.94)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9d97deb0-e96f-4ab3-8a2c-2e89c1769215")
-	)
-	(label "SERVO"
-		(at 31.75 154.94 180)
+	(global_label "SERVO_PWM"
+		(shape bidirectional)
+		(at 45.72 154.94 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify right)
 		)
-		(uuid "e7582a57-f6e9-4cb3-838a-f875f49f5413")
+		(uuid "979f4183-1198-479d-b650-33369b7de817")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 33.02 154.94 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
 	)
-	(text "Brown GND, red +5V_LOAD, orange signal (3.3 V PWM,\n220R). PG002 9g, clutch, continuous: the pulse sets\nspeed and direction. A move: into the hard stop for a\nfixed time a bit over the travel, then PWM off (silent,\nno creep). ~60 mA moving, <= 0.55 A while the clutch\nslips (F980). 100-470 uF at the header."
+	(text "Brown GND, red +5V_LOAD, orange signal (LIT GP3,\nR980 100R, 3.3 V). PG002 9g, clutch, continuous: the pulse sets\nspeed and direction. A move: into the hard stop for a\nfixed time a bit over the travel, then PWM off (silent,\nno creep). ~60 mA moving, <= 0.55 A while the clutch\nslips (F980). C981/C982 220 uF at LIT's headers."
 		(exclude_from_sim no)
 		(at 25.4 167.64 0)
 		(effects
@@ -2743,7 +2229,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "e2034556-17dc-46da-a830-b55cdc8574a9")
+		(uuid "505b6a0c-da0c-4aba-a447-79a3237d7cb8")
 	)
 	(symbol
 		(lib_id "Switch:SW_Push")
@@ -2798,10 +2284,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "3286ae2a-2b68-4521-a1b5-6f66034e4775")
+			(uuid "bd969e69-91de-417d-a0a9-555eff7fee08")
 		)
 		(pin "2"
-			(uuid "4dc43c18-6a41-4bb6-9e8a-25463547ec9a")
+			(uuid "e75271b0-8e8e-493a-92b4-1444e4cfa1cd")
 		)
 		(instances
 			(project "limn"
@@ -2821,7 +2307,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "43351d2f-ffd2-4d22-9796-bae3775e7474")
+		(uuid "2678e91e-30ee-4851-84bd-1d2659a12716")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -2831,8 +2317,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "f964c506-6cb4-473e-a522-5577a7ca81af")
-		(property "Reference" "#PWR007"
+		(uuid "af26e40a-0ca5-41b5-9e9f-a49bd39d9226")
+		(property "Reference" "#PWR005"
 			(at 83.82 170.18 0)
 			(effects
 				(font
@@ -2877,12 +2363,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "d8f0d89c-35a3-4814-aa78-25023b16596b")
+			(uuid "8334b52a-3321-47d4-920b-3c9deed151a5")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR007")
+					(reference "#PWR005")
 					(unit 1)
 				)
 			)
@@ -2897,7 +2383,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "c1690268-1238-4eda-a30b-e354e12ad298")
+		(uuid "bcc225a3-0a0e-47fa-9e82-77578e778af9")
 	)
 	(text "IR LEDS (940 nm, 1206), straight off the pins"
 		(exclude_from_sim no)
@@ -2909,7 +2395,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "13f9b9ab-2c34-4541-b46c-078211990f1b")
+		(uuid "509b1046-7089-4625-941e-288a2a7b047e")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -2966,10 +2452,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "5ba7b079-0dc9-4216-81d9-50de6d5729ba")
+			(uuid "4daf6be2-aa86-401a-9ec4-9ae26d540e2e")
 		)
 		(pin "2"
-			(uuid "d6a487de-5044-45b9-a54b-69b51c148865")
+			(uuid "be5be180-99ec-48f0-af05-09aa2313921c")
 		)
 		(instances
 			(project "limn"
@@ -3033,10 +2519,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "acaa0743-e4a0-4702-ad99-d2a9c65d2e9c")
+			(uuid "a0ac2bcf-4fe3-4b29-a14c-1693825e81da")
 		)
 		(pin "2"
-			(uuid "045c5a16-38f0-44d5-8f48-2b666f481a53")
+			(uuid "f87842a3-e419-4e55-90fb-66083bb2b3ed")
 		)
 		(instances
 			(project "limn"
@@ -3056,7 +2542,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "66057eaa-4ae6-4417-894c-a2c13695d382")
+		(uuid "c382dccc-affd-4481-9399-613be5006a7b")
 	)
 	(wire
 		(pts
@@ -3067,7 +2553,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "2c79adda-caa7-4ce5-ad5a-cc717965ab7d")
+		(uuid "40284583-fc6c-4059-8a83-51c28c976744")
 	)
 	(label "LED_X"
 		(at 236.22 45.72 90)
@@ -3078,7 +2564,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "228705ae-f979-43e2-9232-a7a28b558ebd")
+		(uuid "dac51bef-50bf-4a9c-b578-bc0448d96e5e")
 	)
 	(wire
 		(pts
@@ -3089,7 +2575,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "3834dd9e-b508-4a40-a3cd-338907bd60c0")
+		(uuid "8ce32e5d-b2d6-42dd-9ad0-7d12679c0d98")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -3099,8 +2585,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "e8fe139a-bcce-4411-a484-aaecbf3e488e")
-		(property "Reference" "#PWR008"
+		(uuid "6ab76643-9980-4f1f-983f-601b1e3d623d")
+		(property "Reference" "#PWR006"
 			(at 236.22 69.85 0)
 			(effects
 				(font
@@ -3145,12 +2631,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "2686fd74-2bcc-49e7-933b-2a2133fbf1d2")
+			(uuid "c7ed520d-5d81-42c7-aae4-fe7830660c30")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR008")
+					(reference "#PWR006")
 					(unit 1)
 				)
 			)
@@ -3211,10 +2697,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "44d71e33-2951-492d-85f3-88a3ff9001a3")
+			(uuid "3804ae1b-16ea-436b-9299-d081fb6af7f4")
 		)
 		(pin "2"
-			(uuid "3c913c72-e676-47d4-882f-75811b0e3202")
+			(uuid "7f5a840d-c4c1-42e7-944b-5df5e61e0f7c")
 		)
 		(instances
 			(project "limn"
@@ -3278,10 +2764,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "960eae6c-e597-4b7a-a2b0-afd3870a92b1")
+			(uuid "8ca2d195-37f0-4910-8d86-7c573fdc38e0")
 		)
 		(pin "2"
-			(uuid "44ccfba7-d020-43f3-98e4-67192ac0cc82")
+			(uuid "6aeb5761-723d-4a04-abd3-9f530ece0c40")
 		)
 		(instances
 			(project "limn"
@@ -3301,7 +2787,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d310266f-e227-4cc4-a351-7c4c48631e33")
+		(uuid "aedb8558-b64e-484c-8c57-bbd7bc013f1e")
 	)
 	(wire
 		(pts
@@ -3312,7 +2798,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "ac9e587d-7087-4300-a9ec-b672ce349965")
+		(uuid "2d3efda0-52b2-48c3-9759-56097da46475")
 	)
 	(label "LED_Y"
 		(at 281.94 45.72 90)
@@ -3323,7 +2809,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "15fd5a61-16c7-4b22-8777-c2aa63c7acbd")
+		(uuid "6d1d7a14-2220-4645-ba24-5aa0c4396a6c")
 	)
 	(wire
 		(pts
@@ -3334,7 +2820,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "a40dd28d-1a8f-48a3-b87a-7c961902193e")
+		(uuid "cc90ef51-99c5-47d7-aab2-8a8246798368")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -3344,8 +2830,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "a27cf4fb-02b1-4c6d-bc5a-612f516e73a5")
-		(property "Reference" "#PWR009"
+		(uuid "2aaa072c-a837-436f-954e-b3196269a506")
+		(property "Reference" "#PWR007"
 			(at 281.94 69.85 0)
 			(effects
 				(font
@@ -3390,12 +2876,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "480d5369-40a7-4794-8ba4-4fb0a7b4dd0f")
+			(uuid "93105b4b-b178-4f7b-a03f-d5bd8d63db4d")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR009")
+					(reference "#PWR007")
 					(unit 1)
 				)
 			)
@@ -3410,7 +2896,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "8703254c-c43f-486e-92f7-2ae5d0dc4034")
+		(uuid "652b43f0-49de-400c-b06a-46ba4575715b")
 	)
 	(text "PHOTOTRANSISTORS (PT1206BS)"
 		(exclude_from_sim no)
@@ -3422,7 +2908,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "74c786cb-ff58-4ca6-9a64-ff39507d1b55")
+		(uuid "d8e01a7c-273c-4e36-8cb5-2a328f07d321")
 	)
 	(symbol
 		(lib_id "Device:Q_Photo_NPN")
@@ -3479,10 +2965,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "f532c7cc-30e1-4c1c-908a-d4b0c65fd787")
+			(uuid "07a2cbfa-a779-4f2c-a924-df9b2807ef5d")
 		)
 		(pin "2"
-			(uuid "0b2dc8ae-6c8b-432f-bdc0-efd01a56d427")
+			(uuid "30260957-bf21-47a0-928b-96a218b29e0c")
 		)
 		(instances
 			(project "limn"
@@ -3502,7 +2988,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8296d737-6144-4b27-9bec-477fd7c00274")
+		(uuid "00b3ac0f-067e-4641-adfc-127637d67b92")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -3512,8 +2998,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "bf84e45c-f474-4f37-896a-3b34fff3130e")
-		(property "Reference" "#PWR010"
+		(uuid "bc27b240-0211-4537-af63-405a94351251")
+		(property "Reference" "#PWR008"
 			(at 236.22 132.08 0)
 			(effects
 				(font
@@ -3558,12 +3044,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "d67027e7-ebd7-48f7-955f-cac19803c5d0")
+			(uuid "136dbee5-716d-498e-8b1e-2af54351a389")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR010")
+					(reference "#PWR008")
 					(unit 1)
 				)
 			)
@@ -3624,10 +3110,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "ecf916d7-7e78-45cb-b5bf-a7c1a1b53e40")
+			(uuid "fc96b31b-e159-4a92-99a5-ae70ce6d8ef1")
 		)
 		(pin "2"
-			(uuid "469a3d8f-54a2-40cd-93f7-3bf074b893e9")
+			(uuid "1acd0afa-d12f-4db8-b2e7-cbc86580c38d")
 		)
 		(instances
 			(project "limn"
@@ -3647,7 +3133,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "df1734b2-a290-4976-95a1-b34709e856e8")
+		(uuid "e56295d0-68ec-4cc6-badb-55c0e2983472")
 	)
 	(wire
 		(pts
@@ -3658,7 +3144,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "13ed2b2d-28d2-4804-878e-c2e6bc4357c8")
+		(uuid "35452fce-cbe0-4c34-a8c9-0484cba974e0")
 	)
 	(wire
 		(pts
@@ -3669,13 +3155,13 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "671a0fe6-e392-473c-bc36-dbba119c9705")
+		(uuid "2249c2ed-abd6-4d69-b6bc-400068ae43dc")
 	)
 	(junction
 		(at 236.22 147.32)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "739614b3-a4ec-4dfd-9755-61d6dc915f54")
+		(uuid "be00638f-c7b2-4664-9898-eb08e8e88ad8")
 	)
 	(label "BEAM_X"
 		(at 243.84 147.32 0)
@@ -3686,7 +3172,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "849eea95-9c57-4d71-9cb7-c59667434ae0")
+		(uuid "9574cc08-2589-4a94-8243-31102ba71061")
 	)
 	(wire
 		(pts
@@ -3697,7 +3183,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "aa4c6fec-36a6-4775-bd90-2a4af775ca5d")
+		(uuid "7409e8ac-5893-4a6d-a12c-1f4dc11d7c09")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -3707,8 +3193,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "a093ee28-e575-4cb9-a1e8-51bba0a25c24")
-		(property "Reference" "#PWR011"
+		(uuid "dbe748bc-c86f-45c2-b4b5-8a011a73e5f4")
+		(property "Reference" "#PWR009"
 			(at 236.22 158.75 0)
 			(effects
 				(font
@@ -3753,12 +3239,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "1ebf0e81-42a1-428b-8a80-cbc173d75278")
+			(uuid "9e358903-80b5-4713-ba97-5f1c1b20636f")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR011")
+					(reference "#PWR009")
 					(unit 1)
 				)
 			)
@@ -3819,10 +3305,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "1339df5d-bbfb-4204-ba2a-48860f729703")
+			(uuid "26b4d77e-d53b-4e73-a07b-d3e54c5c73ec")
 		)
 		(pin "2"
-			(uuid "5b7d20b9-1124-475d-b5ba-a13fadd566d8")
+			(uuid "173ff1da-657a-4214-bdde-cca9f560a8be")
 		)
 		(instances
 			(project "limn"
@@ -3842,7 +3328,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "3cb29687-3270-4aa5-a5ca-3cd51236c906")
+		(uuid "2cee24e0-2623-40b1-ac6d-df1e0cba6a79")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -3852,8 +3338,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "1fe84056-a504-4eff-9050-56d38886d2d4")
-		(property "Reference" "#PWR012"
+		(uuid "58812d10-b3c5-46bd-a32d-107b8fad79c8")
+		(property "Reference" "#PWR010"
 			(at 281.94 132.08 0)
 			(effects
 				(font
@@ -3898,12 +3384,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "62c611eb-9867-4c16-a0e6-7943c2348bb1")
+			(uuid "710cb3ac-49a5-4819-9920-cd2b54fcb404")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR012")
+					(reference "#PWR010")
 					(unit 1)
 				)
 			)
@@ -3964,10 +3450,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "734d1a2f-3b3b-472a-bf58-b5ffe021ca75")
+			(uuid "50f75320-1b06-4264-8abb-adeabd5a036b")
 		)
 		(pin "2"
-			(uuid "ee5b7799-dac1-4812-ba93-5c830586a909")
+			(uuid "9a2b8e1a-ba78-46e1-88f1-b87398e6c089")
 		)
 		(instances
 			(project "limn"
@@ -3987,7 +3473,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "34be0fe2-6a97-4f92-bd97-126e5908e886")
+		(uuid "b15e30ae-c92c-4c73-bd4a-e40e51632793")
 	)
 	(wire
 		(pts
@@ -3998,7 +3484,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "193475a4-8936-40d4-bcd2-8465980c4aa8")
+		(uuid "7e593f11-ccd6-4fe8-9bb9-8f1599efc70e")
 	)
 	(wire
 		(pts
@@ -4009,13 +3495,13 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "ac6e9180-00ed-45b4-817a-f11e18447b19")
+		(uuid "cb61e7d5-aa96-443f-b36e-7a3495c74759")
 	)
 	(junction
 		(at 281.94 147.32)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "699f020d-2756-47d4-a224-8ab614f70803")
+		(uuid "7be67fef-b646-45f1-96b6-0b8e082826ab")
 	)
 	(label "BEAM_Y"
 		(at 289.56 147.32 0)
@@ -4026,7 +3512,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "abb25a1b-819d-4061-acc3-04649387aa8f")
+		(uuid "42e6cd5e-cdd4-4631-beef-60131b250cd9")
 	)
 	(wire
 		(pts
@@ -4037,7 +3523,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "b977139b-bd93-4176-beaa-32e23dd4b67c")
+		(uuid "99aadfd7-c867-491c-ad59-43ef3285cff4")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -4047,8 +3533,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "d9ffc10a-aca5-497b-b0f5-01c06ba3cf39")
-		(property "Reference" "#PWR013"
+		(uuid "e9374538-0e05-46e6-b4e1-59e86f365341")
+		(property "Reference" "#PWR011"
 			(at 281.94 158.75 0)
 			(effects
 				(font
@@ -4093,12 +3579,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "934c885f-dcc4-42b6-b6a0-c4f801841cfd")
+			(uuid "3e85ef2e-21df-47ab-94d7-155669d4984e")
 		)
 		(instances
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2/1341c4fc-f301-59b7-91a6-c88a2359a904"
-					(reference "#PWR013")
+					(reference "#PWR011")
 					(unit 1)
 				)
 			)
@@ -4113,7 +3599,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "72251834-bc42-47f0-8e3d-5531bd64f23e")
+		(uuid "ed339b68-ddbd-4522-b823-570fe32fa01d")
 	)
 	(rectangle
 		(start 91.44 22.86)
@@ -4126,7 +3612,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "2ef9cc5e-2549-4ada-8fb6-da77d476f44b")
+		(uuid "11d72cfd-e64d-44d3-820e-9be65993386d")
 	)
 	(text "Beam slide: the seesaw and the beams (on the slide)"
 		(exclude_from_sim no)
@@ -4138,7 +3624,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "42f2807d-502a-4bed-be36-3cecb6bb1efc")
+		(uuid "7f3f788d-d94a-4ff7-a5f1-27d92cbaf374")
 	)
 	(text "THE SLIDE"
 		(exclude_from_sim no)
@@ -4150,7 +3636,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "9a5e3cb8-f9ad-4efd-9751-25dc4406bccf")
+		(uuid "1a9d0897-870d-48e3-b4cd-9bb1788a6363")
 	)
 	(text "Parked past the bed's top (+Y) edge, cantilevered into reach by the servo; beam >= 2 mm above the paper.\nTwo slots in an L, each 15 mm, an IR LED at one end, a PT1206BS at the other, each behind a razor slit\n(0.2-0.3 mm). Not an absolute reference: each deployment measures a reference first (an old pen, or a\nfixed carriage pointer), then the tool. Notes: limn/TODO.md, Beam slide (XY)."
 		(exclude_from_sim no)
@@ -4161,7 +3647,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "20fe9c21-6066-4c14-9d21-72ecbf28fc7d")
+		(uuid "ba8e7747-ad33-475b-b133-345d89317fe3")
 	)
 	(embedded_fonts no)
 )
