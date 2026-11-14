@@ -761,6 +761,8 @@ def handle(frame):
         i2c_scan(args[0] if args else '')
     elif name == 'servo' and len(args) == 2:
         servo(int(args[0]), int(args[1]))
+    elif name == 'pins' and args:
+        pin_probe([int(a) for a in args])
     elif name == 'px' and len(args) == 2:
         px(int(args[0]), args[1])
     elif name == 'tool':
@@ -784,6 +786,21 @@ def check_servo():
         servo_pwm.duty_ns(0)
         _servo_off_at = None
         log('servo>>off')
+
+def pin_probe(pins):
+    '''Each pin read with the internal pull-up, then the pull-down (~50k): a pin that follows
+    both floats; one that holds against them is driven or loaded outside. Pins are left plain
+    inputs: reset() afterwards (GP0 belongs to the link's PIO).'''
+    out = []
+    for n in pins:
+        p = Pin(n, Pin.IN, Pin.PULL_UP)
+        time.sleep_us(500)
+        up = p.value()
+        p.init(Pin.IN, Pin.PULL_DOWN)
+        time.sleep_us(500)
+        out.append('GP%d up>%d down>%d' % (n, up, p.value()))
+        p.init(Pin.IN)
+    log('pins>>' + ', '.join(out))
 
 def px(n, color):
     global npx, _led
