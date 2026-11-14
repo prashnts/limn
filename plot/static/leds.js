@@ -1,4 +1,5 @@
-// Limn plot - the LED matrix UI (a Unicorn pHAT, 8 x 4, Klipper's `neopixel picam`) and
+// Limn plot - the LED matrix UI (a Unicorn HAT HD, 16 x 16, drawn by dipanel: its frame, under
+// the plate's art led-plate.svg (dipanel.limn.plate); the old pHAT's 8 x 4 below) and
 // the dock strip (`indockator`), as they shine now: /api/printer/leds has their colours
 // (and the states ext/limn/leds.py set, with a new enough Klipper). Asked for a few
 // times a second while the Display panel is open and the page is seen.
@@ -44,6 +45,20 @@ const LED_STATES = {
     scanned: 'a pen was scanned: into its holder now', taken: 'a holder took the scanned pen', late: 'the scanned pen went in too late',
   },
 };
+// The 16 x 16's zones (dipanel/limn/view.py): x, y, w, h, name, what
+const ZONES_16 = [
+  [0, 0, 4, 4, 'Alert', LED_REGIONS[0].what],
+  [5, 0, 6, 1, 'X', 'Where the head is along X: longer further out'],
+  [5, 1, 6, 1, 'Y', 'Where the head is along Y: longer further out'],
+  [5, 2, 6, 1, 'Z', 'How low the head is: longer the nearer the pen to the paper'],
+  [5, 3, 6, 1, 'K', 'The toolchanger\'s key: red locked, green open'],
+  [12, 0, 4, 4, 'Tag', LED_REGIONS[5].what],
+  [0, 5, 12, 9, 'Stage', LED_REGIONS[6].what],
+  [14, 5, 2, 8, 'Change', 'A tool change: red travelling, yellow at the holder, green leaving / done; red blinking: failed'],
+  [0, 15, 16, 1, 'Plot', 'A plot\'s progress, each LED half then full'],
+];
+const zone16 = (x, y) => ZONES_16.find(([zx, zy, w, h]) => x >= zx && x < zx + w && y >= zy && y < zy + h);
+
 const DOCK_SEGMENTS = [[41, 1, 4], [42, 6, 10], [43, 13, 17], [44, 20, 23], [45, 26, 30]];
 
 let ledTimer = null;
@@ -55,7 +70,20 @@ const ledColour = ([r, g, b]) => {
   return r + g + b < 0.004 ? null : `rgb(${k(r)}, ${k(g)}, ${k(b)})`;
 };
 
-function ledMatrixSvg(ui) {
+function ledMatrixSvg16(ui) {
+  let cells = '';
+  for (let i = 0; i < 256; i++) {
+    const c = ui && ui[i] ? ledColour(ui[i]) : null, x = i % 16, y = Math.floor(i / 16), z = zone16(x, y);
+    cells += `<rect class="led${c ? ' lit' : ''}" x="${x * 20 + 2}" y="${y * 20 + 2}" width="16" height="16" rx="3"${c ? ` style="fill:${c};--glow:${c}"` : ''}>
+      <title>${x}, ${y}${z ? ` · ${z[4]}: ${z[5]}` : ''}</title></rect>`;
+  }
+  return `<svg class="ledmatrix" viewBox="0 0 320 320" role="img" aria-label="The LED matrix UI, live">
+    <rect width="320" height="320" rx="8" class="ledbg"/>${cells}
+    <image href="/static/led-plate.svg" x="0" y="0" width="320" height="320" class="ledplate"/></svg>`;
+}
+
+function ledMatrixSvg(ui, size) {
+  if (size && size[0] === 16) return ledMatrixSvg16(ui);
   let cells = '';
   for (let i = 0; i < 32; i++) {
     const c = ui && ui[i] ? ledColour(ui[i]) : null, x = (i % 8) * 40, y = Math.floor(i / 8) * 40;
@@ -104,7 +132,7 @@ function renderLeds() {
   const shape = `${(ledData.ui || []).length}/${(ledData.dock || []).length}`;
   if (P.dataset.shape !== shape) {                  // built once; then only the colours change
     P.dataset.shape = shape;
-    P.innerHTML = ledMatrixSvg(ledData.ui) + dockStripSvg(ledData.dock) + '<div class="ledlegend-box"></div>';
+    P.innerHTML = ledMatrixSvg(ledData.ui, ledData.ui_size) + dockStripSvg(ledData.dock) + '<div class="ledlegend-box"></div>';
   } else {
     const paint = (sel, list) => $$(sel, P).forEach((el, i) => {
       const c = list && list[i] ? ledColour(list[i]) : null;

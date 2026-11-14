@@ -860,10 +860,18 @@ def create_app(data=None):
 
     @app.get('/api/printer/leds')
     def printer_leds():
-        '''What the LEDs show now: the UI matrix (neopixel picam, 8 x 4, 1 the top left,
-        row by row) and the dock strip (indockator), as 0-1 RGB, and the states the
-        limn extension set (ext/limn/leds.py), when its Klipper is new enough.'''
+        '''What the LEDs show now: the UI matrix (dipanel's Unicorn HAT HD frame, 16 x 16, at
+        LIMN_PANEL_URL; else the old pHAT, neopixel picam, 8 x 4), row by row from the top left,
+        and the dock strip (indockator), as 0-1 RGB, and the states the limn extension set
+        (ext/limn/leds.py), when its Klipper is new enough.'''
         url = moonraker()
+        panel = None
+        try:
+            r = requests.get(os.environ.get('LIMN_PANEL_URL', 'http://127.0.0.1:4218/frame'), timeout=0.5)
+            r.raise_for_status()
+            panel = r.json()
+        except Exception:
+            pass
         try:
             r = requests.get(f'{url}/printer/objects/query',
                              params={'neopixel picam': 'color_data', 'neopixel indockator': 'color_data', 'limn': 'leds'},
@@ -871,9 +879,12 @@ def create_app(data=None):
             r.raise_for_status()
             st = r.json()['result']['status']
         except Exception as e:
-            return {'ok': False, 'error': str(e)}
+            if not (panel and panel.get('w')):
+                return {'ok': False, 'error': str(e)}
+            st = {}         # the panel still shows: Klipper down is what it says then
         rgb = lambda name: [[round(c, 3) for c in px[:3]] for px in (st.get(name) or {}).get('color_data') or []]
-        return {'ok': True, 'ui': rgb('neopixel picam'), 'dock': rgb('neopixel indockator'),
+        ui, size = (panel['px'], [panel['w'], panel['h']]) if panel and panel.get('w') else (rgb('neopixel picam'), [8, 4])
+        return {'ok': True, 'ui': ui, 'ui_size': size, 'dock': rgb('neopixel indockator'),
                 'states': (st.get('limn') or {}).get('leds')}
 
     @app.get('/api/toolhead.svg')
