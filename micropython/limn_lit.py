@@ -36,7 +36,7 @@ import random
 import time
 from array import array
 import binascii
-from machine import ADC, I2C, Pin, SPI, Timer, WDT, reset, disable_irq, enable_irq
+from machine import ADC, I2C, PWM, Pin, SPI, Timer, WDT, reset, disable_irq, enable_irq
 from neopixel import NeoPixel
 from link import load_node, from_config, pack_load, Guard, T_CMD, T_HELLO, T_LOG, T_DATA
 from link import S_CALIBRATING, S_CAL_FAILED, S_CALIBRATED, S_SAMPLE
@@ -195,6 +195,9 @@ bed_detect = ADC(Pin(NODE['bed_detect']))
 tool_pu = Pin(NODE['tool_pu'], Pin.IN)          # high only for the tool's link, later
 tool_id = ADC(Pin(NODE['tool_id']))
 npx = NeoPixel(Pin(NODE.get('led', 25)), 1)
+SERVO_PIN = NODE.get('servo_pin', 3)    # beam slide servo, R980 on J981.2
+servo_pwm = None
+_servo_off_at = None
 # The Qwiic port (I2C0, GP16/17): the holders' MCP23017, the PN532 tag reader, the Modulino
 # buzzer (2026-11-08: moved off the Pi's bus). The host drives them through i2c() below.
 I2C_SPEC = NODE.get('i2c')
@@ -756,9 +759,40 @@ def handle(frame):
         i2c_transfer(args)
     elif name == 'i2c_scan':
         i2c_scan(args[0] if args else '')
+    elif name == 'servo' and len(args) == 2:
+        servo(int(args[0]), int(args[1]))
+    elif name == 'px' and len(args) == 2:
+        px(int(args[0]), args[1])
     elif name == 'tool':
         val, kind = tool()
         log('tool>>%s (adc %d)' % (kind, val))
+
+
+# Bench commands (2026-11-14): servo(<us>,<ms>) one timed pulse train on GP3, then off;
+# px(<n>,<hex>) the chain behind the status pixel: n pixels in one colour, capped at 0.2.
+def servo(us, ms):
+    global servo_pwm, _servo_off_at
+    if servo_pwm is None:
+        servo_pwm = PWM(Pin(SERVO_PIN), freq=50)
+    servo_pwm.duty_ns(max(500, min(2500, us)) * 1000)
+    _servo_off_at = time.ticks_add(_now(), max(0, min(3000, ms)))
+    log('servo>>%d us for %d ms' % (us, ms))
+
+def check_servo():
+    global _servo_off_at
+    if _servo_off_at is not None and time.ticks_diff(_now(), _servo_off_at) >= 0:
+        servo_pwm.duty_ns(0)
+        _servo_off_at = None
+        log('servo>>off')
+
+def px(n, color):
+    global npx, _led
+    rgb = [int(color[i:i + 2], 16) * 51 // 255 for i in (0, 2, 4)]
+    npx = NeoPixel(Pin(NODE.get('led', 25)), 1 + n)
+    for i in range(1, 1 + n):
+        npx[i] = rgb
+    _led = None             # set_led() rewrites pixel 0 and the chain with it
+    log('px>>%d x %s' % (n, rgb))
 
 
 def on_hello_timer(t):
@@ -823,6 +857,7 @@ def step():
     t = _mark(3, t)
     check_bed()
     check_probe()
+    check_servo()
     t = _mark(4, t)
 
     if _stream and _since(_stream_at) >= stream_ms:

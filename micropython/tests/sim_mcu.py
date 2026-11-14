@@ -380,6 +380,13 @@ def reset():
 machine.Pin, machine.ADC, machine.UART, machine.Timer, machine.WDT = Pin, ADC, UART, Timer, WDT
 machine.SPI, machine.I2C = SPI, I2C
 
+class PWM:
+    def __init__(self, pin, freq=50):
+        self.ns = 0
+    def duty_ns(self, ns):
+        self.ns = ns
+machine.PWM = PWM
+
 # Hard IRQs run on the IRQ thread below; disable_irq() holds them off.
 IRQ_LOCK = threading.RLock()
 def disable_irq():
