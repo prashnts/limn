@@ -16,7 +16,7 @@
 #   tool_dry_idle: 600                      # s a known pen may be out of its cap in the machine
 #                                           #   left alone (the clock stops while a print, G-code or a
 #                                           #   tool change runs); then its LEDs go red and it beeps
-#   tool_dry_beep: 60                       # s between beeps (0: none), on [pwm_cycle_time beeper];
+#   tool_dry_beep: 60                       # s between beeps (0: none), on LIT's buzzer;
 #                                           #   it beeps at once as a pen gets worse
 #   tool_dry_pens: ~/limn/plot/profiles/pens.toml   # a pen's own `dry` minutes, by the pen on its tag
 #   tool_holder_scan_idle: 2                # s between listens for a tag held to the reader
@@ -1710,7 +1710,9 @@ class Limn:
     def _set_led(self, name, state):
         effect = self.printer.lookup_object('led_effect ' + name, None)
         if effect is None:
-            if name not in self._led_missing:
+            # Exported all the same (printer.limn.leds): the UI matrix is dipanel's, not Klipper's
+            self._led_states[name] = state
+            if name not in self._led_missing and not name.startswith('ui_'):
                 self._led_missing.add(name)
                 logging.info("[LEDs] no [led_effect %s], not showing it", name)
             return
@@ -2195,18 +2197,14 @@ class Limn:
         return eventtime + 1.0
 
     def _beep_twice(self):
-        '''Beep beep on [pwm_cycle_time beeper] with SET_PIN only: M300 dwells (G4),
+        '''Beep beep on LIT's buzzer, off the motion queue: M300 and LIT_TONE dwell (G4),
         which would stall a plot that is running.'''
-        on, off = "SET_PIN PIN=beeper VALUE=0.8 CYCLE_TIME=0.00033", "SET_PIN PIN=beeper VALUE=0"
         now = self.reactor.monotonic()
-        for i, script in enumerate((on, off, on, off)):
-            def run(eventtime, script=script):
-                try:
-                    self.gcode.run_script(script)
-                except Exception:
-                    logging.exception("[Tool holder] beeping")
+        for i in range(2):
+            def run(eventtime):
+                self._play(3000., 120)
                 return self.reactor.NEVER
-            self.reactor.register_timer(run, now + 0.12 * i)
+            self.reactor.register_timer(run, now + 0.24 * i)
 
     def cmd_TOOL_DRY(self, gcmd):
         self._require_holder(gcmd)

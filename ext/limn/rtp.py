@@ -132,10 +132,10 @@ class Rtp:
     def calibrate_reference(self, ref_z_panel):
         '''The reference tool on the carriage, ref_z_panel just probed -> profile.'''
         run = self.machine.gcode_run
-        run("SET_LED_EFFECT EFFECT=ui_alert_blink REPLACE=1")
+        run("SET_GCODE_VARIABLE MACRO=_UI VARIABLE=prompt VALUE=1")
         touch_params = self.fit_touch()
         self.machine.say(f"[LRT] touch_params={touch_params}")
-        run("SET_LED_EFFECT EFFECT=ui_alert_blink STOP=1")
+        run("SET_GCODE_VARIABLE MACRO=_UI VARIABLE=prompt VALUE=0")
 
         ref_samples = self.probe_points(self.grid(), touch_params, self.cfg['ref_samples'])
         tool_z = rtp_reference_z(ref_samples, ref_z_panel)

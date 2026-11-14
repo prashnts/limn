@@ -710,6 +710,8 @@ def test_a_pen_left_uncapped_goes_red_and_beeps():
     clock = [1000.0]
     ext.clock = lambda: clock[0]
     ext.drying = None
+    beeps = []
+    ext._play = lambda freq, ms: beeps.append(freq)
     import limn as limn_mod
     assert limn_mod.PENS_FILE.endswith('pens.toml') and ext._pen_dry().get('stb-88') == 240
     assert 'cam-u20' in ext._pens[2] and 'stb-88' not in ext._pens[2]          # a camera never dries
@@ -726,7 +728,7 @@ def test_a_pen_left_uncapped_goes_red_and_beeps():
     clock[0] += 3600                                    # an hour's print: the pens are wanted
     wait(printer, 2)
     assert leds['holder_44'].state == 'occupied' and ext.get_status(0)['drying']['44']['paused']
-    assert not [s for s in gcode.scripts if s.startswith('SET_PIN PIN=beeper')]
+    assert not beeps
     printing['state'] = 'complete'
     wait(printer, 2)
     assert svv['pen_since']['44'] > 1000.0 + 3600 - 5   # the clock stood still, saved
@@ -735,14 +737,13 @@ def test_a_pen_left_uncapped_goes_red_and_beeps():
     assert leds['holder_44'].state == 'drying_1'
     assert 'drying_1' in (leds['ui_tool_44'].state, leds['ui_icon'].state)     # its digit and a drop, by turns
     assert leds['ui_alert'].state == 'drying_1'
-    beeps = [s for s in gcode.scripts if s.startswith('SET_PIN PIN=beeper')]
     assert beeps and not any(s.startswith('M300') for s in gcode.scripts)      # no dwell, a plot runs on
     clock[0] += 400
     wait(printer, 2)
     assert leds['holder_44'].state == 'drying_3'
-    n = len([s for s in gcode.scripts if s.startswith('SET_PIN')])
+    n = len(beeps)
     wait(printer, 8)                                    # a beep a minute, not every few seconds
-    assert len([s for s in gcode.scripts if s.startswith('SET_PIN')]) == n
+    assert len(beeps) == n
     gcode.mutex.locked = True                           # G-code running (a calibration): quiet
     wait(printer, 2)
     assert leds['holder_44'].state == 'occupied'
@@ -750,9 +751,9 @@ def test_a_pen_left_uncapped_goes_red_and_beeps():
     wait(printer, 2)
     assert leds['holder_44'].state == 'drying_3'
     gcode.run('TOOL_DRY', SILENCE=1)
-    n = len([s for s in gcode.scripts if s.startswith('SET_PIN')])
+    n = len(beeps)
     wait(printer, 70)
-    assert len([s for s in gcode.scripts if s.startswith('SET_PIN')]) == n
+    assert len(beeps) == n
     gcode.run('TOOL_DRY', RESET=1, T=44)
     wait(printer, 2)
     assert leds['holder_44'].state == 'occupied' and 'uncapped' in ext.get_status(0)['drying']['44']
