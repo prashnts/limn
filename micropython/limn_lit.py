@@ -251,7 +251,21 @@ if I2C_SPEC:
 link = from_config(NODE)
 if link.down:
     link.down.active = False    # the bed's off: nobody to give the turn to
-bridge = Bridge(link)       # the host on USB, see lib/bridge.py
+bridge = Bridge(link)
+
+# The bed heard from: a frame or the token back, for the LED (powered: blinks until the bed answers)
+_heard_at = None
+if link.down:
+    _down_frames = link.down.frames
+
+    def _frames_heard():
+        global _heard_at
+        was = link.down.mine
+        out = _down_frames()
+        if out or link.down.mine and not was:
+            _heard_at = _now()
+        return out
+    link.down.frames = _frames_heard       # the host on USB, see lib/bridge.py
 
 # GRB
 LED_IDLE = (0x13, 0x9, 0x5)
@@ -259,6 +273,8 @@ LED_BED = (0x30, 0x0, 0x10)
 LED_ACT = (0x0, 0x6D, 0x70)
 LED_TOUCH = (0x91, 0x3A, 0x1B)
 LED_FAULT = (0x0, 0x60, 0x0)
+LED_HEARD = (0x30, 0x30, 0x30)
+LED_OFF = (0x0, 0x0, 0x0)
 
 threshold_g = NODE.get('threshold_g', 5.0)
 release_g = NODE.get('release_g', threshold_g * 0.7)
@@ -824,8 +840,10 @@ def set_led():
         color = LED_ACT
     elif line_touched():
         color = LED_TOUCH
+    elif bed_power and _heard_at is not None and _since(_heard_at) < 500:
+        color = LED_HEARD
     elif bed_power:
-        color = LED_BED
+        color = LED_BED if _now() // 250 % 2 else LED_OFF
     else:
         color = LED_IDLE
     if color != _led:
