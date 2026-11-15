@@ -1521,9 +1521,12 @@ class Limn:
     def cmd_TOOL_RETURN(self, gcmd):
         tool = gcmd.get_int('T')
         depth = gcmd.get_float('DEPTH', 0., minval=0., maxval=1.)
+        unlock_at = gcmd.get_float('UNLOCK_AT', -1., maxval=9.)
+        unlock_at = unlock_at if unlock_at >= 0 else None
         h, saved = self._holder_geometry(tool)
-        r = self._dock_run(gcmd, lambda d: d.put_back(h, depth=depth))
-        gcmd.respond_info(f"[Dock] returned {tool}: switch at X{r['switch_x']:g}, ride {r['ride_g']:.0f} g")
+        r = self._dock_run(gcmd, lambda d: d.put_back(h, depth=depth, unlock_at=unlock_at))
+        gcmd.respond_info(f"[Dock] returned {tool}: switch at X{r['switch_x']:g}, key opened at X{r['unlocked_at']:g}, "
+                          f"ride {r['ride_g']:.0f} g")
 
     def cmd_TOOL_HOLDER_CALIBRATE(self, gcmd):
         tool = gcmd.get_int('T')

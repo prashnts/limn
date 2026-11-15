@@ -77,6 +77,8 @@ class SimHolder(DockIO):
                 self.pos[i] = v
         if self.grabbed and not self.on_head and self.pos[0] < self.true[2] - 2:
             self.on_head = True             # the grab pulled it out
+        if self.on_head and self.unlocks and self.pos[0] >= self.true[2] - 1.0:
+            self.on_head, self.grabbed = False, False   # opened on the way in: the holder keeps it
 
     def position(self):
         return list(self.pos)
@@ -171,6 +173,16 @@ def test_return_steps_to_the_switch_then_unlocks_twice():
     r = d.put_back(Holder(**{**H42.__dict__}))
     assert r['switch_x'] == 173.0 and not sim.on_head
     assert sim.ran[-3:-1] == ['K_UNLOCK IN_HOLDER=1', 'K_UNLOCK IN_HOLDER=1']
+
+
+def test_return_can_open_the_key_once_the_holder_has_the_tool():
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    n = len(sim.ran)
+    r = d.put_back(Holder(**{**H42.__dict__}), unlock_at=1.5)
+    assert sim.ran[n:].count('K_UNLOCK IN_HOLDER=1') == 2 and not sim.on_head
+    assert r['unlocked_at'] == H42.lock_x - 1.5 and r['unlocked_at'] < r['switch_x']
 
 
 def test_return_at_a_wrong_carried_z_raises_with_the_tool_on():

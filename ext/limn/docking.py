@@ -240,8 +240,10 @@ class Docking:
         return {'tool': h.tool, 'kind': kind, 'second': where, 'lock1_g': round(g1, 1),
                 'carried_g': round(carried, 1), 'peak_g': max(abs(r[1]) for r in rows) if rows else 0.0}
 
-    def put_back(self, h, depth=UNLOCK_DEPTH):
-        '''Return the carried tool to holder h. -> a summary dict.'''
+    def put_back(self, h, depth=UNLOCK_DEPTH, unlock_at=None):
+        '''Return the carried tool to holder h. -> a summary dict. unlock_at: mm before the lock X
+        to open the key at, once the holder has the tool (the pogos can't push it off there), so the
+        magnets seat it with the key open; None: at the switch, as before.'''
         io = self.io
         self._to_holder(h, h.zc)
         io.pause(0.2)
@@ -250,15 +252,20 @@ class Docking:
             raise DockError("LIT: no force samples")
         io.move(x=h.lock_x - RETURN_FROM, speed=FAST_IN)
         # through the lip ride without stopping, the force read at a few points only
-        rows = []
-        for back in RETURN_CHECKS:
+        checks = sorted(set(RETURN_CHECKS) | ({unlock_at} if unlock_at is not None else set()), reverse=True)
+        rows, unlocked = [], False
+        for back in checks:
             x = h.lock_x - back
             g = self._at(x) - base
             rows.append((x, round(g, 1), io.in_holder(h.tool)))
             if abs(g) > RETURN_CHECK_G:
                 self._out(h, home=True)
-                raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} going in carried (Z{h.zc:g}): "
-                                f"out, X/Y homed, the tool still on")
+                raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} going in carried (Z{h.zc:g}"
+                                f"{', key open' if unlocked else ''}): out, X/Y homed, the tool still on")
+            if back == unlock_at and not unlocked:
+                io.run("K_UNLOCK IN_HOLDER=1")
+                io.run("K_UNLOCK IN_HOLDER=1")
+                unlocked = True
             if rows[-1][2]:
                 break
         if not rows[-1][2]:
@@ -266,16 +273,19 @@ class Docking:
                                 until=lambda rows: rows[-1][2], step=0.25, coarse=False)
         if not rows or not rows[-1][2]:
             self._out(h, home=True)
-            raise DockError(f"holder {h.tool}: its switch never closed (to X{h.lock_x + 1:g}): out, the tool still on")
+            raise DockError(f"holder {h.tool}: its switch never closed (to X{h.lock_x + 1:g}): out, the tool still on"
+                            f"{' (the key is open: take it off by hand)' if unlocked else ''}")
         switch_x = rows[-1][0]
         if depth > 0 and abs(rows[-1][1]) < RETURN_GUARD - 30:
             self._at(switch_x + depth)
-        io.run("K_UNLOCK IN_HOLDER=1")
-        io.run("K_UNLOCK IN_HOLDER=1")
+        if not unlocked:
+            io.run("K_UNLOCK IN_HOLDER=1")
+            io.run("K_UNLOCK IN_HOLDER=1")
         io.run("TOOL_CHANGE_PHASE PHASE=leave")
         io.move(x=h.x, speed=LEAVE)
         io.wait()
-        return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows)}
+        return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows),
+                'unlocked_at': h.lock_x - unlock_at if unlocked else switch_x}
 
     # calibration
     def profile(self, h, y, z, x_guess, span=(10.0, 2.5), guard=PROFILE_GUARD, step=0.5):
