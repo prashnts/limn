@@ -1,0 +1,9 @@
+plugins = []
+
+[T4]
+kind = "pen"
+name = "Stabilo test (T45)"
+color = "#3040a0"
+width = 0.4
+press = 0.08
+press_max = 0.3

@@ -1,0 +1,203 @@
+# Limn with the pen as the probe (2026-11-15, head load cell -> LIT -> PA3): the plot meshes its own box
+# first, z 0 = the pen touching, press = mm past it. First plot: postcards, X15-52 Y32-71, 6 g median.
+# Limn: where things are on the bed, how high to travel, and the G-code
+# around a plot. Heights are G-code z with the tool's tag offsets and the mesh
+# applied (_APPLY_OFFSETS): the same z as Z1 for a pen down today.
+name = "limn"
+
+bed = [135, 180]                    # PrusaSlicer's bed_shape
+bed_art = "../../slicer/limn-bed-art-combined.svg"   # under the preview, stretched to the bed
+
+travel_area = [0, 0, 180, 177]      # [stepper_x/y] position_max
+draw_area = [5, 27, 110, 174]       # with no bed: [bed_mesh] mesh_min/max, short of the holders (MARKS_MAX_X)
+# With a bed placed (bed_id, or what Klipper says in the web UI) the draw area
+# is its paper: its `paper_mesh` in `beds`, inside draw_limit, and the plot
+# loads that mesh.
+beds = "../../ext/limn/beds.py"
+bed_id = ""                         # BED_3, BED_5, ..; "" or NONE: no bed
+paper_mesh = "lrt_paper"
+draw_limit = [0, 0, 110, 177]       # short of the holders (MARKS_MAX_X)
+tool_max_dxy = 5                    # the tags' dx/dy (TOOL_MAX_DXY), kept inside travel_area
+
+# Z limits. Every z the plot has is checked against them (and against the
+# tool's own z_min/z_max), a job can override any of them.
+z_min = -2.5        # stepper_z position_min -3, less a tag dz of down to -0.5 (TOOL_DZ)
+z_max = 7           # stepper_z position_max 10, less a tag dz of up to 3
+# The mesh keeps z over the paper, so travels stay low: every mm up is a mm
+# down again at max_z_velocity 5, and z is most of a plot's time.
+z_travel = 1.5      # long travels, over the paper
+z_touch = 0.0       # where a pen whose tag is right first touches: limn_cam ladder writes the tags for it
+safe_z = 5          # off the paper the tool never goes under this: travels leaving it go up first
+hop_distance = 10   # mm, shorter travels hop at the tool's lift (a pen: z_down + hop)
+clearance = 1       # mm over zones and objects when a travel crosses them
+
+feed_travel = 7800
+feed_z = 300        # [printer] max_z_velocity: 5
+accel = 3000
+accel_z = 100       # [printer] max_z_accel, for the estimate
+order_time = 0.25   # s spent shortening the travels, per tool (most of it is in the first 0.25)
+toolchange_time = 30    # s, for the estimate
+swap_time = 60          # s for a pen swapped by hand mid-plot (a pen of the plan, T5 on), for the estimate
+prime = false           # prime each pen in the bed's wipe area before it draws (beds.py `wipe`, TOOL_PREPARE)
+
+mesh = ""               # MESH= for _APPLY_OFFSETS with no bed; "" loads the last profile
+park = [42, 123, 7]     # where _APPLY_OFFSETS HOME=1 leaves the head
+moonraker = "http://localhost:7125"     # the web UI uploads and prints here (LIMN_MOONRAKER wins)
+fluidd = ""             # Fluidd and its cameras for the browser (LIMN_FLUIDD wins); "": the printer's host,
+                        # or the page's own when Moonraker is on localhost (the UI on the Pi)
+holders = [41, 42, 43, 44, 45]          # T0, T1, ..: limn.cfg's T0 is DOCK T=41
+
+# {index}: the first tool's number, {tool.call}: its macro (T0 -> DOCK T=41),
+# {mesh}: " MESH=<mesh>" or "". {prepare}: TOOL_PREPARE (ext/limn), once the tool is
+# picked up: a pen whose tag has no offsets (or swapped in to be) is probed on the
+# bed's sensor first, and with `prime` each pen draws a mark in the wipe area.
+# A pen of the plan swapped into a holder mid-plot: UNDOCK and TOOL_SWAP before
+# tool_begin (the plot waits, paused, until it is scanned and in its holder).
+start = """
+; limn 2026-11-15: the pen is the probe (head load cell -> LIT -> PA3): a pen mesh of the plot's box, z 0 = touch
+LAZY_HOME
+SET_GCODE_OFFSET X=0 Y=0 Z=0
+BED_MESH_CLEAR
+DOCK T=45 HOME=1
+G90
+G1 Z8 F600
+G1 X33 Y50 F6000
+LIT_LOG START=1 NAME=plot-postcards
+BED_MESH_CALIBRATE_0 PROFILE=plot MESH_MIN=13,31 MESH_MAX=54,72 PROBE_COUNT=4,4 HORIZONTAL_MOVE_Z=2.0
+G1 Z2 F600
+"""
+tool_begin = ""
+tool_end = ""
+end = """
+G1 Z8 F600
+LIT_LOG START=0
+BED_MESH_CLEAR
+UNDOCK
+_BUZZ_711
+"""
+
+# What is on the bed. z: its top, travels that cross it go `clearance` over;
+# no z: keep out, a travel over it is a problem.
+[[zones]]
+name = "tool holders"
+rect = [112, 0, 180, 177]
+
+# [[zones]]
+# name = "bed clip"
+# rect = [0, 170, 20, 177]
+# z = 2.5
+
+# Buttons for Klipper's macros in the web UI (Printer panel), the useful ones of
+# Fluidd's. One shows only when Klipper has its command; the tool changes (T0.., UNDOCK)
+# come from `holders`. confirm = false: no question first (only for what doesn't move).
+[[macros]]
+label = "Home"
+gcode = "G28"
+group = "Home"
+title = "Home every axis"
+
+[[macros]]
+label = "Home if needed"
+gcode = "LAZY_HOME"
+group = "Home"
+title = "Home the axes that aren't"
+
+[[macros]]
+label = "Reset dock"
+gcode = "DOCK_RESET"
+group = "Tools"
+title = "Forget which tool is carried (after a crash)"
+
+[[macros]]
+label = "Sensors"
+gcode = "LIMN_SENSOR_CALIBRATE"
+group = "Calibration"
+title = "LRT_CALIBRATE: the bed's touch sensors"
+
+[[macros]]
+label = "Carried tool"
+gcode = "LIMN_TOOL_CALIBRATE"
+group = "Calibration"
+title = "The carried tool's offsets on the bed's sensors"
+
+[[macros]]
+label = "All tools"
+gcode = "LIMN_CALIBRATE_ALL"
+group = "Calibration"
+title = "Every holder's tool, one after the other"
+
+[[macros]]
+label = "New sheet"
+gcode = "LRT_MARKS RESET=1"
+group = "Calibration"
+title = "A new sheet for the pens' purges and test marks: they start from its first slots"
+confirm = false
+
+[[macros]]
+label = "Read bed"
+gcode = "LRT_READ_BED_ID"
+group = "Calibration"
+title = "Which bed is placed"
+
+[[macros]]
+label = "Calibrate"
+gcode = "BED_MESH_CALIBRATE"
+group = "Bed mesh"
+title = "Probe the bed for a new mesh"
+
+[[macros]]
+label = "Paper mesh"
+gcode = "LRT_MESH_CALIBRATE"
+group = "Bed mesh"
+title = "LRT_MESH_CALIBRATE: the meshes of the bed on the plotter"
+
+[[macros]]
+label = "Load paper"
+gcode = "BED_MESH_PROFILE LOAD=lrt_paper"
+group = "Bed mesh"
+title = "Load the lrt_paper mesh"
+confirm = false
+
+[[macros]]
+label = "Clear"
+gcode = "BED_MESH_CLEAR"
+group = "Bed mesh"
+title = "No mesh"
+confirm = false
+
+[[macros]]
+label = "Prime"
+gcode = "TOOL_PRIME"
+group = "Wipe"
+title = "The carried pen draws a zigzag in the wipe area"
+
+[[macros]]
+label = "New pad"
+gcode = "LRT_WIPE RESET=1"
+group = "Wipe"
+title = "A fresh pad on the wipe area: the next prime goes in its first slot"
+confirm = false
+
+[[macros]]
+label = "Lights on"
+gcode = "LIGHTS_ON"
+group = "Lights"
+title = "A white background on the UI matrix; the UI keeps showing over it"
+confirm = false
+
+[[macros]]
+label = "Lights off"
+gcode = "LIGHTS_OFF"
+group = "Lights"
+title = "The background off, the UI matrix as before (its effects back on, TOOL_LEDS)"
+confirm = false
+
+# The Z axis's play (GEOMETRY.md): a pen pressed past touch lifts the axis, and
+# only lets go of the paper once it has come back down. After a stroke the pen
+# rises its press, then `clear`, then per_press x press (more far from the
+# screw). `uv run python -m limn_cam play T3` measures it at spots on the sheet
+# and writes plot/profiles/play.toml, which goes over this.
+[play]
+clear = 0.5
+per_press = 1.0     # until it is measured: as much again as the press
+max = 3.0
