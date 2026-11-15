@@ -50,6 +50,14 @@ def files_for(app_name):
 def file_hash(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:ota.HASH_LEN]
 
+def node_config(info):
+    '''The nodes/*.json the board's node.json is, by hash: "lit", "differs: node.json" when none is.'''
+    have = info['files'].get('node.json')
+    if not have:
+        return 'no node.json'
+    same = [p.stem for p in sorted(NODES.glob('*.json')) if file_hash(p) == have]
+    return ' = '.join(same) if same else 'differs: node.json'
+
 def load_config(name):
     path = Path(name) if name.endswith('.json') else NODES / (name + '.json')
     if not path.exists():
@@ -315,20 +323,20 @@ def topology(port: PortOption = None):
     '''Show the chain: position, role, board id and whether its files are current.'''
     dock = Dock.open(find_port(port))
     hellos = dock.hellos()
-    print(f"{'hop':>3}  {'role':<14} {'uid':<17} files")
+    print(f"{'hop':>3}  {'role':<14} {'uid':<17} {'config':<20} files")
     for hop in sorted(set(hellos) | {0}):
         try:
             info = dock.info(hop)
         except (TimeoutError, RuntimeError) as e:
             role = hellos.get(hop, {}).get('role', '?')
-            print(f"{hop:>3}  {role:<14} {'?':<17} no answer ({e})")
+            print(f"{hop:>3}  {role:<14} {'?':<17} {'?':<20} no answer ({e})")
             continue
         send, held = plan_update(info) if info.get('app') else ([], [])
         stale = [r for _, r in send] + held
         state = 'current' if not stale else 'differs: ' + ', '.join(stale)
         if info['pending']:
             state += ' (update not confirmed)'
-        print(f"{hop:>3}  {info['role'] or '?':<14} {info['uid']:<17} {state}")
+        print(f"{hop:>3}  {info['role'] or '?':<14} {info['uid']:<17} {node_config(info):<20} {state}")
 
 @app.command()
 def info(hop: int = 0, port: PortOption = None):

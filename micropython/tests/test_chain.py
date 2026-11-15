@@ -135,6 +135,8 @@ def main():
         check('info: roles and files',
               [infos[h]['role'] for h in (0, 1, 2)] == ['dock', 'rtp', 'fsr']
               and all(not mcu.plan_update(i)[0] for i in infos.values()))
+        check('topology: a node.json that is no nodes/*.json differs',
+              mcu.node_config(infos[1]) == 'differs: node.json')
 
         # Trigger path
         dock.command('arm(rtp)', 'armed')
@@ -264,6 +266,7 @@ def bench():
         info = rtp.info(1)
         check('bench: fsr switched to fsr_bed3 through the rtp',
               info['files']['node.json'] == mcu.file_hash(mcu.NODES / 'fsr_bed3.json') and not info['pending'])
+        check('topology names it: fsr_bed3', mcu.node_config(info) == 'fsr_bed3')
     finally:
         for p in procs:
             p.kill()
