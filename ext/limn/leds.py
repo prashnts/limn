@@ -254,3 +254,29 @@ def tool_buttons(states, carried):
     return {int(name.split('_')[1]): {'color': BUTTON_COLORS.get(state, ''),
                                       'active': int(name.split('_')[1]) == carried}
             for name, state in states.items() if name.startswith('holder_')}
+
+
+# The dock strip on LIT (px(), 2026-11-15): static colours, LIT scales them to 0.2; no style = dark
+HOLDER_PX = {'occupied': '00ff55', 'error': 'ff0000',
+             'drying_1': 'ff8c00', 'drying_2': 'ff3300', 'drying_3': 'ff0000'}
+
+
+def parse_segments(text):
+    """'45:0-4, 44:6-9' -> {45: range(0, 5), 44: range(6, 10)}"""
+    out = {}
+    for item in filter(None, (i.strip() for i in text.split(','))):
+        tool, _, span = item.partition(':')
+        first, _, last = span.partition('-')
+        out[int(tool)] = range(int(first), int(last or first) + 1)
+    return out
+
+
+def strip_colors(states, segments, n):
+    """{holder_<tool>: state} -> n hex colours, each holder's state on its segment."""
+    colors = ['000000'] * n
+    for tool, span in segments.items():
+        color = HOLDER_PX.get(states.get(f'holder_{tool}'), '000000')
+        for i in span:
+            if i < n:
+                colors[i] = color
+    return colors

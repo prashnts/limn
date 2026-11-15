@@ -62,7 +62,7 @@ from .fsr import Fsr, judge_survey, grid
 from . import fsr_map
 from .i2c import Bus
 from .tool_holder import ToolHolder, parse_pins
-from .leds import ToolLeds, tool_buttons, CHANGE_PHASES
+from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_PHASES
 from .drying import Drying
 from .lit import Lit, LitBus, tone, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
@@ -194,6 +194,9 @@ class Limn:
         self._key_open_seen = False
         self._cleared = None        # the tag that just took the tool docked by hand off, while held there
         self._check_move = None     # the kinematics' own check_move, while the dock is fenced off
+        self.strip_segments = parse_segments(config.get('lit_holder_pixels', ''))   # {tool: range} on LIT's strip
+        self.strip_len = max((r.stop for r in self.strip_segments.values()), default=0)
+        self._strip_sent = None
         self.buzzer_address = int(config.get('lit_buzzer_address', hex(BUZZER_ADDRESS)), 0)
         bus = config.get('tool_holder_i2c_bus', None)
         if bus is not None:
@@ -1717,6 +1720,7 @@ class Limn:
                                    sheet_full=bool(sheet and sheet['full']), progress=self._led_progress)
         for name, state in states.items():
             self._set_led(name, state)
+        self._set_strip(states)
         for tool, button in tool_buttons(states, self._carried()).items():
             if tool in self.tool_macros:
                 self._set_macro_vars(self.tool_macros[tool], button)
@@ -1740,6 +1744,18 @@ class Limn:
                 if (name, key) not in self._macro_missing:
                     self._macro_missing.add((name, key))
                     logging.info("[Tool holder] [gcode_macro %s] has no variable_%s, not showing it", name, key)
+
+    def _set_strip(self, states):
+        '''The holder states on LIT's dock strip: one px() when they change, not waited for.'''
+        if not (self.lit and self.strip_segments and self.lit.link.connected):
+            return
+        colors = strip_colors(states, self.strip_segments, self.strip_len)
+        if colors != self._strip_sent:
+            try:
+                self.lit.link.send(f"px(0,{','.join(colors)})")
+                self._strip_sent = colors
+            except ConnectionError:
+                self._strip_sent = None
 
     def _set_led(self, name, state):
         effect = self.printer.lookup_object('led_effect ' + name, None)

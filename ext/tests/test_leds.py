@@ -1,6 +1,6 @@
 # uv run python ext/tests/test_leds.py
 from fakes import run_tests
-from limn.leds import ToolLeds, DONE_SHOW, ALERT_SHOW, ERROR_NEW, ACTIVITY_TURN, NOTICE_TURNS
+from limn.leds import parse_segments, strip_colors, ToolLeds, DONE_SHOW, ALERT_SHOW, ERROR_NEW, ACTIVITY_TURN, NOTICE_TURNS
 
 TOOLS = (41, 42, 43, 44, 45)
 ALL = frozenset(TOOLS)
@@ -139,3 +139,11 @@ def test_plot_progress_up_column_7():
 
 if __name__ == '__main__':
     run_tests(globals())
+
+
+def test_holder_states_on_lits_strip():
+    seg = parse_segments('45:0-1, 44:3-4, 41:6')
+    assert seg == {45: range(0, 2), 44: range(3, 5), 41: range(6, 7)}
+    states = {'holder_45': 'occupied', 'holder_44': 'carried', 'holder_41': 'drying_2', 'ui_icon': 'probe'}
+    assert strip_colors(states, seg, 8) == ['00ff55', '00ff55', '000000', '000000', '000000', '000000',
+                                            'ff3300', '000000']
