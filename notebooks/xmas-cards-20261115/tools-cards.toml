@@ -1,0 +1,47 @@
+# Christmas cards (notebooks/xmas-cards-20261115): one colour per pen, as template.py's PENS.
+# Holders are a guess until the pen set is assembled; presses as the library.
+plugins = []
+
+[T0]
+kind = "pen"
+name = "Micron 01 black"
+pen = "mic-01"
+color = "#1b1b1b"
+width = 0.25
+feed = 2500
+press = 0.05
+press_max = 0.15
+
+[T1]
+kind = "pen"
+name = "Micron 005 black"
+pen = "mic-005"
+color = "#000000"
+width = 0.2
+feed = 2000
+press = 0.03
+press_max = 0.15
+
+[T2]
+kind = "pen"
+name = "Stabilo 88 red"
+pen = "stb-88"
+color = "#c8102e"
+width = 0.4
+press = 0.08
+
+[T3]
+kind = "pen"
+name = "Stabilo 88 green"
+pen = "stb-88"
+color = "#1e7b45"
+width = 0.4
+press = 0.08
+
+[T4]
+kind = "pen"
+name = "Posca gold 0.7"
+color = "#c9a227"
+width = 0.7
+press = 0.05
+press_max = 0.2

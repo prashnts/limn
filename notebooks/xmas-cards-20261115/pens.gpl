@@ -1,0 +1,10 @@
+GIMP Palette
+Name: limn pens
+Columns: 6
+#
+ 27  27  27	T0 Micron 01 black
+  0   0   0	T1 Micron 005 black
+200  16  46	T2 Stabilo 88 red
+ 30 123  69	T3 Stabilo 88 green
+201 162  39	T4 Posca gold
+254 254 254	T5 Posca white (swap)
