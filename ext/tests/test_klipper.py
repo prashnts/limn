@@ -256,6 +256,17 @@ def make():
     return limn.load_config(FakeConfig(printer)), printer
 
 
+def test_serial_lit_shares_lits_port_for_the_chain():
+    printer = FakePrinter()
+    config = FakeConfig(printer)
+    config.values.update(serial='lit', lit_serial='/dev/null', baud='115200')
+    ext = limn.load_config(config)
+    assert ext.dock_is_lit and ext.dock is ext.lit.link
+    ext._on_data({'hop': 0, 'kind': 6, 'state': 42, 'values': [8, 1000, 0]})    # LIT's own cell
+    ext._on_data({'hop': 1, 'kind': 4, 'state': 43, 'values': [1, 2]})          # the bed's FSR
+    assert [s.hop for s in ext.samples.since(0)] == [1]
+
+
 def test_commands_registered():
     ext, printer = make()
     names = set(printer.objects['gcode'].commands)
