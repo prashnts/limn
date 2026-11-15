@@ -11,6 +11,7 @@
 import collections
 import json
 import os
+import re
 import time
 
 from .dock import Dock
@@ -119,6 +120,16 @@ class Lit:
                 raise TimeoutError("LIT: no armed reply")
             self.reactor.pause(now + READ_INTERVAL)
         return self.armed_reply
+
+    def px(self, first=0, colors=None):
+        '''The indockator strip behind LIT's status pixel: colors (hex RRGGBB) from strip pixel
+        `first`; colors None: all off. LIT caps them at 0.2.'''
+        if colors is None:
+            return self._wait_log('px(off)', 'px')
+        bad = [c for c in colors if not re.fullmatch(r'[0-9a-fA-F]{6}', c)]
+        if bad or not colors:
+            raise ValueError(f"LIT px: colours are RRGGBB hex, not {bad or 'none'}")
+        return self._wait_log(f"px({int(first)},{','.join(colors)})", 'px')
 
     def threshold(self, grams, release=None):
         cmd = f'threshold({grams})' if release is None else f'threshold({grams},{release})'

@@ -45,6 +45,18 @@ def test_tare_waits_for_its_reply():
     assert lit.tare() == '391574'
 
 
+def test_px_sends_the_colours_and_off():
+    reactor, lit, _ = connected_lit({'px(2,ff0000,00ff00)': '!LRT>>log>>{"text": "px>>2 from 2, last (0, 51, 0)"}>>\n',
+                                     'px(off)': '!LRT>>log>>{"text": "px>>60 from 0, last (0, 0, 0)"}>>\n'})
+    assert lit.px(2, ['ff0000', '00ff00']) == '2 from 2, last (0, 51, 0)'
+    assert lit.px() == '60 from 0, last (0, 0, 0)'
+    try:
+        lit.px(0, ['red'])
+        assert False, 'not hex'
+    except ValueError:
+        pass
+
+
 def test_tool_id_line():
     reactor, lit, _ = connected_lit({'tool()': '!LRT>>log>>{"text": "tool>>passive (adc 812)"}>>\n'})
     assert lit.tool() == ('passive', 812)
