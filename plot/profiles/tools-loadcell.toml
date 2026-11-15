@@ -7,3 +7,13 @@ color = "#3040a0"
 width = 0.4
 press = 0.08
 press_max = 0.3
+
+[T2]
+kind = "pen"
+name = "Micron 005 black (T43)"
+pen = "mic-005"
+color = "#1b1b1b"
+width = 0.2
+feed = 2000
+press = 0.03            # 2026-11-15: fragile, from 0.03 up by logged grams
+press_max = 0.15

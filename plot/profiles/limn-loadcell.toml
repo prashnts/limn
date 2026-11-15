@@ -1,5 +1,6 @@
 # Limn with the pen as the probe (2026-11-15, head load cell -> LIT -> PA3): the plot meshes its own box
-# first, z 0 = the pen touching, press = mm past it. First plot: postcards, X15-52 Y32-71, 6 g median.
+# first (around what it draws), z 0 = the pen touching, press = mm past it. First plot: postcards,
+# X15-52 Y32-71, 6 g median. The first tool picks the pen up: T2 (holder 43) the Micron 005, T4 the Stabilo.
 # Limn: where things are on the bed, how high to travel, and the G-code
 # around a plot. Heights are G-code z with the tool's tag offsets and the mesh
 # applied (_APPLY_OFFSETS): the same z as Z1 for a pen down today.
@@ -9,7 +10,7 @@ bed = [135, 180]                    # PrusaSlicer's bed_shape
 bed_art = "../../slicer/limn-bed-art-combined.svg"   # under the preview, stretched to the bed
 
 travel_area = [0, 0, 180, 177]      # [stepper_x/y] position_max
-draw_area = [5, 27, 110, 174]       # with no bed: [bed_mesh] mesh_min/max, short of the holders (MARKS_MAX_X)
+draw_area = [5, 35, 88, 155]        # BED_5's paper 5 mm in (and the move guard's Y >= 30): the mesh box stays in it
 # With a bed placed (bed_id, or what Klipper says in the web UI) the draw area
 # is its paper: its `paper_mesh` in `beds`, inside draw_limit, and the plot
 # loads that mesh.
@@ -58,12 +59,14 @@ start = """
 LAZY_HOME
 SET_GCODE_OFFSET X=0 Y=0 Z=0
 BED_MESH_CLEAR
-DOCK T=45 HOME=1
+{tool.call}
 G90
 G1 Z8 F600
-G1 X33 Y50 F6000
-LIT_LOG START=1 NAME=plot-postcards
-BED_MESH_CALIBRATE_0 PROFILE=plot MESH_MIN=13,31 MESH_MAX=54,72 PROBE_COUNT=4,4 HORIZONTAL_MOVE_Z=2.0
+G1 {mesh_center} F6000
+LIT_LOG START=1 NAME=plot-{stamp}
+; the drawing's box (emit.mesh_box), 4 touches a point, the median (the middle two): the first after a travel lands
+; 40-100 um high (Micron 005: 70-100), the re-touches agree to 5-40 um. The tolerance only catches nonsense
+BED_MESH_CALIBRATE_0 PROFILE=plot MESH_MIN={mesh_min} MESH_MAX={mesh_max} PROBE_COUNT={mesh_count} HORIZONTAL_MOVE_Z=2.0 SAMPLES=4 SAMPLES_RESULT=median SAMPLE_RETRACT_DIST=0.5 SAMPLES_TOLERANCE=0.15 SAMPLES_TOLERANCE_RETRIES=1
 G1 Z2 F600
 """
 tool_begin = ""
