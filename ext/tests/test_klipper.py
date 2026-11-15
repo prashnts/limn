@@ -802,6 +802,15 @@ def test_a_carried_tool_stays_high_outside_the_bed():
     for ok in ((60.0, 176.5, 7.4, 0.0), (60.0, 50.0, -0.6, 0.0), (115.0, 45.0, 3.3, 0.0)):
         kin.check_move(FakeMove(*ok))
     assert kin.checked[-1] == (115.0, 45.0, 3.3, 0.0)
+    svv['currently_docked_tool'] = 0                    # TOOL_PICK doesn't set it: the key does
+    printer.objects['gcode_macro _K_STATE'] = type('M', (), {'variables': {'unlocks': 0}})()
+    try:
+        kin.check_move(FakeMove(60.0, 176.5, 2.0, 0.0))
+        assert False, 'locked key, low outside the bed'
+    except GcodeError as e:
+        assert 'key locked' in str(e)
+    printer.objects['gcode_macro _K_STATE'].variables['unlocks'] = 2
+    kin.check_move(FakeMove(60.0, 176.5, 2.0, 0.0))     # opened: nothing on
 
 
 def test_dock_by_hand_then_take_it_off_at_the_reader():

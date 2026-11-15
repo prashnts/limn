@@ -2149,14 +2149,20 @@ class Limn:
                                       f"{self.manual_x_max:g} (DOCK_CLEAR once it is off)")
             low = self._low_outside(getattr(move, 'start_pos', move.end_pos), move.end_pos)
             if low is not None:
-                raise move.move_error(f"A tool is carried: Z {low[2]:.2f} at X{low[0]:.1f} Y{low[1]:.1f}, outside the "
+                raise move.move_error(f"A tool may be on (carried, or the key locked): Z {low[2]:.2f} at X{low[0]:.1f} Y{low[1]:.1f}, outside the "
                                       f"bed only at Z{self.safe_z:g} or higher (carried_low_area)")
             check(move)
         kin.check_move = check_move
 
+    def _key_locked(self):
+        '''K_LOCK ran last (_K_STATE.unlocks 0): a tool may be on whatever the variables say
+        (TOOL_PICK, the bare motion of DOCK, doesn't set currently_docked_tool).'''
+        k = self.printer.lookup_object('gcode_macro _K_STATE', None)
+        return getattr(k, 'variables', {}).get('unlocks') == 0
+
     def _low_outside(self, *points):
-        '''The first point below safe_z outside low_area while a tool is carried, else None.'''
-        if self.low_area is None or not self._carried():
+        '''The first point below safe_z outside low_area while a tool may be on, else None.'''
+        if self.low_area is None or not (self._carried() or self._key_locked()):
             return None
         x0, y0, x1, y1 = self.low_area
         for p in points:
