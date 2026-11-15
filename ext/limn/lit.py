@@ -131,6 +131,11 @@ class Lit:
             raise ValueError(f"LIT px: colours are RRGGBB hex, not {bad or 'none'}")
         return self._wait_log(f"px({int(first)},{','.join(colors)})", 'px')
 
+    def servo(self, us, ms):
+        '''One timed pulse train on LIT's GP3 (the beam slide's servo, continuous: us sets speed and
+        direction), then PWM off. LIT clamps us to 500-2500 and ms to 3000.'''
+        return self._wait_log(f'servo({int(us)},{int(ms)})', 'servo')
+
     def threshold(self, grams, release=None):
         cmd = f'threshold({grams})' if release is None else f'threshold({grams},{release})'
         return self._wait_log(cmd, 'threshold')

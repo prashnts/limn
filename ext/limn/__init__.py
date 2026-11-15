@@ -274,6 +274,8 @@ class Limn:
              "LIT_TONE [F=2000] [MS=100] [GAP=0]: the Modulino buzzer on LIT's Qwiic port plays F Hz for MS ms, then GAP ms of silence, timed on the motion queue (M300 uses it)"),
             ('LIT_PX', self.cmd_LIT_PX,
              "LIT_PX [FIRST=0] COLORS=ff0000,00ff00 | OFF=1: the indockator strip on LIT, from strip pixel FIRST (capped at 0.2)"),
+            ('LIT_SERVO', self.cmd_LIT_SERVO,
+             "LIT_SERVO US=1500 MS=500: the beam slide's servo on LIT (continuous: US sets speed and direction), for MS ms, then off"),
             ('LIT_QWIIC_SCAN', self.cmd_LIT_QWIIC_SCAN,
              "LIT_QWIIC_SCAN: the addresses on LIT's Qwiic port (0x20 holders, 0x24 tag reader, 0x1e buzzer)"),
             ('TOOL_PICK', self.cmd_TOOL_PICK,
@@ -1427,6 +1429,15 @@ class Limn:
         try:
             gcmd.respond_info(f"[LIT] {lit.px(gcmd.get_int('FIRST', 0, minval=0), colors)}")
         except (ValueError, TimeoutError) as e:
+            raise gcmd.error(str(e))
+
+    def cmd_LIT_SERVO(self, gcmd):
+        lit = self._lit(gcmd)
+        us = gcmd.get_int('US', minval=500, maxval=2500)
+        ms = gcmd.get_int('MS', 500, minval=0, maxval=3000)
+        try:
+            gcmd.respond_info(f"[LIT] {lit.servo(us, ms)}")
+        except TimeoutError as e:
             raise gcmd.error(str(e))
 
     def cmd_LIT_QWIIC_SCAN(self, gcmd):

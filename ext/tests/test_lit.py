@@ -57,6 +57,11 @@ def test_px_sends_the_colours_and_off():
         pass
 
 
+def test_servo_is_one_timed_move():
+    reactor, lit, _ = connected_lit({'servo(1300,400)': '!LRT>>log>>{"text": "servo>>1300 us for 400 ms"}>>\n'})
+    assert lit.servo(1300, 400) == '1300 us for 400 ms'
+
+
 def test_tool_id_line():
     reactor, lit, _ = connected_lit({'tool()': '!LRT>>log>>{"text": "tool>>passive (adc 812)"}>>\n'})
     assert lit.tool() == ('passive', 812)
