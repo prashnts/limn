@@ -31,6 +31,7 @@
 #   pushing the pen up, the touch line only fires on +
 #   debug_on()  debug_off()  power_on()  power_off()  read_bed_id()  sw5v(on|off)
 #   tool()  stall(<ms>): a test, the main loop busy while the IRQ keeps the line going
+#   px(<first>,<hex>,..)  px(off): the indockator strip behind the status pixel ("strip" in node.json)
 import json
 import random
 import time
@@ -194,7 +195,8 @@ bed_probe = Pin(NODE['bed_probe'], Pin.IN)      # R970 pulls it up: OK with no b
 bed_detect = ADC(Pin(NODE['bed_detect']))
 tool_pu = Pin(NODE['tool_pu'], Pin.IN)          # high only for the tool's link, later
 tool_id = ADC(Pin(NODE['tool_id']))
-npx = NeoPixel(Pin(NODE.get('led', 25)), 1)
+STRIP = NODE.get('strip', 0)        # the indockator strip behind the status pixel (pixel 0), DO pad
+npx = NeoPixel(Pin(NODE.get('led', 25)), 1 + STRIP)
 SERVO_PIN = NODE.get('servo_pin', 3)    # beam slide servo, R980 on J981.2
 servo_pwm = None
 _servo_off_at = None
@@ -779,15 +781,14 @@ def handle(frame):
         servo(int(args[0]), int(args[1]))
     elif name == 'pins' and args:
         pin_probe([int(a) for a in args])
-    elif name == 'px' and len(args) == 2:
-        px(int(args[0]), args[1])
+    elif name == 'px' and args:
+        px(args)
     elif name == 'tool':
         val, kind = tool()
         log('tool>>%s (adc %d)' % (kind, val))
 
 
-# Bench commands (2026-11-14): servo(<us>,<ms>) one timed pulse train on GP3, then off;
-# px(<n>,<hex>) the chain behind the status pixel: n pixels in one colour, capped at 0.2.
+# Bench command (2026-11-14): servo(<us>,<ms>) one timed pulse train on GP3, then off.
 def servo(us, ms):
     global servo_pwm, _servo_off_at
     if servo_pwm is None:
@@ -818,14 +819,21 @@ def pin_probe(pins):
         p.init(Pin.IN)
     log('pins>>' + ', '.join(out))
 
-def px(n, color):
-    global npx, _led
-    rgb = [int(color[i:i + 2], 16) * 51 // 255 for i in (0, 2, 4)]
-    npx = NeoPixel(Pin(NODE.get('led', 25)), 1 + n)
-    for i in range(1, 1 + n):
-        npx[i] = rgb
-    _led = None             # set_led() rewrites pixel 0 and the chain with it
-    log('px>>%d x %s' % (n, rgb))
+def px(args):
+    '''px(<first>,<hex>,..): strip pixels from <first> (0 = the strip's first, not the status
+    pixel); px(off) clears. Capped at 0.2: F980 shares +5V_LOAD with the servo.'''
+    global _led
+    if args[0] == 'off':
+        first, colors = 0, ['000000'] * STRIP
+    else:
+        first, colors = int(args[0]), args[1:]
+    rgb = None
+    for i, c in enumerate(colors):
+        if 0 <= first + i < STRIP:
+            rgb = tuple(int(c[k:k + 2], 16) * 51 // 255 for k in (0, 2, 4))
+            npx[1 + first + i] = rgb
+    _led = None             # set_led() writes pixel 0 and the chain with it, once
+    log('px>>%d from %d, last %s' % (len(colors), first, rgb))
 
 
 def on_hello_timer(t):

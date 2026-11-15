@@ -449,6 +449,12 @@ def lit():
         weigh(0)
         check('lit: release raises it again', wait_for(lambda: touch_out('lit') == '1', timeout=2, what='release'))
 
+        board.send('px(0,ff0000,00ff80)')
+        logs = logs_until(board, 'px>>')
+        check('lit: px() sets the strip, capped at 0.2', any('px>>2 from 0, last (0, 51, 25)' in t for t in logs))
+        board.send('px(off)')
+        check('lit: px(off) clears the strip', any('px>>60 from 0, last (0, 0, 0)' in t for t in logs_until(board, 'px>>')))
+
         board.send('stall(2000)')
         time.sleep(0.3)
         weigh(20)
