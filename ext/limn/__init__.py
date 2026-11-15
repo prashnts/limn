@@ -4,7 +4,8 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
 #   [limn]
-#   serial: /dev/serial/by-id/usb-MicroPython_...
+#   serial: lit                             # the chain's USB: lit = on LIT's serial (since 2026-11-15),
+#                                           #   or the old Dock's /dev/serial/by-id/usb-MicroPython_...
 #   tool_holder_i2c_bus: lit                # optional: lit = LIT's Qwiic port (since 2026-11-08), or the
 #                                           #   Pi's /dev/i2c-<n>: holders (MCP23017) and tags (PN532)
 #   lit_buzzer_address: 0x1e                # the Modulino buzzer on LIT's Qwiic port (LIT_TONE, M300)
@@ -63,7 +64,7 @@ from .i2c import Bus
 from .tool_holder import ToolHolder, parse_pins
 from .leds import ToolLeds, tool_buttons, CHANGE_PHASES
 from .drying import Drying
-from .lit import Lit, LitBus, tone, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS
+from .lit import Lit, LitBus, tone, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
@@ -121,8 +122,19 @@ class Limn:
         self.reactor = self.printer.get_reactor()
         self.gcode = self.printer.lookup_object('gcode')
 
-        self.dock = Dock(self.reactor, config.get('serial'), config.getint('baud', 115200),
-                         say=self.gcode.respond_info)
+        lit = config.get('lit_serial', None)
+        self.lit = Lit(self.reactor, lit, say=self.gcode.respond_info,
+                       log_dir=config.get('lit_log_dir', '~/printer_data/logs/limn-cell')) if lit else None
+        serial = config.get('serial', 'lit').strip()
+        baud = config.getint('baud', 115200)       # the Dock's; LIT's serial has its own
+        self.dock_is_lit = serial.lower() == 'lit' or serial == lit
+        if self.dock_is_lit:
+            # LIT took the Dock's place (2026-11-15): the bed's chain is behind it, one serial for both
+            if not self.lit:
+                raise config.error("serial: lit needs lit_serial")
+            self.dock = self.lit.link
+        else:
+            self.dock = Dock(self.reactor, serial, baud, say=self.gcode.respond_info)
         self.samples = Samples()
         self.dock.on('data', self._on_data)
         self.dock.on('read_bed_id', self._on_bed_id)
@@ -182,9 +194,6 @@ class Limn:
         self._key_open_seen = False
         self._cleared = None        # the tag that just took the tool docked by hand off, while held there
         self._check_move = None     # the kinematics' own check_move, while the dock is fenced off
-        lit = config.get('lit_serial', None)
-        self.lit = Lit(self.reactor, lit, say=self.gcode.respond_info,
-                       log_dir=config.get('lit_log_dir', '~/printer_data/logs/limn-cell')) if lit else None
         self.buzzer_address = int(config.get('lit_buzzer_address', hex(BUZZER_ADDRESS)), 0)
         bus = config.get('tool_holder_i2c_bus', None)
         if bus is not None:
@@ -383,6 +392,8 @@ class Limn:
         if not (isinstance(data, dict) and {'hop', 'kind', 'state', 'values'} <= data.keys()):
             logging.warning("[LRT] data line that is not a sample: %r", str(data)[:200])
             return
+        if data['kind'] == KIND_LOAD and data['hop'] == 0:
+            return                  # LIT's own load cell: lit.py has it
         sample = Sample(self.reactor.monotonic(), data['hop'], data['kind'], data['state'], data['values'])
         self.samples.add(sample)
         if self.debug and sample.state == S_SAMPLE:
@@ -1010,6 +1021,8 @@ class Limn:
         self.dock.connect()
 
     def cmd_DISCONNECT(self, gcmd):
+        if self.dock_is_lit:
+            raise gcmd.error("[LRT] the chain is on LIT's serial: LIT's port stays open")
         self.dock.disconnect()
 
     def cmd_READ_BED_ID(self, gcmd):
@@ -1309,7 +1322,7 @@ class Limn:
 
     def cmd_CHAIN(self, gcmd):
         if not self.dock.connect():
-            raise gcmd.error("[LRT] Failed to connect to the Dock.")
+            raise gcmd.error(f"[LRT] Failed to connect to the {self.dock.name}.")
         self._chain_report_until = self.reactor.monotonic() + 2
         self.dock.send('ping()')
         self.dock.send('stats()')
