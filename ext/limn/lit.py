@@ -49,6 +49,7 @@ class Lit:
         self.i2c_replies = {}       # request id -> its `i2c` line
         self._i2c_id = 0
         self._i2c_busy = False      # one transaction on the bus at a time
+        self.on_sample = None       # callback(grams) on every sample: the host's crash watch
 
     # -- the stream -------------------------------------------------------
 
@@ -71,6 +72,8 @@ class Lit:
             self.recent.popleft()
         if self.log:
             self._log_sample(now, self.grams, flags)
+        if self.on_sample and not flags & TARING:
+            self.on_sample(self.grams)
 
     def _on_log(self, data):
         text = data.get('text', '') if isinstance(data, dict) else str(data)

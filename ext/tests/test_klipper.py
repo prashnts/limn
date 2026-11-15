@@ -813,6 +813,24 @@ def test_a_carried_tool_stays_high_outside_the_bed():
     kin.check_move(FakeMove(60.0, 176.5, 2.0, 0.0))     # opened: nothing on
 
 
+def test_a_crash_force_shuts_down_with_a_tool_on():
+    ext, printer = make()
+    downs = []
+    printer.invoke_shutdown = downs.append
+    svv = ext._vars()
+    svv['currently_docked_tool'] = 0
+    ext._watch_force(400.0)                     # nothing on: a hand on the head, not a crash
+    svv['currently_docked_tool'] = 45
+    ext._watch_force(40.0)                      # drawing
+    ext._dock_busy = True
+    ext._watch_force(141.0)                     # a return rides the holder's lip
+    ext._dock_busy = False
+    assert downs == []
+    ext._watch_force(260.0)
+    ext._watch_force(300.0)                     # once
+    assert len(downs) == 1 and '260 g' in downs[0]
+
+
 def test_dock_by_hand_then_take_it_off_at_the_reader():
     ext, printer, mcp, gcode, svv, leds = make_with_leds(key_open=True)      # empty carriage: the key open
     nfc = _nfc(ext)

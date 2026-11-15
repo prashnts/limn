@@ -200,6 +200,13 @@ class Limn:
         area = [float(v) for v in config.get('carried_low_area', '0, 30, 120, 160').split(',')]
         self.low_area = tuple(area) if len(area) == 4 else None
         self.safe_z = float(config.get('carried_safe_z', 6.0))
+        # More than crash_g on the head while a tool may be on, outside a tool change: shut down
+        # (drawing <= ~40 g, a probe <= ~20 g, docking up to ~140 g; a pen 1 mm into the bed: 200+)
+        self.crash_g = float(config.get('crash_g', 150.0))
+        self._dock_busy = False
+        self._crashed = False
+        if self.lit:
+            self.lit.on_sample = self._watch_force
         self.strip_segments = parse_segments(config.get('lit_holder_pixels', ''))   # {tool: range} on LIT's strip
         self.strip_len = max((r.stop for r in self.strip_segments.values()), default=0)
         self._strip_sent = None
@@ -1489,11 +1496,13 @@ class Limn:
         dock, lit = self._docking(gcmd)
         if not lit.log:
             lit.rate(LOG_HZ)
+        self._dock_busy = True      # docking has its own force guards; the crash watch steps aside
         try:
             return fn(dock)
         except (DockError, OSError) + ROUTINE_ERRORS as e:
             raise gcmd.error(f"[Dock] {e}")
         finally:
+            self._dock_busy = False
             if not lit.log:
                 lit.rate(STREAM_HZ)
 
@@ -2153,6 +2162,17 @@ class Limn:
                                       f"bed only at Z{self.safe_z:g} or higher (carried_low_area)")
             check(move)
         kin.check_move = check_move
+
+    def _watch_force(self, grams):
+        '''Every LIT sample: past crash_g with a tool on, outside a tool change -> Klipper shuts
+        down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
+        if not self.crash_g or self._crashed or self._dock_busy or grams < self.crash_g:
+            return
+        if not (self._carried() or self._key_locked()):
+            return
+        self._crashed = True
+        self.printer.invoke_shutdown(f"LIT: {grams:.0f} g on the head with a tool on (crash_g {self.crash_g:g}): "
+                                     f"a crash? Look, then FIRMWARE_RESTART")
 
     def _key_locked(self):
         '''K_LOCK ran last (_K_STATE.unlocks 0): a tool may be on whatever the variables say
