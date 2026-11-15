@@ -348,6 +348,37 @@ def test_press_and_the_play(write_svg, job_of):
     assert Play(spots=[(0, 0, 1.0)], max=0.2).extra((50, 50), 0.5) == 0.2    # never over max
 
 
+def test_press_variants_draw_with_their_tool(write_svg, job_of):
+    """A colour mapped to T3@0.1 (mm) or T3@20g (the pen's force curve) is T3 at that press: drawn
+    right after T3, no tool change, press_max still holds; the start gets the drawing's mesh box."""
+    p = write_svg('<path d="M10 10 H20" stroke="#ff0000" stroke-width="0.5" fill="none"/>'
+                  '<path d="M10 20 H20" stroke="#00ff00" stroke-width="0.5" fill="none"/>'
+                  '<path d="M10 30 H20" stroke="#0000ff" stroke-width="0.5" fill="none"/>')
+    groups = {'stroke #ff0000': Group(tool='T3'), 'stroke #00ff00': Group(tool='T3@0.1'),
+              'stroke #0000ff': Group(tool='T3@20g')}
+    job = job_of(p, x=10, y=40, groups=groups)
+    job.tool_overrides = {'T3': {'force': [(0.0, 5.0), (0.1, 25.0)]}}
+    job.machine_overrides = {'start': 'MESH {mesh_min} {mesh_max} {mesh_count} {mesh_center}'}
+    r, _ = plot(job)
+    m = load_machine(overrides=job.machine_overrides)
+    downs = sorted(set(round(z, 4) for z in zs(r.gcode, 'G1')))
+    # 20 g on (0, 5)..(0.1, 25): 0.075; T3's own 0.2; 0.1
+    assert downs == pytest.approx(sorted([m.z_touch - 0.2, m.z_touch - 0.1, m.z_touch - 0.075]))
+    assert r.gcode.count('; --- T3 ') == 1 and '; --- T3@0.075: press 0.075' not in r.gcode
+    assert '; tool T3@0.1' in r.gcode and '; tool T3@20g' in r.gcode
+    assert r.stats['tool_changes'] <= 1
+    line = next(ln for ln in r.gcode.splitlines() if ln.startswith('MESH '))
+    _, lo, hi, n, c = line.split(' ', 4)
+    (x0, y0), (x1, y1) = ([float(v) for v in xy.split(',')] for xy in (lo, hi))
+    ax0, ay0, ax1, ay1 = m.draw_area
+    assert ax0 <= x0 <= 20 - 3 + 1e-6 and 30 + 3 - 1e-6 <= x1 <= ax1 and ay0 <= y0 < y1 <= ay1    # 3 mm round it
+    assert n == '4,4' and c.startswith('X')
+    job.objects[0].groups['stroke #0000ff'] = Group(tool='T3@0.9')    # over press_max 0.4: 0.4 it is
+    r, _ = plot(job)
+    assert min(zs(r.gcode, 'G1')) == pytest.approx(m.z_touch - 0.4)
+    assert any('press_max' in p or 'at most' in p for p in r.problems)
+
+
 def test_fineliners_are_never_driven_hard(write_svg, job_of):
     from plot.profile import load_pens
     for key, pen in load_pens().items():

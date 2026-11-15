@@ -212,6 +212,37 @@ def _redmean(a, b):
 SAME_INK = 40       # redmean under which a tag's colour is the plan pen's (the library's colours are exact)
 
 
+def press_of(tool, spec):
+    '''The press (mm past touch) a variant asks for: '0.06' mm, or '15g' from the pen's
+    force curve (press, grams), straight beyond its ends.'''
+    if not spec.endswith('g'):
+        return float(spec)
+    grams = float(spec[:-1])
+    pts = sorted(tool.force, key=lambda pg: pg[1])
+    if len(pts) < 2:
+        raise ValueError(f'{tool.id}@{spec}: its pen has no force curve (pens.toml force = [[press, grams], ..])')
+    i = 1
+    while i < len(pts) - 1 and pts[i][1] < grams:
+        i += 1
+    (p0, g0), (p1, g1) = pts[i - 1], pts[i]
+    return max(0.0, p0 + (grams - g0) * (p1 - p0) / (g1 - g0))
+
+
+def press_variants(tools, ids) -> dict[str, Tool]:
+    '''Tools as 'T2@0.06' (mm past touch) or 'T2@15g' (grams): T2 at that press. The plot
+    draws them with T2, no tool change; press_max still holds.'''
+    out = dict(tools)
+    for vid in ids:
+        if vid in out or '@' not in vid:
+            continue
+        base, spec = vid.split('@', 1)
+        if base not in tools:
+            raise ValueError(f'{vid}: no tool {base}')
+        t = tools[base]
+        out[vid] = t.model_copy(update={'id': vid, 'of': base, 'press': round(press_of(t, spec), 4)})
+    return out
+
+
 def holder_tools(tools, holders):
     '''The tools in the holders: T0 .. T<n-1>, holder -> tool id.'''
     return {h: f'T{i}' for i, h in enumerate(holders) if f'T{i}' in tools}

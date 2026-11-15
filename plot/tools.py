@@ -95,6 +95,9 @@ class Tool(BaseModel):
     calibrate: bool = False     # swapped in: probed on the bed's sensor whatever its tag says
     press: float | None = None      # mm past first touch (machine.z_touch); None: z_down as it is
     press_max: float | None = None  # never more, whatever a job asks: fineliners are delicate
+    # (press, grams) as measured drawing on paper (pens.toml): a colour can ask for grams (T2@15g)
+    force: list[tuple[float, float]] = []
+    of: str | None = None       # a press of another tool (T2@0.06, T2@15g): drawn by it, no tool change
     # How it draws, whatever the pen: the job's `draw` sets them for every tool, its
     # tool_overrides for one (DRAW). A colour's own fill/stroke settings win over these.
     fill: Literal['hatch', 'crosshatch', 'concentric', 'none'] = 'hatch'

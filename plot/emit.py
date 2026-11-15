@@ -19,6 +19,7 @@ import collections
 import math
 import os
 import multiprocessing
+import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
@@ -33,7 +34,7 @@ from .gcode import Writer, num
 from .order import improve, join, order
 from . import ink, poster, svg
 from .preview import parse, stats
-from .profile import holder_tools, load_machine, load_pens, load_tools, plan_pens, reach, with_tags
+from .profile import holder_tools, load_machine, load_pens, load_tools, plan_pens, press_variants, reach, with_tags
 from .slicer import Cache, cut, goes_under, lightness, slice_object
 from .tools import DRAW
 
@@ -240,7 +241,7 @@ def swaps(machine, tools, used, problems):
     into = {}                                           # holder -> the plan pens swapped into it
     for tid in used:
         t = tools[tid]
-        if t.source != 'plan' or t.alias:
+        if t.source != 'plan' or t.alias or t.of:
             continue
         h = t.swap
         if h is None:
@@ -384,6 +385,25 @@ def chain(blocks, start):
     return out
 
 
+def mesh_box(machine, by_tool, margin=3.0, pitch=15.0, least=10.0):
+    '''The start's {mesh_min} {mesh_max} {mesh_count} {mesh_center}: a box around what is
+    drawn, `margin` over it, inside the draw area, at least `least` mm a side, a point every
+    `pitch` mm or so (4 to 7 a side).'''
+    pts = [p[:, :2] for bs in by_tool.values() for b in bs for p in b if len(p)]
+    if not pts:
+        return {}
+    pts = np.concatenate(pts)
+    lo, hi = pts.min(axis=0) - margin, pts.max(axis=0) + margin
+    a0, a1 = np.array(machine.draw_area[:2], float), np.array(machine.draw_area[2:], float)
+    side = np.maximum(hi - lo, least)
+    mid = (lo + hi) / 2
+    lo, hi = np.maximum(mid - side / 2, a0), np.minimum(mid + side / 2, a1)
+    n = np.clip(np.ceil((hi - lo) / pitch) + 1, 4, 7).astype(int)
+    c = (lo + hi) / 2
+    return {'mesh_min': f'{lo[0]:.1f},{lo[1]:.1f}', 'mesh_max': f'{hi[0]:.1f},{hi[1]:.1f}',
+            'mesh_count': f'{n[0]},{n[1]}', 'mesh_center': f'X{c[0]:.1f} Y{c[1]:.1f}'}
+
+
 def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Result:
     '''marks: paths (bed mm, (n, 3)) the darkest pen it uses draws too, a poster sheet's crop marks.
     quiet: a poster's sheet: drawings cut by the paper's edge are not a problem, and only their
@@ -431,6 +451,10 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
     used = [t for t in first if by_tool.get(t)] + [t for t in by_tool if t not in first]
     if any(tools[t].layers for t in used):
         used.sort(key=lambda t: -lightness(tools[t].color))     # light first: the slice drew it whole, under
+    # a tool's presses (T2@0.06) right after it, lightest first: drawn by it, no tool change
+    bases = list(dict.fromkeys(tools[t].of or t for t in used))
+    used = [t for b in bases for t in sorted((u for u in used if (tools[u].of or u) == b),
+                                             key=lambda u: (tools[u].of is not None, tools[u].pressed or 0))]
     tools, used = swaps(machine, tools, used, problems)
     e = Emitter(machine, Planner(machine, obstacles))
     g = e.g
@@ -451,34 +475,45 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
 
     plan = [{'kind': 'start', 'line': len(g.lines) + 1}]
     drawn = []                  # (tool, path) as written: the ink check's
-    g.raw(machine.start.format(**_fields(machine, tools[used[0]], tools)))
+    g.raw(machine.start.format(**_fields(machine, tools[tools[used[0]].of or used[0]], tools),
+                               **mesh_box(machine, by_tool), stamp=time.strftime('%Y%m%d-%H%M%S')))
     held = {h: t for h, t in holder_tools(tools, machine.holders).items()}     # what each holder has now
-    for tid in used:
+    for i, tid in enumerate(used):
         tool = tools[tid]
-        if tool.swap:
-            out = tools.get(held.get(tool.swap))
-            g.comment(f'--- swap: holder {tool.swap} gets {tid} {tool.name}' + (f' for {out.name}' if out else ''))
-            plan.append({'kind': 'swap', 'tool': tid, 'holder': tool.swap, 'out': out.id if out else None,
-                         'out_name': out.name if out else '', 'line': len(g.lines) + 1})
-            name = ''.join(c for c in tool.name if c not in '"#;\n')[:20]
-            g.raw('UNDOCK\n' + f'TOOL_SWAP T={tool.swap}' + (f' PEN={tool.pen}' if tool.pen else '')
-                  + f' COLOR={tool.color.lstrip("#")} NAME="{name}"' + (' CALIBRATE=1' if tool.calibrate else ''))
-            held[tool.swap] = tid
-        g.comment(f'--- {tid} {tool.name}')
-        plan.append({'kind': 'tool', 'tool': tid, 'holder': tool.holder, 'line': len(g.lines) + 1,
-                     'aliases': [p for p, t in tools.items() if t.alias == tid],
-                     'prime': machine.prime and '{prepare}' in (tool.begin or machine.tool_begin)})
-        g.raw((tool.begin or machine.tool_begin).format(**_fields(machine, tool, tools)))
+        b = tool.of or tid                      # the tool that picks it up: a press variant's own
+        pick = tools[b]
+        same = i > 0 and (tools[used[i - 1]].of or used[i - 1]) == b
+        if same:
+            g.comment(f'--- {tid}: press {num(tool.pressed)}')
+        else:
+            if pick.swap:
+                out = tools.get(held.get(pick.swap))
+                g.comment(f'--- swap: holder {pick.swap} gets {b} {pick.name}' + (f' for {out.name}' if out else ''))
+                plan.append({'kind': 'swap', 'tool': b, 'holder': pick.swap, 'out': out.id if out else None,
+                             'out_name': out.name if out else '', 'line': len(g.lines) + 1})
+                name = ''.join(c for c in pick.name if c not in '"#;\n')[:20]
+                g.raw('UNDOCK\n' + f'TOOL_SWAP T={pick.swap}' + (f' PEN={pick.pen}' if pick.pen else '')
+                      + f' COLOR={pick.color.lstrip("#")} NAME="{name}"' + (' CALIBRATE=1' if pick.calibrate else ''))
+                held[pick.swap] = b
+            g.comment(f'--- {tid} {tool.name}')
+            plan.append({'kind': 'tool', 'tool': tid, 'holder': pick.holder, 'line': len(g.lines) + 1,
+                         'aliases': [p for p, t in tools.items() if t.alias == b],
+                         'prime': machine.prime and '{prepare}' in (pick.begin or machine.tool_begin)})
+            g.raw((pick.begin or machine.tool_begin).format(**_fields(machine, pick, tools)))
         g.comment(f'tool {tid}')                # the preview: drawn by this tool, whatever macro picked it up
-        g.at(*machine.park)
-        e.surface_z = 0.0
-        for p in join(chain(by_tool[tid], machine.park[:2]), link=tool.link_gap):
+        if not same:
+            g.at(*machine.park)
+            e.surface_z = 0.0
+        start = (g.x, g.y) if same and g.x is not None else machine.park[:2]
+        for p in join(chain(by_tool[tid], start), link=tool.link_gap):
             e.stroke(tool, p)
             drawn.append((tid, p))
+        if i + 1 < len(used) and (tools[used[i + 1]].of or used[i + 1]) == b:
+            continue                            # its next press: no tool change
         g.rapid(z=e.clamp(tool, max(g.z, min(machine.z_travel, machine.z_max))), f=machine.feed_z)
-        end = tool.end if tool.end is not None else machine.tool_end
+        end = pick.end if pick.end is not None else machine.tool_end
         if end.strip():
-            g.raw(end.format(**_fields(machine, tool, tools)))
+            g.raw(end.format(**_fields(machine, pick, tools)))
     plan.append({'kind': 'end', 'line': len(g.lines) + 1})
     g.raw(machine.end.format(**_fields(machine, tools[used[-1]], tools)))
     text = g.text()
@@ -535,7 +570,17 @@ def load(job, tags=None):
     if job.pens:
         tools = plan_pens(tools, pens, job.pens, machine.holders)
         tools = tuned(tools, {pid for pid in job.pens if not tools[pid].alias})
-    return machine, tools
+    return machine, press_variants(tools, used_ids(job))
+
+
+def used_ids(job):
+    '''The tools the job's colours, shapes and sets name (press variants among them).'''
+    ids = set()
+    for obj in job.objects:
+        groups = [*obj.groups.values(), *(p for s in obj.shapes.values() for p in (s.stroke, s.fill)),
+                  *(p for s in obj.sets for p in (s.stroke, s.fill))]
+        ids |= {g.tool for g in groups if g is not None and g.tool}
+    return ids
 
 
 def plot(job, cache=None, fonts=None, tags=None) -> tuple[Result, dict]:
