@@ -453,7 +453,7 @@ def lit():
         logs = logs_until(board, 'px>>')
         check('lit: px() sets the strip, capped at 0.2', any('px>>2 from 0, last (0, 51, 25)' in t for t in logs))
         board.send('px(off)')
-        check('lit: px(off) clears the strip', any('px>>60 from 0, last (0, 0, 0)' in t for t in logs_until(board, 'px>>')))
+        check('lit: px(off) clears the strip', any('px>>30 from 0, last (0, 0, 0)' in t for t in logs_until(board, 'px>>')))
 
         board.send('stall(2000)')
         time.sleep(0.3)

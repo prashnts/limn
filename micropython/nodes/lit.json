@@ -14,7 +14,7 @@
     "tool_pu": 27,
     "i2c": {"id": 0, "sda": 16, "scl": 17, "freq": 100000},
     "led": 25,
-    "strip": 60,
+    "strip": 30,
     "threshold_g": 5.0,
     "release_g": 3.5,
     "stream_hz": 25
