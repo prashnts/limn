@@ -28,14 +28,18 @@ RING = 1 << RING_BITS
 COUNT = 0x7FFFFFFF          # bytes before the RX DMA is set up again
 
 
-@rp2.asm_pio(out_shiftdir=rp2.PIO.SHIFT_RIGHT, side_pindir=True, sideset_init=rp2.PIO.IN_HIGH)
+# Fed inverted bytes: pindir 1 = drive low = a 0 bit. No side-set: a non-optional side-set
+# writes every instruction's pindir, and outranks OUT on the same pin. The *_init values give
+# the OUT/SET pin counts (none without them) and leave the output latch low, for good.
+@rp2.asm_pio(out_shiftdir=rp2.PIO.SHIFT_RIGHT, out_init=rp2.PIO.IN_LOW, set_init=rp2.PIO.IN_LOW)
 def _tx():
-    # Fed inverted bytes: pindir 1 = drive low = a 0 bit.
-    pull()                  .side(0) [7]    # idle and stop bit: let go
-    set(x, 7)               .side(1) [7]    # start bit: low
+    pull()                                  # idle: let go
+    set(pindirs, 1)                  [6]    # start bit: low, 8 cycles with the next
+    set(x, 7)
     label('bit')
     out(pindirs, 1)                  [6]
     jmp(x_dec, 'bit')
+    set(pindirs, 0)                  [7]    # stop bit: let go
 
 @rp2.asm_pio(in_shiftdir=rp2.PIO.SHIFT_RIGHT)
 def _rx():
@@ -58,8 +62,7 @@ class HalfWire:
         self.pin = Pin(pin, Pin.IN, Pin.PULL_UP)    # the bed's end, undocked: no 4k7 there
         self.bit_us = 1000000 / baud
         n = sm - 4
-        self.tx_sm = rp2.StateMachine(sm, _tx, freq=8 * baud, sideset_base=self.pin, out_base=self.pin,
-                                      set_base=self.pin)
+        self.tx_sm = rp2.StateMachine(sm, _tx, freq=8 * baud, out_base=self.pin, set_base=self.pin)
         self.tx_sm.exec('set(pins, 0)')     # the output latch low, for good: only pindirs change
         self.tx_sm.exec('set(pindirs, 0)')
         self.rx_sm = rp2.StateMachine(sm + 1, _rx, freq=8 * baud, in_base=self.pin, jmp_pin=self.pin)
