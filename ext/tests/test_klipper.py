@@ -787,6 +787,23 @@ def _out_of_dock(printer):
         return True
     return False
 
+def test_a_carried_tool_stays_high_outside_the_bed():
+    ext, printer = make()
+    ext._guard_moves()
+    kin, svv = printer.objects['toolhead'].kin, ext._vars()
+    svv['currently_docked_tool'] = 0
+    kin.check_move(FakeMove(60.0, 176.5, 2.0, 0.0))        # nothing carried: anywhere
+    svv['currently_docked_tool'] = 45
+    try:
+        kin.check_move(FakeMove(60.0, 176.5, 2.0, 0.0))    # 2026-11-15: lowered at the holders' Y
+        assert False, 'a carried pen low outside the bed'
+    except GcodeError as e:
+        assert 'carried' in str(e)
+    for ok in ((60.0, 176.5, 7.4, 0.0), (60.0, 50.0, -0.6, 0.0), (115.0, 45.0, 3.3, 0.0)):
+        kin.check_move(FakeMove(*ok))
+    assert kin.checked[-1] == (115.0, 45.0, 3.3, 0.0)
+
+
 def test_dock_by_hand_then_take_it_off_at_the_reader():
     ext, printer, mcp, gcode, svv, leds = make_with_leds(key_open=True)      # empty carriage: the key open
     nfc = _nfc(ext)

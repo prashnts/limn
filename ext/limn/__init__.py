@@ -193,7 +193,13 @@ class Limn:
         self._manual_timer = None   # looks at the key's switch after a scan, while the carriage is empty
         self._key_open_seen = False
         self._cleared = None        # the tag that just took the tool docked by hand off, while held there
-        self._check_move = None     # the kinematics' own check_move, while the dock is fenced off
+        self._check_move = None     # the kinematics' own check_move, once our guard wraps it
+        self._fenced = False        # a tool docked by hand: the dock (X over manual_x_max) is off limits
+        # A carried tool stays at carried_safe_z or higher outside carried_low_area (x0, y0, x1, y1): the
+        # pen sticks out under the head (2026-11-15: lowered to Z2 at the holders' Y, it hit the bed twice)
+        area = [float(v) for v in config.get('carried_low_area', '0, 30, 120, 160').split(',')]
+        self.low_area = tuple(area) if len(area) == 4 else None
+        self.safe_z = float(config.get('carried_safe_z', 6.0))
         self.strip_segments = parse_segments(config.get('lit_holder_pixels', ''))   # {tool: range} on LIT's strip
         self.strip_len = max((r.stop for r in self.strip_segments.values()), default=0)
         self._strip_sent = None
@@ -386,6 +392,7 @@ class Limn:
             self.dock.send('read_bed_id()')
 
     def _on_ready(self):
+        self._guard_moves()
         if self.holder:
             # The holders may have settled already, during startup: draw now anyway
             self._leds_from = self.reactor.monotonic()
@@ -2122,26 +2129,40 @@ class Limn:
             self._save_vars({'manual_tool': None})
 
     def _fence(self, on):
-        '''Keeps the carriage out of the dock (X over manual_dock_x_max): wraps the
-        kinematics' check_move, which homing doesn't reset (unlike its limits).'''
+        '''Keeps the carriage out of the dock (X over manual_dock_x_max) while a tool docked by
+        hand is on.'''
+        self._fenced = on
+        self._guard_moves()
+
+    def _guard_moves(self):
+        '''Wraps the kinematics' check_move (homing doesn't reset it, unlike its limits): the
+        manual dock's fence, and a carried tool's safe height outside the bed (move_error).'''
         toolhead = self.printer.lookup_object('toolhead', None)
         kin = toolhead.get_kinematics() if hasattr(toolhead, 'get_kinematics') else None
-        if kin is None:
+        if kin is None or self._check_move is not None:
             return
-        if not on:
-            if self._check_move is not None:
-                kin.check_move, self._check_move = self._check_move, None
-            return
-        if self._check_move is None:
-            self._check_move = kin.check_move
-        check, x_max = self._check_move, self.manual_x_max
+        check = self._check_move = kin.check_move
 
         def check_move(move):
-            if move.end_pos[0] > x_max:
-                raise move.move_error(f"A tool docked by hand is on: the dock is off limits, X up to {x_max:g} "
-                                      f"(DOCK_CLEAR once it is off)")
+            if self._fenced and move.end_pos[0] > self.manual_x_max:
+                raise move.move_error(f"A tool docked by hand is on: the dock is off limits, X up to "
+                                      f"{self.manual_x_max:g} (DOCK_CLEAR once it is off)")
+            low = self._low_outside(getattr(move, 'start_pos', move.end_pos), move.end_pos)
+            if low is not None:
+                raise move.move_error(f"A tool is carried: Z {low[2]:.2f} at X{low[0]:.1f} Y{low[1]:.1f}, outside the "
+                                      f"bed only at Z{self.safe_z:g} or higher (carried_low_area)")
             check(move)
         kin.check_move = check_move
+
+    def _low_outside(self, *points):
+        '''The first point below safe_z outside low_area while a tool is carried, else None.'''
+        if self.low_area is None or not self._carried():
+            return None
+        x0, y0, x1, y1 = self.low_area
+        for p in points:
+            if p[2] < self.safe_z and not (x0 <= p[0] <= x1 and y0 <= p[1] <= y1):
+                return p
+        return None
 
     def cmd_DOCK_MANUAL(self, gcmd):
         self._require_holder(gcmd)
