@@ -2156,7 +2156,9 @@ class Limn:
             if self._fenced and move.end_pos[0] > self.manual_x_max:
                 raise move.move_error(f"A tool docked by hand is on: the dock is off limits, X up to "
                                       f"{self.manual_x_max:g} (DOCK_CLEAR once it is off)")
-            low = self._low_outside(getattr(move, 'start_pos', move.end_pos), move.end_pos)
+            # the end only: a move starts where the last one ended (checked then), or where homing
+            # pretends it does (G28 Z starts from ~Z-8.5: refused it, 2026-11-15)
+            low = self._low_outside(move.end_pos)
             if low is not None:
                 raise move.move_error(f"A tool may be on (carried, or the key locked): Z {low[2]:.2f} at X{low[0]:.1f} Y{low[1]:.1f}, outside the "
                                       f"bed only at Z{self.safe_z:g} or higher (carried_low_area)")
