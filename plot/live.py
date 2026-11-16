@@ -321,7 +321,7 @@ class DryRun:
 
 
 # Test drawings, machine mm (BED_5's draw area X5-88 Y35-155; the paper must cover them)
-def big_a(cx=46, base=50, top=140, half=30):
+def big_a(cx=46, base=60, top=120, half=20):
     apex, left, right = (cx, top), (cx - half, base), (cx + half, base)
     t = 0.4
     bar = [(left[0] + (apex[0] - left[0]) * t, base + (top - base) * t),
@@ -329,9 +329,19 @@ def big_a(cx=46, base=50, top=140, half=30):
     return [[left, apex], [apex, right], bar]
 
 
+def mix():
+    '''Over the strip Y128-152 (beyond the A's mesh): a spiral, a sine wave, short dashes.'''
+    spiral = [(30 + 0.5 * t * math.cos(t), 140 + 0.5 * t * math.sin(t))
+              for t in (k * 0.1 for k in range(int(6 * math.pi / 0.1) + 1))]
+    wave = [(45 + k * 0.5, 140 + 7 * math.sin(k * 0.5 * 2 * math.pi / 18.5)) for k in range(75)]
+    dashes = [[(48 + 6 * k, 129), (52 + 6 * k, 129)] for k in range(6)]
+    return [spiral, wave] + dashes
+
+
 DRAWINGS = {
+    'mix': mix,
     'a': big_a,
-    'line': lambda: [[(20, 95), (80, 95)]],
+    'line': lambda: [[(26, 95), (66, 95)]],
     'touch': lambda: [[(46, 95), (46.01, 95)]],
 }
 
