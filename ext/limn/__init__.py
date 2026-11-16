@@ -203,6 +203,13 @@ class Limn:
         # More than crash_g on the head while a tool may be on, outside a tool change: shut down
         # (drawing <= ~40 g, a probe <= ~20 g, docking up to ~140 g; a pen 1 mm into the bed: 200+)
         self.crash_g = float(config.get('crash_g', 150.0))
+        # The probe (klipper/probe/*.cfg): the calibration's (a BLTouch, or the toolhead pointer) at
+        # its configured offsets, the carriage empty. probe_pen: a carried pen triggers it too (the
+        # head load cell), LRT_PROBE_TIP TIP=pen probes with the pen's tip (offsets 0)
+        self.probe_margin = float(config.get('probe_margin', MOVE_Z_MARGIN))
+        self.probe_pen = str(config.get('probe_pen', 'false')).strip().lower() in ('1', 'true', 'yes')
+        self._probe_tips = {}       # {tip: (x, y, z) offsets}, klippy:connect
+        self.probe_tip = None
         self._dock_busy = False
         self._crashed = False
         if self.lit:
@@ -270,8 +277,11 @@ class Limn:
              "LRT_FSR_SURVEY [CLEAR=1]: press every cell of the FSR with the carried tool (a felt tip), "
              "find the faulty and weak ones, the noise, an aim; saved and used by every measurement after"),
             ('LRT_FSR_CLEAN', self.cmd_FSR_CLEAN,
-             "LRT_FSR_CLEAN: park the carried tool and wait for the FSR sheet to be wiped (before the BLTouch "
-             "probes it: ink holds the probe up)"),
+             "LRT_FSR_CLEAN: park the carried tool and wait for the FSR sheet to be wiped (before the probe "
+             "touches it: ink holds the probe up)"),
+            ('LRT_PROBE_TIP', self.cmd_PROBE_TIP,
+             "LRT_PROBE_TIP [TIP=probe|pen]: what touches when Klipper probes: the configured probe (BLTouch or "
+             "the toolhead pointer, the carriage empty) or the carried pen (offsets 0, probe_pen). None: report"),
             ('LRT_FSR_MATRIX', self.cmd_FSR_MATRIX,
              "LRT_FSR_MATRIX [SECONDS=1] [DEBUG=1]: the FSR arrays in matrix mode, what arrives per hop. Nothing moves"),
             ('LRT_CHAIN', self.cmd_CHAIN, "Show the MCUs on the chain and the link counters"),
@@ -390,6 +400,7 @@ class Limn:
     # Dock lines
     def _on_connect(self):
         self._load_saved_profile()
+        self._find_probe_tips()
         self._restore_meshes()
         if self.lit:
             self.lit.connect()          # first: the holders may be on its Qwiic port
@@ -460,7 +471,40 @@ class Limn:
             raise gcmd.error(f"[LRT] needs a bed with the {sensor.upper()}, this is {bed}")
         return BEDS[bed]
 
+    def _find_probe_tips(self):
+        '''klippy:connect: the configured probe's offsets, and the pen's (0) with probe_pen.'''
+        probe = self.printer.lookup_object('probe', None)
+        helper = getattr(probe, 'probe_offsets', None)
+        if helper is None:
+            return
+        self._probe_tips = {'probe': tuple(probe.get_offsets()[:3])}
+        if self.probe_pen:
+            self._probe_tips['pen'] = (0.0, 0.0, 0.0)
+        self.probe_tip = 'probe'
+
+    def _set_probe_tip(self, tip):
+        '''Klipper's probe offsets to `tip`'s: bed_mesh and the probe read them on every probe.'''
+        if tip == self.probe_tip or tip not in self._probe_tips:
+            return
+        helper = self.printer.lookup_object('probe').probe_offsets
+        helper.x_offset, helper.y_offset, helper.z_offset = self._probe_tips[tip]
+        self.probe_tip = tip
+
+    def cmd_PROBE_TIP(self, gcmd):
+        tip = gcmd.get('TIP', None)
+        if tip is not None:
+            tip = tip.lower()
+            if tip not in self._probe_tips:
+                raise gcmd.error(f"[LRT] no probe tip {tip}: {', '.join(self._probe_tips) or 'no probe'}"
+                                 + ("" if self.probe_pen or tip != 'pen' else
+                                    " (the pen probes only with probe_pen: True, a load-cell head)"))
+            self._set_probe_tip(tip)
+        offsets = self._probe_tips.get(self.probe_tip)
+        gcmd.respond_info(f"[LRT] probe tip: {self.probe_tip}"
+                          + (f", offsets {', '.join(f'{v:g}' for v in offsets)}" if offsets else ""))
+
     def _routine(self, gcmd, bed):
+        self._set_probe_tip('probe')    # the routines probe the bed with the carriage empty
         machine = Machine(self.printer, gcmd)
         sensor = bed['sensor']
         cls = Rtp if sensor == 'rtp' else Fsr
@@ -550,14 +594,14 @@ class Limn:
             raise gcmd.error(str(e))
         self._fsr_last = None
 
-    def _clean_for_bltouch(self, gcmd, routine=None):
-        '''The BLTouch is about to probe the FSR sheet: ink a tool's taps left on it can hold
+    def _clean_for_probe(self, gcmd, routine=None):
+        '''The probe is about to touch the FSR sheet: ink a tool's taps left on it can hold
         the probe up, the sheet reads high (the user's point, 2026-10-12). Wiped first when a
         tool touched it since it was last wiped (CLEAN=0: not). Unknown after a restart.'''
         bed = BEDS.get(self.bed)
         if not self._fsr_last or not bed or bed['sensor'] != 'fsr' or not gcmd.get_int('CLEAN', 1):
             return
-        gcmd.respond_info(f"[LRT] Tool {self._fsr_last} left ink on the FSR sheet and the BLTouch probes it next: "
+        gcmd.respond_info(f"[LRT] Tool {self._fsr_last} left ink on the FSR sheet and the probe touches it next: "
                           f"wipe it first")
         self._wipe_sheet(gcmd, bed, routine)
 
@@ -620,7 +664,7 @@ class Limn:
         return None
 
     def _guess_carried(self, gcmd, tag):
-        '''Before the BLTouch probes: a pen on the carriage would run into the bed,
+        '''Before the probe touches the bed: a pen on the carriage would run into the bed,
         or, over the FSR, into the holders. With no tool saved as carried, the key
         locked and only one holder empty, that tool is taken as the carried one, so
         UNDOCK puts it away: undocking it with nothing on the carriage makes the same
@@ -643,9 +687,10 @@ class Limn:
         if key is None:
             raise gcmd.error("[LRT][Mesh] the bed has only just been placed, try again in a moment")
         carried = self._guess_carried(gcmd, '[Mesh]')
+        self._set_probe_tip('probe')
         surface = (BEDS.get(self.bed) or {}).get('fsr', {}).get('surface_mesh')
         if any(m['profile'] == surface for m in meshes):
-            self._clean_for_bltouch(gcmd)
+            self._clean_for_probe(gcmd)
         all_tops = dict(self._vars().get('lrt_mesh_tops') or {})
         tops = dict(all_tops.get(self.bed) or {})
         default = self._horizontal_move_z()
@@ -653,11 +698,11 @@ class Limn:
         for mesh in meshes:
             gcmd.respond_info(f"[LRT][Mesh] Starting mesh calibration with profile={mesh}")
             top = tops.get(mesh['profile']) if probe else None
-            move_z = mesh_move_z(top, probe.get_offsets()[2] if probe else 0.0, default)
+            move_z = mesh_move_z(top, probe.get_offsets()[2] if probe else 0.0, default, self.probe_margin)
             travel = ""
             if move_z < default:
-                gcmd.respond_info(f"[LRT][Mesh] {mesh['profile']}: travel at Z{move_z:.2f}, the pin "
-                                  f"deploys {MOVE_Z_MARGIN:g}mm over its last mesh's highest point")
+                gcmd.respond_info(f"[LRT][Mesh] {mesh['profile']}: travel at Z{move_z:.2f}, the probe "
+                                  f"{self.probe_margin:g}mm over its last mesh's highest point")
                 travel = f" HORIZONTAL_MOVE_Z={move_z:.2f}"
             if 'origin' in mesh:
                 x0, y0 = mesh['origin']
@@ -699,13 +744,13 @@ class Limn:
         return float(settings.get('bed_mesh', {}).get('horizontal_move_z', 5.0))
 
     def _rebase(self, gcmd, bed):
-        '''The bed moved: the calibration's bed z (BLTouch, the carriage empty) again.
+        '''The bed moved: the calibration's bed z (the probe, the carriage empty) again.
         The reference tool in its holder, tagged so: its points too, a full calibration.
         Without it the reference points stay: a tool probed now is a little off in XY
         by how far the bed moved, but still in step with the other tools in Z.'''
         routine = self._routine(gcmd, bed)
         run = self.gcode.run_script_from_command
-        run("UNDOCK")                   # the BLTouch probes: nothing lower on the carriage
+        run("UNDOCK")                   # the probe touches: nothing lower on the carriage
         run("_CLEAR_OFFSETS")
         try:
             bed_z = routine.probe_bed_z()
@@ -814,7 +859,7 @@ class Limn:
 
     def cmd_MARK(self, gcmd):
         '''The carried pen draws the next test mark now, at Z1 (as a plot) or deeper/shallower to
-        try a trim. A pen's tag dz is its first touch over the BLTouch less the trim, and Z1 with it
+        try a trim. A pen's tag dz is its first touch over the probe's z less the trim, and Z1 with it
         presses `trim` past first touch; so a trim t is Z1 - (t - the tags' trim). Z= sets it as is.'''
         bed = self._bed(gcmd)
         trim, z = gcmd.get_float('TRIM', None, minval=-0.5, maxval=1.0), gcmd.get_float('Z', None)
@@ -1092,7 +1137,7 @@ class Limn:
         else:
             gcmd.respond_info("[LRT][Mesh] The meshes are of the bed as it sits: using them (MESH=1 to take new ones)")
         routine = self._routine(gcmd, bed)
-        self._clean_for_bltouch(gcmd, routine)
+        self._clean_for_probe(gcmd, routine)
         try:
             profile = routine.calibrate()
         except ROUTINE_ERRORS as e:
@@ -1118,17 +1163,17 @@ class Limn:
         self._draw_test_mark(gcmd, bed)
 
     def _fsr_bed_z(self, gcmd, fsr, cell):
-        '''BLTouch z of a cell: from the calibration, or probed now, the carried
-        tool put away for it and taken back. The probe sits 34mm left of the pen:
-        over the array, the carriage is in the lane of holder 41.'''
+        '''Probe z of a cell: from the calibration, or probed now, the carried
+        tool put away for it and taken back. The BLTouch sat 34mm left of the pen:
+        over the array, the carriage was in the lane of holder 41.'''
         for c in self.profile.get('fsr_ref', {}).get('bed_z', []):
             if tuple(c[:3]) == cell:
                 return c[3]
         carried = self._guess_carried(gcmd, '[FSR]')
-        self._clean_for_bltouch(gcmd, fsr)
+        self._clean_for_probe(gcmd, fsr)
         run = self.gcode.run_script_from_command
         run("UNDOCK")
-        z = fsr.bltouch_z(cell)
+        z = fsr.probe_z(cell)
         if carried:
             run(f"DOCK T={carried}")
         return z
@@ -1299,7 +1344,7 @@ class Limn:
     def cmd_FSR_CLEAN(self, gcmd):
         '''The FSR sheet wiped by hand, the carried tool parked away from it meanwhile.'''
         self._wipe_sheet(gcmd, self._bed(gcmd, 'fsr'))
-        gcmd.respond_info("[LRT] The FSR sheet is clean: the BLTouch can probe it")
+        gcmd.respond_info("[LRT] The FSR sheet is clean: the probe can touch it")
 
     def cmd_FSR_MATRIX(self, gcmd):
         '''The bed's arrays in matrix mode for SECONDS: what arrives, per hop. Nothing moves.'''

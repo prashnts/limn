@@ -206,7 +206,7 @@ class FakeRoutine:
         return {}
 
     def probe_bed_z(self):
-        assert not self.plotter.svv.get('currently_docked_tool'), 'BLTouch probing with a tool on'
+        assert not self.plotter.svv.get('currently_docked_tool'), 'probing with a tool on'
         self.plotter.steps.append('bed_z')
         return [[30.0, 42.0, 9, 0, 0, 4.5]]
 
@@ -524,18 +524,18 @@ def test_a_pen_purges_then_marks_on_bed_5():
     assert p.ext.get_status(0)['sheet']['full'] == ['purge']
 
 
-def test_fsr_bltouch_z_puts_the_tool_away():
+def test_fsr_probe_z_puts_the_tool_away():
     p = plotter(carried=42)
 
     class Fsr:
-        def bltouch_z(self, cell):
-            assert not p.svv['currently_docked_tool'], 'BLTouch probing with a tool on'
+        def probe_z(self, cell):
+            assert not p.svv['currently_docked_tool'], 'probing with a tool on'
             return 4.2
 
     assert p.ext._fsr_bed_z(FakeGcmd(p.gcode, {}), Fsr(), (1, 1, 3)) == 4.2
     assert p.gcode.scripts[:2] == ['UNDOCK', 'DOCK T=42'] and p.undocked == [42] and p.docked == [42]
 
-def test_an_inked_sheet_is_wiped_before_the_bltouch_probes_it():
+def test_an_inked_sheet_is_wiped_before_the_probe_touches_it():
     p = plotter(carried=42, bed=reply('BED_5'))
     p.ext._read_bed_id(FakeGcmd(p.gcode, {}))
 
@@ -545,7 +545,7 @@ def test_an_inked_sheet_is_wiped_before_the_bltouch_probes_it():
         def wait_clean(self):
             self.wiped += 1
 
-        def bltouch_z(self, cell):
+        def probe_z(self, cell):
             return 4.2
 
     fsr = Fsr()
@@ -617,15 +617,15 @@ def test_fsr_jogs_need_a_tool_on_the_carriage():
         assert 'no tool on the carriage' in raises(lambda: p.run(name))
     assert p.toolhead.moves == [] and 'UNDOCK' not in p.gcode.scripts
 
-def test_fsr_bltouch_z_puts_away_a_tool_not_saved_as_carried():
+def test_fsr_probe_z_puts_away_a_tool_not_saved_as_carried():
     # Over the array the BLTouch puts the carriage in the lane of holder 41: a pen
     # on it that the variables missed (DOCK_RESET) would run into the holders.
     ext, printer, *_ = make_with_holder(low=(15, 13, 12, 11), carried=0, key_open=False)   # 42 on, not saved
     p = Plotter(ext, printer)
 
     class Fsr:
-        def bltouch_z(self, cell):
-            assert not p.svv['currently_docked_tool'], 'BLTouch probing with a tool on'
+        def probe_z(self, cell):
+            assert not p.svv['currently_docked_tool'], 'probing with a tool on'
             return 4.2
 
     assert p.ext._fsr_bed_z(FakeGcmd(p.gcode, {}), Fsr(), (1, 1, 3)) == 4.2

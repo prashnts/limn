@@ -5,6 +5,7 @@ import os
 import re
 
 import ast
+import types
 
 from fakes import FakeReactor, FakeBus, FakeMCP23017, FakePN532, run_tests
 import limn
@@ -303,6 +304,45 @@ def test_dock_lines_reach_the_samples():
     assert ext.bed == 'BED_5'
     assert ext.get_status(0)['bed'] == 'BED_5'
 
+
+class FakeOffsetsProbe:
+    '''Klipper's probe as bed_mesh sees it: offsets read from probe_offsets on every call.'''
+
+    def __init__(self, x, y, z):
+        self.probe_offsets = types.SimpleNamespace(x_offset=x, y_offset=y, z_offset=z)
+
+    def get_offsets(self, gcmd=None):
+        o = self.probe_offsets
+        return o.x_offset, o.y_offset, o.z_offset
+
+
+def test_probe_tip_swaps_the_offsets_with_a_load_cell_head():
+    printer = FakePrinter()
+    config = FakeConfig(printer)
+    config.values.update(probe_pen='True')
+    ext = limn.load_config(config)
+    printer.objects['probe'] = probe = FakeOffsetsProbe(-12.0, 8.5, 2.1)     # the pointer
+    ext._find_probe_tips()
+    gcode = printer.objects['gcode']
+    gcode.run('LRT_PROBE_TIP', TIP='pen')
+    assert probe.get_offsets() == (0.0, 0.0, 0.0) and ext.probe_tip == 'pen'
+    gcode.run('LRT_PROBE_TIP')
+    assert gcode.said[-1] == '[LRT] probe tip: pen, offsets 0, 0, 0'
+    ext._set_probe_tip('probe')         # what a routine or a mesh does first
+    assert probe.get_offsets() == (-12.0, 8.5, 2.1)
+
+
+def test_a_bltouch_has_no_pen_tip():
+    ext, printer = make()
+    printer.objects['probe'] = probe = FakeOffsetsProbe(-34.34, 25.0, 0.8)
+    ext._find_probe_tips()
+    try:
+        printer.objects['gcode'].run('LRT_PROBE_TIP', TIP='pen')
+    except GcodeError as e:
+        assert 'probe_pen' in str(e)
+    else:
+        raise AssertionError('a BLTouch probed with the pen tip')
+    assert probe.get_offsets() == (-34.34, 25.0, 0.8)
 
 def test_moves_reach_klipper_as_plain_floats():
     # A numpy float in the toolhead's position breaks Klipper's status JSON (webhooks).

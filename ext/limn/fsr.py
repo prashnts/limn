@@ -198,7 +198,7 @@ class Fsr:
         self.surface = None         # the array's bed mesh profile, see follow()
         self.depth = {}             # hop -> how far past contact this tool's taps press, see press_depth()
         self.press_cap = None       # mm the taps press at most past contact, None: cfg['press'] (ext/limn _fsr_hooks)
-        self.ref_above = None       # the reference's contact over the BLTouch z (probe_tool): locate's reach
+        self.ref_above = None       # the reference's contact over the probe's z (probe_tool): locate's reach
         self.dz_trim = cfg.get('dz_trim', 0.0)  # mm off every dz written to a tag (DZ_TRIM=), see calibrate_reference
         self.dz_trim_given = None   # DZ_TRIM= on this command: a pen's own; without, the reference's (probe_tool)
         self.rng = random.Random()  # which borders a measurement takes (pick_edges)
@@ -448,7 +448,7 @@ class Fsr:
 
     # Z
     def window(self, bed_z, prior=None):
-        '''(floor, top) of the z search: tool_z over the BLTouch z, or, with the
+        '''(floor, top) of the z search: tool_z over the probe's z, or, with the
         contact z expected (prior['z']), `prior_margin` below it, never lower.'''
         low, high = self.cfg['tool_z']
         floor, top = bed_z + low, bed_z + high + 1.0
@@ -462,7 +462,7 @@ class Fsr:
         median of `repeats`, sigma half their spread (0.01 at least), `off_cell` more when
         another cell answered first: the tip touched all the same, only that cell's gain
         differs (a few hundredths in where it crosses `respond`, the ladders of 2026-10-07).
-        bed_z: BLTouch z at that cell; the search stays within tool_z of it.
+        bed_z: probe z at that cell; the search stays within tool_z of it.
         shift: where the tip sits off the toolhead, as far as we know (locate).
         top: start there instead of above the window. prior: see window().'''
         cfg = self.cfg
@@ -909,7 +909,7 @@ class Fsr:
 
     # The sheet, cell by cell (LRT_FSR_SURVEY): after a swap, what the config can't know
     def survey(self, hop, bed_z, depth=0.08, step=0.02, rest_s=2.0):
-        # bed_z: {cell: BLTouch z} for z_cells(), as for measure()
+        # bed_z: {cell: probe z} for z_cells(), as for measure()
         '''Every cell of the array (but its dead rows) pressed by the carried tool, a felt
         tip: -> {'rest': {cell: median at rest}, 'cells': {cell: {...}}, 'shift': tip}.
         At rest first, untouched. Then where the tip is (locate), and over each cell's
@@ -1166,15 +1166,15 @@ class Fsr:
         return tuple(picked)
 
     def z_cells(self):
-        '''Cells that need a BLTouch z: the z cell and the first cell of each edge.'''
+        '''Cells that need a probe z: the z cell and the first cell of each edge.'''
         cells = [tuple(self.cfg['z_cell'])]
         for hop, cell_a, _ in self.cfg['x_edges'] + self.cfg['y_edges']:
             if (hop, *cell_a) not in cells:
                 cells.append((hop, *cell_a))
         return cells
 
-    def bltouch_z(self, cell):
-        '''BLTouch z at the centre of a cell, the probe moved over it.'''
+    def probe_z(self, cell):
+        '''Probe z at the centre of a cell (the carriage empty), the probe moved over it.'''
         hop, row, col = cell
         x, y = self.array(hop).center(row, col)
         x_offset, y_offset, _ = self.machine.probe_offsets()
@@ -1188,7 +1188,7 @@ class Fsr:
     def measure(self, bed_z, prior=None, edges=None):
         '''The docked tool: the X and Y edges, and contact z on the z cell -> {'x', 'y', 'z',
         'gaps', 'tip', 'sigma': {'x', 'y', 'z'}}, sigma how sure each is (mm).
-        bed_z: {cell: BLTouch z} for z_cells(). prior: what is known of the
+        bed_z: {cell: probe z} for z_cells(). prior: what is known of the
         tool already, {'tip': (x, y), 'z': contact z}, see locate() and window().
         locate() gives the tip to half a cell and where it touched; the edges are swept from
         there (z along the sheet's mesh), and each puts the tip exactly across its border;
@@ -1265,7 +1265,7 @@ class Fsr:
             z_top, _ = over(z_hop, (z_row, z_col))
             z, sigma_z = self.contact_z(z_hop, z_row, z_col, bed_z[tuple(cfg['z_cell'])], found[z_hop]['shift'],
                                         z_top + cfg['back_off'], prior)
-            # Contact over the BLTouch on every cell it probed, not the z cell alone: a tilted pen or
+            # Contact over the probe on every cell it probed, not the z cell alone: a tilted pen or
             # one patch of the sheet shows as their spread. A cell that doesn't answer is left out.
             above = {tuple(cfg['z_cell']): (z - bed_z[tuple(cfg['z_cell'])], sigma_z)}
             for cell in bed_z:
@@ -1294,11 +1294,11 @@ class Fsr:
         z_above = float(np.median(v))
         sigma_z = float(np.sqrt((np.mean([s ** 2 for _, s in above.values()])
                                  + (np.var(v, ddof=1) if len(v) > 1 else 0.0)) / len(v)))
-        self.machine.say(f"[LRT] contact over the BLTouch: {z_above:.3f} ±{sigma_z:.3f}, cell by cell "
+        self.machine.say(f"[LRT] contact over the probe: {z_above:.3f} ±{sigma_z:.3f}, cell by cell "
                          f"{ {c[1:]: round(d, 3) for c, (d, _) in above.items()} }")
         return {
             'z': z,
-            'above': z_above,           # contact over the BLTouch z, the median of the cells': what dz is from
+            'above': z_above,           # contact over the probe's z, the median of the cells': what dz is from
             'x': float(np.mean(points['x'])),
             'y': float(np.mean(points['y'])),
             'gaps': gaps,
@@ -1354,8 +1354,8 @@ class Fsr:
         return self.calibrate_reference(bed_z)
 
     def probe_bed_z(self):
-        '''BLTouch z of the z_cells(), no tool on the carriage -> {cell: z}.'''
-        bed_z = {cell: self.bltouch_z(cell) for cell in self.z_cells()}
+        '''Probe z of the z_cells(), no tool on the carriage -> {cell: z}.'''
+        bed_z = {cell: self.probe_z(cell) for cell in self.z_cells()}
         self.machine.gcode_run("_BUZZ_DOOP")
         return bed_z
 
@@ -1365,7 +1365,7 @@ class Fsr:
 
     def calibrate_reference(self, bed_z):
         '''The reference tool on the carriage, bed_z just probed -> profile. Its tag's dz is the
-        contact over the BLTouch z less `dz_trim`: contact is where the sheet starts to rise, and
+        contact over the probe's z less `dz_trim`: contact is where the sheet starts to rise, and
         a pen put down at Z1 there only just touched the paper (nothing drawn, 2026-10-09). The
         trim takes every tag's dz down alike, the reference's and the pens' (probe_tool): each
         pen sits that much lower, all of them still the same against each other.'''
@@ -1374,7 +1374,7 @@ class Fsr:
         ref = self.measure(bed_z, edges=self.pick_edges(hop, n[0]) if n else None)
         contact = ref['above']
         tool_z = round(contact - self.dz_trim, 3)
-        self.machine.say(f"[LRT] the reference touches {contact:.3f} over the BLTouch z, dz={tool_z:.3f} "
+        self.machine.say(f"[LRT] the reference touches {contact:.3f} over the probe's z, dz={tool_z:.3f} "
                          f"with the trim of {self.dz_trim:.2f}")
         if max(ref['sigma'].values()) > self.cfg.get('max_sigma', 0.15):
             self.machine.say(f"[LRT] the reference is unsure: ±{ref['sigma']}; every pen measured against it "

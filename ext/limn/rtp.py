@@ -4,7 +4,7 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
 # Calibration, with the reference tool (T4):
-#   1. BLTouch z over a grid on the panel (ref_z_panel). The bed meshes are
+#   1. Probe z over a grid on the panel (ref_z_panel). The bed meshes are
 #      LRT_MESH_CALIBRATE's, taken just before.
 #   2. Three touches -> raw panel to plotter transform (Atmel AVR341).
 #   3. The reference tool probes the same grid: where the panel sees it at
@@ -33,7 +33,7 @@ class Rtp:
 
     def probe_at(self, coord):
         '''Probes down at `coord` (x, y, park z). The probe endstop is the
-        BLTouch or the panel's touch pulse, whichever comes first.
+        probe or the panel's touch pulse, whichever comes first.
         -> (probe result, N x 2 raw panel readings in plotter axis order)'''
         self.dock.send('arm(rtp)')
         self.machine.move(*coord)
@@ -48,7 +48,7 @@ class Rtp:
         return result, np.array(raw, dtype=float).reshape(-1, 2)
 
     def probe_mesh(self, coords):
-        '''BLTouch z at each point, the probe moved over the point.'''
+        '''Probe z at each point, the probe moved over the point.'''
         x_offset, y_offset, z_offset = self.machine.probe_offsets()
         offset = np.array([x_offset, y_offset, -z_offset])
         data = []
@@ -119,7 +119,7 @@ class Rtp:
         return self.calibrate_reference(ref_z_panel)
 
     def probe_bed_z(self):
-        '''BLTouch z over the reference grid, no tool on the carriage -> ref_z_panel.'''
+        '''Probe z over the reference grid, no tool on the carriage -> ref_z_panel.'''
         ref_z_panel = self.probe_mesh(self.grid())
         self.machine.gcode_run("_BUZZ_DOOP")
         self.machine.say("[LRT] Z mesh collected")

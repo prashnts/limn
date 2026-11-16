@@ -62,11 +62,11 @@ def stale_meshes(record, key, profiles, names):
     return why
 
 
-MOVE_Z_MARGIN = 3.0     # mm the BLTouch pin deploys over the bed's highest point (the user's, 2026-10-14)
+MOVE_Z_MARGIN = 3.0     # mm over the bed's highest point: the BLTouch pin deploys (the user's, 2026-10-14); [limn] probe_margin
 
 
 def mesh_move_z(top, z_offset, default, margin=MOVE_Z_MARGIN):
-    '''Travel z of BED_MESH_CALIBRATE: `margin` over where the BLTouch triggered at the
+    '''Travel z of BED_MESH_CALIBRATE: `margin` over where the probe triggered at the
     highest point of the last mesh of this bed and profile (`top`, bed_mesh's z: the
     trigger less z_offset). Never over `default` (horizontal_move_z), and it with no
     mesh to go by. Each probe comes down and goes back up to it: 5.5 cost ~2.4s a

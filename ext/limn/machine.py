@@ -41,7 +41,7 @@ class Machine:
         self.toolhead.wait_moves()
 
     def probe(self):
-        '''One BLTouch probe here -> Klipper's probe result (test_x, test_y, test_z, ..).'''
+        '''One probe here -> Klipper's probe result (test_x, test_y, test_z, ..).'''
         session = self.probe_obj.start_probe_session(self.gcmd)
         try:
             session.run_probe(self.gcmd)

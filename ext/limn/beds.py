@@ -19,7 +19,7 @@ NO_BED_MESHES = [{'profile': 'default'}]
 # and the tag reader, and are only drawn with offsets like these on the tag.
 MARKS_MAX_X = 110
 TOOL_MAX_DXY = 5            # mm, |dx| and |dy|
-TOOL_DZ = (-0.5, 3.0)       # over the BLTouch z, the reference tool is ~1.0
+TOOL_DZ = (-0.5, 3.0)       # over the probe's z, the reference tool is ~1.0
 
 BEDS = {
     # Resistive touch panel.
@@ -33,7 +33,7 @@ BEDS = {
         'marks': {'nx': 6, 'ny': 3, 'xrange': (20, 100), 'yrange': (120, 150), 'arm': 4},
         'rtp': {
             'z_park': PANEL_ZHOME,
-            # Reference grid, probed with the BLTouch and with the reference tool.
+            # Reference grid, probed with the probe (the carriage empty) and with the reference tool.
             'grid': {'nx': 4, 'ny': 3, 'xrange': (30, 90), 'yrange': (42, 65)},
             'paper_grid': {'nx': 4, 'ny': 4, 'xrange': (30, 90), 'yrange': (110, 160), 'z_park': PAPER_ZHOME},
             # Three points for the raw -> plotter transform (Atmel AVR341).
@@ -127,7 +127,7 @@ BEDS = {
             # tap counts half, and the two disagreeing shows in the sigma.
             'x_edges': [(1, (1, 6), (2, 6)), (1, (2, 5), (3, 5))],
             'y_edges': [(1, (1, 6), (1, 7)), (1, (1, 3), (1, 4))],
-            # Where a tool can touch, over the BLTouch z (like DZ on the tool
+            # Where a tool can touch, over the probe's z (like DZ on the tool
             # tags; the reference tool is ~1.0). The jog starts above the top
             # and never goes below the bottom.
             'tool_z': (-0.5, 3.0),

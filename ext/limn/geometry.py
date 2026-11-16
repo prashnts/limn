@@ -191,7 +191,7 @@ def spread(xy):
     return float(np.mean(np.std(xy, axis=0)))
 
 def rtp_reference_z(ref_samples, ref_z_panel):
-    '''Reference tool z: its touch z over the BLTouch z, median of the grid.'''
+    '''Reference tool z: its touch z over the probe's z, median of the grid.'''
     diff = np.array(ref_samples, dtype=float) - np.array(ref_z_panel, dtype=float)
     return float(np.round(np.median(diff, axis=0), 3)[TZ])
 
@@ -199,7 +199,7 @@ def rtp_tool_offsets(samples, ref_samples, ref_z_panel):
     '''A tool against the reference grid -> (dx, dy, dz).
     XY: where the panel saw this tool vs the reference tool at the same
     commanded points, negated so the offset moves the tool onto the reference.
-    Z: the tool's touch z over the BLTouch z.'''
+    Z: the tool's touch z over the probe's z.'''
     samples = np.array(samples, dtype=float)
     xy = np.round(np.median(samples - np.array(ref_samples, dtype=float), axis=0), 3) * -1
     z = np.round(np.median(samples - np.array(ref_z_panel, dtype=float), axis=0), 3)
