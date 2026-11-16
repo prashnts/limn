@@ -22,7 +22,12 @@ class FakeConfig:
         self.printer = printer
         text = open(PRINTER_CFG).read()
         section = text[text.index('#*# [limn]'):]
+        end = section.find('#*# [', 1)
+        if end > 0:
+            section = section[:end]         # the [limn] section only
         self.values = dict(re.findall(r'#\*# (\w+) = (.*)', section))
+        # The tests start from an RTP calibration: the FSR one the plotter saved since is theirs to make
+        self.values.pop('fsr_ref', None)
         self.values['serial'] = '/dev/null'
 
     def get_name(self):
