@@ -858,6 +858,52 @@ def test_a_carried_tool_stays_high_outside_the_bed():
     kin.check_move(FakeMove(60.0, 176.5, 2.0, 0.0))     # opened: nothing on
 
 
+def test_the_pointer_stays_high_outside_its_area():
+    printer = FakePrinter()
+    config = FakeConfig(printer)
+    config.values.update(pointer='-29.903, 0, 3.15', pointer_low_area='-30, 30, 120, 160')
+    ext = limn.load_config(config)
+    ext._guard_moves()
+    kin = printer.objects['toolhead'].kin
+    for ok in ((89.9, 100.0, -3.0, 0.0), (144.65, 48.5, 0.0, 0.0), (175.0, 176.5, 7.4, 0.0)):
+        kin.check_move(FakeMove(*ok))                    # paper, FSR, a dock height
+    for low in ((160.0, 100.0, 1.0, 0.0), (60.0, 176.5, 2.0, 0.0)):
+        try:
+            kin.check_move(FakeMove(*low))
+            assert False, 'the pointer low outside its area'
+        except GcodeError as e:
+            assert 'pointer' in str(e)
+
+
+def test_the_first_touch_after_a_descent_is_dropped():
+    ext, printer = make()
+    pos, said = [0.0, 0.0, 8.0, 0.0], []
+
+    class Head:
+        def get_position(self):
+            return list(pos)
+
+        def manual_move(self, p, speed):
+            pos[2] = p[2]
+
+    class Gcmd:
+        def respond_info(self, msg):
+            said.append(msg)
+
+    touches = iter([2.0, -1.24, -1.23])         # 2026-11-16 from Z8: in the air at 2.0, then the paper
+
+    def touch(gcmd):
+        pos[2] = next(touches)
+        return pos[2]
+    probe = types.SimpleNamespace(probe_session=types.SimpleNamespace(_probe=touch),
+                                  get_probe_params=lambda g: {'sample_retract_dist': 0.5, 'lift_speed': 5})
+    printer.objects['toolhead'] = Head()
+    ext._wrap_probe(probe)
+    assert probe.probe_session._probe(Gcmd()) == -1.24 and len(said) == 1
+    pos[2] += 0.5                               # a sample's retract: kept
+    assert probe.probe_session._probe(Gcmd()) == -1.23 and len(said) == 1
+
+
 def test_a_crash_force_shuts_down_with_a_tool_on():
     ext, printer = make()
     downs = []

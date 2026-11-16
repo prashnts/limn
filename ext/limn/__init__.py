@@ -200,6 +200,12 @@ class Limn:
         area = [float(v) for v in config.get('carried_low_area', '0, 30, 120, 160').split(',')]
         self.low_area = tuple(area) if len(area) == 4 else None
         self.safe_z = float(config.get('carried_safe_z', 6.0))
+        # The toolhead pointer, always on: x, y from the pen, mm its tip sits above a pen's tip. Outside
+        # pointer_low_area (where its tip is) the head keeps Z >= carried_safe_z - that lift
+        ptr = [float(v) for v in config.get('pointer', '').split(',') if v.strip()]
+        self.pointer = tuple(ptr) if len(ptr) == 3 else None
+        area = [float(v) for v in config.get('pointer_low_area', '-30, 30, 120, 160').split(',')]
+        self.pointer_area = tuple(area) if len(area) == 4 else None
         # More than crash_g on the head while a tool may be on, outside a tool change: shut down
         # (drawing <= ~40 g, a probe <= ~20 g, docking up to ~140 g; a pen 1 mm into the bed: 200+)
         self.crash_g = float(config.get('crash_g', 150.0))
@@ -208,6 +214,11 @@ class Limn:
         # head load cell), LRT_PROBE_TIP TIP=pen probes with the pen's tip (offsets 0)
         self.probe_margin = float(config.get('probe_margin', MOVE_Z_MARGIN))
         self.probe_pen = str(config.get('probe_pen', 'false')).strip().lower() in ('1', 'true', 'yes')
+        # The first touch after a descent over probe_drop_above mm is dropped: the head's flex drifts
+        # with Z, LIT re-zeroes only standing still (2026-11-16: from Z7-8 it fired in the air 5.4 mm down)
+        self.probe_drop_first = str(config.get('probe_drop_first', 'true')).strip().lower() in ('1', 'true', 'yes')
+        self.probe_drop_above = float(config.get('probe_drop_above', 1.0))
+        self._last_touch_z = None
         self._probe_tips = {}       # {tip: (x, y, z) offsets}, klippy:connect
         self.probe_tip = None
         self._dock_busy = False
@@ -481,6 +492,29 @@ class Limn:
         if self.probe_pen:
             self._probe_tips['pen'] = (0.0, 0.0, 0.0)
         self.probe_tip = 'probe'
+        self._wrap_probe(probe)
+
+    def _wrap_probe(self, probe):
+        '''probe_drop_first: one extra touch, dropped, when the probe comes down from higher than
+        probe_drop_above over the last touch (or the first ever); re-touches after a retract count.'''
+        session = getattr(probe, 'probe_session', None)
+        if not self.probe_drop_first or session is None or not hasattr(session, '_probe'):
+            return
+        touch = session._probe
+        toolhead = self.printer.lookup_object('toolhead')
+
+        def _probe(gcmd):
+            z0 = toolhead.get_position()[2]
+            if self._last_touch_z is None or z0 - self._last_touch_z > self.probe_drop_above:
+                touch(gcmd)
+                params = probe.get_probe_params(gcmd)
+                toolhead.manual_move([None, None, toolhead.get_position()[2] + params['sample_retract_dist']],
+                                     params['lift_speed'])
+                gcmd.respond_info(f"[LRT] first touch dropped (from Z{z0:.2f})")
+            epos = touch(gcmd)
+            self._last_touch_z = toolhead.get_position()[2]
+            return epos
+        session._probe = _probe
 
     def _set_probe_tip(self, tip):
         '''Klipper's probe offsets to `tip`'s: bed_mesh and the probe read them on every probe.'''
@@ -2206,6 +2240,10 @@ class Limn:
                                       f"{self.manual_x_max:g} (DOCK_CLEAR once it is off)")
             # the end only: a move starts where the last one ended (checked then), or where homing
             # pretends it does (G28 Z starts from ~Z-8.5: refused it, 2026-11-15)
+            low = self._pointer_low(move.end_pos)
+            if low is not None:
+                raise move.move_error(f"The pointer's tip at X{low[0]:.1f} Y{low[1]:.1f} is outside pointer_low_area: "
+                                      f"Z{low[2]:.2f} too low, Z{self.safe_z - self.pointer[2]:g} or higher there")
             low = self._low_outside(move.end_pos)
             if low is not None:
                 raise move.move_error(f"A tool may be on (carried, or the key locked): Z {low[2]:.2f} at X{low[0]:.1f} Y{low[1]:.1f}, outside the "
@@ -2218,7 +2256,7 @@ class Limn:
         down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
         if not self.crash_g or self._crashed or self._dock_busy or grams < self.crash_g:
             return
-        if not (self._carried() or self._key_locked()):
+        if not (self.pointer or self._carried() or self._key_locked()):
             return
         self._crashed = True
         self.printer.invoke_shutdown(f"LIT: {grams:.0f} g on the head with a tool on (crash_g {self.crash_g:g}): "
@@ -2229,6 +2267,16 @@ class Limn:
         (TOOL_PICK, the bare motion of DOCK, doesn't set currently_docked_tool).'''
         k = self.printer.lookup_object('gcode_macro _K_STATE', None)
         return getattr(k, 'variables', {}).get('unlocks') == 0
+
+    def _pointer_low(self, p):
+        '''The pointer's tip (x, y, head z) when the head is too low for it outside pointer_low_area.'''
+        if self.pointer is None or self.pointer_area is None:
+            return None
+        x, y = p[0] + self.pointer[0], p[1] + self.pointer[1]
+        x0, y0, x1, y1 = self.pointer_area
+        if p[2] + self.pointer[2] < self.safe_z and not (x0 <= x <= x1 and y0 <= y <= y1):
+            return (x, y, p[2])
+        return None
 
     def _low_outside(self, *points):
         '''The first point below safe_z outside low_area while a tool may be on, else None.'''
