@@ -30,6 +30,8 @@ class Settings:
     clamp: float = 0.3          # never draws deeper than mesh - clamp (higher is always followed)
     reject: float = 0.1         # a touch this far off the model (or on unknown ground) is touched again
     agree: float = 0.05         # two touches this close agree
+    anchor_from: float = 1.5     # a run's first touch starts this far over the mesh: any pen length
+    verify_unknown: bool = False  # a second touch on unknown ground
     samples: int = 1            # touches per scout point, the last one counts (2: to see the first's bias)
     seg: float = 2.0            # mm, strokes split so the correction follows
     safe_z: float = 6.0         # over the mesh, first and last (the move guard's carried_safe_z)
@@ -127,7 +129,7 @@ def scout_points(stroke, model, spacing):
     start (always touched: the pen-down). Points with a touch within spacing / 2 are known ground.'''
     pts = [tuple(p) for p in stroke]
     length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
-    n = math.ceil(length / spacing - 0.25)      # a last bit under spacing / 4: the end is near enough
+    n = math.ceil(length / spacing - 0.5)       # strokes under spacing / 2: the start is enough
     marks = along(pts, [length * k / n for k in range(1, n + 1)]) if n > 0 and len(pts) > 1 else []
     keep = [pts[0]] + [p for p in marks if model.predict(*p)[1] > spacing / 2]
     return keep[::-1]
@@ -144,6 +146,7 @@ class Live:
         self.log = log
         self.touches = 0
         self.high = 0.0         # the highest touch over the mesh: long travels clear it
+        self.anchor = None      # the run's first touch over the mesh: this pen's length
         self.z = None           # gcode z now (None: unknown, go to safe_z first)
 
     def note(self, **kw):
@@ -153,7 +156,7 @@ class Live:
 
     def r(self, x, y):
         '''The surface over the mesh at x, y; under it by `clamp` at most (fail safe: the pen floats).'''
-        return max(-self.s.clamp, self.model.predict(x, y)[0])
+        return max((self.anchor or 0.0) - self.s.clamp, self.model.predict(x, y)[0])
 
     def gz(self, x, y, r):
         '''gcode z putting the pen tip at mesh + r: Klipper adds the mesh and the gcode offset.'''
@@ -171,7 +174,10 @@ class Live:
     def touch(self, x, y, near):
         '''One PROBE from `near` (expected surface over the mesh) + approach.'''
         pred = self.r(x, y)
-        start = self.gz(x, y, max(near, -self.s.clamp) + self.s.approach)
+        if self.anchor is None:
+            start = self.gz(x, y, self.s.anchor_from)
+        else:
+            start = self.gz(x, y, max(near, self.anchor - self.s.clamp) + self.s.approach)
         self.p.run(f'G1 Z{start:.3f} F{self.s.feed_z:.0f}')
         raw = self.p.probe()
         self.touches += 1
@@ -180,6 +186,8 @@ class Live:
                   mesh=round(self.mesh.z(x, y), 4), r=round(r, 4), pred=round(pred, 4))
         self.z = self.gz(x, y, r)
         self.high = max(self.high, r)
+        if self.anchor is None:
+            self.anchor = self.high = r
         return r
 
     def scout(self, x, y):
@@ -191,7 +199,8 @@ class Live:
                 self.lift(x, y, rs[-1] + self.s.approach)
             rs.append(self.touch(x, y, rs[-1] if rs else pred))
         r = rs[-1]
-        if near >= 2 * self.s.spacing or abs(r - pred) > self.s.reject:
+        if (self.s.verify_unknown and near >= 2 * self.s.spacing) or (
+                near < 2 * self.s.spacing and abs(r - pred) > self.s.reject):
             self.lift(x, y, r + self.s.approach)
             r2 = self.touch(x, y, r)
             if abs(r2 - r) > self.s.agree:
@@ -218,6 +227,8 @@ class Live:
                 self.z = s.safe_z
             if i == 0 or math.dist(targets[i - 1], (x, y)) > 2 * s.spacing:
                 up = max(up, self.high + s.hop + 0.2)      # long travels: over the highest touch
+            if self.anchor is None:
+                up = max(up, s.anchor_from)
             self.go(x, y, self.gz(x, y, up))
             self.scout(x, y)
         lines, zs = [], []
@@ -338,6 +349,14 @@ def mix():
     return [spiral, wave] + dashes
 
 
+def place(strokes, at=None, scale=1.0):
+    '''Scaled about the drawing's lower-left corner, moved to `at`.'''
+    x0 = min(p[0] for st_ in strokes for p in st_)
+    y0 = min(p[1] for st_ in strokes for p in st_)
+    ax, ay = at or (x0, y0)
+    return [[(ax + (x - x0) * scale, ay + (y - y0) * scale) for x, y in st_] for st_ in strokes]
+
+
 DRAWINGS = {
     'mix': mix,
     'a': big_a,
@@ -353,13 +372,16 @@ def main():
     ap.add_argument('--moon', default='https://limn.nb.malow.im')
     ap.add_argument('--dry', action='store_true', help='print the G-code, no moves')
     ap.add_argument('--out', default='notebooks/live-20261116')
+    ap.add_argument('--at', type=lambda v: tuple(map(float, v.split(','))), help='X,Y of the drawing\'s corner')
+    ap.add_argument('--scale', type=float, default=1.0)
     for k, v in asdict(Settings()).items():
         ap.add_argument(f'--{k.replace("_", "-")}', type=type(v), default=v)
     a = ap.parse_args()
     s = Settings(**{k: getattr(a, k) for k in asdict(Settings())})
     moon = Moonraker(a.moon)
+    strokes = place(DRAWINGS[a.drawing](), a.at, a.scale)
     if a.dry:
-        Live(DryRun(moon), s).run(DRAWINGS[a.drawing]())
+        Live(DryRun(moon), s).run(strokes)
         return
     print('mesh profile:', moon.check())
     out = Path(a.out)
@@ -369,7 +391,7 @@ def main():
         moon.run(f'LIT_LOG START=1 NAME=live-{name}')
         try:
             live = Live(moon, s, log)
-            live.run(DRAWINGS[a.drawing]())
+            live.run(strokes)
             print(f'{live.touches} touches, log {out / name}.jsonl')
         finally:
             moon.run('LIT_LOG START=0')

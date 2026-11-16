@@ -76,6 +76,7 @@ def test_bump_under_a_leg():
 def test_noise_and_first_touch_bias():
     one, _ = run(bowl, noise=0.007, first_bias=0.07)
     two, _ = run(bowl, s=Settings(samples=2), noise=0.007, first_bias=0.07)
+    # one touch a point (the default): the anchor's bias stays local
     assert one.press_error() > 0.06         # the first touch's bias goes straight into the press
     assert two.press_error() < 0.04
 
@@ -94,19 +95,27 @@ def test_missed_trigger_stops_with_the_pen_up():
 
 
 def test_surface_far_up_stops_before_drawing():
-    # paper 1 mm over the mesh: the fast approach lands in it, PROBE refuses
-    sim = Sim(lambda x, y: bowl(x, y) + 1.0, grid_mesh(bowl))
+    # paper 1.6 over the mesh: the anchor touch starts in it, PROBE refuses
+    sim = Sim(lambda x, y: bowl(x, y) + 1.6, grid_mesh(bowl))
     with pytest.raises(PlotError, match='prior to movement'):
         Live(sim, Settings()).run(big_a())
     assert not sim.drawn
 
 
+def test_another_pen_length_is_anchored():
+    for d in (0.9, -0.8):       # a pen shorter / longer than the mesh's
+        sim, _ = run(lambda x, y, d=d: bowl(x, y) + d, mesh_of=bowl)
+        assert sim.press_error() < 0.02, d
+
+
 def test_never_deeper_than_the_clamp():
-    # paper 0.6 under the mesh: draws 0.3 under it at most (the pen floats, no ink, no crash)
-    s = Settings()
-    sim, _ = run(lambda x, y: bowl(x, y) - 0.6, mesh_of=bowl, s=s)
-    assert sim.lowest >= -s.clamp - s.press - 1e-6
-    assert max(d for *_, d in sim.drawn) < 0
+    # the paper sinks 0.6 after the anchor: draws 0.3 under the anchor at most (the pen floats, no crash)
+    s, box = Settings(), {}
+    sim = Sim(lambda x, y: bowl(x, y) - (0.6 if box['sim'].probes > 1 else 0), grid_mesh(bowl), s)
+    box['sim'] = sim
+    live = Live(sim, s)
+    live.run(big_a())
+    assert sim.lowest >= live.anchor - s.clamp - s.press - 1e-3     # G-code has 3 decimals
 
 
 def test_higher_paper_is_followed():
