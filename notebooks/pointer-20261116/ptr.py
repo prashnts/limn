@@ -5,7 +5,7 @@ sys.path.insert(0, str(__import__('pathlib').Path(__file__).parents[1] / 'pen-pr
 from zlit import gc
 from speed import guarded
 
-DX = -29.903
+DX = -32.403   # 2026-11-16 pm: refitted pointer (was -29.903)
 OUT = open(str(__import__('pathlib').Path(__file__).parent / f'ptr-{time.strftime("%Y%m%d-%H%M%S")}.jsonl'), 'w')
 
 
