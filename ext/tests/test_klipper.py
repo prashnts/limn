@@ -752,7 +752,7 @@ def test_listening_only_after_a_hand_when_idle_is_off():
 
 def test_listening_pace():
     ext, printer, mcp, gcode, svv, leds = make_with_leds(low=(15, 14, 13, 12, 11))
-    assert ext._scan_gate() == 2.0
+    assert ext._scan_gate() == 1.0                     # idle: every second (2026-11-17, was 2)
     printer.objects['print_stats'] = type('PS', (), {'get_status': lambda self, t: {'state': 'printing'}})()
     assert ext._scan_gate() == 5.0
     ext._wake(printer.reactor.t)
