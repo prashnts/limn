@@ -28,6 +28,7 @@ feed = 2500
 press = 0.1
 press_max = 0.25
 dry = 10
+tip = 0.5                   # needle radius, touch strip (user 2026-11-17: ~1 mm across)
 colors = { black = "#1b1b1b", blue = "#1f4aa8", red = "#c8102e", green = "#1e7b45", purple = "#6a2c8f", brown = "#6b4226", orange = "#e8651a", sepia = "#704214" }
 
 [mic-005]
@@ -38,6 +39,7 @@ feed = 2000
 press = 0.1
 press_max = 0.25
 dry = 10
+tip = 0.5                   # needle radius, touch strip (user 2026-11-17: ~1 mm across)
 colors = { black = "#1b1b1b", blue = "#1f4aa8", red = "#c8102e", green = "#1e7b45", purple = "#6a2c8f", brown = "#6b4226" }
 
 [mic-03]

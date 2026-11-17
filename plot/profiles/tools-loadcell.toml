@@ -2,19 +2,19 @@ plugins = []
 
 [T0]
 kind = "pen"
-name = "Micron 01 red (T41)"
-pen = "mic-01"
-color = "#c8102e"
-width = 0.25
+name = "Micron 005 black (T41)"     # 2026-11-17 eve: black here, red in 42
+pen = "mic-005"
+color = "#1b1b1b"
+width = 0.2
 feed = 1500
-press = 0.08            # as the 11-17 Micron 005 live run
+press = 0.08
 press_max = 0.15
 
 [T1]
 kind = "pen"
-name = "Micron 01 green (T42)"
+name = "Micron 01 red (T42)"
 pen = "mic-01"
-color = "#1e7b45"
+color = "#c8102e"
 width = 0.25
 feed = 1500             # as the live runs on 2026-11-16/17
 press = 0.08            # the 11-16 live Micron runs
@@ -39,7 +39,7 @@ press_max = 0.3
 
 [T2]
 kind = "pen"
-name = "Micron 005 black (T43)"
+name = "empty (T43)"     # 2026-11-17 eve: its black moved to 41
 pen = "mic-005"
 color = "#1b1b1b"
 width = 0.2
