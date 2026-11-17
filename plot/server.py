@@ -601,7 +601,8 @@ def create_app(data=None):
     @app.patch('/api/job')
     def patch_job(body: dict = Body(...)):
         '''{machine_overrides: {key: value|null}, tool_overrides: {tool: {key: value|null}},
-        draw: {key: value|null} (every tool, tools.DRAW), tool_order, pens: {T5: plan pen|null}}'''
+        draw: {key: value|null} (every tool, tools.DRAW), tool_order, pens: {T5: plan pen|null},
+        machine / tools: a profile's name (plot/profiles, e.g. limn-loadcell / tools-loadcell)}'''
         with ws.lock:
             job = ws.job
             plan = dict(job.pens)
@@ -632,6 +633,9 @@ def create_app(data=None):
                         post = post.model_copy(update={'origin': lay.origin, 'cols': lay.cols, 'rows': lay.rows})
                     elif not post.locked:
                         post = post.model_copy(update={'origin': None, 'cols': None, 'rows': None})
+            for key in ('machine', 'tools'):     # profile names only, no paths
+                if body.get(key) and not re.fullmatch(r'[\w-]+', body[key]):
+                    raise HTTPException(400, f'{key}: a profile name (plot/profiles), not {body[key]!r}')
             mo, draw = dict(job.machine_overrides), dict(job.draw)
             for cur, key in ((mo, 'machine_overrides'), (draw, 'draw')):
                 for k, v in (body.get(key) or {}).items():
@@ -648,7 +652,9 @@ def create_app(data=None):
                     else:
                         cur[k] = v
             new = job.model_copy(update={'machine_overrides': mo, 'draw': draw, 'tool_overrides': {k: v for k, v in to.items() if v},
-                                         'tool_order': body.get('tool_order', job.tool_order), 'pens': plan, 'poster': post})
+                                         'tool_order': body.get('tool_order', job.tool_order), 'pens': plan, 'poster': post,
+                                         'machine': body.get('machine') or job.machine,
+                                         'tools': body.get('tools') or job.tools})
             new._root = ws.data
             try:
                 load(new, ws.tags)
