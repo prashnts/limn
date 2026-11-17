@@ -447,6 +447,9 @@ def main():
     ap.add_argument('--squares', default='', help='measure: squares besides A, e.g. 1 (B)')
     ap.add_argument('--holes', default='', help='measure: hole indexes, e.g. 0,1')
     ap.add_argument('--tip', type=float, help='a needle tip\'s radius, mm (fineliners): rims by the drop')
+    ap.add_argument('--depth0', type=float, help='A: rims compared this deep (Settings.depth0)')
+    ap.add_argument('--window', help='A: lo,hi depths on the ramp (Settings.window); the 11-17 Stabilo (45) '
+                                     'on the A5 frame: 0.1,0.4 (its nib, then a shoulder: a cliff)')
     ap.add_argument('--out', type=Path, default=OUT)
     ap.add_argument('--moon', default='https://limn.nb.malow.im')
     ap.add_argument('--sim', action='store_true', help='on plot.xysim\'s fake strip and pen')
@@ -473,17 +476,24 @@ def main():
     with open(a.out / f'{name}.jsonl', 'w') as log:
         printer.run(f'LIT_LOG START=1 NAME=xy-{name}')
         try:
-            t = Touch(printer, strip, log=log, tip=a.tip)
+            st_ = Settings()
+            if a.depth0 is not None:
+                st_.depth0 = a.depth0
+            if a.window:
+                st_.window = tuple(float(v) for v in a.window.split(','))
+            t = Touch(printer, strip, st_, log=log, tip=a.tip)
             if a.cmd == 'survey':
                 res = survey(t)
-                strip.save(path)
+                if not a.sim:           # the sim's strip is fake: keep the real one
+                    strip.save(path)
             else:
                 res = measure(t, tool, [int(i) for i in a.holes.split(',') if i],
                               [int(k) for k in a.squares.split(',') if k])
                 pens = a.out / 'pens.json'
                 allp = json.loads(pens.read_text()) if pens.exists() else {}
                 allp[str(tool)] = res
-                pens.write_text(json.dumps(allp, indent=1) + '\n')
+                if not a.sim:
+                    pens.write_text(json.dumps(allp, indent=1) + '\n')
                 if a.ref and str(a.ref) in allp and a.ref != tool:
                     res['offsets'] = offsets(res, allp[str(a.ref)])
             log.write(json.dumps({'kind': a.cmd, **res}) + '\n')
