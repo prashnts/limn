@@ -38,6 +38,7 @@ class Lit:
         self.log_dir = os.path.expanduser(log_dir)
         self.recent = collections.deque()       # (eventtime, grams, flags)
         self.flags = 0
+        self.touches = 0            # TOUCH's rising edges: the UI sees touches shorter than its updates
         self.grams = None
         self.at = 0.0
         self.armed_reply = None
@@ -66,6 +67,7 @@ class Lit:
             return
         flags, mg = data['values'][0], data['values'][1]
         now = self.reactor.monotonic()
+        self.touches += bool(flags & TOUCH and not self.flags & TOUCH)
         self.flags, self.grams, self.at = flags, mg / 1000.0, now
         self.recent.append((now, self.grams, flags))
         while self.recent and self.recent[0][0] < now - RECENT:
@@ -269,6 +271,8 @@ class Lit:
             'grams': None if g is None else round(g, 2),
             'age': round(eventtime - self.at, 2) if self.at else None,
             'touch': bool(self.flags & TOUCH),
+            'touches': self.touches,
+            'taring': bool(self.flags & TARING),
             'armed': bool(self.flags & ARMED),
             'calibrated': bool(self.flags & CAL),
             'adc_ok': bool(self.flags & SUM_OK),

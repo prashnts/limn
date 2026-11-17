@@ -22,7 +22,7 @@
 #   ui_progress     a plot's progress up column 7: p0..p8, eighths
 #   ui_traffic_*    the tool change's phase: red approach, yellow engage,
 #                   green (blinking) leave, green done; red blinking: failed
-#   ui_tag          reading, ok, error; a tag held to the reader by hand: listening
+#   ui_tag          reading, writing, ok, error; a tag held to the reader by hand: listening
 #                   (a hand was on the holders), scanned (into a holder, quick),
 #                   taken (a holder took it), late (it didn't)
 #   ui_alert        the machine's mood, most urgent first; its colour turns
@@ -48,6 +48,7 @@
 # paper icon when the sheet is full). Turns are slow and cross-fade (leds.cfg): it only
 # blinks when something is wrong.
 CHANGE_PHASES = ('approach', 'engage', 'leave')
+BUSY_TAG = ('reading', 'writing')   # at the reader
 DONE_SHOW = 3.0         # s the green light stays after a tool change
 DRYING_TURN = 2.0       # s each drying pen's digit shows, when several are
 TAG_OK_SHOW = 3.0
@@ -70,7 +71,7 @@ class ToolLeds:
         self.phase_until = 0.0
         self.alert_at = None        # a hand was on the holders
         self.error_at = None        # a check failed, or the holders stopped answering
-        self.tag_state = None       # 'reading', 'ok', 'error'
+        self.tag_state = None       # 'reading', 'writing', 'ok', 'error'
         self.tag_tool = None        # the tool carried when the tag was read
         self.tag_until = 0.0
         self.hand_state = None      # 'listening', 'scanned', 'taken', 'late'
@@ -130,7 +131,7 @@ class ToolLeds:
             return f'drying_{max(drying.values())}'
         if phase in CHANGE_PHASES:
             return 'busy_' + phase
-        if self.tag_state == 'reading':
+        if self.tag_state in BUSY_TAG:
             return 'reading'
         if activity in WIPE:
             return 'waiting'
@@ -147,7 +148,7 @@ class ToolLeds:
         if 'missing' in holders.values() or (self.tag_state == 'error' and self.tag_tool == carried and carried) \
                 or sheet_full:
             return 'warn'
-        if carried and self.tag_state in ('ok', 'reading') and self.tag_tool == carried:
+        if carried and self.tag_state in ('ok', *BUSY_TAG) and self.tag_tool == carried:
             return 'ready'
         return 'ok'
 
@@ -186,8 +187,8 @@ class ToolLeds:
         out['ui_traffic_green'] = {'leave': 'blink', 'done': 'on'}.get(phase)
 
         tag = None
-        if self.tag_state == 'reading':
-            tag = 'reading'
+        if self.tag_state in BUSY_TAG:
+            tag = self.tag_state
         elif self.hand_state and now < self.hand_until:
             tag = self.hand_state
         elif self.tag_state == 'ok' and self.tag_until > now:

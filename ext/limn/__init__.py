@@ -1873,22 +1873,23 @@ class Limn:
         effect.cmd_SET_LED_EFFECT(self.gcode.create_gcode_command('SET_LED_EFFECT', 'SET_LED_EFFECT', params))
         self._led_states[name] = state
 
-    def _at_reader(self, gcmd, attempt):
+    def _at_reader(self, gcmd, attempt, state='reading'):
         '''Goes to the reader and runs `attempt` (-> Tag, None: no tag), nudging the
-        reader between tries: it doesn't always extend all the way. -> (Tag, tries, error)'''
+        reader between tries: it doesn't always extend all the way. state: what the UI
+        shows meanwhile, reading or writing. -> (Tag, tries, error)'''
         self._at_reader_now = True
         try:
-            return self._at_reader_tries(gcmd, attempt)
+            return self._at_reader_tries(gcmd, attempt, state)
         finally:
             self._at_reader_now = False
 
-    def _at_reader_tries(self, gcmd, attempt):
+    def _at_reader_tries(self, gcmd, attempt, state='reading'):
         move = gcmd.get_int('MOVE', 1)
         tries = 1 + (self.tag_retries if move else 0)
         if move:
             self.gcode.run_script_from_command("_RFID_HOME")
         self._wait_moves()
-        self._set_tag(self.tag, 'reading')
+        self._set_tag(self.tag, state)
         error = None
         for n in range(1, tries + 1):
             if n > 1:
@@ -2088,7 +2089,7 @@ class Limn:
                 encode_color(color)
         except ValueError as e:
             raise gcmd.error(f"[Tag] {e}")
-        tag, tries, error = self._at_reader(gcmd, lambda: self.holder.write_tag(**fields))
+        tag, tries, error = self._at_reader(gcmd, lambda: self.holder.write_tag(**fields), 'writing')
         if tag is None:
             self._set_tag({'ok': False, 'error': error, 'tries': tries}, 'error')
             raise gcmd.error(f"[Tag] write failed after {tries} tries: {error}")
