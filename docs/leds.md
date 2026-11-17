@@ -2,40 +2,25 @@
 
 The extension sets the tool holder and UI LEDs from what it knows. `klipper/leds.cfg` has how each state looks (`_led_styles`); `TOOL_LEDS` redraws them and lists the states.
 
-**The UI matrix** is a Pimoroni Unicorn HAT HD since 2026-11-11: 16 × 16 RGB on SPI0, under a dark diffuser. Klipper doesn't draw it: the extension exports what each part says (`printer.limn.leds`, from `leds.py`) and **dipanel** (disinfo `libs/dipanel`, `python -m dipanel.limn` on the Pi) draws it, with the looks of the old pHAT (`dipanel/limn/styles.py`, ported from `_led_styles`). Macros reach it through `[gcode_macro _UI]` (`prompt` 1: the alert blinks amber, the RTP calibration's "touch the panel").
+**The UI matrix** is a Pimoroni Unicorn HAT HD since 2026-11-11: 16 × 16 RGB on SPI0, a plain matrix (no plate). Klipper doesn't draw it: the extension exports what each part says (`printer.limn.leds`, `leds.py`; `lit`, `tools`, `tag`) and **dipanel** (disinfo `libs/dipanel`, `python -m dipanel.limn` on the Pi) draws it (`dipanel/limn/view.py`, looks in `styles.py`). Macros reach it through `[gcode_macro _UI]` (`prompt` 1: the amber triangle) and `M117` (scrolls by).
 
 ```
-AAAA.XXXXXX.TTTT   A      the alert: the machine's mood (below); spinners go round its edge
-AAAA.YYYYYY.TTTT   X Y Z  where the head is, as bars: X, Y longer further out, Z longer the lower (the pen near the paper)
-AAAA.ZZZZZZ.TTTT   K      the toolchanger's key: red locked, green open (_K_STATE)
-AAAA.KKKKKK.TTTT   T      the tag reader
+SSSSSSS.KKKKKK.L   S  the sign: red octagon stop, amber triangle look here (its ! blinks yellow),
+SSSSSSS.KKKKKK.L      rounded box fine (green, a check: ready), busy (blue, its edge marching), plotting
+SSSSSSS.KKKKKK.L   K  the key as built: the pinion's dowel turns 90° in the plate's slot;
+SSSSSSS.KKKKKK.L      along it open (teal), across it locked (gold), grey not known (_K_STATE)
+SSSSSSS.KKKKKK.L   L  LIT's load cell: force up the column, a flash on a touch, a dot scanning
+SSSSSSS.KKKKKK.L      while it tares, a blue tip while armed
 ................
-SSSSSSSSSSSS..RR   S      the stage, one thing at a time: a tool's number (5 x 7, T0 is holder 41) or an icon
-SSSSSSSSSSSS..RR
-SSSSSSSSSSSS....   R Y G  the tool change: red, yellow, green
-SSSSSSSSSSSS..YY
-SSSSSSSSSSSS..YY
-SSSSSSSSSSSS....
-SSSSSSSSSSSS..GG
-SSSSSSSSSSSS..GG
-SSSSSSSSSSSS....
-................
-PPPPPPPPPPPPPPPP   P      a plot's progress, each LED half then full
+.HH.HH.HH.HH.HH.   H  holders 41-45: warm a pen home, green picked (amber: tag not read),
+RRRRRRRRRRRRRRRR      blue the change's target, red failed, dim missing, amber to red drying
+PPPPPPPPPPPPPPPP   R  the rail: marches while busy, fills with a plot's progress, a touch ripples it
+PPPPPPPPPPPPPPPP   P  the stage, 16 x 7: one page at a time, sliding in (below)
 ```
 
-With Klipper not ready the stage goes dark and the alert blinks red slowly; without Moonraker a grey spinner. Calm and unchanged for 10 min, it dims. Film strips of every state: `python -m dipanel.limn --strip DIR`.
+With Klipper not ready its message scrolls by under a red octagon; without Moonraker a grey box marches. Calm and unchanged for 10 min, it dims. Film strips of every state: `python -m dipanel.limn --strip DIR`.
 
-**The stage** shows one thing at a time, the first of:
-1. a tool change: the target's number, the traffic light;
-2. the FSR sheet to wipe: its icon, held while the machine waits on you (amber, breathing; green once enough of it was wiped: take your hand off);
-3. calibrating, probing a pen, meshing, a pen purging and marking: the activity's icon (blue) and the carried tool's number by turns, 2.5 s each;
-4. pens drying out: a drop, then each drying pen's number, 2 s each (amber to red);
-5. the carried tool's number; when the test sheet is full, by turns with an arrow up off the sheet (5 s the number, 2.5 s the page); with no tool, the page alone;
-6. a plot's progress fills the bottom row meanwhile, whatever the stage shows.
-
-Turns cross-fade (0.4 s) and the state only changes when something happens: blinking is kept for what's wrong (an error, a pen drying out). The language is the alert's: blue the machine at work, amber it asks for you, green done, red stop. The icons' shapes and tints are in `_led_styles` (`shape_*`, `tint_*`, `icon_*`, sharp arrows and chevrons like the `ui_arrow_*` ones; a preview: `~/limn-shot/ui-2026-10-13-led-icons-arrows.png`).
-
-The icons are `_led_styles`' old 5 × 4 shapes, drawn twice the size. The overlay / light guide over the matrix is still to be made for this layout.
+**The stage** shows, the first of: a message going by (bitocra7: `M117`, an activity starting, a tag failing, a plot starting); a tool change (the target's number, chevrons to or off the dock, the traffic light); the tag reader (a card, waves out: reading cyan, writing gold; in: listening for a pen held to it; a check: read, taken); an activity's icon with the tool's number (calibrate, probe, mesh, mark, wipe, the sheet full, a drop for pens drying); else slides: a plot's percent, its file, the carried tool and its pen in the tag's ink; idle, the carried tool and the clock.
 
 | Where | State | Means |
 |---|---|---|
