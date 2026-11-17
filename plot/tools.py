@@ -97,6 +97,8 @@ class Tool(BaseModel):
     press_max: float | None = None  # never more, whatever a job asks: fineliners are delicate
     tip: float | None = None        # mm, a needle tip's radius (fineliners): the touch strip finds where it drops off
                                     # a rim instead of a cone's ramp
+    drop: float | None = None       # mm: a touch this deep has dropped off a rim (xytouch Settings.drop);
+                                    # a short nib then a shoulder (Stabilo 88: tip 0.3, drop 0.8) reads the cliff
     # (press, grams) as measured drawing on paper (pens.toml): a colour can ask for grams (T2@15g)
     force: list[tuple[float, float]] = []
     of: str | None = None       # a press of another tool (T2@0.06, T2@15g): drawn by it, no tool change

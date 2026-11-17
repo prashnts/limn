@@ -273,7 +273,7 @@ def test_xy_offsets_from_the_strip(monkeypatch):
 def test_xy_offset_too_big_stops(monkeypatch):
     from plot import xytouch
     monkeypatch.setattr(xytouch, 'Touch', FakeTouch)
-    monkeypatch.setattr(xytouch, 'measure', fake_measure({45: (60.0, 20.0), 43: (62.0, 20.0)}))
+    monkeypatch.setattr(xytouch, 'measure', fake_measure({45: (60.0, 20.0), 43: (63.5, 20.0)}))
     s = Settings()
     sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
     with pytest.raises(PlotError, match='XY offset'):

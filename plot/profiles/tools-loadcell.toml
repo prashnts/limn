@@ -38,6 +38,8 @@ color = "#3040a0"
 width = 0.4
 press = 0.08
 press_max = 0.3
+tip = 0.3               # the touch strip: its nib, then a shoulder: rims by the cliff (2026-11-17)
+drop = 0.8
 
 [T2]
 kind = "pen"

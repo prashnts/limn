@@ -40,7 +40,7 @@ class Settings:
     samples: int = 1            # touches per scout point, the last one counts (2: to see the first's bias)
     seg: float = 2.0            # mm, strokes split so the correction follows
     safe_z: float = 6.0         # over the mesh, first, last and for tool changes (the move guard's carried_safe_z)
-    xy_max: float = 1.5         # mm: a pen's XY offset on the touch strip over this stops the plot (a bad measure)
+    xy_max: float = 3.0         # mm: a pen's XY offset on the touch strip over this stops the plot (a bad measure)
     xy_squares: str = ''        # touch strip squares besides A, e.g. "1" (B): the offset is their mean with A's
     xy_holes: str = ''          # touch strip holes measured too (logged; the offset is the squares'), e.g. "0"
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
@@ -299,7 +299,10 @@ class Live:
         '''The carried pen on the touch strip: where its tip lands against the reference pen's (the
         sheet's first measured). Leaves the head at safe_z.'''
         from plot import xytouch
-        t = xytouch.Touch(self.p, self.strip, log=_Tagged(self.log, 'xy_'), tip=step.get('tip'))
+        s = xytouch.Settings()
+        if step.get('drop') is not None:
+            s.drop = step['drop']
+        t = xytouch.Touch(self.p, self.strip, s, log=_Tagged(self.log, 'xy_'), tip=step.get('tip'))
         holes = [int(i) for i in self.s.xy_holes.split(',') if i.strip()]
         squares = [int(k) for k in self.s.xy_squares.split(',') if k.strip()]
         m = xytouch.measure(t, step.get('holder'), holes, squares)
