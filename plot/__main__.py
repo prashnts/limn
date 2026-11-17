@@ -129,6 +129,36 @@ def job_(path: Path,
     _write(job, result, out, preview)
 
 
+@app.command('live')
+def live_(path: Path,
+          moon: str = typer.Option(None, help="Moonraker's URL (default: the profile's, or LIMN_MOONRAKER)"),
+          dry: bool = typer.Option(False, help='print the G-code, no moves (no printer: no mesh)'),
+          same_sheet: bool = typer.Option(False, help='go on with the touches in OUT/sheet.json'),
+          prior: str = typer.Option('', help='a bed mesh profile under the touches; default none'),
+          out: Path = typer.Option(Path('plot-data/live'), help='logs and the sheet'),
+          spacing: float = 10.0, skip_near: float = 1.0):
+    '''A saved job, live: the pens touch the paper where they draw (plot/live.py).'''
+    from . import live as lv
+    from .profile import load_machine
+    job = Job.load(path)
+    result, _ = plot(job)
+    _report(result)
+    steps = lv.job_steps(result)
+    s = lv.Settings(spacing=spacing, skip_near=skip_near)
+    for st in steps:
+        typer.echo(f"{st['tool']} ({st['call']}): {len(st['paths'])} strokes, press {st['press']}, feed {st['feed']}")
+    if dry:
+        lv.Live(lv.DryRun(), s).plot(steps)
+        return
+    url = moon or load_machine(job.machine, job.machine_overrides).moonraker
+    m = lv.Moonraker(url)
+
+    def progress(live):
+        typer.echo(f'\r{live.done}/{live.total} strokes, {live.touches} touches', nl=False)
+    live, log = lv.plot_job(m, steps, s, out, new=not same_sheet, prior=prior, progress=progress)
+    typer.echo(f'\n{live.touches} touches, lengths {live.lengths}, log {log}')
+
+
 @app.command('preview')
 def preview_(gcode: Path,
              out: Path = typer.Option(..., '-o'),

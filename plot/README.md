@@ -12,6 +12,13 @@ the G-code read back, with a scrubber and the lines. Upload / Upload & plot send
 (`moonraker` in the profile, or LIMN_MOONRAKER); with *follow Klipper* the bed, its paper and `lrt_paper` come
 from `printer.limn.bed`.
 
+*Live plot* (`live.py`, or `python -m plot live job.json`): no G-code file, the server drives the plot stroke by stroke
+and each pen touches the paper where it draws (no mesh needed; Klipper's, if loaded, is the prior). The touches go
+into one surface model of the sheet (a plane + local planes), shared by every pen; each pen picked up touches once
+near known ground for its length. *same sheet* goes on with the last run's touches (`plot-data/live/sheet.json`);
+logs in `plot-data/live/`. The button stops it after the stroke under way (pen up, put away). Not yet: pens swapped
+by hand, posters, drawing over 3D objects.
+
 Texts: in their own font when it is uploaded (TTF/OTF, matched by font-family, weight, style; shaped with HarfBuzz),
 or in a line font (Hershey, or an uploaded SVG font) with the caps as high as the source's, and optionally as wide.
 

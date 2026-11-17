@@ -220,6 +220,8 @@ class Result:
     plan: list = field(default_factory=list)    # the steps, in order: start, swap (by hand), tool, end
     layout: object = None       # a poster's: poster.Layout
     sheets: list = field(default_factory=list)  # a poster's sheets as plotted: {n, first, last} G-code lines
+    # plot.live's: {tool, call, press, feed, swap, z, paths} per tool in order, paths as drawn (xy lists)
+    steps: list = field(default_factory=list)
 
 
 def _fields(machine, tool, tools):
@@ -474,6 +476,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
         problems.append('the machine\'s tool_begin has no {prepare}: the pens are not primed (nor probed when new)')
 
     plan = [{'kind': 'start', 'line': len(g.lines) + 1}]
+    steps = []
     drawn = []                  # (tool, path) as written: the ink check's
     g.raw(machine.start.format(**_fields(machine, tools[tools[used[0]].of or used[0]], tools),
                                **mesh_box(machine, by_tool), stamp=time.strftime('%Y%m%d-%H%M%S')))
@@ -505,9 +508,14 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
             g.at(*machine.park)
             e.surface_z = 0.0
         start = (g.x, g.y) if same and g.x is not None else machine.park[:2]
+        step = {'tool': tid, 'call': pick.call, 'press': tool.pressed, 'feed': getattr(tool, 'feed', None),
+                'swap': pick.swap, 'kind': tool.kind, 'z': 0.0, 'paths': []}
+        steps.append(step)
         for p in join(chain(by_tool[tid], start), link=tool.link_gap):
             e.stroke(tool, p)
             drawn.append((tid, p))
+            step['paths'].append(np.round(p[:, :2], 4).tolist())
+            step['z'] = max(step['z'], float(np.abs(p[:, 2]).max()))
         if i + 1 < len(used) and (tools[used[i + 1]].of or used[i + 1]) == b:
             continue                            # its next press: no tool change
         g.rapid(z=e.clamp(tool, max(g.z, min(machine.z_travel, machine.z_max))), f=machine.feed_z)
@@ -535,7 +543,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
     for step in plan:
         if step['kind'] == 'tool':
             step.update(st['tools'].get(step['tool'], {'draw_mm': 0.0, 'strokes': 0, 'time_s': 0.0}))
-    return Result(text, problems + e.problems, st, bad, sim, plan)
+    return Result(text, problems + e.problems, st, bad, sim, plan, steps=steps)
 
 
 def load(job, tags=None):

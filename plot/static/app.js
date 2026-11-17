@@ -2202,6 +2202,7 @@ function renderOutput() {
     $(b).disabled = !st || !st.draw_mm || preview.unsafe;
     $(b).title = preview && preview.unsafe ? 'The pen would go under safe_z off the paper: see the problems' : '';
   }
+  renderLive();
 }
 
 // The plot's steps before it is sent: each pen picked up (primed, probed when new), the pens swapped
@@ -2844,6 +2845,7 @@ async function pollPrinter() {
   }
   quietly(renderPrinter);
   quietly(renderMacros);
+  quietly(renderLive);
   renderSwap();
   noteSheetFull();
   if (S) { renderBed(); quietly(renderMachine); }
@@ -2908,6 +2910,28 @@ async function send(start) {
 }
 $('#upload').addEventListener('click', () => send(false));
 $('#print').addEventListener('click', () => send(true));
+
+// Live plot (plot/live.py): the server drives it stroke by stroke; the same button stops it
+const liveRunning = () => !!(printer && printer.job && printer.job.live && !printer.job.done);
+function renderLive() {
+  const b = $('#live'), st = preview && preview.stats;
+  b.textContent = liveRunning() ? 'Stop live' : 'Live plot';
+  b.classList.toggle('danger', liveRunning());
+  b.disabled = !liveRunning() && (!st || !st.draw_mm);
+}
+$('#live').addEventListener('click', async () => {
+  if (liveRunning()) {
+    await api('POST', '/api/printer/live/stop');
+    toast('Stopping after this stroke');
+    return;
+  }
+  const same = $('#live-same').checked;
+  if (!twice('live', $('#live'), `Plot it live${same ? ' on the same sheet' : ' on a new sheet'}: the machine moves`)) return;
+  const r = await api('POST', '/api/printer/live', { same_sheet: same });
+  printer = { ...(printer || {}), job: r.job };
+  toast('Live plot started');
+  renderLive(); watchJob();
+});
 
 // --- files: drop on the bed -----------------------------------------------------
 // While a drawing goes up and is read: says so (the bigger ones take seconds), with how much is sent

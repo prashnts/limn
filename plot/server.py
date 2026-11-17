@@ -97,6 +97,8 @@ class Workspace:
         self.cache = Cache()
         self.lock = threading.RLock()
         self.gcode, self.name = None, None
+        self.result = None          # emit.Result of self.gcode: its steps for a live plot
+        self.live = None            # plot.live.Live running now
         self.sliced_for = None      # the job (its JSON) self.gcode was sliced from
         self.slice_lock = threading.Lock()      # never taken inside self.lock: slice() takes that
         self.unsafe = []            # the sliced G-code breaks safe_z: it isn't sent
@@ -283,7 +285,7 @@ class Workspace:
                     c = o.placement.apply([[b[0], b[1], 0], [b[2], b[1], 0], [b[2], b[3], 0], [b[0], b[3], 0]])
                     bounds[o.id] = [*c[:, :2].min(axis=0).tolist(), *c[:, :2].max(axis=0).tolist()]
             with self.lock:
-                self.gcode = result.gcode
+                self.gcode, self.result = result.gcode, result
                 self.name = 'limn-' + '-'.join(o.id for o in job.objects)[:60] + '.gcode'
                 self.unsafe = result.unsafe
                 self.sliced_for = made_of
@@ -1489,6 +1491,71 @@ def create_app(data=None):
         except KeyError:
             raise HTTPException(404, f'no capture {sid}')
         return captures().list()
+
+    @app.post('/api/printer/live')
+    def live_plot(body: dict = Body(default={})):
+        '''The plot, live (plot/live.py): the host drives it stroke by stroke, the pens touch the paper
+        where they draw. {"same_sheet": true} goes on with the last live plot's touches. Runs as the
+        printer job (/api/printer says how far it is); /api/printer/live/stop stops it after a stroke.'''
+        from . import live as lv
+        ws.sliced()
+        with ws.lock:
+            result = ws.result
+        try:
+            steps = lv.job_steps(result)
+        except lv.PlotError as e:
+            raise HTTPException(409, str(e))
+        job = ws.printer_job
+        if job and not job['done']:
+            raise HTTPException(409, f"the printer is busy with {job['what']}")
+        url = moonraker()
+        try:
+            st = requests.get(f'{url}/printer/objects/query', params={'print_stats': 'state'}, timeout=3)
+            state = st.json()['result']['status']['print_stats']['state']
+        except Exception as e:
+            raise HTTPException(502, f'Moonraker at {url}: {e}')
+        if state in ('printing', 'paused'):
+            raise HTTPException(409, f'the printer is {state}')
+        total = sum(len(x['paths']) for x in steps)
+        job = ws.printer_job = {'what': f'live plot 0/{total}', 'live': True, 'started': time.time(),
+                                'done': False, 'error': None}
+
+        def progress(live):
+            job['what'] = f'live plot {live.done}/{live.total} · {live.touches} touches'
+
+        def hook(live):
+            ws.live = live
+
+        def go():
+            try:
+                lv.plot_job(lv.Moonraker(url), steps, lv.Settings(), ws.data / 'live',
+                            new=not body.get('same_sheet'), progress=progress, hook=hook)
+            except lv.Stopped:
+                job['what'] += ' (stopped)'
+            except Exception as e:
+                job['error'] = str(e)
+            finally:
+                ws.live = None
+                job['done'], job['ended'] = True, time.time()
+        threading.Thread(target=go, daemon=True).start()
+        return {'job': job}
+
+    @app.post('/api/printer/live/stop')
+    def live_stop():
+        '''Stops the live plot after the stroke it is drawing: the pen up, put away.'''
+        live = ws.live
+        if not live:
+            raise HTTPException(409, 'no live plot running')
+        live.stop = True
+        return {'ok': True}
+
+    @app.get('/api/printer/live/sheet')
+    def live_sheet():
+        '''The touches of the last live plot's sheet (plot-data/live/sheet.json).'''
+        live, path = ws.live, ws.data / 'live' / 'sheet.json'
+        if live:
+            return live.dump()
+        return json.loads(path.read_text()) if path.exists() else {'pts': []}
 
     @app.post('/api/printer/upload')
     def upload(body: dict = Body(default={})):
