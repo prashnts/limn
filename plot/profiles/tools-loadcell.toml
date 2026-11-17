@@ -1,5 +1,15 @@
 plugins = []
 
+[T1]
+kind = "pen"
+name = "Micron 005 black (T42)"
+pen = "mic-005"
+color = "#1b1b1b"
+width = 0.2
+feed = 1500             # as the live runs on 2026-11-16/17
+press = 0.08            # the 11-16 live Micron runs
+press_max = 0.15
+
 [T3]
 kind = "pen"
 name = "Stabilo (T44)"
