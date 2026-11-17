@@ -1,5 +1,14 @@
 plugins = []
 
+[T3]
+kind = "pen"
+name = "Stabilo (T44)"
+color = "#2a3a90"
+width = 0.4
+feed = 1500             # as the live runs on 2026-11-17
+press = 0.08
+press_max = 0.3
+
 [T4]
 kind = "pen"
 name = "Stabilo test (T45)"

@@ -1,0 +1,84 @@
+{
+  "machine": "limn-loadcell",
+  "machine_overrides": {},
+  "tools": "tools-loadcell",
+  "tool_overrides": {},
+  "draw": {},
+  "tool_order": null,
+  "pens": {},
+  "objects": [
+    {
+      "id": "card",
+      "svg": "/tmp/noop/claude-1000/-home-noop-repo/c0b75586-61e0-4c1f-a1f8-859ee50ebd30/scratchpad/card.svg",
+      "scale": 0.55,
+      "tolerance": 0.02,
+      "occlude": true,
+      "groups": {
+        "stroke #2a3a90": {
+          "tool": "T3",
+          "mask": false,
+          "stroke": null,
+          "fill": null,
+          "angle": null,
+          "border": null,
+          "spacing": null,
+          "inset": null,
+          "tone": null,
+          "mix": false
+        },
+        "fill #2a3a90": {
+          "tool": "T3",
+          "mask": false,
+          "stroke": null,
+          "fill": null,
+          "angle": null,
+          "border": null,
+          "spacing": null,
+          "inset": null,
+          "tone": null,
+          "mix": false
+        }
+      },
+      "shapes": {},
+      "sets": [],
+      "group": null,
+      "raster": {
+        "mode": "skip",
+        "separate": "one",
+        "colours": 4,
+        "pens": [],
+        "pitch": null,
+        "cell": null,
+        "colour": "#000000",
+        "gamma": 1.0,
+        "paper": 0.1,
+        "invert": false
+      },
+      "images": {},
+      "text": {
+        "mode": "auto",
+        "font": null,
+        "line_font": "futural",
+        "fit": "cap"
+      },
+      "texts": {},
+      "placement": {
+        "x": 60.0,
+        "y": 102.0,
+        "rotate": 0.0
+      },
+      "surface": {
+        "kind": "flat",
+        "path": null,
+        "origin": [
+          0.0,
+          0.0
+        ],
+        "pitch": 1.0
+      },
+      "masks": [],
+      "locked": false
+    }
+  ],
+  "poster": null
+}
