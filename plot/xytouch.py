@@ -451,6 +451,8 @@ def main():
     ap.add_argument('--depth0', type=float, help='A: rims compared this deep (Settings.depth0)')
     ap.add_argument('--window', help='A: lo,hi depths on the ramp (Settings.window); the 11-17 Stabilo (45) '
                                      'on the A5 frame: 0.1,0.4 (its nib, then a shoulder: a cliff)')
+    ap.add_argument('--drop', type=float, help='needle: a touch this deep has dropped (Settings.drop); the 11-17 '
+                                         'Stabilo (45) on the A5 frame: --tip 0.3 --drop 0.8, its shoulder\'s cliff')
     ap.add_argument('--out', type=Path, default=OUT)
     ap.add_argument('--moon', default='https://limn.nb.malow.im')
     ap.add_argument('--sim', action='store_true', help='on plot.xysim\'s fake strip and pen')
@@ -480,6 +482,8 @@ def main():
             st_ = Settings()
             if a.depth0 is not None:
                 st_.depth0 = a.depth0
+            if a.drop is not None:
+                st_.drop = a.drop
             if a.window:
                 st_.window = tuple(float(v) for v in a.window.split(','))
             t = Touch(printer, strip, st_, log=log, tip=a.tip)
