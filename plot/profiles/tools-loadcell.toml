@@ -1,11 +1,21 @@
 plugins = []
 
+[T0]
+kind = "pen"
+name = "Micron 01 red (T41)"
+pen = "mic-01"
+color = "#c8102e"
+width = 0.25
+feed = 1500
+press = 0.08            # as the 11-17 Micron 005 live run
+press_max = 0.15
+
 [T1]
 kind = "pen"
-name = "Micron 005 black (T42)"
-pen = "mic-005"
-color = "#1b1b1b"
-width = 0.2
+name = "Micron 01 green (T42)"
+pen = "mic-01"
+color = "#1e7b45"
+width = 0.25
 feed = 1500             # as the live runs on 2026-11-16/17
 press = 0.08            # the 11-16 live Micron runs
 press_max = 0.15
@@ -33,6 +43,6 @@ name = "Micron 005 black (T43)"
 pen = "mic-005"
 color = "#1b1b1b"
 width = 0.2
-feed = 2000
-press = 0.03            # 2026-11-15: fragile, from 0.03 up by logged grams
+feed = 1500             # 2026-11-17 card: as T0/T1
+press = 0.08            # 2026-11-15: fragile, from 0.03 up by logged grams; 0.08 drew well on 11-17
 press_max = 0.15

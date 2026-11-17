@@ -25,8 +25,9 @@ CLEAN_G = 15.0          # |g| under this: nothing touching yet
 G_PER_MM = 20.0         # scoring an approach: 20 g of mean drag count as 1 mm less reach
 LOCK_G = 70.0           # calibration: lock at the deepest X under this,
 LOCK_PAST = 1.5         #   at most this far past where contact starts
-PICK_GUARD = 60.0       # g: stop going in (empty head)
-LOCK_GUARD = 120.0      #   the last step to the lock X (pogos push ~60)
+PICK_GUARD = 90.0       # g: stop going in (empty head); 60 until 2026-11-17: the new big-hole pen holders
+                        #   tripped it at -69 (41, uncalibrated), the moves are smooth now
+LOCK_GUARD = 160.0      #   the last step to the lock X (pogos push ~60); 120 until 2026-11-17 (43: -130)
 RETURN_GUARD = 170.0    #   carried: rides +40..+115, closes the switch at up to -160
 LEAN_G = 45.0           # pogo tool: lean in until the cell reads this, then lock 2
 LEAN_MAX = 0.5          #   mm past the lock X at most
@@ -186,7 +187,9 @@ class Docking:
             if abs(g) > guard:
                 z = self.io.position()[2]
                 self._out(h, home=True)
-                raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} Y{h.y:g} Z{z:g}: out, X/Y homed")
+                seen = ' '.join(f'{rx:g}:{rg:+.0f}' for rx, rg, _ in rows[-6:])
+                raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} Y{h.y:g} Z{z:g} (guard {guard:g}; "
+                                f"X:g {seen}): out, X/Y homed")
             if until and until(rows):
                 break
         return rows
