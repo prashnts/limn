@@ -1,0 +1,87 @@
+{
+ "machine": "limn-loadcell",
+ "machine_overrides": {},
+ "tools": "tools-loadcell",
+ "tool_overrides": {},
+ "draw": {},
+ "tool_order": [
+  "T1",
+  "T4"
+ ],
+ "pens": {},
+ "objects": [
+  {
+   "id": "prime",
+   "svg": "/home/noop/repo/limn/notebooks/xy-20261117/prime.svg",
+   "scale": 1.0,
+   "tolerance": 0.02,
+   "occlude": false,
+   "groups": {
+    "stroke #e00000": {
+     "tool": "T1",
+     "mask": false,
+     "stroke": null,
+     "fill": null,
+     "angle": null,
+     "border": null,
+     "spacing": null,
+     "inset": null,
+     "tone": null,
+     "mix": false
+    },
+    "stroke #0000e0": {
+     "tool": "T4",
+     "mask": false,
+     "stroke": null,
+     "fill": null,
+     "angle": null,
+     "border": null,
+     "spacing": null,
+     "inset": null,
+     "tone": null,
+     "mix": false
+    }
+   },
+   "shapes": {},
+   "sets": [],
+   "group": null,
+   "raster": {
+    "mode": "skip",
+    "separate": "one",
+    "colours": 4,
+    "pens": [],
+    "pitch": null,
+    "cell": null,
+    "colour": "#000000",
+    "gamma": 1.0,
+    "paper": 0.1,
+    "invert": false
+   },
+   "images": {},
+   "text": {
+    "mode": "auto",
+    "font": null,
+    "line_font": "futural",
+    "fit": "cap"
+   },
+   "texts": {},
+   "placement": {
+    "x": 25.0,
+    "y": 120.0,
+    "rotate": 0.0
+   },
+   "surface": {
+    "kind": "flat",
+    "path": null,
+    "origin": [
+     0.0,
+     0.0
+    ],
+    "pitch": 1.0
+   },
+   "masks": [],
+   "locked": false
+  }
+ ],
+ "poster": null
+}
