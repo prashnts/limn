@@ -11,14 +11,15 @@
 # (`scan`), so a tool put into a holder by hand can be told apart.
 from dataclasses import dataclass
 
-from .i2c import MCP23017, PN532
+from .i2c import MCP23017, PN532, TagError
 
 INTERVAL = 0.2          # s between two looks at the holders
 SETTLE = 2              # equal reads before a new state counts
 SAMPLE_GAP = 0.02       # s between the reads of `sample`
 EXPECT_WINDOW = 120     # s an expected change stays expected
 ANY = 'any'             # expect(): any change, until forget()
-SCAN_LISTEN = 0.2       # s each listen for a tag held to the reader lasts
+SCAN_LISTEN = 0.25      # s each listen for a tag held to the reader lasts
+SCAN_AGAIN = 0.1        # s: a tag seen but read halfway (moving in by hand): listen again this soon
 SCAN_RETRY = 10         # s before trying a PN532 that failed again
 
 PAGE_DX, PAGE_NAME = 6, 11      # dx, dy, dz on pages 6, 7, 8; the name on 11..15
@@ -261,8 +262,12 @@ class ToolHolder:
             return eventtime + 1.0
         try:
             tag = self._tag_io(lambda: self._read_tag(SCAN_LISTEN))
+        except TagError:
+            # a tag in the field, read halfway (a hand bringing it in): again at once (2026-11-17: this
+            # dropped the reader and waited SCAN_RETRY, 10 s, the hand scans felt unreliable)
+            return self.reactor.monotonic() + SCAN_AGAIN
         except (OSError, TimeoutError, RuntimeError):
-            # a tag taken away halfway, or no PN532
+            # no PN532 (or it lost the thread): begun again, later
             return self.reactor.monotonic() + (interval if self.nfc_ready else SCAN_RETRY)
         if tag is not None:
             self._emit('scan', tag)
@@ -281,6 +286,8 @@ class ToolHolder:
         try:
             self._begin_nfc()
             return fn()
+        except TagError:
+            raise                       # the reader is fine
         except (OSError, TimeoutError, RuntimeError):
             self.nfc_ready = False
             raise

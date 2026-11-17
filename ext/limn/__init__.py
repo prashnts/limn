@@ -20,7 +20,7 @@
 #   tool_dry_beep: 60                       # s between beeps (0: none), on LIT's buzzer;
 #                                           #   it beeps at once as a pen gets worse
 #   tool_dry_pens: ~/limn/plot/profiles/pens.toml   # a pen's own `dry` minutes, by the pen on its tag
-#   tool_holder_scan_idle: 2                # s between listens for a tag held to the reader
+#   tool_holder_scan_idle: 1                # s between listens for a tag held to the reader
 #   tool_holder_scan_printing: 5            #   by hand, idle / printing; 0: only after a hand
 #                                           #   was on the holders (then every 0.5 s for a minute)
 #   manual_dock_window: 20                  # s from a scan by hand until the tool is on the carriage
@@ -175,7 +175,7 @@ class Limn:
         self.scan = None            # the tag last held to the reader by hand: {'tag', 'seen'}
         self._awake_until = 0.0     # listening fast: a hand was on the holders
         self._at_reader_now = False # the carriage brings its own tool to the reader
-        self.scan_idle, self.scan_printing = 2.0, 5.0
+        self.scan_idle, self.scan_printing = 1.0, 5.0
         self.clock = time.time      # wall clock, for how long pens have been out of their caps
         self.drying = None          # Drying: the known pens out of their caps, once the holders are there
         self._dry_stages = {}       # tool -> stage, what the LEDs show
@@ -248,7 +248,7 @@ class Limn:
             config.get('tool_dry_printing', None)      # no longer used: the clocks stop while printing
             self.dry_beep = float(config.get('tool_dry_beep', 60))
             self.dry_pens = os.path.expanduser(config.get('tool_dry_pens', PENS_FILE))
-            self.scan_idle = float(config.get('tool_holder_scan_idle', 2.0))
+            self.scan_idle = float(config.get('tool_holder_scan_idle', 1.0))
             self.scan_printing = float(config.get('tool_holder_scan_printing', 5.0))
             self.manual_window = float(config.get('manual_dock_window', MANUAL_WINDOW))
             self.manual_x_max = float(config.get('manual_dock_x_max', MANUAL_X_MAX))

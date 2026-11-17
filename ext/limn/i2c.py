@@ -16,6 +16,10 @@ I2C_RDWR = 0x0707
 I2C_M_RD = 0x0001
 
 
+class TagError(RuntimeError):
+    """The tag, not the reader: it left the field halfway (a hand moving it), a page refused."""
+
+
 class _Msg(ctypes.Structure):
     _fields_ = [('addr', ctypes.c_uint16), ('flags', ctypes.c_uint16),
                 ('len', ctypes.c_uint16), ('buf', ctypes.POINTER(ctypes.c_uint8))]
@@ -194,11 +198,11 @@ class PN532:
         '''Pages page..page+3, 16 bytes.'''
         reply = self.call(CMD_IN_DATA_EXCHANGE, [0x01, NTAG_READ, page], length=17)
         if not reply or reply[0] != 0x00:
-            raise RuntimeError(f"PN532: could not read page {page}")
+            raise TagError(f"PN532: could not read page {page}")
         return reply[1:17]
 
     def ntag_write(self, page, data):
         assert len(data) == 4
         reply = self.call(CMD_IN_DATA_EXCHANGE, [0x01, NTAG_WRITE, page, *data], length=1)
         if not reply or reply[0] != 0x00:
-            raise RuntimeError(f"PN532: could not write page {page}")
+            raise TagError(f"PN532: could not write page {page}")

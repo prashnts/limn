@@ -197,3 +197,22 @@ def test_silent_reader_is_aborted():
 
 if __name__ == '__main__':
     run_tests(globals())
+
+
+def test_a_tag_read_halfway_is_listened_for_again_at_once():
+    # 2026-11-17: a hand bringing a pen to the reader: the UID read, then the tag out of reach for
+    # the pages: the reader was dropped and the next listen came SCAN_RETRY (10 s) later
+    from limn.tool_holder import SCAN_AGAIN
+    reactor, holder, _, nfc, _, _ = make(pages=tag_pages())
+    holder.begin_tag_reader()
+    reply = nfc.reply
+    nfc.reply = lambda cmd, params: [0x01] if cmd == 0x40 else reply(cmd, params)   # the pages refused
+    scans = []
+    holder.on('scan', scans.append)
+    holder.start_scanning(lambda: 1.0)
+    t0 = reactor.t
+    nxt = holder._scan_tick(t0)
+    assert holder.nfc_ready and nxt - reactor.t <= SCAN_AGAIN + 1e-6 and not scans
+    nfc.reply = reply                                   # closer now: read whole
+    holder._scan_tick(nxt)
+    assert len(scans) == 1 and scans[0].name == 'Fineliner'
