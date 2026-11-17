@@ -72,7 +72,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Known issues
 - Paper curls up under ink: touches there read high (fail-safe, floats).
-- Tag XY offsets are not applied in live plots; the touch strip replaces them.
+- Docking applies each tag's XY offsets in live plots too; tags written for old holders or pens shift the new ones (a renamed tag keeps its offsets).
 
 ## [2026.10.18] - Plot bed firmware, KiCad, posters
 
