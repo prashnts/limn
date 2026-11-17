@@ -23,7 +23,7 @@ def grid_mesh(f, lo=(5, 35), hi=(88, 155), count=(4, 6)):
 
 class Sim:
     def __init__(self, surface, mesh, s=None, noise=0.0, first_bias=0.0, false_every=0,
-                 z_min=-3.0, off=0.0, seed=1):
+                 z_min=-3.0, off=0.0, seed=1, pens=None):
         self.f = surface            # f(x, y) -> raw z of the paper; may change as the plot goes (self.probes)
         self.m, self.s = mesh, s or Settings()
         self.noise, self.first_bias, self.false_every = noise, first_bias, false_every
@@ -35,6 +35,9 @@ class Sim:
         self.moved = True           # XY moved since the last touch: the next one lands high by first_bias
         self.drawn, self.drags = [], []     # (x, y, depth past the surface)
         self.lowest = math.inf      # lowest raw z - mesh while drawing
+        self.pens = pens or {}      # tool macro -> its tip's length (touches that much higher)
+        self.pen = 0.0
+        self.cmds = []              # everything but G1
 
     # the printer interface plot.live uses
     def mesh(self):
@@ -51,6 +54,10 @@ class Sim:
             w = line.split()
             if w and w[0] == 'G1':
                 self.move({t[0]: float(t[1:]) for t in w[1:]})
+            elif w:
+                self.cmds.append(line)
+                if w[0] in self.pens:
+                    self.pen = self.pens[w[0]]
 
     def move(self, a):
         self.feed = a.get('F', self.feed)
@@ -62,8 +69,8 @@ class Sim:
             z = self.raw(p[0], p[1], p[2])
             if z < self.z_min:
                 raise PlotError(f'Move out of range: z {z:.3f}')
-            depth = self.f(p[0], p[1]) - z
-            if xy and self.feed == self.s.feed:
+            depth = self.f(p[0], p[1]) + self.pen - z
+            if xy and self.feed not in (self.s.feed_travel, self.s.feed_z):
                 self.drawn.append((p[0], p[1], depth))
                 self.lowest = min(self.lowest, z - self.m.z(p[0], p[1]))
             elif xy and depth > 0.001:
@@ -76,7 +83,7 @@ class Sim:
         x, y = self.g[:2]
         top = self.raw(x, y, self.g[2])
         self.probes += 1
-        hit = self.f(x, y) + self.rng.gauss(0, self.noise) + (self.first_bias if self.moved else 0.0)
+        hit = self.f(x, y) + self.pen + self.rng.gauss(0, self.noise) + (self.first_bias if self.moved else 0.0)
         if self.false_every and self.probes % self.false_every == 0:
             hit = top - self.rng.uniform(0.05, 0.3)     # the cable: a touch in the air
         if hit >= top:

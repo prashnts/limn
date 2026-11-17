@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from plot.live import Live, Mesh, Model, PlotError, Settings, big_a, scout_points
+from plot.live import Live, Mesh, Model, PlotError, Settings, Stopped, big_a, place, scout_points
 from plot.livesim import Sim, grid_mesh
 
 
@@ -94,9 +94,14 @@ def test_missed_trigger_stops_with_the_pen_up():
     assert not sim.drawn
 
 
-def test_surface_far_up_stops_before_drawing():
-    # paper 1.6 over the mesh: the anchor touch starts in it, PROBE refuses
-    sim = Sim(lambda x, y: bowl(x, y) + 1.6, grid_mesh(bowl))
+def test_surface_far_up_is_touched_from_higher():
+    # paper 2.5 over the mesh: the first touch starts in it, PROBE refuses, it goes up and tries again
+    sim, live = run(lambda x, y: bowl(x, y) + 2.5, mesh_of=bowl)
+    assert sim.press_error() < 0.02
+
+
+def test_surface_out_of_reach_stops_before_drawing():
+    sim = Sim(lambda x, y: bowl(x, y) + 5, grid_mesh(bowl))
     with pytest.raises(PlotError, match='prior to movement'):
         Live(sim, Settings()).run(big_a())
     assert not sim.drawn
@@ -108,14 +113,14 @@ def test_another_pen_length_is_anchored():
         assert sim.press_error() < 0.02, d
 
 
-def test_never_deeper_than_the_clamp():
-    # the paper sinks 0.6 after the anchor: draws 0.3 under the anchor at most (the pen floats, no crash)
-    s, box = Settings(), {}
-    sim = Sim(lambda x, y: bowl(x, y) - (0.6 if box['sim'].probes > 1 else 0), grid_mesh(bowl), s)
-    box['sim'] = sim
-    live = Live(sim, s)
-    live.run(big_a())
-    assert sim.lowest >= live.anchor - s.clamp - s.press - 1e-3     # G-code has 3 decimals
+def test_never_deeper_than_the_touches():
+    # a steep dip between touches: the model may undershoot, the pen never goes under the lowest
+    # touch around it less the clamp
+    s = Settings()
+    dip = bump((46, 95), amp=-0.8, sigma=4)
+    sim, live = run(dip, mesh_of=bowl, s=s)
+    lowest = min(p[2] for p in live.model.pts) + live.length
+    assert sim.lowest >= lowest - s.clamp - s.press - 1e-3     # G-code has 3 decimals
 
 
 def test_higher_paper_is_followed():
@@ -129,3 +134,100 @@ def test_spacing_vs_a_bump(spacing, capsys):
     sim, live = run(bump((31, 90)), mesh_of=bowl, s=Settings(spacing=spacing))
     with capsys.disabled():
         print(f'\nspacing {spacing:>2}: {live.touches:>3} touches, press error {sim.press_error():.3f}')
+
+
+def hatch(x0=26, x1=66, y0=70, y1=110, pitch=4.0):
+    '''A fill's lines, back and forth.'''
+    out, y, k = [], y0, 0
+    while y <= y1:
+        out.append([(x0, y), (x1, y)] if k % 2 == 0 else [(x1, y), (x0, y)])
+        y, k = y + pitch, k + 1
+    return out
+
+
+def two_pens(strokes_a, strokes_b):
+    return [{'tool': 'T4', 'call': 'T4', 'press': 0.15, 'paths': strokes_a},
+            {'tool': 'T2', 'call': 'T2', 'press': 0.15, 'paths': strokes_b}]
+
+
+def test_plane_model_goes_on_past_the_touches():
+    m = Model(10)
+    for x in range(0, 41, 10):
+        for y in (0, 10):
+            m.add(x, y, 0.01 * x)
+    assert m.predict(70, 5)[0] == pytest.approx(0.7, abs=0.02)      # v0: flat, 0.4 off
+    one = Model(10)
+    one.add(0, 0, 0.3)
+    assert one.predict(50, 50)[0] == pytest.approx(0.3)
+
+
+def test_discovers_a_sheet_without_a_mesh():
+    # no prior at all: the paper 1 mm across, tilted, a bowl; the touches find it
+    sim = Sim(lambda x, y: bowl(x, y) + 0.004 * (x - 46), grid_mesh(lambda x, y: 0.0))
+    live = Live(sim, Settings())
+    live.run(big_a() + hatch())
+    assert sim.press_error() < 0.03
+    assert not sim.drags
+
+
+def test_two_pens_share_the_sheet():
+    # T2 is 0.9 longer: its length is touched near T4's ground, then it reuses T4's touches
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    live = Live(sim, s)
+    live.plot(two_pens(big_a(), place(big_a(), (28, 62))))
+    assert sim.press_error() < 0.03
+    assert live.lengths[1][1] - live.lengths[0][1] == pytest.approx(0.9, abs=0.02)
+    assert sim.cmds.count('UNDOCK') == 1 and sim.cmds[-1] == 'LRT_PROBE_TIP TIP=probe'
+    alone = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s)
+    alone.run(place(big_a(), (28, 62)))
+    assert live.touches - 24 < alone.touches        # the second pen touched less than alone
+
+
+def test_a_sheet_goes_on_in_the_next_run():
+    s = Settings()
+    first = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s)
+    first.run(big_a())
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T2': -0.7})
+    again = Live(sim, s, sheet=first.dump())
+    again.plot([{'tool': 'T2', 'call': 'T2', 'paths': big_a()}])
+    assert sim.press_error() < 0.03
+    assert again.touches <= 4       # its length only: the strokes are known ground
+
+
+def test_the_sheet_needs_its_mesh():
+    s = Settings()
+    first = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s)
+    first.run(big_a())
+    m = grid_mesh(bowl)
+    m.name = 'lrt_paper'
+    with pytest.raises(PlotError, match='over mesh'):
+        Live(Sim(bowl, m, s), s, sheet=first.dump())
+
+
+def test_stop_puts_the_pen_away():
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    live = Live(sim, s)
+
+    def stop(lv):
+        lv.stop = lv.done >= 2
+    live.on_progress = stop
+    with pytest.raises(Stopped):
+        live.plot(two_pens(big_a(), big_a()))
+    assert sim.g[2] == s.safe_z and sim.cmds[-2:] == ['UNDOCK', 'LRT_PROBE_TIP TIP=probe']
+
+
+def test_dense_fill_skips_pen_downs_next_to_touches():
+    # a 0.4 hatch: every other pen-down comes down to the model; 5 mm ahead of the last touched
+    # row the bowl's curve leaves the pen up to 0.05 light, never deeper than 0.02
+    n = {}
+    for skip in (0.0, 1.0):
+        s = Settings(skip_near=skip)
+        sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+        live = Live(sim, s)
+        live.run(hatch(pitch=0.4))
+        n[skip] = live.touches
+        assert max(d for *_, d in sim.drawn) < s.press + 0.02
+        assert sim.press_error() < 0.06
+    assert n[1.0] < 0.7 * n[0.0]

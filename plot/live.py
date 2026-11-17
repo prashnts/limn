@@ -3,14 +3,16 @@
 # Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
-# Klipper keeps the plot's pen mesh (the prior) and applies it. The host drives
-# the plot stroke by stroke over Moonraker: it scouts each stroke with touches
-# every `spacing` mm, walking back to its start so the last touch is the
-# pen-down, then draws it with z corrected by touch - mesh (smoothed, clamped:
-# a bug can't press deeper than the mesh + `clamp`). Touches leave dots under
-# the ink. Strokes are polylines of the pen tip in machine mm.
+# The host drives the plot stroke by stroke over Moonraker and finds the paper
+# as it goes: it scouts each stroke with touches every `spacing` mm, walking
+# back to its start so the last touch is the pen-down, and draws it over the
+# sheet's surface model (Model: a plane + bumps, every pen's touches in it, over
+# Klipper's mesh if one is loaded: the prior). Each pen picked up touches once
+# near known ground for its length. Fail safe: never deeper than the touches
+# around less `clamp`. Touches leave dots under the ink. Strokes are polylines
+# of the pen tip in machine mm. A job's plot: `python -m plot live job.json`.
 #
-# uv run python -m plot.live a|line|touch [--dry] [--moon URL]
+# uv run python -m plot.live a|line|mix|touch [--dry] [--moon URL]
 import json
 import math
 import statistics as st
@@ -24,18 +26,21 @@ from pathlib import Path
 @dataclass
 class Settings:
     spacing: float = 10.0       # mm between touches along a stroke
-    press: float = 0.15         # mm past the touch while drawing
-    approach: float = 0.4       # fast down to model + this, then PROBE (from 1.5+: 35-100 um high)
+    press: float = 0.15         # mm past the touch while drawing (a tool's own press wins)
+    approach: float = 0.4       # fast down to the model + this, then PROBE (from 1.5+: 35-100 um high)
     hop: float = 0.8            # pen-up over the model between touches and strokes
-    clamp: float = 0.3          # never draws deeper than mesh - clamp (higher is always followed)
-    reject: float = 0.1         # a touch this far off the model (or on unknown ground) is touched again
+    clamp: float = 0.3          # never draws deeper than the touches around it less this (higher is always followed)
+    reject: float = 0.1         # a touch this far off the model is touched again
     agree: float = 0.05         # two touches this close agree
-    anchor_from: float = 1.5     # a run's first touch starts this far over the mesh: any pen length
+    first_from: float = 2.0     # the sheet's first touch starts at this z over the prior (raw touches -0.6..+0.6)
+    length_from: float = 1.5    # a pen's first touch after its pick: this far over the surface (any pen length)
+    retry_up: float = 1.0       # a touch that triggers before moving (started in the paper): this much up, twice
+    skip_near: float = 1.0      # a pen-down this close to a touch comes down to the model, untouched
     verify_unknown: bool = False  # a second touch on unknown ground
     samples: int = 1            # touches per scout point, the last one counts (2: to see the first's bias)
     seg: float = 2.0            # mm, strokes split so the correction follows
-    safe_z: float = 6.0         # over the mesh, first and last (the move guard's carried_safe_z)
-    feed: float = 1500          # mm/min drawing
+    safe_z: float = 6.0         # over the mesh, first, last and for tool changes (the move guard's carried_safe_z)
+    feed: float = 1500          # mm/min drawing (a tool's own feed wins)
     feed_travel: float = 6000
     feed_z: float = 300         # max_z_velocity 5
 
@@ -44,18 +49,28 @@ class PlotError(Exception):
     pass
 
 
-class Mesh:
-    '''Klipper's active bed mesh: bilinear over mesh_matrix (already upsampled), as ZMesh.calc_z.'''
+class Stopped(PlotError):
+    pass
 
-    def __init__(self, matrix, mesh_min, mesh_max):
+
+class Mesh:
+    '''Klipper's active bed mesh: bilinear over mesh_matrix (already upsampled), as ZMesh.calc_z.
+    No mesh loaded: flat 0, named "".'''
+
+    def __init__(self, matrix, mesh_min, mesh_max, name=''):
         self.m = [list(map(float, row)) for row in matrix]
         self.min, self.max = tuple(mesh_min), tuple(mesh_max)
+        self.name = name
+
+    @classmethod
+    def flat(cls):
+        return cls([[0.0, 0.0], [0.0, 0.0]], (0, 0), (1, 1))
 
     @classmethod
     def from_status(cls, s):
         if not s.get('mesh_matrix') or not s['mesh_matrix'][0]:
-            raise PlotError('no bed mesh loaded')
-        return cls(s['mesh_matrix'], s['mesh_min'], s['mesh_max'])
+            return cls.flat()
+        return cls(s['mesh_matrix'], s['mesh_min'], s['mesh_max'], s.get('profile_name') or '')
 
     def z(self, x, y):
         ny, nx = len(self.m), len(self.m[0])
@@ -74,32 +89,83 @@ def _frac(v, lo, hi, n):
 
 @dataclass
 class Model:
-    '''touch - mesh over the paper: a common offset (median of the last few) plus local bumps.'''
+    '''The sheet's surface over the prior mesh (touch - mesh - the pen's length), every pen's
+    touches in it: a plane through them (it goes on past the last touch: the paper slopes on),
+    plus local bumps near each touch.'''
     spacing: float = 10.0
-    prior_weight: float = 0.02  # pulls the local part to the offset where touches are sparse
-    recent: int = 5
-    pts: list = field(default_factory=list)    # (x, y, r), oldest first
+    prior_weight: float = 0.02  # pulls the bumps to the plane where touches are sparse
+    tilt_scale: float = 2.0     # mm: the plane tilts once the touches spread wider than this (ridge)
+    pts: list = field(default_factory=list)    # (x, y, s), oldest first
 
-    def add(self, x, y, r):
+    def __post_init__(self):
+        self._plane = None
+
+    def add(self, x, y, s):
         near = self.spacing / 3     # a newer touch replaces older ones next to it: the surface may change
         self.pts = [p for p in self.pts if math.dist(p[:2], (x, y)) > near]
-        self.pts.append((x, y, r))
+        self.pts.append((x, y, s))
+        self._plane = None
 
-    def offset(self):
-        return st.median(p[2] for p in self.pts[-self.recent:]) if self.pts else 0.0
+    def plane(self):
+        '''(x0, y0, c, a, b): s = c + a (x - x0) + b (y - y0), least squares, the tilt held
+        towards 0 by a ridge (a line of touches doesn't tilt across itself).'''
+        if self._plane is None:
+            n = len(self.pts)
+            x0, y0 = sum(p[0] for p in self.pts) / n, sum(p[1] for p in self.pts) / n
+            c = sum(p[2] for p in self.pts) / n
+            lam = n * self.tilt_scale ** 2
+            sxx = sum((p[0] - x0) ** 2 for p in self.pts) + lam
+            syy = sum((p[1] - y0) ** 2 for p in self.pts) + lam
+            sxy = sum((p[0] - x0) * (p[1] - y0) for p in self.pts)
+            sxs = sum((p[0] - x0) * (p[2] - c) for p in self.pts)
+            sys_ = sum((p[1] - y0) * (p[2] - c) for p in self.pts)
+            det = sxx * syy - sxy * sxy
+            self._plane = (x0, y0, c, (sxs * syy - sys_ * sxy) / det, (sys_ * sxx - sxs * sxy) / det)
+        return self._plane
 
     def predict(self, x, y):
-        '''(r, distance to the nearest touch)'''
+        '''(s, distance to the nearest touch): the plane, plus a plane through the touches near x, y
+        (weighted, gaussian spacing / 2) fitted to what is off the plane: no pull to the middle at the
+        edge of the touched ground, and the local slope goes on past it.'''
         if not self.pts:
             return 0.0, math.inf
-        base, ws, acc, near = self.offset(), self.prior_weight, 0.0, math.inf
-        for px, py, r in self.pts:
+        x0, y0, c, a, b = self.plane()
+        n = [[self.prior_weight, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        rhs, near = [0.0, 0.0, 0.0], math.inf
+        for px, py, s in self.pts:
             d = math.dist((px, py), (x, y))
             near = min(near, d)
             w = math.exp(-0.5 * (2 * d / self.spacing) ** 2)
-            ws += w
-            acc += w * (r - base)
-        return base + acc / ws, near
+            if w < 1e-6:
+                continue
+            v, res = (1.0, px - x, py - y), s - (c + a * (px - x0) + b * (py - y0))
+            for i in range(3):
+                rhs[i] += w * res * v[i]
+                for j in range(3):
+                    n[i][j] += w * v[i] * v[j]
+        lam = n[0][0] * self.tilt_scale ** 2        # the local tilt held towards the plane's
+        n[1][1] += lam
+        n[2][2] += lam
+        return c + a * (x - x0) + b * (y - y0) + _solve3(n, rhs)[0], near
+
+    def floor(self, x, y, radius):
+        '''The lowest touch within radius (else the nearest one): None with no touches.'''
+        if not self.pts:
+            return None
+        near = [p[2] for p in self.pts if math.dist(p[:2], (x, y)) <= radius]
+        return min(near) if near else min(self.pts, key=lambda p: math.dist(p[:2], (x, y)))[2]
+
+    def high(self):
+        return max((p[2] for p in self.pts), default=0.0)
+
+
+def _solve3(m, v):
+    '''m x = v, 3x3 (Cramer).'''
+    def det(a):
+        return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+                + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+    d = det(m)
+    return [det([[v[r] if c == k else m[r][c] for c in range(3)] for r in range(3)]) / d for k in range(3)]
 
 
 def densify(pts, step):
@@ -124,138 +190,243 @@ def along(pts, ds):
     return out
 
 
-def scout_points(stroke, model, spacing):
+def scout_points(stroke, model, spacing, skip_near=0.0):
     '''Points along the stroke needing a touch, equally spaced (<= spacing), from its end back to its
-    start (always touched: the pen-down). Points with a touch within spacing / 2 are known ground.'''
-    pts = [tuple(p) for p in stroke]
+    start (the pen-down: touched unless a touch is within skip_near). Points with a touch within
+    spacing / 2 are known ground.'''
+    pts = [tuple(p[:2]) for p in stroke]
     length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
     n = math.ceil(length / spacing - 0.5)       # strokes under spacing / 2: the start is enough
     marks = along(pts, [length * k / n for k in range(1, n + 1)]) if n > 0 and len(pts) > 1 else []
-    keep = [pts[0]] + [p for p in marks if model.predict(*p)[1] > spacing / 2]
+    keep = [p for p in marks if model.predict(*p)[1] > spacing / 2]
+    if not skip_near or model.predict(*pts[0])[1] > skip_near:
+        keep = [pts[0]] + keep
     return keep[::-1]
 
 
-class Live:
-    '''Runs strokes on a printer (Moonraker or the sim) and logs every touch and stroke.'''
+def nearest_known(paths, model, step=5.0):
+    '''The point the paths draw through nearest a touch (a start when there are none).'''
+    if not model.pts:
+        return tuple(paths[0][0][:2])
+    cands = (p for path in paths for p in densify([tuple(q[:2]) for q in path], step))
+    return min(cands, key=lambda p: model.predict(*p)[1])
 
-    def __init__(self, printer, s=None, log=None):
+
+class Live:
+    '''Runs a plot on a printer (Moonraker or the sim), stroke by stroke, and logs every touch
+    and stroke. sheet: the touches of an earlier run on this sheet (dump()), reused.'''
+
+    def __init__(self, printer, s=None, log=None, sheet=None):
         self.p, self.s = printer, s or Settings()
         self.model = Model(self.s.spacing)
-        self.mesh = printer.mesh()
-        self.off = printer.offset_z()
+        self.prior = None           # the mesh profile the sheet's touches are over
+        if sheet:
+            self.model.pts = [tuple(p) for p in sheet['pts']]
+            self.prior = sheet.get('prior', '')
         self.log = log
         self.touches = 0
-        self.high = 0.0         # the highest touch over the mesh: long travels clear it
-        self.anchor = None      # the run's first touch over the mesh: this pen's length
-        self.z = None           # gcode z now (None: unknown, go to safe_z first)
+        self.length = None          # the carried pen's length over the sheet's surface (None: not touched)
+        self.lengths = []           # (tool, length) per pick
+        self.press, self.feed = self.s.press, self.s.feed
+        self.tool, self.call, self.picked = None, None, False
+        self.z = None               # gcode z now (None: unknown, go to safe_z first)
+        self.xy = None
+        self.stop = False           # set from another thread: stops before the next stroke
+        self.on_progress = None     # f(live) after every stroke
+        self.done = self.total = 0
+        self.sense()
+
+    def sense(self):
+        '''Klipper's mesh and gcode offset now (after a tool change too: DOCK clears the mesh).'''
+        self.mesh, self.off = self.p.mesh(), self.p.offset_z()
+        if self.prior is not None and self.model.pts and self.mesh.name != self.prior:
+            raise PlotError(f'the sheet\'s touches are over mesh {self.prior!r}, Klipper has {self.mesh.name!r}')
+        self.prior = self.mesh.name
+
+    def dump(self):
+        return {'prior': self.prior, 'pts': [[round(v, 4) for v in p] for p in self.model.pts],
+                'lengths': self.lengths, 'saved': round(time.time(), 1)}
 
     def note(self, **kw):
         if self.log:
-            self.log.write(json.dumps({'t': round(time.time(), 3), **kw}) + '\n')
+            self.log.write(json.dumps({'t': round(time.time(), 3), 'tool': self.tool, **kw}) + '\n')
             self.log.flush()
 
-    def r(self, x, y):
-        '''The surface over the mesh at x, y; under it by `clamp` at most (fail safe: the pen floats).'''
-        return max((self.anchor or 0.0) - self.s.clamp, self.model.predict(x, y)[0])
+    def surf(self, x, y):
+        '''The surface at x, y: the model, under the touches around it by `clamp` at most (fail safe:
+        a model gone wrong floats the pen, never pushes it in).'''
+        pred = self.model.predict(x, y)[0]
+        floor = self.model.floor(x, y, 1.5 * self.s.spacing)
+        return pred if floor is None else max(pred, floor - self.s.clamp)
 
-    def gz(self, x, y, r):
+    def r(self, x, y):
+        '''The carried pen's tip touching at x, y, over the mesh.'''
+        return self.surf(x, y) + (self.length or 0.0)
+
+    def gz(self, r):
         '''gcode z putting the pen tip at mesh + r: Klipper adds the mesh and the gcode offset.'''
         return r - self.off
 
-    def go(self, x, y, up):
-        '''Travel to x, y at `up` gcode z (over the model), then stay there.'''
-        if self.z is None or up > self.z:
-            self.p.run(f'G90\nG1 Z{up:.3f} F{self.s.feed_z:.0f}')
-        self.p.run(f'G1 X{x:.3f} Y{y:.3f} F{self.s.feed_travel:.0f}')
-        if self.z is not None and up < self.z:
-            self.p.run(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
-        self.z = up
+    def up_safe(self):
+        self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
+        self.z = self.s.safe_z
 
-    def touch(self, x, y, near):
-        '''One PROBE from `near` (expected surface over the mesh) + approach.'''
-        pred = self.r(x, y)
-        if self.anchor is None:
-            start = self.gz(x, y, self.s.anchor_from)
-        else:
-            start = self.gz(x, y, max(near, self.anchor - self.s.clamp) + self.s.approach)
-        self.p.run(f'G1 Z{start:.3f} F{self.s.feed_z:.0f}')
-        raw = self.p.probe()
+    def go(self, x, y, up):
+        '''Travel to x, y at `up` gcode z, then stay there; the first after a pick goes over at safe_z.'''
+        if self.z is None:
+            self.up_safe()
+        if up > self.z:
+            self.p.run(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
+        self.p.run(f'G1 X{x:.3f} Y{y:.3f} F{self.s.feed_travel:.0f}')
+        if up < self.z:
+            self.p.run(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
+        self.z, self.xy = up, (x, y)
+
+    def lift(self, r):
+        z = self.gz(r)
+        self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
+        self.z = z
+
+    def touch(self, x, y, frm):
+        '''One PROBE from r `frm`; one that triggers before moving (it started in the paper) is
+        tried again retry_up higher, twice. -> r of the touch.'''
+        for k in range(3):
+            self.lift(frm + k * self.s.retry_up)
+            try:
+                raw = self.p.probe()
+                break
+            except PlotError as e:
+                if 'prior to movement' not in str(e) or k == 2:
+                    raise
+                self.note(kind='early', x=round(x, 3), y=round(y, 3), frm=round(frm + k * self.s.retry_up, 3))
         self.touches += 1
-        r = raw - self.mesh.z(x, y)
-        self.note(kind='touch', x=round(x, 3), y=round(y, 3), raw=round(raw, 4),
-                  mesh=round(self.mesh.z(x, y), 4), r=round(r, 4), pred=round(pred, 4))
-        self.z = self.gz(x, y, r)
-        self.high = max(self.high, r)
-        if self.anchor is None:
-            self.anchor = self.high = r
+        m = self.mesh.z(x, y)
+        r = raw - m
+        pred = self.r(x, y) if self.model.pts and self.length is not None else None
+        self.note(kind='touch', x=round(x, 3), y=round(y, 3), raw=round(raw, 4), mesh=round(m, 4), r=round(r, 4),
+                  pred=None if pred is None else round(pred, 4))
+        self.z = self.gz(r)
         return r
+
+    def find_length(self, paths):
+        '''The carried pen's length over the surface: touched where it draws nearest to known ground,
+        twice (the first after a travel lands high). The sheet's first touch is its zero.'''
+        x, y = nearest_known(paths, self.model)
+        known = bool(self.model.pts)
+        frm = self.model.predict(x, y)[0] + self.s.length_from if known else self.s.first_from + self.off
+        self.go(x, y, self.gz(max(frm, self.model.high() + self.s.length_from if known else frm)))
+        r1 = self.touch(x, y, frm)
+        r = self.touch(x, y, r1 + self.s.approach)
+        if abs(r - r1) > 2 * self.s.reject:
+            r = st.median([r1, r, self.touch(x, y, max(r1, r) + self.s.approach)])
+        if known:
+            self.length = r - self.model.predict(x, y)[0]
+        else:                       # the surface is in the first pen's frame
+            self.length = 0.0
+            self.model.add(x, y, r)
+        self.lengths.append((self.tool, round(self.length, 4)))
+        self.note(kind='length', x=round(x, 3), y=round(y, 3), r=round(r, 4), length=round(self.length, 4))
 
     def scout(self, x, y):
         '''Touch(es) at x, y; a touch far off the model is touched again, two that agree win.'''
         pred, near = self.model.predict(x, y)
+        pred += self.length
         rs = []
         for _ in range(self.s.samples):
-            if rs:
-                self.lift(x, y, rs[-1] + self.s.approach)
-            rs.append(self.touch(x, y, rs[-1] if rs else pred))
+            rs.append(self.touch(x, y, (rs[-1] if rs else self.r(x, y)) + self.s.approach))
         r = rs[-1]
         if (self.s.verify_unknown and near >= 2 * self.s.spacing) or (
                 near < 2 * self.s.spacing and abs(r - pred) > self.s.reject):
-            self.lift(x, y, r + self.s.approach)
-            r2 = self.touch(x, y, r)
+            r2 = self.touch(x, y, r + self.s.approach)
             if abs(r2 - r) > self.s.agree:
-                self.lift(x, y, max(r, r2) + self.s.approach)
-                r3 = self.touch(x, y, max(r, r2))
+                r3 = self.touch(x, y, max(r, r2) + self.s.approach)
                 r2 = st.median([r, r2, r3])
             r = r2
             self.note(kind='retouch', x=round(x, 3), y=round(y, 3), r=round(r, 4), pred=round(pred, 4))
-        self.model.add(x, y, r)
+        self.model.add(x, y, r - self.length)
         return r
-
-    def lift(self, x, y, r):
-        z = self.gz(x, y, r)
-        self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
-        self.z = z
 
     def stroke(self, pts):
         s = self.s
-        targets = scout_points(pts, self.model, s.spacing)
+        pts = [tuple(p[:2]) for p in pts]
+        targets = scout_points(pts, self.model, s.spacing, s.skip_near)
         for i, (x, y) in enumerate(targets):
-            up = max(self.r(x, y), self.model.offset()) + s.hop
-            if self.z is None:
-                self.p.run(f'G90\nG1 Z{s.safe_z:.3f} F{s.feed_z:.0f}')
-                self.z = s.safe_z
+            up = self.r(x, y) + s.hop
             if i == 0 or math.dist(targets[i - 1], (x, y)) > 2 * s.spacing:
-                up = max(up, self.high + s.hop + 0.2)      # long travels: over the highest touch
-            if self.anchor is None:
-                up = max(up, s.anchor_from)
-            self.go(x, y, self.gz(x, y, up))
+                up = max(up, self.model.high() + self.length + s.hop + 0.2)     # long travels: over the highest
+            self.go(x, y, self.gz(up))
             self.scout(x, y)
+        x0, y0 = pts[0]
+        if self.xy is None or math.dist(self.xy, (x0, y0)) > 1e-3:      # the pen-down untouched
+            up = self.r(x0, y0) + s.hop
+            if self.xy is None or math.dist(self.xy, (x0, y0)) > 2 * s.spacing:
+                up = max(up, self.model.high() + self.length + s.hop + 0.2)
+            self.go(x0, y0, self.gz(up))
         lines, zs = [], []
         for k, (x, y) in enumerate(densify(pts, s.seg)):
-            z = self.gz(x, y, self.r(x, y) - s.press)
+            z = self.gz(self.r(x, y) - self.press)
             zs.append(round(z, 4))
-            lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 X{x:.3f} Y{y:.3f} Z{z:.3f} F{s.feed:.0f}')
+            lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 X{x:.3f} Y{y:.3f} Z{z:.3f} F{self.feed:.0f}')
         ex, ey = pts[-1]
-        up = self.gz(ex, ey, self.r(ex, ey) + s.hop)
+        up = self.gz(self.r(ex, ey) + s.hop)
         lines.append(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
         self.p.run('\n'.join(lines))       # down, draw, up: one script (a lost link leaves the pen up)
-        self.z = up
+        self.z, self.xy = up, (ex, ey)
         self.note(kind='stroke', pts=[[round(a, 3) for a in p] for p in pts], z=zs)
 
-    def run(self, strokes):
-        self.note(kind='start', settings=asdict(self.s), off=self.off)
+    def pick(self, step):
+        '''A tool change: up to safe_z, the tool's macro (T4: DOCK T=45), the pen as the probe, the
+        prior mesh again (DOCK clears it); the pen's length is touched before it draws.'''
+        self.up_safe()
+        self.p.run(step['call'])
+        self.p.run('LRT_PROBE_TIP TIP=pen')
+        if self.prior:
+            self.p.run(f'BED_MESH_PROFILE LOAD={self.prior}')
+        self.picked = True
+        self.call, self.length, self.z, self.xy = step['call'], None, None, None
+        self.sense()
+        self.note(kind='pick', call=step['call'])
+
+    def plot(self, steps):
+        '''steps: [{tool, call, press, feed, paths}] in order; call None: the pen carried now.
+        Ends at safe_z, the tool put away when it picked one.'''
+        self.total = sum(len(st_['paths']) for st_ in steps)
+        self.note(kind='start', settings=asdict(self.s), off=self.off, prior=self.prior, sheet=len(self.model.pts),
+                  steps=[{k: v for k, v in st_.items() if k != 'paths'} for st_ in steps])
         try:
-            for st_ in strokes:
-                self.stroke(st_)
+            for step in steps:
+                if not step['paths']:
+                    continue
+                self.tool = step.get('tool')
+                if step.get('call') and step['call'] != self.call:
+                    self.pick(step)
+                self.press = self.s.press if step.get('press') is None else step['press']
+                self.feed = step.get('feed') or self.s.feed
+                if self.length is None:
+                    self.find_length(step['paths'])
+                for pts in step['paths']:
+                    if self.stop:
+                        raise Stopped('stopped')
+                    self.stroke(pts)
+                    self.done += 1
+                    if self.on_progress:
+                        self.on_progress(self)
         except Exception as e:
             self.note(kind='error', error=str(e))
             try:
-                self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
+                self.up_safe()
+                if isinstance(e, Stopped) and self.picked:
+                    self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
             finally:
                 raise
-        self.p.run(f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
-        self.note(kind='end', touches=self.touches)
+        self.up_safe()
+        if self.picked:
+            self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
+        self.note(kind='end', touches=self.touches, lengths=self.lengths)
+
+    def run(self, strokes):
+        '''Strokes with the pen carried now.'''
+        self.plot([{'paths': strokes}])
 
 
 class Moonraker:
@@ -297,25 +468,21 @@ class Moonraker:
         s = self.query('toolhead', 'bed_mesh', 'probe')
         if s['toolhead']['homed_axes'] != 'xyz':
             raise PlotError(f"not homed: {s['toolhead']['homed_axes']!r}")
-        Mesh.from_status(s['bed_mesh'])
-        return s['bed_mesh'].get('profile_name')
+        return Mesh.from_status(s['bed_mesh']).name
 
 
 class DryRun:
-    '''Prints the G-code; touches return the mesh (r 0).'''
+    '''Prints the G-code; touches return the mesh (r 0). No printer: no mesh, offset 0.'''
 
-    def __init__(self, printer):
+    def __init__(self, printer=None):
         self.p, self.last = printer, (0.0, 0.0)
-        try:
-            self.m = printer.mesh()
-        except PlotError:
-            self.m = Mesh([[0, 0], [0, 0]], (0, 0), (1, 1))     # no mesh loaded: flat
+        self.m = printer.mesh() if printer else Mesh.flat()
 
     def mesh(self):
         return self.m
 
     def offset_z(self):
-        return self.p.offset_z()
+        return self.p.offset_z() if self.p else 0.0
 
     def run(self, script):
         for line in script.splitlines():
@@ -329,6 +496,60 @@ class DryRun:
     def probe(self):
         print('PROBE')
         return self.m.z(*self.last)
+
+
+def job_steps(result):
+    '''The sliced plot's steps (emit.Result.steps), checked for what a live plot can't do yet.'''
+    steps = [st_ for st_ in result.steps if st_['paths']]
+    if not steps:
+        raise PlotError('nothing to draw' + (' (posters: not live yet)' if result.sheets else ''))
+    for st_ in steps:
+        if st_['swap']:
+            raise PlotError(f"{st_['tool']} is swapped into holder {st_['swap']} by hand: not live yet")
+        if st_['kind'] not in ('pen', 'pencil'):
+            raise PlotError(f"{st_['tool']} is a {st_['kind']}: only pens touch the paper")
+        if st_['z'] > 0.01:
+            raise PlotError(f"{st_['tool']} draws over a surface {st_['z']:.2f} high: not live yet")
+    return steps
+
+
+def start_script(prior=''):
+    '''Before a live plot: homed, no gcode offset, the prior mesh or none (the touches find the paper).'''
+    return 'LAZY_HOME\nSET_GCODE_OFFSET X=0 Y=0 Z=0\n' + (f'BED_MESH_PROFILE LOAD={prior}' if prior else 'BED_MESH_CLEAR')
+
+
+def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progress=None, hook=None):
+    '''A live plot: the start, LIT's log, the steps (Live.plot). The sheet's touches are kept in
+    out/sheet.json (every few strokes, and at the end however it ends); new=False goes on with them.
+    hook(live) once it is made (to stop it from another thread). -> (live, its log's path).'''
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / 'sheet.json'
+    old = None if new or not path.exists() else json.loads(path.read_text())
+    name = time.strftime('%Y%m%d-%H%M%S')
+    logp = out / f'live-{name}.jsonl'
+    printer.run(start_script(prior))            # before Live(): it reads the mesh
+    with open(logp, 'w') as log:
+        printer.run(f'LIT_LOG START=1 NAME=live-{name}')
+        live = Live(printer, s, log, old)
+
+        def save():
+            path.write_text(json.dumps(live.dump()) + '\n')
+
+        def step(lv):
+            if lv.done % 10 == 0:
+                save()
+            if progress:
+                progress(lv)
+        live.on_progress = step
+        if hook:
+            hook(live)
+        try:
+            live.plot(steps)
+        finally:
+            save()
+            printer.run('LIT_LOG START=0')
+    return live, logp
 
 
 # Test drawings, machine mm (BED_5's draw area X5-88 Y35-155; the paper must cover them)
