@@ -16,7 +16,8 @@ from `printer.limn.bed`.
 and each pen touches the paper where it draws (no mesh needed; Klipper's, if loaded, is the prior). The touches go
 into one surface model of the sheet (a plane + local planes), shared by every pen; each pen picked up touches once
 near known ground for its length. *same sheet* goes on with the last run's touches (`plot-data/live/sheet.json`);
-logs in `plot-data/live/`. The button stops it after the stroke under way (pen up, put away). Not yet: pens swapped
+logs in `plot-data/live/`. *XY on the strip* (`--xy`): each pen picked up is measured on the touch strip (*Pen XY*
+below) and its moves shifted so its tip lands where the sheet's first pen's does. The button stops it after the stroke under way (pen up, put away). Not yet: pens swapped
 by hand, posters, drawing over 3D objects.
 
 *Pen XY* (`xytouch.py`): pen-to-pen XY and Z offsets from touches on the touch strip sunk in the bed (an 8 mm pocket

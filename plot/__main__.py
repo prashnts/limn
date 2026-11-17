@@ -136,6 +136,8 @@ def live_(path: Path,
           same_sheet: bool = typer.Option(False, help='go on with the touches in OUT/sheet.json'),
           prior: str = typer.Option('', help='a bed mesh profile under the touches; default none'),
           out: Path = typer.Option(Path('plot-data/live'), help='logs and the sheet'),
+          xy: bool = typer.Option(False, help='measure each pen on the touch strip (plot-data/xy/strip.json, surveyed)'),
+          strip: Path = typer.Option(Path('plot-data/xy/strip.json'), help='the touch strip'),
           spacing: float = 10.0, skip_near: float = 1.0):
     '''A saved job, live: the pens touch the paper where they draw (plot/live.py).'''
     from . import live as lv
@@ -147,15 +149,18 @@ def live_(path: Path,
     s = lv.Settings(spacing=spacing, skip_near=skip_near)
     for st in steps:
         typer.echo(f"{st['tool']} ({st['call']}): {len(st['paths'])} strokes, press {st['press']}, feed {st['feed']}")
+    st_ = lv.load_strip(strip) if xy else None
+    if xy and not st_:
+        raise typer.BadParameter(f'{strip}: no surveyed touch strip (python -m plot.xytouch place / survey)')
     if dry:
-        lv.Live(lv.DryRun(), s).plot(steps)
+        lv.Live(lv.DryRun(), s).plot(steps)        # no strip: the xy touches need a printer or xysim
         return
     url = moon or load_machine(job.machine, job.machine_overrides).moonraker
     m = lv.Moonraker(url)
 
     def progress(live):
         typer.echo(f'\r{live.done}/{live.total} strokes, {live.touches} touches', nl=False)
-    live, log = lv.plot_job(m, steps, s, out, new=not same_sheet, prior=prior, progress=progress)
+    live, log = lv.plot_job(m, steps, s, out, new=not same_sheet, prior=prior, progress=progress, strip=st_)
     typer.echo(f'\n{live.touches} touches, lengths {live.lengths}, log {log}')
 
 

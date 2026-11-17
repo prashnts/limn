@@ -40,6 +40,8 @@ class Settings:
     samples: int = 1            # touches per scout point, the last one counts (2: to see the first's bias)
     seg: float = 2.0            # mm, strokes split so the correction follows
     safe_z: float = 6.0         # over the mesh, first, last and for tool changes (the move guard's carried_safe_z)
+    xy_max: float = 1.5         # mm: a pen's XY offset on the touch strip over this stops the plot (a bad measure)
+    xy_holes: str = ''          # touch strip holes measured too (logged; the offset is A's), e.g. "0"
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
     feed_travel: float = 6000
     feed_z: float = 300         # max_z_velocity 5
@@ -159,6 +161,23 @@ class Model:
         return max((p[2] for p in self.pts), default=0.0)
 
 
+class _Tagged:
+    '''A log whose lines' kind gets a prefix (xytouch's touches in a live log).'''
+
+    def __init__(self, log, prefix):
+        self.log, self.prefix = log, prefix
+
+    def write(self, line):
+        if self.log and line.strip():
+            d = json.loads(line)
+            d['kind'] = self.prefix + d.get('kind', '')
+            self.log.write(json.dumps(d) + '\n')
+
+    def flush(self):
+        if self.log:
+            self.log.flush()
+
+
 def _solve3(m, v):
     '''m x = v, 3x3 (Cramer).'''
     def det(a):
@@ -216,13 +235,16 @@ class Live:
     '''Runs a plot on a printer (Moonraker or the sim), stroke by stroke, and logs every touch
     and stroke. sheet: the touches of an earlier run on this sheet (dump()), reused.'''
 
-    def __init__(self, printer, s=None, log=None, sheet=None):
+    def __init__(self, printer, s=None, log=None, sheet=None, strip=None):
         self.p, self.s = printer, s or Settings()
         self.model = Model(self.s.spacing)
         self.prior = None           # the mesh profile the sheet's touches are over
+        self.strip = strip          # xytouch.Strip, surveyed: each pick measures the pen's XY on it
+        self.xy_ref = None          # xytouch.measure of the sheet's reference pen (its first): offsets against it
         if sheet:
             self.model.pts = [tuple(p) for p in sheet['pts']]
             self.prior = sheet.get('prior', '')
+            self.xy_ref = sheet.get('xy_ref')
         self.log = log
         self.touches = 0
         self.length = None          # the carried pen's length over the sheet's surface (None: not touched)
@@ -230,7 +252,8 @@ class Live:
         self.press, self.feed = self.s.press, self.s.feed
         self.tool, self.call, self.picked = None, None, False
         self.z = None               # gcode z now (None: unknown, go to safe_z first)
-        self.xy = None
+        self.xy = None              # where the tip is (drawing mm: the pen's XY offset taken out)
+        self.dxy = (0.0, 0.0)       # the carried pen's tip against the reference pen's: commands go to X - dx
         self.stop = False           # set from another thread: stops before the next stroke
         self.on_progress = None     # f(live) after every stroke
         self.done = self.total = 0
@@ -245,7 +268,7 @@ class Live:
 
     def dump(self):
         return {'prior': self.prior, 'pts': [[round(v, 4) for v in p] for p in self.model.pts],
-                'lengths': self.lengths, 'saved': round(time.time(), 1)}
+                'lengths': self.lengths, 'xy_ref': self.xy_ref, 'saved': round(time.time(), 1)}
 
     def note(self, **kw):
         if self.log:
@@ -267,6 +290,30 @@ class Live:
         '''gcode z putting the pen tip at mesh + r: Klipper adds the mesh and the gcode offset.'''
         return r - self.off
 
+    def at(self, x, y):
+        '''X Y of a move putting the carried pen's tip at x, y.'''
+        return f'X{x - self.dxy[0]:.3f} Y{y - self.dxy[1]:.3f}'
+
+    def measure_xy(self, step):
+        '''The carried pen on the touch strip: where its tip lands against the reference pen's (the
+        sheet's first measured). Leaves the head at safe_z.'''
+        from plot import xytouch
+        t = xytouch.Touch(self.p, self.strip, log=_Tagged(self.log, 'xy_'))
+        holes = [int(i) for i in self.s.xy_holes.split(',') if i.strip()]
+        m = xytouch.measure(t, step.get('holder'), holes)
+        self.touches += t.n
+        if self.xy_ref is None:
+            self.xy_ref, d = m, (0.0, 0.0)
+        else:
+            d = xytouch.offsets(m, self.xy_ref)['a']
+        self.note(kind='xy', holder=step.get('holder'), a=m['a'], top=m['top'], cone_r=m['cone_r'], d=d,
+                  ref=self.xy_ref.get('tool'), touches=t.n)
+        if math.hypot(*d) > self.s.xy_max:
+            raise PlotError(f"{step.get('tool')}: XY offset {d[0]:+.3f}, {d[1]:+.3f} on the touch strip: over "
+                            f'{self.s.xy_max} mm, a bad measure?')
+        self.dxy = tuple(d)
+        self.z, self.xy = None, None
+
     def up_safe(self):
         self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
         self.z = self.s.safe_z
@@ -277,7 +324,7 @@ class Live:
             self.up_safe()
         if up > self.z:
             self.p.run(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
-        self.p.run(f'G1 X{x:.3f} Y{y:.3f} F{self.s.feed_travel:.0f}')
+        self.p.run(f'G1 {self.at(x, y)} F{self.s.feed_travel:.0f}')
         if up < self.z:
             self.p.run(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
         self.z, self.xy = up, (x, y)
@@ -366,7 +413,7 @@ class Live:
         for k, (x, y) in enumerate(densify(pts, s.seg)):
             z = self.gz(self.r(x, y) - self.press)
             zs.append(round(z, 4))
-            lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 X{x:.3f} Y{y:.3f} Z{z:.3f} F{self.feed:.0f}')
+            lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 {self.at(x, y)} Z{z:.3f} F{self.feed:.0f}')
         ex, ey = pts[-1]
         up = self.gz(self.r(ex, ey) + s.hop)
         lines.append(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
@@ -384,8 +431,11 @@ class Live:
             self.p.run(f'BED_MESH_PROFILE LOAD={self.prior}')
         self.picked = True
         self.call, self.length, self.z, self.xy = step['call'], None, None, None
+        self.dxy = (0.0, 0.0)
         self.sense()
-        self.note(kind='pick', call=step['call'])
+        self.note(kind='pick', call=step['call'], holder=step.get('holder'))
+        if self.strip:
+            self.measure_xy(step)
 
     def plot(self, steps):
         '''steps: [{tool, call, press, feed, paths}] in order; call None: the pen carried now.
@@ -518,10 +568,21 @@ def start_script(prior=''):
     return 'LAZY_HOME\nSET_GCODE_OFFSET X=0 Y=0 Z=0\n' + (f'BED_MESH_PROFILE LOAD={prior}' if prior else 'BED_MESH_CLEAR')
 
 
-def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progress=None, hook=None):
+def load_strip(path):
+    '''The touch strip (xytouch.Strip) when it is surveyed, else None: no XY offsets.'''
+    from plot.xytouch import Strip
+    path = Path(path)
+    if not path.exists():
+        return None
+    strip = Strip.load(path)
+    return strip if strip.surveyed and strip.top is not None else None
+
+
+def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progress=None, hook=None, strip=None):
     '''A live plot: the start, LIT's log, the steps (Live.plot). The sheet's touches are kept in
     out/sheet.json (every few strokes, and at the end however it ends); new=False goes on with them.
-    hook(live) once it is made (to stop it from another thread). -> (live, its log's path).'''
+    hook(live) once it is made (to stop it from another thread). strip: a surveyed touch strip, each
+    pen's XY measured on it after its pick. -> (live, its log's path).'''
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     path = out / 'sheet.json'
@@ -531,7 +592,7 @@ def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progre
     printer.run(start_script(prior))            # before Live(): it reads the mesh
     with open(logp, 'w') as log:
         printer.run(f'LIT_LOG START=1 NAME=live-{name}')
-        live = Live(printer, s, log, old)
+        live = Live(printer, s, log, old, strip)
 
         def save():
             path.write_text(json.dumps(live.dump()) + '\n')

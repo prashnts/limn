@@ -1495,7 +1495,8 @@ def create_app(data=None):
     @app.post('/api/printer/live')
     def live_plot(body: dict = Body(default={})):
         '''The plot, live (plot/live.py): the host drives it stroke by stroke, the pens touch the paper
-        where they draw. {"same_sheet": true} goes on with the last live plot's touches. Runs as the
+        where they draw. {"same_sheet": true} goes on with the last live plot's touches, {"xy": true}
+        measures each pen on the touch strip (plot-data/xy/strip.json, surveyed) for its XY. Runs as the
         printer job (/api/printer says how far it is); /api/printer/live/stop stops it after a stroke.'''
         from . import live as lv
         ws.sliced()
@@ -1505,6 +1506,9 @@ def create_app(data=None):
             steps = lv.job_steps(result)
         except lv.PlotError as e:
             raise HTTPException(409, str(e))
+        strip = lv.load_strip(ws.data / 'xy' / 'strip.json') if body.get('xy') else None
+        if body.get('xy') and not strip:
+            raise HTTPException(409, 'no surveyed touch strip (plot-data/xy/strip.json): python -m plot.xytouch survey')
         job = ws.printer_job
         if job and not job['done']:
             raise HTTPException(409, f"the printer is busy with {job['what']}")
@@ -1529,7 +1533,7 @@ def create_app(data=None):
         def go():
             try:
                 lv.plot_job(lv.Moonraker(url), steps, lv.Settings(), ws.data / 'live',
-                            new=not body.get('same_sheet'), progress=progress, hook=hook)
+                            new=not body.get('same_sheet'), progress=progress, hook=hook, strip=strip)
             except lv.Stopped:
                 job['what'] += ' (stopped)'
             except Exception as e:

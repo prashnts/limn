@@ -481,6 +481,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
     g.raw(machine.start.format(**_fields(machine, tools[tools[used[0]].of or used[0]], tools),
                                **mesh_box(machine, by_tool), stamp=time.strftime('%Y%m%d-%H%M%S')))
     held = {h: t for h, t in holder_tools(tools, machine.holders).items()}     # what each holder has now
+    home = {t: h for h, t in held.items()}      # tool -> its holder
     for i, tid in enumerate(used):
         tool = tools[tid]
         b = tool.of or tid                      # the tool that picks it up: a press variant's own
@@ -508,7 +509,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
             g.at(*machine.park)
             e.surface_z = 0.0
         start = (g.x, g.y) if same and g.x is not None else machine.park[:2]
-        step = {'tool': tid, 'call': pick.call, 'press': tool.pressed, 'feed': getattr(tool, 'feed', None),
+        step = {'tool': tid, 'call': pick.call, 'holder': pick.swap or home.get(b) or pick.holder, 'press': tool.pressed, 'feed': getattr(tool, 'feed', None),
                 'swap': pick.swap, 'kind': tool.kind, 'z': 0.0, 'paths': []}
         steps.append(step)
         for p in join(chain(by_tool[tid], start), link=tool.link_gap):

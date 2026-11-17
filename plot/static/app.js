@@ -2925,9 +2925,9 @@ $('#live').addEventListener('click', async () => {
     toast('Stopping after this stroke');
     return;
   }
-  const same = $('#live-same').checked;
-  if (!twice('live', $('#live'), `Plot it live${same ? ' on the same sheet' : ' on a new sheet'}: the machine moves`)) return;
-  const r = await api('POST', '/api/printer/live', { same_sheet: same });
+  const same = $('#live-same').checked, xy = $('#live-xy').checked;
+  if (!twice('live', $('#live'), `Plot it live${same ? ' on the same sheet' : ' on a new sheet'}${xy ? ', XY on the strip' : ''}: the machine moves`)) return;
+  const r = await api('POST', '/api/printer/live', { same_sheet: same, xy });
   printer = { ...(printer || {}), job: r.job };
   toast('Live plot started');
   renderLive(); watchJob();

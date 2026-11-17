@@ -231,3 +231,66 @@ def test_dense_fill_skips_pen_downs_next_to_touches():
         assert max(d for *_, d in sim.drawn) < s.press + 0.02
         assert sim.press_error() < 0.06
     assert n[1.0] < 0.7 * n[0.0]
+
+
+class FakeTouch:
+    '''xytouch.Touch on no strip: measure() is faked per holder.'''
+    def __init__(self, printer, strip, s=None, log=None):
+        self.p, self.n = printer, 12
+
+
+def fake_measure(at):
+    def measure(t, tool, holes=()):
+        t.p.run(f'G1 Z{Settings().safe_z:.3f} F300')       # as xytouch leaves: at safe_z
+        return {'tool': tool, 'top': 0.0, 'a': list(at[tool]), 'cone_r': 0.5, 'holes': {}}
+    return measure
+
+
+def two_holders(strokes):
+    return [{'tool': 'T4', 'call': 'T4', 'holder': 45, 'press': 0.15, 'paths': strokes},
+            {'tool': 'T2', 'call': 'T2', 'holder': 43, 'press': 0.15, 'paths': strokes}]
+
+
+def test_xy_offsets_from_the_strip(monkeypatch):
+    # T2's tip lands 0.2 right and 0.1 down of T4's for the same command (it finds A 0.2 left, 0.1 up):
+    # its moves go to X - 0.2, Y + 0.1, so both draw the same line on the paper
+    from plot import xytouch
+    monkeypatch.setattr(xytouch, 'Touch', FakeTouch)
+    monkeypatch.setattr(xytouch, 'measure', fake_measure({45: (60.0, 20.0), 43: (59.8, 20.1)}))
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    live = Live(sim, s, strip=object())
+    marks = []
+    live.on_progress = lambda lv: marks.append(len(sim.drawn))
+    live.plot(two_holders([[(26, 95), (66, 95)]]))
+    a, b = sim.drawn[:marks[0]], sim.drawn[marks[0]:]
+    assert min(p[0] for p in b) == pytest.approx(min(p[0] for p in a) - 0.2, abs=1e-3)
+    assert b[0][1] == pytest.approx(95.1, abs=1e-3) and a[0][1] == pytest.approx(95, abs=1e-3)
+    assert live.dump()['xy_ref']['tool'] == 45
+    assert sim.press_error() < 0.03
+
+
+def test_xy_offset_too_big_stops(monkeypatch):
+    from plot import xytouch
+    monkeypatch.setattr(xytouch, 'Touch', FakeTouch)
+    monkeypatch.setattr(xytouch, 'measure', fake_measure({45: (60.0, 20.0), 43: (62.0, 20.0)}))
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    with pytest.raises(PlotError, match='XY offset'):
+        Live(sim, s, strip=object()).plot(two_holders([[(26, 95), (66, 95)]]))
+    assert sim.g[2] == s.safe_z
+
+
+def test_xy_on_the_strip_sim():
+    # xytouch for real on xysim's strip: T2's tip lands 0.12 right, 0.05 down of T4's -> commands shifted back
+    from plot.xysim import Pen, StripSim
+    from plot.xytouch import Strip, Touch, survey
+    true, strip = Strip(x=111.7, y=96.4, rot=0.6), Strip(x=112.0, y=96.0)
+    survey(Touch(StripSim(true, Pen(), wobble=0.0), strip))
+    ref = Live(StripSim(true, Pen(), wobble=0.0), strip=strip)
+    ref.measure_xy({'tool': 'T4', 'holder': 45})
+    pen = Live(StripSim(true, Pen(ox=0.12, oy=-0.05, dz=0.4), wobble=0.0), strip=strip,
+               sheet={'pts': [], 'xy_ref': ref.xy_ref})
+    pen.measure_xy({'tool': 'T2', 'holder': 43})
+    assert pen.dxy == pytest.approx((0.12, -0.05), abs=0.01)
+    assert pen.at(50, 60) == f'X{50 - pen.dxy[0]:.3f} Y{60 - pen.dxy[1]:.3f}'
