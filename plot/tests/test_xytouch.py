@@ -40,15 +40,15 @@ def test_survey_finds_the_pose():
     assert strip.x == pytest.approx(TRUE['x'], abs=0.004)
     assert strip.y == pytest.approx(TRUE['y'], abs=0.004)
     assert strip.rot == pytest.approx(TRUE['rot'], abs=0.03)
-    for i, (yc, _) in enumerate(strip.holes):
-        tx, ty = Strip(**TRUE).at(0, yc)
-        assert strip.found[str(i)] == pytest.approx([tx, ty], abs=0.006)
+    for i, (u, v, *_) in enumerate(strip.holes):
+        assert strip.found[str(i)] == pytest.approx(Strip(**TRUE).at(u, v), abs=0.006)
+    assert strip.found['s1'] == pytest.approx(Strip(**TRUE).at(11.0, 0.0), abs=0.004)     # B
     assert res['cone_r'] == pytest.approx(0.6, abs=0.01)     # Stabilo-like: 1 mm per mm at 0.6 deep
 
 
 def test_survey_lanes_hold_the_wobble():
     strip, _ = surveyed(wobble=0.03)
-    spread = max(max(c) - min(c) for c in strip.corr.values())
+    spread = max(max(c) - min(c) for ck in strip.corr.values() for c in ck.values())
     assert 0.02 < spread < 0.09              # up to 2 x wobble, and the noise
 
 
@@ -56,22 +56,23 @@ def test_survey_lanes_hold_the_wobble():
 def test_offsets_other_pen_other_lane(tool):
     strip, _ = surveyed()
     ref_sim = StripSim(Strip(**TRUE), Pen(), wobble=0.015, seed=2)
-    ref = measure(Touch(ref_sim, strip), 43, holes=[0, 1])
+    ref = measure(Touch(ref_sim, strip), 43, holes=[0, 1], squares=[1])
     pen = Pen(ox=0.31, oy=-0.17, dz=0.9, cone=0.7)     # a slimmer cone, a shorter pen
     sim = StripSim(Strip(**TRUE), pen, wobble=0.015, seed=3)
-    res = measure(Touch(sim, strip), tool, holes=[0, 1])
+    res = measure(Touch(sim, strip), tool, holes=[0, 1], squares=[1])
     off = offsets(res, ref)
     assert off['a'] == pytest.approx((0.31, -0.17), abs=0.008)
+    assert off['s1'] == pytest.approx((0.31, -0.17), abs=0.008)
     assert off['0'] == pytest.approx((0.31, -0.17), abs=0.008)
     assert off['1'] == pytest.approx((0.31, -0.17), abs=0.008)
     assert off['dz'] == pytest.approx(0.9, abs=0.005)
     assert res['cone_r'] == pytest.approx(0.6 * 0.7, abs=0.01)
-    assert res['touches'] < 120
+    assert res['touches'] < 170
 
 
 def test_thin_pen_falls_into_the_big_hole():
     strip, _ = surveyed()
-    sim = StripSim(Strip(**TRUE), Pen(cone=1.0, r_max=1.0), wobble=0.015)
+    sim = StripSim(Strip(**TRUE), Pen(cone=1.0, r_max=1.0), wobble=0.015)     # holes r 1.09 .. 1.55
     res = measure(Touch(sim, strip), 42, holes=[0, 2])
     assert 'x' in res['holes']['0']
     assert 'floor' in res['holes']['2']['error']

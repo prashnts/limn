@@ -41,7 +41,8 @@ class Settings:
     seg: float = 2.0            # mm, strokes split so the correction follows
     safe_z: float = 6.0         # over the mesh, first, last and for tool changes (the move guard's carried_safe_z)
     xy_max: float = 1.5         # mm: a pen's XY offset on the touch strip over this stops the plot (a bad measure)
-    xy_holes: str = ''          # touch strip holes measured too (logged; the offset is A's), e.g. "0"
+    xy_squares: str = ''        # touch strip squares besides A, e.g. "1" (B): the offset is their mean with A's
+    xy_holes: str = ''          # touch strip holes measured too (logged; the offset is the squares'), e.g. "0"
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
     feed_travel: float = 6000
     feed_z: float = 300         # max_z_velocity 5
@@ -300,12 +301,15 @@ class Live:
         from plot import xytouch
         t = xytouch.Touch(self.p, self.strip, log=_Tagged(self.log, 'xy_'))
         holes = [int(i) for i in self.s.xy_holes.split(',') if i.strip()]
-        m = xytouch.measure(t, step.get('holder'), holes)
+        squares = [int(k) for k in self.s.xy_squares.split(',') if k.strip()]
+        m = xytouch.measure(t, step.get('holder'), holes, squares)
         self.touches += t.n
         if self.xy_ref is None:
             self.xy_ref, d = m, (0.0, 0.0)
         else:
-            d = xytouch.offsets(m, self.xy_ref)['a']
+            off = xytouch.offsets(m, self.xy_ref)
+            ds = [off['a']] + [v for k, v in off.items() if k[0] == 's']
+            d = (st.mean(x for x, _ in ds), st.mean(y for _, y in ds))
         self.note(kind='xy', holder=step.get('holder'), a=m['a'], top=m['top'], cone_r=m['cone_r'], d=d,
                   ref=self.xy_ref.get('tool'), touches=t.n)
         if math.hypot(*d) > self.s.xy_max:

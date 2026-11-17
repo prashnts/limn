@@ -20,11 +20,12 @@ logs in `plot-data/live/`. *XY on the strip* (`--xy`): each pen picked up is mea
 below) and its moves shifted so its tip lands where the sheet's first pen's does. The button stops it after the stroke under way (pen up, put away). Not yet: pens swapped
 by hand, posters, drawing over 3D objects.
 
-*Pen XY* (`xytouch.py`): pen-to-pen XY and Z offsets from touches on the touch strip sunk in the bed (an 8 mm pocket
-and a row of holes, `notebooks/bump-20261117/strip_svg.py`): the pen's cone on a sharp rim turns XY into touch depth.
-`python -m plot.xytouch place X Y` (A's centre), `survey` once with any pen (pose, lane corrections, holes), then
-`measure --holes 0 --ref 43` per pen (offsets: where its tip lands against the ref's); `--sim` runs it on
-`xysim.py`. Results in `plot-data/xy/` (`strip.json`, `pens.json`).
+*Pen XY* (`xytouch.py`): pen-to-pen XY and Z offsets from touches on the touch strip sunk in the bed (8 mm squares
+A and B and a row of holes, on the A5 frame's corner block; `Strip` holds its drawing): the pen's cone on a sharp rim
+turns XY into touch depth. `python -m plot.xytouch place X Y` (A's centre), `survey` once with any pen (pose, lane
+corrections, B, holes), then `measure --squares 1 --holes 0 --ref 43` per pen (offsets: where its tip lands against
+the ref's); `--sim` runs it on `xysim.py`. Results in `plot-data/xy/` (`strip.json`, `pens.json`). In a live plot,
+`xy_squares="1"` averages B's offset with A's.
 
 Texts: in their own font when it is uploaded (TTF/OTF, matched by font-family, weight, style; shaped with HarfBuzz),
 or in a line font (Hershey, or an uploaded SVG font) with the caps as high as the source's, and optionally as wide.

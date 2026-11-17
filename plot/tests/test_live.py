@@ -240,7 +240,7 @@ class FakeTouch:
 
 
 def fake_measure(at):
-    def measure(t, tool, holes=()):
+    def measure(t, tool, holes=(), squares=()):
         t.p.run(f'G1 Z{Settings().safe_z:.3f} F300')       # as xytouch leaves: at safe_z
         return {'tool': tool, 'top': 0.0, 'a': list(at[tool]), 'cone_r': 0.5, 'holes': {}}
     return measure
@@ -281,15 +281,16 @@ def test_xy_offset_too_big_stops(monkeypatch):
     assert sim.g[2] == s.safe_z
 
 
-def test_xy_on_the_strip_sim():
+@pytest.mark.parametrize('squares', ['', '1'])
+def test_xy_on_the_strip_sim(squares):
     # xytouch for real on xysim's strip: T2's tip lands 0.12 right, 0.05 down of T4's -> commands shifted back
     from plot.xysim import Pen, StripSim
     from plot.xytouch import Strip, Touch, survey
-    true, strip = Strip(x=111.7, y=96.4, rot=0.6), Strip(x=112.0, y=96.0)
+    true, strip, s = Strip(x=111.7, y=96.4, rot=0.6), Strip(x=112.0, y=96.0), Settings(xy_squares=squares)
     survey(Touch(StripSim(true, Pen(), wobble=0.0), strip))
-    ref = Live(StripSim(true, Pen(), wobble=0.0), strip=strip)
+    ref = Live(StripSim(true, Pen(), wobble=0.0), s, strip=strip)
     ref.measure_xy({'tool': 'T4', 'holder': 45})
-    pen = Live(StripSim(true, Pen(ox=0.12, oy=-0.05, dz=0.4), wobble=0.0), strip=strip,
+    pen = Live(StripSim(true, Pen(ox=0.12, oy=-0.05, dz=0.4), wobble=0.0), s, strip=strip,
                sheet={'pts': [], 'xy_ref': ref.xy_ref})
     pen.measure_xy({'tool': 'T2', 'holder': 43})
     assert pen.dxy == pytest.approx((0.12, -0.05), abs=0.01)

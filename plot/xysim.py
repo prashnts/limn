@@ -28,7 +28,7 @@ class StripSim:
     def __init__(self, strip, pen=None, top=2.95, wobble=0.0, noise=0.002, first_bias=0.08,
                  mesh=None, off=0.0, z_min=-3.0, seed=1):
         self.strip, self.pen, self.top = strip, pen or Pen(), top
-        self.wobble = wobble        # mm, the pocket's rims wavy along their length
+        self.wobble = wobble        # mm, the squares' rims wavy along their length
         self.noise, self.first_bias = noise, first_bias
         self.m, self.off, self.z_min = mesh or Mesh.flat(), off, z_min
         self.rng = random.Random(seed)
@@ -61,22 +61,25 @@ class StripSim:
         dx, dy = x - s.x, y - s.y
         return dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
 
-    def edge(self, rim, t):
-        '''the pocket's half size at rim, at t along it'''
-        k = {'+x': 1.0, '-x': 2.3, '+y': 3.1, '-y': 4.7}[rim]
-        return self.strip.pocket / 2 + self.wobble * math.sin(k + 2 * math.pi * t / 6)
+    def edge(self, k, rim, t):
+        '''square k's half size at rim, at t along it'''
+        ph = {'+x': 1.0, '-x': 2.3, '+y': 3.1, '-y': 4.7}[rim] + 0.9 * k
+        return self.strip.squares[k][2] / 2 + self.wobble * math.sin(ph + 2 * math.pi * t / 6)
 
     def surface_under(self, x, y):
         '''(floor's raw z, distance to the top around it) for a tip at x, y'''
         s = self.strip
-        u, v = self.local(x, y)
-        d = [self.edge('+x', v) - u, self.edge('-x', v) + u, self.edge('+y', u) - v, self.edge('-y', u) + v]
-        if min(d) > 0:
-            return self.top - s.depth, min(d)
-        for yc, dia in s.holes:
-            r = math.hypot(u, v - yc)
+        u0, v0 = self.local(x, y)
+        for k, (su, sv, _, depth) in enumerate(s.squares):
+            u, v = u0 - su, v0 - sv
+            d = [self.edge(k, '+x', v) - u, self.edge(k, '-x', v) + u,
+                 self.edge(k, '+y', u) - v, self.edge(k, '-y', u) + v]
+            if min(d) > 0:
+                return self.top - depth, min(d)
+        for hu, hv, dia, depth in s.holes:
+            r = math.hypot(u0 - hu, v0 - hv)
             if r < dia / 2:
-                return self.top - s.hole_depth, dia / 2 - r
+                return self.top - depth, dia / 2 - r
         return self.top, 0.0
 
     def contact(self, x, y):

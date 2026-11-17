@@ -3,18 +3,19 @@
 # Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
-# The strip (touch strip v1, ~/limn-shot/limn-touch-strip-v1.svg) is sunk in the bed: A, a square
-# pocket, and C, a row of holes. The head's cell reads Z, so XY comes from Z touches where the
+# The strip (touch strip v1, ~/limn-shot/limn-touch-strip-v1.svg; on the A5 frame, Limn-A5-Paper-
+# Frame-Base, one row along local u) is sunk in the bed: square pockets, A (the strip's origin) and
+# B, and C, a row of holes. The head's cell reads Z, so XY comes from Z touches where the
 # pen's cone meets a sharp rim (2026-11-17 on BED_5: ~5 um of XY a touch, notebooks/bump-20261117):
 # - A: near a rim the touch gets deeper as the pen moves in (a ramp, ~1:1 for a Stabilo); where it
 #   is `depth0` deep is the rim less the cone's radius there: opposite rims give the centre, and the
-#   cone cancels (its radius comes out too: `cone_r`);
+#   cone cancels (its radius comes out too: `cone_r`); B the same, a second estimate;
 # - C: the cone seats on a hole's rim; off centre by e it touches e/cone higher: a V, fitted.
 # Each holder's pen touches its own lane on A's rims (the ink spreads). `survey` maps the strip
 # once with one pen: its pose, the lanes (rim straightness) and the holes. Offsets are pen minus
 # reference: where its tip lands for the same command, machine mm (dz > 0: touches higher).
 #
-# uv run python -m plot.xytouch place X Y | survey | measure [--ref T] [--holes 0,1] [--sim]
+# uv run python -m plot.xytouch place X Y | survey | measure [--ref T] [--squares 1] [--holes 0,1] [--sim]
 import json
 import math
 import statistics as st
@@ -63,20 +64,32 @@ class Strip:
     y: float
     rot: float = 0.0            # deg, ccw from the machine's axes
     top: float | None = None    # raw z of its top for the survey pen
-    pocket: float = 8.0         # A
-    depth: float = 3.0
-    holes: list = field(default_factory=lambda: [[11.0, 2.0], [18.0, 2.5], [25.0, 3.0]])  # C: local y, dia
-    hole_depth: float = 3.4
+    # local u, v, side, depth: A (blind), B (through: down to the paper); the frame 3.0 thick
+    squares: list = field(default_factory=lambda: [[0.0, 0.0, 8.0, 1.9], [11.0, 0.0, 8.0, 2.4]])
+    # C: local u, v, dia, depth (through)
+    holes: list = field(default_factory=lambda: [[-11.0, 0.0, 2.18, 2.4], [-18.0, 0.0, 2.62, 2.4],
+                                                 [-25.0, 0.0, 3.1, 2.4]])
     lanes: list = field(default_factory=lambda: [-2.5, -1.25, 0.0, 1.25, 2.5])  # holders 41..45
     land: list = field(default_factory=lambda: [0.0, -6.5])     # local spot on the top: pen lengths
-    corr: dict = field(default_factory=dict)    # rim -> per lane: its depth0 point less the middle lane's
-    found: dict = field(default_factory=dict)   # hole -> [x, y] in the survey
+    corr: dict = field(default_factory=dict)    # square -> rim -> per lane: its depth0 point less the middle lane's
+    found: dict = field(default_factory=dict)   # hole i / square 'sK' (not A) -> [x, y] in the survey
     surveyed: str = ''
+
+    def vec(self, u, v):
+        '''local -> machine, a direction'''
+        a = math.radians(self.rot)
+        return u * math.cos(a) - v * math.sin(a), u * math.sin(a) + v * math.cos(a)
 
     def at(self, u, v):
         '''local -> machine'''
-        a = math.radians(self.rot)
-        return self.x + u * math.cos(a) - v * math.sin(a), self.y + u * math.sin(a) + v * math.cos(a)
+        dx, dy = self.vec(u, v)
+        return self.x + dx, self.y + dy
+
+    def square(self, k):
+        '''Square k's centre, machine: A's is the strip's, the others' where the survey found them.'''
+        if k == 0:
+            return self.x, self.y
+        return tuple(self.found.get(f's{k}') or self.at(*self.squares[k][:2]))
 
     def lane(self, tool):
         i = (tool or 0) - 41
@@ -200,15 +213,19 @@ class Touch:
         self.note(kind='top', z=round(self.top, 4))
         return self.top
 
-    def rim(self, rim, lane):
-        '''A's `rim` at `lane` (local mm along it): how far inside the rim's nominal line the touch is
-        depth0 deep. -> (that distance, ramp slope depth/mm, [(inside, depth)])'''
+    def rim(self, rim, lane, k=0, c=None):
+        '''Square k's `rim` at `lane` (local mm along it), c its centre (machine; default: the strip's
+        idea): how far inside the rim's nominal line the touch is depth0 deep.
+        -> (that distance, ramp slope depth/mm, [(inside, depth)])'''
         (nx, ny), (ax, ay) = RIMS[rim]
-        h, (lo, hi), s = self.strip.pocket / 2, self.s.window, self.s
+        cx, cy = c or self.strip.square(k)
+        _, _, side, floor = self.strip.squares[k]
+        h, (lo, hi), s = side / 2, self.s.window, self.s
         seen, good, d_in = [], [], s.first_in
         for _ in range(8):
             u = h - d_in
-            x, y = self.strip.at(nx * u + ax * lane, ny * u + ay * lane)
+            dx, dy = self.strip.vec(nx * u + ax * lane, ny * u + ay * lane)
+            x, y = cx + dx, cy + dy
             depth = self.top - self.touch(x, y, self.top + s.start)
             seen.append((round(d_in, 4), round(depth, 4)))
             if lo <= depth <= hi:
@@ -218,40 +235,44 @@ class Touch:
             if depth < lo:          # on the top: the rim is further in
                 d_in += s.step if not good else 0.5 * s.step
             elif depth > hi:        # past the ramp (the floor: well past)
-                d_in -= (1.5 if depth > self.strip.depth - 0.3 else 1.0) * s.step if not good else 0.5 * s.step
+                d_in -= (1.5 if depth > floor - 0.3 else 1.0) * s.step if not good else 0.5 * s.step
             else:                   # on the ramp: next, the window's depth furthest from those had
-                k = line_fit(*zip(*good))[0] if len(good) >= 2 else 1.0
+                g = line_fit(*zip(*good))[0] if len(good) >= 2 else 1.0
                 aims = [lo + 0.15 + (hi - lo - 0.3) * i / (s.ramp_n - 1) for i in range(s.ramp_n)]
                 aim = max(aims, key=lambda a: min(abs(a - z) for _, z in good))
-                d_in += (aim - depth) / min(max(k, 0.5), 3.0)
+                d_in += (aim - depth) / min(max(g, 0.5), 3.0)
         else:
-            raise PlotError(f'rim {rim} lane {lane:+.2f}: no ramp in {seen}')
-        k, b = line_fit([d for d, _ in good], [z for _, z in good])
-        if not 0.3 < k < 4:
-            raise PlotError(f'rim {rim} lane {lane:+.2f}: ramp slope {k:.2f} in {seen}')
-        d0 = (s.depth0 - b) / k
-        self.note(kind='rim', rim=rim, lane=lane, d0=round(d0, 4), k=round(k, 3), seen=seen)
-        return d0, k, seen
+            raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: no ramp in {seen}')
+        g, b = line_fit([d for d, _ in good], [z for _, z in good])
+        if not 0.3 < g < 4:
+            raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: ramp slope {g:.2f} in {seen}')
+        d0 = (s.depth0 - b) / g
+        self.note(kind='rim', square=k, rim=rim, lane=lane, d0=round(d0, 4), k=round(g, 3), seen=seen)
+        return d0, g, seen
 
-    def centre(self, lane_i):
-        '''A's centre from its 4 rims at one lane. -> (x, y), cone radius at depth0, {rim: d0}
+    def centre(self, lane_i, k=0, c=None):
+        '''Square k's centre from its 4 rims at one lane, c where to look (default: the strip's idea).
+        -> (x, y), cone radius at depth0, {rim: d0}
         The lane corrections are read where the tip really was along each rim: off the survey
         pen's by this pen's offset (the centre found here, less the survey's).'''
         sp, t = self.strip, self.strip.lanes[lane_i]
-        raw = {r: self.rim(r, t)[0] for r in RIMS}
+        c = c or sp.square(k)
+        raw = {r: self.rim(r, t, k, c)[0] for r in RIMS}
+        corr = sp.corr.get(str(k), {})
         cu = cv = 0.0
         for _ in range(3):
-            d = {r: v - (interp(t - (cv if r[1] == 'x' else cu), sp.lanes, sp.corr[r])
-                         if r in sp.corr else 0.0) for r, v in raw.items()}
+            d = {r: v - (interp(t - (cv if r[1] == 'x' else cu), sp.lanes, corr[r])
+                         if r in corr else 0.0) for r, v in raw.items()}
             cu, cv = (d['-x'] - d['+x']) / 2, (d['-y'] - d['+y']) / 2
-        return sp.at(cu, cv), st.mean(d.values()), d
+        dx, dy = sp.vec(cu, cv)
+        return (c[0] + dx, c[1] + dy), st.mean(d.values()), d
 
     def hole(self, i, shift=(0.0, 0.0)):
         '''Hole i's centre: the centre and a ring of touches, a V fitted, once more around it if it
         moved. shift: this pen's offset from the survey pen (A's centre, the same less the
         survey's): where it finds the hole. -> dict(x, y, zc, slope, rms, n, floor)'''
-        yc, dia = self.strip.holes[i]
-        cx, cy = self.strip.found.get(str(i)) or self.strip.at(0, yc)
+        u, v, dia, hole_depth = self.strip.holes[i]
+        cx, cy = self.strip.found.get(str(i)) or self.strip.at(u, v)
         cx, cy = cx + shift[0], cy + shift[1]
         ring = [(0.0, 0.0)] + [(self.s.ring * math.cos(2 * math.pi * k / self.s.ring_n),
                                 self.s.ring * math.sin(2 * math.pi * k / self.s.ring_n))
@@ -261,7 +282,7 @@ class Touch:
             for ex, ey in ring:
                 z = self.touch(cx + ex, cy + ey, self.top + self.s.start)
                 depth = self.top - z
-                if depth > self.strip.hole_depth - 0.25:
+                if depth > hole_depth - 0.25:
                     floor += 1      # the tip on the floor: the cone is too thin for this hole
                 elif depth > 0.03:
                     pts.append((cx + ex, cy + ey, z))
@@ -283,23 +304,29 @@ class Touch:
 
 
 def survey(t):
-    '''Maps the strip with the carried pen: top, A's centre from the middle lanes, then every lane of
-    every rim (the turn goes into rot, the rest into corr), the centre again, the holes. Updates
-    t.strip.'''
+    '''Maps the strip with the carried pen: top, each square's centre from the middle lanes, then
+    every lane of every rim (the turn goes into rot, the rest into corr), the centres again, the
+    holes. Updates t.strip.'''
     sp = t.strip
-    sp.corr = {}
+    sp.corr, sp.found = {}, {}
     t.find_top()
     mid = len(sp.lanes) // 2
     (sp.x, sp.y), *_ = t.centre(mid)    # first the middle lanes: the lanes then sit where pens touch
-    d = {r: [t.rim(r, lane)[0] for lane in sp.lanes] for r in RIMS}
-    turn = st.mean(TURN[r] * line_fit(sp.lanes, ds)[0] for r, ds in d.items())
-    sp.corr = {r: [round(v - ds[mid] - TURN[r] * turn * lane, 4) for v, lane in zip(ds, sp.lanes)]
-               for r, ds in d.items()}
-    cu, cv = (d['-x'][mid] - d['+x'][mid]) / 2, (d['-y'][mid] - d['+y'][mid]) / 2
-    sp.x, sp.y = sp.at(cu, cv)
+    for k in range(1, len(sp.squares)):
+        sp.found[f's{k}'] = [round(v, 4) for v in t.centre(mid, k)[0]]
+    d = {k: {r: [t.rim(r, lane, k)[0] for lane in sp.lanes] for r in RIMS} for k in range(len(sp.squares))}
+    turn = st.mean(TURN[r] * line_fit(sp.lanes, ds)[0] for dk in d.values() for r, ds in dk.items())
+    sp.corr = {str(k): {r: [round(v - ds[mid] - TURN[r] * turn * lane, 4) for v, lane in zip(ds, sp.lanes)]
+                        for r, ds in dk.items()} for k, dk in d.items()}
+    for k, dk in d.items():
+        (cx, cy), (dx, dy) = sp.square(k), sp.vec((dk['-x'][mid] - dk['+x'][mid]) / 2,
+                                                  (dk['-y'][mid] - dk['+y'][mid]) / 2)
+        if k == 0:
+            sp.x, sp.y = cx + dx, cy + dy
+        else:
+            sp.found[f's{k}'] = [round(cx + dx, 4), round(cy + dy, 4)]
     sp.rot += math.degrees(turn)
     sp.top = t.top
-    sp.found = {}
     holes = {}
     for i in range(len(sp.holes)):
         try:
@@ -311,16 +338,28 @@ def survey(t):
     sp.surveyed = time.strftime('%Y-%m-%d %H:%M')
     t.leave()
     return {'x': round(sp.x, 4), 'y': round(sp.y, 4), 'rot': round(sp.rot, 4), 'top': round(sp.top, 4),
-            'cone_r': round(st.mean(ds[mid] for ds in d.values()), 4), 'holes': holes, 'touches': t.n}
+            'squares': {k: v for k, v in sp.found.items() if k[0] == 's'},
+            'cone_r': round(st.mean(ds[mid] for ds in d[0].values()), 4), 'holes': holes, 'touches': t.n}
 
 
-def measure(t, tool, holes=()):
-    '''The carried pen on the strip: its top, A's centre in its lane, the holes asked for.'''
+def measure(t, tool, holes=(), squares=()):
+    '''The carried pen on the strip: its top, A's centre in its lane, the other squares and the holes
+    asked for.'''
+    sp, lane = t.strip, t.strip.lane(tool)
     t.find_top()
-    (x, y), cone_r, d = t.centre(t.strip.lane(tool))
-    shift = (x - t.strip.x, y - t.strip.y) if t.strip.corr else (0.0, 0.0)
+    (x, y), cone_r, d = t.centre(lane)
+    shift = (x - sp.x, y - sp.y) if sp.corr else (0.0, 0.0)
     out = {'tool': tool, 'at': time.strftime('%Y-%m-%d %H:%M'), 'top': round(t.top, 4),
-           'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'holes': {}}
+           'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'squares': {}, 'holes': {}}
+    for k in squares:
+        if k == 0:
+            continue
+        cx, cy = sp.square(k)
+        try:
+            (bx, by), *_ = t.centre(lane, k, (cx + shift[0], cy + shift[1]))
+            out['squares'][str(k)] = [round(bx, 4), round(by, 4)]
+        except PlotError as e:
+            out['squares'][str(k)] = {'error': str(e)}
     for i in holes:
         try:
             out['holes'][str(i)] = t.hole(i, shift)
@@ -332,10 +371,15 @@ def measure(t, tool, holes=()):
 
 
 def offsets(pen, ref):
-    '''Where the pen's tip lands against ref's for the same command, from A and from each hole both
-    measured (a tip landing +X finds the strip at -X): {'a': (dx, dy), '0': .., 'dz': ..}'''
+    '''Where the pen's tip lands against ref's for the same command, from A, the other squares and
+    each hole both measured (a tip landing +X finds the strip at -X):
+    {'a': (dx, dy), 's1': .., '0': .., 'dz': ..}'''
     out = {'a': (round(ref['a'][0] - pen['a'][0], 4), round(ref['a'][1] - pen['a'][1], 4)),
            'dz': round(pen['top'] - ref['top'], 4)}
+    for k, b in pen.get('squares', {}).items():
+        r = ref.get('squares', {}).get(k)
+        if isinstance(b, list) and isinstance(r, list):
+            out[f's{k}'] = (round(r[0] - b[0], 4), round(r[1] - b[1], 4))
     for i, h in pen['holes'].items():
         r = ref['holes'].get(i, {})
         if 'x' in h and 'x' in r:
@@ -353,6 +397,7 @@ def main():
     ap.add_argument('--tool', type=int, help='the carried tool (default: Klipper\'s currently_docked_tool)')
     ap.add_argument('--dock', type=int, help='DOCK T=this first, UNDOCK after')
     ap.add_argument('--ref', type=int, help='measure: offsets against this tool\'s last measure')
+    ap.add_argument('--squares', default='', help='measure: squares besides A, e.g. 1 (B)')
     ap.add_argument('--holes', default='', help='measure: hole indexes, e.g. 0,1')
     ap.add_argument('--out', type=Path, default=OUT)
     ap.add_argument('--moon', default='https://limn.nb.malow.im')
@@ -385,7 +430,8 @@ def main():
                 res = survey(t)
                 strip.save(path)
             else:
-                res = measure(t, tool, [int(i) for i in a.holes.split(',') if i])
+                res = measure(t, tool, [int(i) for i in a.holes.split(',') if i],
+                              [int(k) for k in a.squares.split(',') if k])
                 pens = a.out / 'pens.json'
                 allp = json.loads(pens.read_text()) if pens.exists() else {}
                 allp[str(tool)] = res
