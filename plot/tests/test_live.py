@@ -235,7 +235,7 @@ def test_dense_fill_skips_pen_downs_next_to_touches():
 
 class FakeTouch:
     '''xytouch.Touch on no strip: measure() is faked per holder.'''
-    def __init__(self, printer, strip, s=None, log=None):
+    def __init__(self, printer, strip, s=None, log=None, tip=None):
         self.p, self.n = printer, 12
 
 

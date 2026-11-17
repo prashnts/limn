@@ -9,13 +9,15 @@
 # pen's cone meets a sharp rim (2026-11-17 on BED_5: ~5 um of XY a touch, notebooks/bump-20261117):
 # - A: near a rim the touch gets deeper as the pen moves in (a ramp, ~1:1 for a Stabilo); where it
 #   is `depth0` deep is the rim less the cone's radius there: opposite rims give the centre, and the
-#   cone cancels (its radius comes out too: `cone_r`); B the same, a second estimate;
+#   cone cancels (its radius comes out too: `cone_r`); B the same, a second estimate. A needle tip
+#   (`tip`: fineliners, no cone at the bottom) drops off the rim instead: where, bisected; opposite
+#   rims cancel its radius (and a tilted pen's: its flat end leaves the top all at once);
 # - C: the cone seats on a hole's rim; off centre by e it touches e/cone higher: a V, fitted.
 # Each holder's pen touches its own lane on A's rims (the ink spreads). `survey` maps the strip
 # once with one pen: its pose, the lanes (rim straightness) and the holes. Offsets are pen minus
 # reference: where its tip lands for the same command, machine mm (dz > 0: touches higher).
 #
-# uv run python -m plot.xytouch place X Y | survey | measure [--ref T] [--squares 1] [--holes 0,1] [--sim]
+# uv run python -m plot.xytouch place X Y | survey | measure [--ref T] [--squares 1] [--holes 0,1] [--tip R] [--sim]
 import json
 import math
 import statistics as st
@@ -44,6 +46,8 @@ class Settings:
     first_in: float = 0.6       # A: first touch this far inside the rim's nominal line
     step: float = 0.4           # A: a step along the ramp before it is found
     ramp_n: int = 3             # A: points on each ramp (spread over the window)
+    drop: float = 0.3           # needle: a touch this deep has dropped off the rim
+    drop_tol: float = 0.004     # needle: bisected to this
     ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
     ring_n: int = 8
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
@@ -138,8 +142,9 @@ def line_fit(xs, ys):
 class Touch:
     '''Touches on the strip with the carried pen (Moonraker or the sim), logged.'''
 
-    def __init__(self, printer, strip, s=None, log=None):
+    def __init__(self, printer, strip, s=None, log=None, tip=None):
         self.p, self.strip, self.s, self.log = printer, strip, s or Settings(), log
+        self.tip = tip              # a needle tip's radius (given): rims by the drop, no holes
         self.mesh, self.off = printer.mesh(), printer.offset_z()
         self.gz_now = None          # gcode z now (None: unknown, safe_z first)
         self.xy = None
@@ -217,6 +222,8 @@ class Touch:
         '''Square k's `rim` at `lane` (local mm along it), c its centre (machine; default: the strip's
         idea): how far inside the rim's nominal line the touch is depth0 deep.
         -> (that distance, ramp slope depth/mm, [(inside, depth)])'''
+        if self.tip is not None:
+            return self.drop(rim, lane, k, c)
         (nx, ny), (ax, ay) = RIMS[rim]
         cx, cy = c or self.strip.square(k)
         _, _, side, floor = self.strip.squares[k]
@@ -250,6 +257,35 @@ class Touch:
         self.note(kind='rim', square=k, rim=rim, lane=lane, d0=round(d0, 4), k=round(g, 3), seen=seen)
         return d0, g, seen
 
+    def drop(self, rim, lane, k=0, c=None):
+        '''A needle tip on square k's `rim` at `lane`: how far inside the rim's nominal line it drops
+        off the top (its radius, for a straight pen), bisected with one touch a point: a dropped
+        touch is far deeper than the first touch's bias. -> (that distance, None, [(inside, depth)])'''
+        (nx, ny), (ax, ay) = RIMS[rim]
+        cx, cy = c or self.strip.square(k)
+        h, s = self.strip.squares[k][2] / 2, self.s
+        seen, on, off, d_in = [], -math.inf, math.inf, s.first_in
+        for _ in range(20):
+            dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
+            x, y = cx + dx, cy + dy
+            self.go(x, y, self.top + s.hop)
+            depth = self.top - self.probe(x, y, self.top + s.start)
+            seen.append((round(d_in, 4), round(depth, 4)))
+            if depth > s.drop:
+                off = min(off, d_in)
+            else:
+                on = max(on, d_in)
+            if off - on <= s.drop_tol:
+                break
+            d_in = (on + off) / 2 if math.isfinite(on + off) else d_in + (s.step if off == math.inf else -s.step)
+        else:
+            raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: no drop in {seen}')
+        if off < on:
+            raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: on the top past a drop in {seen}')
+        d0 = (on + off) / 2
+        self.note(kind='drop', square=k, rim=rim, lane=lane, d0=round(d0, 4), seen=seen)
+        return d0, None, seen
+
     def centre(self, lane_i, k=0, c=None):
         '''Square k's centre from its 4 rims at one lane, c where to look (default: the strip's idea).
         -> (x, y), cone radius at depth0, {rim: d0}
@@ -271,6 +307,8 @@ class Touch:
         '''Hole i's centre: the centre and a ring of touches, a V fitted, once more around it if it
         moved. shift: this pen's offset from the survey pen (A's centre, the same less the
         survey's): where it finds the hole. -> dict(x, y, zc, slope, rms, n, floor)'''
+        if self.tip is not None:
+            raise PlotError(f'hole {i}: a needle tip falls in (holes need a cone)')
         u, v, dia, hole_depth = self.strip.holes[i]
         cx, cy = self.strip.found.get(str(i)) or self.strip.at(u, v)
         cx, cy = cx + shift[0], cy + shift[1]
@@ -350,7 +388,7 @@ def measure(t, tool, holes=(), squares=()):
     (x, y), cone_r, d = t.centre(lane)
     shift = (x - sp.x, y - sp.y) if sp.corr else (0.0, 0.0)
     out = {'tool': tool, 'at': time.strftime('%Y-%m-%d %H:%M'), 'top': round(t.top, 4),
-           'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'squares': {}, 'holes': {}}
+           'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'tip': t.tip, 'squares': {}, 'holes': {}}
     for k in squares:
         if k == 0:
             continue
@@ -399,6 +437,7 @@ def main():
     ap.add_argument('--ref', type=int, help='measure: offsets against this tool\'s last measure')
     ap.add_argument('--squares', default='', help='measure: squares besides A, e.g. 1 (B)')
     ap.add_argument('--holes', default='', help='measure: hole indexes, e.g. 0,1')
+    ap.add_argument('--tip', type=float, help='a needle tip\'s radius, mm (fineliners): rims by the drop')
     ap.add_argument('--out', type=Path, default=OUT)
     ap.add_argument('--moon', default='https://limn.nb.malow.im')
     ap.add_argument('--sim', action='store_true', help='on plot.xysim\'s fake strip and pen')
@@ -425,7 +464,7 @@ def main():
     with open(a.out / f'{name}.jsonl', 'w') as log:
         printer.run(f'LIT_LOG START=1 NAME=xy-{name}')
         try:
-            t = Touch(printer, strip, log=log)
+            t = Touch(printer, strip, log=log, tip=a.tip)
             if a.cmd == 'survey':
                 res = survey(t)
                 strip.save(path)

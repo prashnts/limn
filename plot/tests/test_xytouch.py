@@ -92,3 +92,18 @@ def test_xy_moves_only_over_the_top():
     survey(Touch(sim, strip))
     assert min(sim.xy_at) >= sim.top + 0.79       # never sideways into a rim
     assert sim.g[2] == pytest.approx(6.0)         # left at safe_z
+
+
+@pytest.mark.parametrize('rn', [0.15, 0.25])
+def test_needle_tip_by_the_drop(rn):
+    # a Micron-like tip (flat end, no cone at the bottom) against a Stabilo reference: rims by the drop
+    strip, _ = surveyed()
+    ref = measure(Touch(StripSim(Strip(**TRUE), Pen(), wobble=0.015, seed=2), strip), 43, squares=[1])
+    sim = StripSim(Strip(**TRUE), Pen(ox=0.31, oy=-0.17, dz=0.9, needle=rn), wobble=0.015, seed=3)
+    res = measure(Touch(sim, strip, tip=rn), 42, holes=[0], squares=[1])
+    off = offsets(res, ref)
+    assert off['a'] == pytest.approx((0.31, -0.17), abs=0.008)
+    assert off['s1'] == pytest.approx((0.31, -0.17), abs=0.008)
+    assert res['cone_r'] == pytest.approx(rn, abs=0.01)         # the drop: its radius
+    assert 'cone' in res['holes']['0']['error']
+    assert res['touches'] < 100

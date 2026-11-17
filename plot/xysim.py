@@ -22,6 +22,8 @@ class Pen:
     dz: float = 0.0
     cone: float = 1.0           # mm of radius per mm of height
     r_max: float = 1.4
+    needle: float = 0.0         # a needle's radius: a flat end, needle_len long, then the cone
+    needle_len: float = 1.0
 
 
 class StripSim:
@@ -83,8 +85,12 @@ class StripSim:
         return self.top, 0.0
 
     def contact(self, x, y):
-        floor, d = self.surface_under(x + self.pen.ox, y + self.pen.oy)
-        on_rim = self.top - d / self.pen.cone if d <= self.pen.r_max else -math.inf
+        p = self.pen
+        floor, d = self.surface_under(x + p.ox, y + p.oy)
+        if p.needle and d <= p.needle:
+            return self.top         # its flat end still on the top
+        d, lift = (d - p.needle, p.needle_len) if p.needle else (d, 0.0)
+        on_rim = self.top - lift - d / p.cone if d <= p.r_max else -math.inf
         return max(floor, on_rim)
 
     def probe(self):

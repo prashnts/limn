@@ -25,7 +25,8 @@ A and B and a row of holes, on the A5 frame's corner block; `Strip` holds its dr
 turns XY into touch depth. `python -m plot.xytouch place X Y` (A's centre), `survey` once with any pen (pose, lane
 corrections, B, holes), then `measure --squares 1 --holes 0 --ref 43` per pen (offsets: where its tip lands against
 the ref's); `--sim` runs it on `xysim.py`. Results in `plot-data/xy/` (`strip.json`, `pens.json`). In a live plot,
-`xy_squares="1"` averages B's offset with A's.
+`xy_squares="1"` averages B's offset with A's. Needle tips (fineliners: `tip` = radius in pens.toml or `--tip`) are read by
+where they drop off each rim (bisected), not a cone's ramp; holes are skipped for them.
 
 Texts: in their own font when it is uploaded (TTF/OTF, matched by font-family, weight, style; shaped with HarfBuzz),
 or in a line font (Hershey, or an uploaded SVG font) with the caps as high as the source's, and optionally as wide.

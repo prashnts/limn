@@ -95,6 +95,8 @@ class Tool(BaseModel):
     calibrate: bool = False     # swapped in: probed on the bed's sensor whatever its tag says
     press: float | None = None      # mm past first touch (machine.z_touch); None: z_down as it is
     press_max: float | None = None  # never more, whatever a job asks: fineliners are delicate
+    tip: float | None = None        # mm, a needle tip's radius (fineliners): the touch strip finds where it drops off
+                                    # a rim instead of a cone's ramp
     # (press, grams) as measured drawing on paper (pens.toml): a colour can ask for grams (T2@15g)
     force: list[tuple[float, float]] = []
     of: str | None = None       # a press of another tool (T2@0.06, T2@15g): drawn by it, no tool change

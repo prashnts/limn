@@ -299,7 +299,7 @@ class Live:
         '''The carried pen on the touch strip: where its tip lands against the reference pen's (the
         sheet's first measured). Leaves the head at safe_z.'''
         from plot import xytouch
-        t = xytouch.Touch(self.p, self.strip, log=_Tagged(self.log, 'xy_'))
+        t = xytouch.Touch(self.p, self.strip, log=_Tagged(self.log, 'xy_'), tip=step.get('tip'))
         holes = [int(i) for i in self.s.xy_holes.split(',') if i.strip()]
         squares = [int(k) for k in self.s.xy_squares.split(',') if k.strip()]
         m = xytouch.measure(t, step.get('holder'), holes, squares)
