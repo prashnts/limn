@@ -1,0 +1,404 @@
+# Limn plot - xytouch: pen-to-pen XY (and Z) offsets from touches on the touch strip
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# The strip (touch strip v1, ~/limn-shot/limn-touch-strip-v1.svg) is sunk in the bed: A, a square
+# pocket, and C, a row of holes. The head's cell reads Z, so XY comes from Z touches where the
+# pen's cone meets a sharp rim (2026-11-17 on BED_5: ~5 um of XY a touch, notebooks/bump-20261117):
+# - A: near a rim the touch gets deeper as the pen moves in (a ramp, ~1:1 for a Stabilo); where it
+#   is `depth0` deep is the rim less the cone's radius there: opposite rims give the centre, and the
+#   cone cancels (its radius comes out too: `cone_r`);
+# - C: the cone seats on a hole's rim; off centre by e it touches e/cone higher: a V, fitted.
+# Each holder's pen touches its own lane on A's rims (the ink spreads). `survey` maps the strip
+# once with one pen: its pose, the lanes (rim straightness) and the holes. Offsets are pen minus
+# reference: where its tip lands for the same command, machine mm (dz > 0: touches higher).
+#
+# uv run python -m plot.xytouch place X Y | survey | measure [--ref T] [--holes 0,1] [--sim]
+import json
+import math
+import statistics as st
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from plot.live import Moonraker, PlotError
+
+OUT = Path('plot-data/xy')
+
+
+@dataclass
+class Settings:
+    hop: float = 0.8            # tip over the strip's top for moves between touches
+    start: float = 0.5          # a PROBE starts this far over the top
+    again: float = 0.3          # the next touch at a point starts this far over the last
+    agree: float = 0.02         # two touches this close agree (the first after a move lands high)
+    tries: int = 5              # touches at a point at most
+    retry_up: float = 1.0       # a touch that triggers before moving: this much up, twice
+    length_from: float = 2.0    # a pen's first touch on the top: this far over the survey pen's
+    depth0: float = 0.6         # A: rims compared where the touch is this deep
+    window: tuple = (0.2, 1.2)  # A: depths on the cone's ramp (Stabilo ~1:1 up to 1.4)
+    first_in: float = 0.6       # A: first touch this far inside the rim's nominal line
+    step: float = 0.4           # A: a step along the ramp before it is found
+    ramp_n: int = 3             # A: points on each ramp (spread over the window)
+    ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
+    ring_n: int = 8
+    safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
+    feed_travel: float = 3000
+    feed_z: float = 300
+
+
+# rim -> (outward normal, along the rim), local axes
+RIMS = {'+x': ((1, 0), (0, 1)), '-x': ((-1, 0), (0, 1)), '+y': ((0, 1), (1, 0)), '-y': ((0, -1), (1, 0))}
+# a strip turned by +a (ccw) moves the rims' depth along their lanes by this sign * a * lane
+TURN = {'+x': 1, '-x': -1, '+y': -1, '-y': 1}
+
+
+@dataclass
+class Strip:
+    '''Where the strip is (A's centre, machine mm; `place`, refined by `survey`) and its drawing.'''
+    x: float
+    y: float
+    rot: float = 0.0            # deg, ccw from the machine's axes
+    top: float | None = None    # raw z of its top for the survey pen
+    pocket: float = 8.0         # A
+    depth: float = 3.0
+    holes: list = field(default_factory=lambda: [[11.0, 2.0], [18.0, 2.5], [25.0, 3.0]])  # C: local y, dia
+    hole_depth: float = 3.4
+    lanes: list = field(default_factory=lambda: [-2.5, -1.25, 0.0, 1.25, 2.5])  # holders 41..45
+    land: list = field(default_factory=lambda: [0.0, -6.5])     # local spot on the top: pen lengths
+    corr: dict = field(default_factory=dict)    # rim -> per lane: its depth0 point less the middle lane's
+    found: dict = field(default_factory=dict)   # hole -> [x, y] in the survey
+    surveyed: str = ''
+
+    def at(self, u, v):
+        '''local -> machine'''
+        a = math.radians(self.rot)
+        return self.x + u * math.cos(a) - v * math.sin(a), self.y + u * math.sin(a) + v * math.cos(a)
+
+    def lane(self, tool):
+        i = (tool or 0) - 41
+        return i if 0 <= i < len(self.lanes) else len(self.lanes) // 2
+
+    def save(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(asdict(self), indent=1) + '\n')
+
+    @classmethod
+    def load(cls, path):
+        return cls(**json.loads(path.read_text()))
+
+
+def fit_v(pts, c0):
+    '''z = zc + g |p - c| (the cone on a hole's rim) by Gauss-Newton. -> xc, yc, zc, g, rms'''
+    x, y, z = np.array(pts, float).T
+    p = np.array([c0[0], c0[1], z.min(), 1.0])
+    for _ in range(50):
+        dx, dy = x - p[0], y - p[1]
+        r = np.sqrt(dx * dx + dy * dy + 1e-10)
+        res = p[2] + p[3] * r - z
+        jac = np.column_stack([-p[3] * dx / r, -p[3] * dy / r, np.ones_like(r), r])
+        step = np.linalg.lstsq(jac, -res, rcond=None)[0]
+        p += step
+        if np.abs(step).max() < 1e-8:
+            break
+    r = np.hypot(x - p[0], y - p[1])
+    rms = float(np.sqrt(np.mean((p[2] + p[3] * r - z) ** 2)))
+    return float(p[0]), float(p[1]), float(p[2]), float(p[3]), rms
+
+
+def interp(x, xs, ys):
+    '''ys at x, linear, the end segments carried on past the ends'''
+    i = min(max(int(np.searchsorted(xs, x)) - 1, 0), len(xs) - 2)
+    return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i])
+
+
+def line_fit(xs, ys):
+    '''ys = k xs + b, least squares. -> k, b'''
+    mx, my = st.mean(xs), st.mean(ys)
+    k = sum((a - mx) * (b - my) for a, b in zip(xs, ys)) / sum((a - mx) ** 2 for a in xs)
+    return k, my - k * mx
+
+
+class Touch:
+    '''Touches on the strip with the carried pen (Moonraker or the sim), logged.'''
+
+    def __init__(self, printer, strip, s=None, log=None):
+        self.p, self.strip, self.s, self.log = printer, strip, s or Settings(), log
+        self.mesh, self.off = printer.mesh(), printer.offset_z()
+        self.gz_now = None          # gcode z now (None: unknown, safe_z first)
+        self.xy = None
+        self.top = None             # raw z of the strip's top for this pen
+        self.n = 0
+
+    def note(self, **kw):
+        if self.log:
+            self.log.write(json.dumps({'t': round(time.time(), 3), **kw}) + '\n')
+            self.log.flush()
+
+    def gz(self, x, y, raw):
+        '''gcode z putting the tip at raw z (Klipper adds the mesh and the gcode offset)'''
+        return raw - self.off - self.mesh.z(x, y)
+
+    def go(self, x, y, up):
+        '''To x, y with the tip at raw `up`: up first, over, then down.'''
+        if self.gz_now is None:
+            self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
+            self.gz_now, self.xy = self.s.safe_z, None
+        z = self.gz(*(self.xy or (x, y)), up)
+        if z > self.gz_now:
+            self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
+            self.gz_now = z
+        if self.xy != (x, y):
+            self.p.run(f'G1 X{x:.3f} Y{y:.3f} F{self.s.feed_travel:.0f}')
+            self.xy = (x, y)
+        z = self.gz(x, y, up)
+        if z != self.gz_now:
+            self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
+            self.gz_now = z
+
+    def probe(self, x, y, frm):
+        '''One PROBE from raw `frm`; one that triggers before moving goes again retry_up higher.'''
+        for k in range(3):
+            z = self.gz(x, y, frm + k * self.s.retry_up)
+            self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
+            self.gz_now = z
+            try:
+                raw = self.p.probe()
+                break
+            except PlotError as e:
+                if 'prior to movement' not in str(e) or k == 2:
+                    raise
+        self.n += 1
+        self.gz_now = self.gz(x, y, raw)
+        return raw
+
+    def touch(self, x, y, frm, up=None):
+        '''Touches at x, y until the last two agree (each from `again` over the last). -> raw z: their
+        mean (the last one if none agree)'''
+        self.go(x, y, self.top + self.s.hop if up is None else up)
+        zs, z = [self.probe(x, y, frm)], None
+        while len(zs) < self.s.tries:
+            zs.append(self.probe(x, y, zs[-1] + self.s.again))
+            if abs(zs[-1] - zs[-2]) <= self.s.agree:
+                z = (zs[-1] + zs[-2]) / 2
+                break
+        z = zs[-1] if z is None else z
+        self.note(kind='touch', x=round(x, 4), y=round(y, 4), z=round(z, 4), zs=[round(v, 4) for v in zs])
+        return z
+
+    def find_top(self):
+        '''This pen's touch on the strip's top (its length).'''
+        x, y = self.strip.at(*self.strip.land)
+        if self.strip.top is not None:
+            frm = self.strip.top + self.s.length_from
+        else:                       # the first pen: from safe_z (the touches walk down)
+            frm = self.s.safe_z + self.off + self.mesh.z(x, y)
+        self.top = self.touch(x, y, frm, up=frm)
+        self.note(kind='top', z=round(self.top, 4))
+        return self.top
+
+    def rim(self, rim, lane):
+        '''A's `rim` at `lane` (local mm along it): how far inside the rim's nominal line the touch is
+        depth0 deep. -> (that distance, ramp slope depth/mm, [(inside, depth)])'''
+        (nx, ny), (ax, ay) = RIMS[rim]
+        h, (lo, hi), s = self.strip.pocket / 2, self.s.window, self.s
+        seen, good, d_in = [], [], s.first_in
+        for _ in range(8):
+            u = h - d_in
+            x, y = self.strip.at(nx * u + ax * lane, ny * u + ay * lane)
+            depth = self.top - self.touch(x, y, self.top + s.start)
+            seen.append((round(d_in, 4), round(depth, 4)))
+            if lo <= depth <= hi:
+                good.append((d_in, depth))
+            if len(good) >= s.ramp_n and max(d for d, _ in good) - min(d for d, _ in good) >= 0.15:
+                break
+            if depth < lo:          # on the top: the rim is further in
+                d_in += s.step if not good else 0.5 * s.step
+            elif depth > hi:        # past the ramp (the floor: well past)
+                d_in -= (1.5 if depth > self.strip.depth - 0.3 else 1.0) * s.step if not good else 0.5 * s.step
+            else:                   # on the ramp: next, the window's depth furthest from those had
+                k = line_fit(*zip(*good))[0] if len(good) >= 2 else 1.0
+                aims = [lo + 0.15 + (hi - lo - 0.3) * i / (s.ramp_n - 1) for i in range(s.ramp_n)]
+                aim = max(aims, key=lambda a: min(abs(a - z) for _, z in good))
+                d_in += (aim - depth) / min(max(k, 0.5), 3.0)
+        else:
+            raise PlotError(f'rim {rim} lane {lane:+.2f}: no ramp in {seen}')
+        k, b = line_fit([d for d, _ in good], [z for _, z in good])
+        if not 0.3 < k < 4:
+            raise PlotError(f'rim {rim} lane {lane:+.2f}: ramp slope {k:.2f} in {seen}')
+        d0 = (s.depth0 - b) / k
+        self.note(kind='rim', rim=rim, lane=lane, d0=round(d0, 4), k=round(k, 3), seen=seen)
+        return d0, k, seen
+
+    def centre(self, lane_i):
+        '''A's centre from its 4 rims at one lane. -> (x, y), cone radius at depth0, {rim: d0}
+        The lane corrections are read where the tip really was along each rim: off the survey
+        pen's by this pen's offset (the centre found here, less the survey's).'''
+        sp, t = self.strip, self.strip.lanes[lane_i]
+        raw = {r: self.rim(r, t)[0] for r in RIMS}
+        cu = cv = 0.0
+        for _ in range(3):
+            d = {r: v - (interp(t - (cv if r[1] == 'x' else cu), sp.lanes, sp.corr[r])
+                         if r in sp.corr else 0.0) for r, v in raw.items()}
+            cu, cv = (d['-x'] - d['+x']) / 2, (d['-y'] - d['+y']) / 2
+        return sp.at(cu, cv), st.mean(d.values()), d
+
+    def hole(self, i, shift=(0.0, 0.0)):
+        '''Hole i's centre: the centre and a ring of touches, a V fitted, once more around it if it
+        moved. shift: this pen's offset from the survey pen (A's centre, the same less the
+        survey's): where it finds the hole. -> dict(x, y, zc, slope, rms, n, floor)'''
+        yc, dia = self.strip.holes[i]
+        cx, cy = self.strip.found.get(str(i)) or self.strip.at(0, yc)
+        cx, cy = cx + shift[0], cy + shift[1]
+        ring = [(0.0, 0.0)] + [(self.s.ring * math.cos(2 * math.pi * k / self.s.ring_n),
+                                self.s.ring * math.sin(2 * math.pi * k / self.s.ring_n))
+                               for k in range(self.s.ring_n)]
+        for _ in range(3):
+            pts, floor = [], 0
+            for ex, ey in ring:
+                z = self.touch(cx + ex, cy + ey, self.top + self.s.start)
+                depth = self.top - z
+                if depth > self.strip.hole_depth - 0.25:
+                    floor += 1      # the tip on the floor: the cone is too thin for this hole
+                elif depth > 0.03:
+                    pts.append((cx + ex, cy + ey, z))
+            if len(pts) < 5:
+                raise PlotError(f'hole {i} (dia {dia}): {floor} touches on the floor, {len(pts)} on the rim')
+            x, y, zc, g, rms = fit_v(pts, (cx, cy))
+            moved = math.hypot(x - cx, y - cy)
+            cx, cy = x, y
+            if moved < self.s.ring / 2:
+                break
+        out = {'x': round(x, 4), 'y': round(y, 4), 'zc': round(zc, 4), 'slope': round(g, 3),
+           'rms': round(rms, 4), 'n': len(pts), 'floor': floor}
+        self.note(kind='hole', i=i, **out)
+        return out
+
+    def leave(self):
+        self.p.run(f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
+        self.gz_now = self.s.safe_z
+
+
+def survey(t):
+    '''Maps the strip with the carried pen: top, A's centre from the middle lanes, then every lane of
+    every rim (the turn goes into rot, the rest into corr), the centre again, the holes. Updates
+    t.strip.'''
+    sp = t.strip
+    sp.corr = {}
+    t.find_top()
+    mid = len(sp.lanes) // 2
+    (sp.x, sp.y), *_ = t.centre(mid)    # first the middle lanes: the lanes then sit where pens touch
+    d = {r: [t.rim(r, lane)[0] for lane in sp.lanes] for r in RIMS}
+    turn = st.mean(TURN[r] * line_fit(sp.lanes, ds)[0] for r, ds in d.items())
+    sp.corr = {r: [round(v - ds[mid] - TURN[r] * turn * lane, 4) for v, lane in zip(ds, sp.lanes)]
+               for r, ds in d.items()}
+    cu, cv = (d['-x'][mid] - d['+x'][mid]) / 2, (d['-y'][mid] - d['+y'][mid]) / 2
+    sp.x, sp.y = sp.at(cu, cv)
+    sp.rot += math.degrees(turn)
+    sp.top = t.top
+    sp.found = {}
+    holes = {}
+    for i in range(len(sp.holes)):
+        try:
+            h = t.hole(i)
+            sp.found[str(i)] = [h['x'], h['y']]
+            holes[i] = h
+        except PlotError as e:
+            holes[i] = {'error': str(e)}
+    sp.surveyed = time.strftime('%Y-%m-%d %H:%M')
+    t.leave()
+    return {'x': round(sp.x, 4), 'y': round(sp.y, 4), 'rot': round(sp.rot, 4), 'top': round(sp.top, 4),
+            'cone_r': round(st.mean(ds[mid] for ds in d.values()), 4), 'holes': holes, 'touches': t.n}
+
+
+def measure(t, tool, holes=()):
+    '''The carried pen on the strip: its top, A's centre in its lane, the holes asked for.'''
+    t.find_top()
+    (x, y), cone_r, d = t.centre(t.strip.lane(tool))
+    shift = (x - t.strip.x, y - t.strip.y) if t.strip.corr else (0.0, 0.0)
+    out = {'tool': tool, 'at': time.strftime('%Y-%m-%d %H:%M'), 'top': round(t.top, 4),
+           'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'holes': {}}
+    for i in holes:
+        try:
+            out['holes'][str(i)] = t.hole(i, shift)
+        except PlotError as e:
+            out['holes'][str(i)] = {'error': str(e)}
+    t.leave()
+    out['touches'] = t.n
+    return out
+
+
+def offsets(pen, ref):
+    '''Where the pen's tip lands against ref's for the same command, from A and from each hole both
+    measured (a tip landing +X finds the strip at -X): {'a': (dx, dy), '0': .., 'dz': ..}'''
+    out = {'a': (round(ref['a'][0] - pen['a'][0], 4), round(ref['a'][1] - pen['a'][1], 4)),
+           'dz': round(pen['top'] - ref['top'], 4)}
+    for i, h in pen['holes'].items():
+        r = ref['holes'].get(i, {})
+        if 'x' in h and 'x' in r:
+            out[i] = (round(r['x'] - h['x'], 4), round(r['y'] - h['y'], 4))
+    return out
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser(description='pen-to-pen offsets on the touch strip')
+    ap.add_argument('cmd', choices=['place', 'survey', 'measure'])
+    ap.add_argument('xy', nargs='*', type=float, help='place: X Y of A\'s centre')
+    ap.add_argument('--rot', type=float, default=0.0, help='place: deg ccw')
+    ap.add_argument('--top', type=float, help='place: raw z of the top, roughly (else found from safe_z)')
+    ap.add_argument('--tool', type=int, help='the carried tool (default: Klipper\'s currently_docked_tool)')
+    ap.add_argument('--dock', type=int, help='DOCK T=this first, UNDOCK after')
+    ap.add_argument('--ref', type=int, help='measure: offsets against this tool\'s last measure')
+    ap.add_argument('--holes', default='', help='measure: hole indexes, e.g. 0,1')
+    ap.add_argument('--out', type=Path, default=OUT)
+    ap.add_argument('--moon', default='https://limn.nb.malow.im')
+    ap.add_argument('--sim', action='store_true', help='on plot.xysim\'s fake strip and pen')
+    a = ap.parse_args()
+    path = a.out / 'strip.json'
+    if a.cmd == 'place':
+        Strip(*a.xy, rot=a.rot, top=a.top).save(path)
+        print(f'strip at {a.xy} rot {a.rot}: {path}')
+        return
+    strip = Strip.load(path)
+    if a.sim:
+        from plot.xysim import demo
+        printer, tool = demo(strip, a.tool), a.tool or 43
+    else:
+        printer = Moonraker(a.moon)
+        if a.dock:
+            printer.run(f'DOCK T={a.dock}')
+        tool = a.tool or a.dock or int(printer.query('save_variables')['save_variables']['variables']
+                                       .get('currently_docked_tool', 0))
+        if not tool:
+            raise SystemExit('no tool on the head (--dock T)')
+    a.out.mkdir(parents=True, exist_ok=True)
+    name = f'{a.cmd}-{tool}-{time.strftime("%Y%m%d-%H%M%S")}'
+    with open(a.out / f'{name}.jsonl', 'w') as log:
+        printer.run(f'LIT_LOG START=1 NAME=xy-{name}')
+        try:
+            t = Touch(printer, strip, log=log)
+            if a.cmd == 'survey':
+                res = survey(t)
+                strip.save(path)
+            else:
+                res = measure(t, tool, [int(i) for i in a.holes.split(',') if i])
+                pens = a.out / 'pens.json'
+                allp = json.loads(pens.read_text()) if pens.exists() else {}
+                allp[str(tool)] = res
+                pens.write_text(json.dumps(allp, indent=1) + '\n')
+                if a.ref and str(a.ref) in allp and a.ref != tool:
+                    res['offsets'] = offsets(res, allp[str(a.ref)])
+            log.write(json.dumps({'kind': a.cmd, **res}) + '\n')
+        finally:
+            printer.run('LIT_LOG START=0')
+            if a.dock and not a.sim:
+                printer.run('UNDOCK')
+    print(json.dumps(res, indent=1))
+
+
+if __name__ == '__main__':
+    main()

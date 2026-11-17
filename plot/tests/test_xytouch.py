@@ -1,0 +1,93 @@
+# plot.xytouch against plot.xysim: a turned, shifted strip with wavy rims, pens of other cones
+import math
+
+import pytest
+
+from plot.live import PlotError
+from plot.xysim import Pen, StripSim
+from plot.xytouch import Strip, Touch, fit_v, interp, measure, offsets, survey
+
+TRUE = dict(x=111.7, y=96.4, rot=0.6)       # the strip as built
+PLACED = dict(x=112.0, y=96.0)              # where the user said it is
+
+
+def setup(pen=None, wobble=0.015, **kw):
+    true, nominal = Strip(**TRUE), Strip(**PLACED)
+    sim = StripSim(true, pen or Pen(), wobble=wobble, **kw)
+    return sim, nominal
+
+
+def surveyed(**kw):
+    sim, strip = setup(**kw)
+    res = survey(Touch(sim, strip))
+    return strip, res
+
+
+def test_fit_v_exact():
+    pts = [(1 + 0.4 * math.cos(a), 2 + 0.4 * math.sin(a), 0.5 + 1.3 * 0.4) for a in range(8)] + [(1.05, 2, 0.565)]
+    x, y, zc, g, rms = fit_v(pts, (1.1, 1.9))
+    assert (x, y, zc, g) == pytest.approx((1, 2, 0.5, 1.3), abs=1e-6)
+    assert rms < 1e-6
+
+
+def test_interp_carries_on():
+    assert interp(-3.0, [-2.5, 0.0, 2.5], [1.0, 0.0, 0.0]) == pytest.approx(1.2)
+    assert interp(1.25, [-2.5, 0.0, 2.5], [1.0, 0.0, 2.0]) == pytest.approx(1.0)
+
+
+def test_survey_finds_the_pose():
+    strip, res = surveyed(wobble=0.0)   # wavy rims: the centre is only as good as the middle lane
+    assert strip.x == pytest.approx(TRUE['x'], abs=0.004)
+    assert strip.y == pytest.approx(TRUE['y'], abs=0.004)
+    assert strip.rot == pytest.approx(TRUE['rot'], abs=0.03)
+    for i, (yc, _) in enumerate(strip.holes):
+        tx, ty = Strip(**TRUE).at(0, yc)
+        assert strip.found[str(i)] == pytest.approx([tx, ty], abs=0.006)
+    assert res['cone_r'] == pytest.approx(0.6, abs=0.01)     # Stabilo-like: 1 mm per mm at 0.6 deep
+
+
+def test_survey_lanes_hold_the_wobble():
+    strip, _ = surveyed(wobble=0.03)
+    spread = max(max(c) - min(c) for c in strip.corr.values())
+    assert 0.02 < spread < 0.09              # up to 2 x wobble, and the noise
+
+
+@pytest.mark.parametrize('tool', [41, 43, 45])
+def test_offsets_other_pen_other_lane(tool):
+    strip, _ = surveyed()
+    ref_sim = StripSim(Strip(**TRUE), Pen(), wobble=0.015, seed=2)
+    ref = measure(Touch(ref_sim, strip), 43, holes=[0, 1])
+    pen = Pen(ox=0.31, oy=-0.17, dz=0.9, cone=0.7)     # a slimmer cone, a shorter pen
+    sim = StripSim(Strip(**TRUE), pen, wobble=0.015, seed=3)
+    res = measure(Touch(sim, strip), tool, holes=[0, 1])
+    off = offsets(res, ref)
+    assert off['a'] == pytest.approx((0.31, -0.17), abs=0.008)
+    assert off['0'] == pytest.approx((0.31, -0.17), abs=0.008)
+    assert off['1'] == pytest.approx((0.31, -0.17), abs=0.008)
+    assert off['dz'] == pytest.approx(0.9, abs=0.005)
+    assert res['cone_r'] == pytest.approx(0.6 * 0.7, abs=0.01)
+    assert res['touches'] < 120
+
+
+def test_thin_pen_falls_into_the_big_hole():
+    strip, _ = surveyed()
+    sim = StripSim(Strip(**TRUE), Pen(cone=1.0, r_max=1.0), wobble=0.015)
+    res = measure(Touch(sim, strip), 42, holes=[0, 2])
+    assert 'x' in res['holes']['0']
+    assert 'floor' in res['holes']['2']['error']
+
+
+def test_no_ramp_is_an_error():
+    sim, strip = setup()
+    strip.x += 3.0                  # placed 3 mm off: the touches find no rim where it should be
+    t = Touch(sim, strip)
+    t.find_top()
+    with pytest.raises(PlotError):
+        t.rim('+x', 0.0)
+
+
+def test_xy_moves_only_over_the_top():
+    sim, strip = setup()
+    survey(Touch(sim, strip))
+    assert min(sim.xy_at) >= sim.top + 0.79       # never sideways into a rim
+    assert sim.g[2] == pytest.approx(6.0)         # left at safe_z

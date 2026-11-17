@@ -1,0 +1,105 @@
+# Limn plot - a fake Klipper for plot.xytouch: a cone pen over the sunk touch strip
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# The strip as built (its true pose, rims that wobble) and a pen: its tip off the commanded XY by
+# (ox, oy), touching dz higher, a cone of `cone` mm radius per mm of height up to `r_max` (past it
+# the pen is narrower: the 11-17 Stabilo, cone ~1.0 to r 1.4). A touch is where the cone first
+# meets the surface: exact, with noise and the first touch after a move landing high.
+import math
+import random
+from dataclasses import dataclass
+
+from plot.live import Mesh, PlotError
+from plot.xytouch import Strip
+
+
+@dataclass
+class Pen:
+    ox: float = 0.0
+    oy: float = 0.0
+    dz: float = 0.0
+    cone: float = 1.0           # mm of radius per mm of height
+    r_max: float = 1.4
+
+
+class StripSim:
+    def __init__(self, strip, pen=None, top=2.95, wobble=0.0, noise=0.002, first_bias=0.08,
+                 mesh=None, off=0.0, z_min=-3.0, seed=1):
+        self.strip, self.pen, self.top = strip, pen or Pen(), top
+        self.wobble = wobble        # mm, the pocket's rims wavy along their length
+        self.noise, self.first_bias = noise, first_bias
+        self.m, self.off, self.z_min = mesh or Mesh.flat(), off, z_min
+        self.rng = random.Random(seed)
+        self.g = [0.0, 0.0, 8.0]
+        self.moved = True
+        self.probes = 0
+        self.cmds = []
+        self.xy_at = []             # raw z of every XY move
+
+    def mesh(self):
+        return self.m
+
+    def offset_z(self):
+        return self.off
+
+    def run(self, script):
+        for line in script.splitlines():
+            w = line.split()
+            if w and w[0] == 'G1':
+                a = {t[0]: float(t[1:]) for t in w[1:]}
+                if ('X' in a and a['X'] != self.g[0]) or ('Y' in a and a['Y'] != self.g[1]):
+                    self.moved = True
+                    self.xy_at.append(a.get('Z', self.g[2]) + self.off + self.m.z(*self.g[:2]))
+                self.g = [a.get('X', self.g[0]), a.get('Y', self.g[1]), a.get('Z', self.g[2])]
+            elif w and w[0] != 'G90':
+                self.cmds.append(line)
+
+    def local(self, x, y):
+        s, a = self.strip, math.radians(-self.strip.rot)
+        dx, dy = x - s.x, y - s.y
+        return dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
+
+    def edge(self, rim, t):
+        '''the pocket's half size at rim, at t along it'''
+        k = {'+x': 1.0, '-x': 2.3, '+y': 3.1, '-y': 4.7}[rim]
+        return self.strip.pocket / 2 + self.wobble * math.sin(k + 2 * math.pi * t / 6)
+
+    def surface_under(self, x, y):
+        '''(floor's raw z, distance to the top around it) for a tip at x, y'''
+        s = self.strip
+        u, v = self.local(x, y)
+        d = [self.edge('+x', v) - u, self.edge('-x', v) + u, self.edge('+y', u) - v, self.edge('-y', u) + v]
+        if min(d) > 0:
+            return self.top - s.depth, min(d)
+        for yc, dia in s.holes:
+            r = math.hypot(u, v - yc)
+            if r < dia / 2:
+                return self.top - s.hole_depth, dia / 2 - r
+        return self.top, 0.0
+
+    def contact(self, x, y):
+        floor, d = self.surface_under(x + self.pen.ox, y + self.pen.oy)
+        on_rim = self.top - d / self.pen.cone if d <= self.pen.r_max else -math.inf
+        return max(floor, on_rim)
+
+    def probe(self):
+        x, y = self.g[:2]
+        start = self.g[2] + self.off + self.m.z(x, y)
+        self.probes += 1
+        hit = (self.contact(x, y) + self.pen.dz + self.rng.gauss(0, self.noise)
+               + (self.first_bias if self.moved else 0.0))
+        if hit >= start:
+            raise PlotError('Probe triggered prior to movement')
+        if hit < self.z_min:
+            raise PlotError('No trigger on probe after full movement')
+        self.moved = False
+        self.g[2] = hit - self.off - self.m.z(x, y)
+        return hit
+
+
+def demo(strip, tool=None):
+    '''`xytouch --sim`: the strip as placed, 0.3 mm and 0.4 deg off, a Stabilo-like pen.'''
+    true = Strip(strip.x + 0.3, strip.y - 0.2, rot=strip.rot + 0.4)
+    return StripSim(true, Pen(ox=0.12 * ((tool or 43) - 43), oy=-0.05), wobble=0.02, seed=None)
