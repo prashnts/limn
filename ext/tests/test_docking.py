@@ -1,7 +1,7 @@
 # uv run python ext/tests/test_docking.py
 from fakes import run_tests
 from limn.docking import (Docking, DockIO, DockError, Holder, judge, band_centre, lock_x_from, better,
-                          CARRIED_MIN)
+                          CARRIED_MIN, NUDGE)
 
 # Holder 42 on 2026-11-08 (notebooks/dock-cal/data/42-xpf-*, h42u-*): Y56.5 Z8.05 clean to 173,
 # the face wall from 173.5; Y55.5 walls at 168.5; Z7.9 a + wall at 173; Z8.5 drags -20..-30.
@@ -40,8 +40,9 @@ def test_lock_x_is_the_deepest_under_70g_near_the_onset():
 class SimHolder(DockIO):
     '''One holder, its tool and the head, with the force shapes of 2026-11-08.'''
 
-    def __init__(self, y=56.5, z=8.05, lock_x=174.0, pogo=False, zc_ok=(7.95, 8.25)):
+    def __init__(self, y=56.5, z=8.05, lock_x=174.0, pogo=False, zc_ok=(7.95, 8.25), angle=0.0):
         self.true = (y, z, lock_x)
+        self.angle = angle              # the slot turned: its centre at Y = y + angle * (X - lock_x)
         self.pogo, self.zc_ok = pogo, zc_ok
         self.pos = [0.0, 0.0, 9.2]
         self.tare_g, self.on_head, self.grabbed, self.locked = 0.0, False, False, False
@@ -61,15 +62,17 @@ class SimHolder(DockIO):
             return g
         if x < lx - 8:
             return 0.0
-        if abs(y - ty) > 0.8:
+        dev = abs(y - (ty + self.angle * (x - lx)))
+        if dev > 0.8:
             return 90.0 * (x - (lx - 8))          # early wall
+        brush = -250.0 * dev                      # a side wall rubbing: dragged
         if z < tz - 0.1:                    # low: a + wall, the earlier the lower (42: Z7.9 at 173, Z7.5 at 170.5)
             start = lx - 1 - 10 * (tz - z)
             return 100.0 * (x - start) if x > start else 0.0
         face = 0.0 if x <= lx - 0.5 else -60.0 * (x - (lx - 0.5)) / 0.5 - (40.0 if self.pogo and x >= lx else 0.0)
         if z > tz + 0.1:
-            return -15.0 - 50 * (z - tz) + face             # pressed down all the way, then the face
-        return face
+            return -15.0 - 50 * (z - tz) + face + brush     # pressed down all the way, then the face
+        return face + brush
 
     def move(self, x=None, y=None, z=None, speed=50.0):
         for i, v in enumerate((x, y, z)):
@@ -275,3 +278,23 @@ def test_a_missed_grab_that_reads_heavy_is_not_a_pick():
 
 if __name__ == '__main__':
     run_tests(globals())
+
+
+def test_calibrate_finds_a_turned_holders_angle():
+    # 2026-11-17: the holders sit a little turned; straight in, the tool brushes a side wall
+    sim = SimHolder(y=56.5, z=8.05, lock_x=174.0, zc_ok=(7.9, 8.6), angle=0.02)
+    found = Docking(sim).calibrate(Holder(42, 125.0, 56.5, 8.05, 49.0, 8.05))
+    assert found.a == 0.02, found
+    assert abs(found.y - 56.5) <= 0.5 and abs(found.lock_x - 174.0) <= 0.75, found
+
+
+def test_a_turned_holder_is_entered_along_its_angle():
+    sim = SimHolder(angle=0.02)
+    ys = []
+    move = sim.move
+    sim.move = lambda x=None, y=None, z=None, speed=50.0: (move(x, y, z, speed), ys.append((sim.pos[0], sim.pos[1], speed)))
+    h = Holder(**{**H42.__dict__, 'a': 0.02})
+    r = Docking(sim).pick(h)
+    assert r['carried_g'] <= -CARRIED_MIN
+    deep = [(x, y) for x, y, v in ys if x > h.lock_x - 8 and v != NUDGE]     # the nudge wiggles on purpose
+    assert deep and all(abs(y - h.y_at(x)) < 1e-3 for x, y in deep)

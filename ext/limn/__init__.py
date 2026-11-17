@@ -1559,7 +1559,7 @@ class Limn:
         h = Holder(tool, float(v[p + 'x']), float(v[p + 'y']), z, float(v[p + 'dx']), float(v.get(p + 'zc', z)))
         saved = (self._vars().get('dock_holders') or {}).get(str(tool))
         if isinstance(saved, dict):
-            for k in ('x', 'y', 'z', 'dx', 'zc'):
+            for k in ('x', 'y', 'z', 'dx', 'zc', 'a'):
                 if k in saved:
                     setattr(h, k, float(saved[k]))
         return h, isinstance(saved, dict)

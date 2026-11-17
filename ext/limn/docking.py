@@ -39,6 +39,7 @@ CARRIED_MIN = 12.0      # g a carried tool weighs at least (the test tool: ~30)
 PROFILE_GUARD = 40.0    # calibration passes stop here: over a Z-too-high drag (-20..-35 g), under
                         #   the walls; a wall pushed to 50 g skipped an X step each pass (2026-11-08)
 PROFILE_HOME_G = 25.0   #   a pass that touched more than this homes X/Y after it
+ANGLES = (-0.02, -0.01, 0.01, 0.02)    # calibration: slot angles tried (mm Y per mm X; 0.02 ~ 1.1 deg)
 PICK_TRIES = 2          # a pick that leaves the tool behind (or hanging): back in, and once more
 UNLOCK_DEPTH = 0.0      # mm past where the switch closes (the holder's magnets pull the tool home)
 RETURN_CHECKS = (5.0, 1.5)  # mm before the lock X: one force check each, moving between them
@@ -53,17 +54,23 @@ class DockError(RuntimeError):
 
 @dataclass
 class Holder:
-    '''One holder: approach at (x, y), lock at x + dx, z empty, zc carried.'''
+    '''One holder: approach at (x, y), lock at x + dx, z empty, zc carried. a: its slot's angle,
+    mm of Y per mm of X (2026-11-17: the holders sit a little turned, the tools brush going in
+    straight); y is where the slot is at the lock X.'''
     tool: int
     x: float
     y: float
     z: float
     dx: float
     zc: float
+    a: float = 0.0
 
     @property
     def lock_x(self):
         return self.x + self.dx
+
+    def y_at(self, x):
+        return self.y + self.a * (x - self.lock_x)
 
 
 class DockIO:
@@ -149,10 +156,18 @@ class Docking:
 
     def __init__(self, io: DockIO):
         self.io = io
+        self.h = None               # the holder whose slot the head is in or at: X moves follow its line
 
     # moves
+    def _x(self, x, speed):
+        '''Along the current holder's slot to x (Y follows its angle).'''
+        if self.h is None or not self.h.a:
+            self.io.move(x=x, speed=speed)
+        else:
+            self.io.move(x=x, y=round(self.h.y_at(x), 4), speed=speed)
+
     def _at(self, x, speed=CRAWL):
-        self.io.move(x=x, speed=speed)
+        self._x(x, speed)
         self.io.wait()
         self.io.pause(SETTLE)
         g = self.io.grams()
@@ -164,9 +179,10 @@ class Docking:
         '''Up, over to the holder's approach point, down to z: Y moves only at X <= the holder's x
         (deeper, the carried tool reaches into the dock: out along X first).'''
         if self.io.position()[0] > h.x:
-            self.io.move(x=h.x, speed=LEAVE)
+            self._x(h.x, LEAVE)             # out along the slot it is in
+        self.h = h
         self.io.move(z=SAFE_Z, speed=Z_SPEED)
-        self.io.move(x=h.x, y=h.y, speed=TRAVEL)
+        self.io.move(x=h.x, y=round(h.y_at(h.x), 4), speed=TRAVEL)
         self.io.move(z=z, speed=Z_SPEED)
         self.io.wait()
 
@@ -176,7 +192,7 @@ class Docking:
         if home:
             self.clear()
             return
-        self.io.move(x=h.x, speed=LEAVE)
+        self._x(h.x, LEAVE)
         self.io.wait()
 
     def clear(self):
@@ -215,7 +231,7 @@ class Docking:
         io = self.io
         self._to_holder(h, h.z)
         self.unlock_open()
-        io.move(x=h.lock_x - CRAWL_FROM, speed=FAST_IN)
+        self._x(h.lock_x - CRAWL_FROM, FAST_IN)
         io.wait(); io.pause(SETTLE)
         io.tare()
         rows = self._crawl(h, h.lock_x - CRAWL_FROM, h.lock_x - 0.5, PICK_GUARD, 0.0)
@@ -225,7 +241,7 @@ class Docking:
         for dx, dy, dz in ((-0.5, -0.5, 0.5), (0.5, 0.5, 0.0), (0.0, 0.0, -0.5)):
             pos = io.position()
             io.move(x=pos[0] + dx, y=pos[1] + dy, z=pos[2] + dz, speed=NUDGE)
-        io.move(x=x0 + push, speed=NUDGE)
+        self._x(x0 + push, NUDGE)
         io.wait()
         io.run("K_LOCK")
         g1 = self._at(x0)
@@ -242,7 +258,7 @@ class Docking:
             io.run("K_LOCK")
             self._at(x0)
         io.run("TOOL_CHANGE_PHASE PHASE=leave")
-        io.move(x=h.x, speed=LEAVE)
+        self._x(h.x, LEAVE)
         io.wait()
         if where == 'air':
             io.run("K_LOCK")
@@ -298,7 +314,7 @@ class Docking:
         base = io.grams(0.2)
         if base is None:
             raise DockError("LIT: no force samples")
-        io.move(x=h.lock_x - RETURN_FROM, speed=FAST_IN)
+        self._x(h.lock_x - RETURN_FROM, FAST_IN)
         # through the lip ride without stopping, the force read at a few points only
         checks = sorted(set(RETURN_CHECKS) | ({unlock_at} if unlock_at is not None else set()), reverse=True)
         rows, unlocked = [], False
@@ -330,7 +346,7 @@ class Docking:
             io.run("K_UNLOCK IN_HOLDER=1")
             io.run("K_UNLOCK IN_HOLDER=1")
         io.run("TOOL_CHANGE_PHASE PHASE=leave")
-        io.move(x=h.x, speed=LEAVE)
+        self._x(h.x, LEAVE)
         io.wait()
         return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows),
                 'unlocked_at': h.lock_x - unlock_at if unlocked else switch_x}
@@ -340,9 +356,9 @@ class Docking:
         '''Empty head in at (y, z), 0.5 mm steps around x_guess: judge() + the rows. Homes X/Y
         after any real contact (PROFILE_HOME_G: a wall can skip X steps) or a knocked tool.'''
         io = self.io
-        p = Holder(h.tool, h.x, y, z, h.dx, h.zc)
+        p = Holder(h.tool, h.x, y, z, h.dx, h.zc, h.a)
         self._to_holder(p, z)
-        io.move(x=x_guess - span[0], speed=FAST_IN)
+        self._x(x_guess - span[0], FAST_IN)
         io.wait(); io.pause(SETTLE)
         io.tare()
         rows, x = [], x_guess - span[0]
@@ -411,13 +427,22 @@ class Docking:
         y = band_centre(results)
         if y is None:
             raise DockError(f"holder {h.tool}: no Y goes in around Y{h.y:g}")
-        # the lock X: a fine last pass at (y, z)
-        r = self.profile(h, y, z, x_guess, span=(4.0, 3.0), guard=LOCK_G, step=0.25)
+        # the angle: the slope going in deepest with the least drag (straight: the tools brush)
+        a, best_a = 0.0, results.get(y) or at(y, z, 'angle 0')
+        for cand in ANGLES:
+            r = self.profile(Holder(h.tool, h.x, y, z, h.dx, h.zc, cand), y, z, x_guess)
+            io.say(f"[Dock] {h.tool} angle {cand:+.3f}: to X{r['reach']:g}, score {r['score']:.2f}, "
+                   f"first contact {r['drag']:+.0f} g")
+            if better(r, best_a):
+                a, best_a = cand, r
+        # the lock X: a fine last pass at (y, z) along the angle
+        r = self.profile(Holder(h.tool, h.x, y, z, h.dx, h.zc, a), y, z, x_guess, span=(4.0, 3.0),
+                         guard=LOCK_G, step=0.25)
         lock_x = lock_x_from(r['rows'])
         if lock_x is None:
             raise DockError(f"holder {h.tool}: no lock X at Y{y:g} Z{z:g}")
-        found = Holder(h.tool, h.x, y, z, round(lock_x - h.x, 2), z)
-        io.say(f"[Dock] {h.tool}: Y{y:g} Z{z:g} lock X{lock_x:g}")
+        found = Holder(h.tool, h.x, y, z, round(lock_x - h.x, 2), z, a)
+        io.say(f"[Dock] {h.tool}: Y{y:g} Z{z:g} lock X{lock_x:g} angle {a:+.3f}")
         if proof:
             found.zc = self.prove(found)
         return found
