@@ -30,34 +30,64 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 | 2026.10.01 | Scanning for film (Hugin, flicker, NAS); the plot UI over the canvas; the LED display, live |
 | 2026.10.07 | Pen layers and groups; pictures as dither and halftone; the FSR calibration measured on the plotter |
 | 2026.10.11 | Camera calibration, pens swapped mid-plot, wipe area; FSR sheet loaded and recalibrated |
+| 2026.10.18 | Plot bed firmware, KiCad in the plot UI, posters |
+| 2026.11.17 | Load-cell head (LIT): the pen is the probe, docking by force, live plots with dynamic Z |
 
 ---
 
 ## [Unreleased]
 
 ### Added
-- **Plot bed firmware** (`micropython/lrt_plot_bed.py`, `lib/ads1220.py`, `nodes/plot_bed.json`): the RP2040 under the load-cell bed. Two ADS1220s on one SPI bus: the summed feet read continuously (330/s) drive a fail-safe touch line to a Klipper endstop (open collector, touched while pressed, taring, or without samples); the feet read one by one (20/s) give the load per foot. Tare (and slow drift tracking while untouched), `calibrate(<g>)` / `calibrate(<g>, <foot>)` kept in `cal.json`, `threshold()`, `arm()` / `disarm()`, samples streamed as `kind 6`, `diag()` with the noise in counts, µV and grams. Same updates with rollback as the Dock and bed MCUs. Not on hardware yet. See `docs/load-cell.md`, *Firmware*.
-- The plot bed's touch decision runs in a hard IRQ on the sum ADC's DRDY: on the board the main loop stalls 3-25 ms on USB prints and GC. Installed on a SparkFun Pro Micro RP2040 (MicroPython v1.29.0); `mcu.py` finds SparkFun boards too (USB VID 0x1B4F).
-- Tests: fake ADS1220s in `tests/sim_mcu.py`; `tests/test_chain.py plot_bed` (touch, thresholds, calibration, arming, a stalled main loop, a stalled ADC, updates, rollback, rescue over USB).
-- **Tabs in the plot UI**, as in a slicer: each side shows one group of panels (Objects · Layers · Fonts; Paint · Printer · Settings · Pens; *All* as before; Alt+1..9, Alt+Shift+1..9), Output pinned under them. The selected drawing's Layers, Groups, Images, Text and Masks are tabs too. *Find a setting* (`/`) filters every panel's settings and Klipper's macro buttons by name.
-- **KiCad schematics and boards** (`plot/kicad.py`, kicad-cli on the plot server): drop a `.kicad_sch`, a `.kicad_pcb` or a project `.zip` (a schematic's sub-sheets). Through SVG in KiCad's colours, so wires, symbols, text and each board layer are a pen layer each. A schematic gives a drawing for each sheet, in rows; a board the layers asked for (board area only, 1:1, mirrored for the B. layers if asked). Symbols' pale fills are not drawn, a board's drill holes mask the copper. KiCad's invisible copies of its text (opacity 0) are left out of every SVG.
-- **Posters** (the Paper panel, `job.poster`, `plot/poster.py`): drawings bigger than the paper on a grid of sheets of the bed's paper, portrait or landscape (turned a quarter), the canvas showing the sheets instead of the bed (numbered, overlaps shaded, cut lines dashed; the rulers tinted per sheet; no bed art, no live head). A sheet is the bed's paper. The grid starts at what is drawn's top left (the slack right and down) and follows the drawings; each sheet is the same slices placed into its frame, clipped to the paper, with crop marks where sheets are cut to be joined. They plot one after another, `SHEET_NEXT` between them (klipper/limn.cfg: the pen put away, paused for a new sheet, RESUME). *Lock the layout* keeps the sheets and every drawing where they are; a drawing has its own lock (🔒) too, and the server refuses moves of what is locked.
-- **Tools as tiles** (Tools tab): pills for the holder, the tag, uncapped, tuned; a tap opens the whole setup (tag, tuning). The plan's pens (T5 on) tune like a holder's tool, unless a holder's tool draws them.
-- **Output over the canvas**: folded to a button over the scrubber (its time, pens, problems), it unfolds upwards; dragged out it floats, and back onto its place. A panel dragged out of a side leaves its title there: a tap puts it back.
-- **What an item stands for, on the canvas**: hovering (or picking) a chip, a layer, an image, a text or a group of the selected drawing boxes its shapes, the rest faded. Chips picked together (Shift-click, a layer's *all*) go to one pen at once, from the bar or dragged onto a layer.
-- **The extension's commands in Fluidd** (`klipper/limn_macros.cfg`, made by `ext/limn/fluidd.py`): each one a macro (`rename_existing: _LIMN_<NAME>`) listing the parameters the command reads, with its defaults; `ext/tests/test_fluidd.py` keeps the file in step with the code.
+- **Touch strip** for pen-to-pen XY: the pen's cone on a sharp rim turns XY into touch depth (~5 µm a touch). Two squares and a row of holes in the A5 frame's corner; `plot.xytouch` surveys it once, then measures each pen in its holder's lane. Needle tips (Microns, fineliners) are read by where they drop off a rim. Opt-in in live plots (*XY on the strip*). Sim only so far ([`325f806`](https://github.com/prashnts/limn/commit/325f806), [`578149f`](https://github.com/prashnts/limn/commit/578149f), [`5c8de04`](https://github.com/prashnts/limn/commit/5c8de04), [`6cb2b9c`](https://github.com/prashnts/limn/commit/6cb2b9c)).
 
 ### Changed
-- 🔧 Load-cell board pins: SPI1 on GP10-12, CS/DRDY on GP13/14 (feet) and GP15/9 (sum), TOUCH on GP8: one corner of the Zero; UART0 (GP0/1) and UART1 (GP4/5) left free (`docs/load-cell.md`, drawings regenerated).
-- 🔧 **The machine's electronics in KiCad** (`docs/kicad/`, generated by `gen.py`): a root overview and one sheet per role (power, host, tool dock, Melzi, toolhead, Aux MCU, bed dock, calibration bed, plot bed), boards as blocks, sheets joined by global labels and named rails, planned/going parts in dashed boxes (DNP), wires at 45°. Gathered from the code and docs; ERC clean, and `audit.py` checks the netlist for shorts ERC can't see. What's missing is listed in its README.
-- `docs/plot-bed-pinout.svg` (from `docs/plot-bed-pinout-svg.py`): the Pro Micro's header pins, top view, with their uses read from `nodes/plot_bed.json`.
-- `mcu.py` ships per-app libraries (`APP_LIBS`): `lib/ads1220.py` only to the plot bed.
-- The rescue loop (`lib/ota.py`) listens on USB when a node has no up UART (the Dock, the plot bed) and feeds the watchdog, so a USB-only board that fails to start still takes an update. `lib/ota.py` is protected: existing boards get it with `mcu.py update --force`.
-- Lights on/off (`LIGHTS_ON [LEVEL=0..1]`, `LIGHTS_OFF`): a white background (`led_effect ui_light`) added under the UI matrix, the UI kept running over it; off puts back the matrix's own effects (`_UI_LEDS_RESTORE`, `TOOL_LEDS`). They replaced, then stopped, the UI's effects.
-- Docking by hand: the key's switch going off (turned ~1 mm off open, towards locked) docks the scanned tool; it waited for the switch to trigger, which it does with the key open, not with a tool on.
-- Slicing big jobs: drawings not sliced yet are sliced side by side in worker processes (`emit._slice_many`, threads if they can't start); a poster's sheets are written on threads, each placing only the paths that reach it, and a sheet that hasn't changed is not written again (`emit.SHEETS`). Every sheet orders a drawing's paths the same, once (each used to share out the ordering time by its own drawings, and order them again). KiCad's 10-sheet project as a poster: 120 s → 22 s the first time, 15–20 s → 2–4 s after an edit.
-- Monospace for the numbers left in the plot UI: sizes, counts, the plan, inks, masks.
-- The plot UI's tabs: Objects · Layers on the left; Paint · Tools (how every tool draws, the holders' tools, the plan's pens, the pen library, the camera, its shots) · Printer (Klipper, the job's machine settings, the display, fonts) on the right. Bigger chips and buttons in the drawing's tabs.
+- 🔧 Dock pick guards widened for the new big-hole pen holders (60 → 90 g in, 120 → 160 g at the lock); a trip reports its last readings ([`4eee35c`](https://github.com/prashnts/limn/commit/4eee35c)).
+
+### Known issues
+- Holders 41–44 still use their default positions: the new holders trip the pick guard there until `DOCK_CALIBRATE`d.
+- Microns clamp a few degrees tilted in the new holders (mostly X): a line may sit up to a tip radius off where the strip measures it.
+
+## [2026.11.17] - The pen is the probe: load-cell head, docking by force, live plots
+
+### Added
+- 🔧 **LIT**, the head board (Pro Micro RP2040): load cell on the head, the bed chain, the dock strip, the Qwiic bus (holders' MCP23017, PN532, buzzer), servo and camera LED. `LIT_TARE/ARM/THRESHOLD`, `LIT_LOG` with the toolhead's position ([`bd077c3`](https://github.com/prashnts/limn/commit/bd077c3), [`274423d`](https://github.com/prashnts/limn/commit/274423d), [`58279bd`](https://github.com/prashnts/limn/commit/58279bd)).
+- 🔧 **The pen is the Z probe**: LIT's touch line on PA3, re-zeroed before each touch, 2 mm/s; BLTouch, Aux Zero and the FSR-dependent calibration step aside ([`3bac2a4`](https://github.com/prashnts/limn/commit/3bac2a4), [`ba2fc00`](https://github.com/prashnts/limn/commit/ba2fc00), [`8eed621`](https://github.com/prashnts/limn/commit/8eed621), [`fcf9e80`](https://github.com/prashnts/limn/commit/fcf9e80)).
+- **Docking by force** (`ext/limn/docking.py`): guarded crawl into the holder, two-stage lock, pogo tools by `TOOL_ID`; `DOCK_CALIBRATE` finds a holder's Y, Z and lock X with the head's cell ([`5290d64`](https://github.com/prashnts/limn/commit/5290d64), [`3e72042`](https://github.com/prashnts/limn/commit/3e72042), [`4c34636`](https://github.com/prashnts/limn/commit/4c34636)).
+- **Move guard and crash watch**: a carried tool stays high outside the bed; over 150 g on the head outside a tool change shuts Klipper down ([`f2973ca`](https://github.com/prashnts/limn/commit/f2973ca), [`14b5a05`](https://github.com/prashnts/limn/commit/14b5a05), [`408719d`](https://github.com/prashnts/limn/commit/408719d)).
+- **Live plots with dynamic Z** (`plot/live.py`, *Live plot* in the UI, `plot live job.json`): the laptop drives the strokes; pen-downs are touches, one surface model per sheet for every pen, no mesh needed. First runs on BED_5: Stabilo and Micron cards within ~0.015 mm of the model ([`9a70ab9`](https://github.com/prashnts/limn/commit/9a70ab9), [`7aab648`](https://github.com/prashnts/limn/commit/7aab648), [`18f1db0`](https://github.com/prashnts/limn/commit/18f1db0), [`a494c09`](https://github.com/prashnts/limn/commit/a494c09), [`1068a9f`](https://github.com/prashnts/limn/commit/1068a9f)).
+- Press per colour (`T2@0.06`, `T2@15g` from the pen's force curve) and the `limn-loadcell` machine profile ([`4b53afd`](https://github.com/prashnts/limn/commit/4b53afd), [`3fc701d`](https://github.com/prashnts/limn/commit/3fc701d)).
+- Holder states on LIT's dock strip; the UI matrix drawn by dipanel on a Unicorn HAT HD ([`f8bba87`](https://github.com/prashnts/limn/commit/f8bba87), [`7023c62`](https://github.com/prashnts/limn/commit/7023c62)).
+- 🔧 KiCad: the whole machine, LIT perfboard map, beam slide (ATtiny1616 seesaw on LIT's Qwiic) ([`d84193f`](https://github.com/prashnts/limn/commit/d84193f), [`066d6ea`](https://github.com/prashnts/limn/commit/066d6ea), [`911a828`](https://github.com/prashnts/limn/commit/911a828)).
+- Plot API: replace a drawing's SVG in place, for vellum ([`1e73955`](https://github.com/prashnts/limn/commit/1e73955)).
+
+### Changed
+- 🔧 K axis: gear flipped, lock/unlock directions settled, unlock checks its switch; UNDOCK opens the key just before the lock ([`eff531b`](https://github.com/prashnts/limn/commit/eff531b), [`70e243a`](https://github.com/prashnts/limn/commit/70e243a), [`977188e`](https://github.com/prashnts/limn/commit/977188e)).
+- Calibration is probe-agnostic (BLTouch or toolhead pointer) ([`bf88eb5`](https://github.com/prashnts/limn/commit/bf88eb5)).
+
+### Fixed
+- LIT's half-wire serial never drove the line (no pin init, side-set over OUT) ([`6bfe800`](https://github.com/prashnts/limn/commit/6bfe800)).
+- A held Qwiic bus (PN532 mid-wake) recovered, with per-transaction timeouts ([`5c66806`](https://github.com/prashnts/limn/commit/5c66806), [`e17e8f6`](https://github.com/prashnts/limn/commit/e17e8f6)).
+- `M300` melodies keep their timing on LIT's tone ([`f5c149b`](https://github.com/prashnts/limn/commit/f5c149b)).
+- The move guard refused `G28 Z` mid-plot: it checks end points only ([`2fe0677`](https://github.com/prashnts/limn/commit/2fe0677)).
+
+### Known issues
+- Paper curls up under ink: touches there read high (fail-safe, floats).
+- Tag XY offsets are not applied in live plots; the touch strip replaces them.
+
+## [2026.10.18] - Plot bed firmware, KiCad, posters
+
+### Added
+- **Plot bed firmware** (`micropython/lrt_plot_bed.py`): two ADS1220s on the RP2040 under the load-cell bed, a fail-safe touch line decided in a hard IRQ, tare, per-foot calibration; tests with fake ADCs.
+- **KiCad in the plot UI**: schematics and boards plot as pen layers (wires, symbols, text, copper per layer).
+- **Posters**: drawings bigger than the paper on a grid of sheets with crop marks, plotted one after another (`SHEET_NEXT`); layout locks.
+- **Tabs in the plot UI**, *Find a setting* (`/`), tools as tiles, Output over the canvas, what a chip stands for highlighted on the canvas.
+- The extension's commands in Fluidd, generated and kept in step with the code.
+- 🔧 The machine's electronics in KiCad (`docs/kicad/`, generated, ERC clean).
+
+### Changed
+- 🔧 Load-cell board pins moved to one corner, UARTs left free.
+- Big jobs slice in worker processes; a 10-sheet poster 120 s → 22 s, 2–4 s after an edit.
+- `LIGHTS_ON/OFF` over the UI matrix; docking by hand on the key's switch going off; USB-only boards take updates in the rescue loop.
 
 ## [2026.10.11] - Camera calibration, pens for the plan, FSR sheet loaded
 
