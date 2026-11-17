@@ -220,7 +220,7 @@
       <div class="buttons">
         <label class="note" title="Go on with the touches of the last live plot (the same sheet, still in place): fewer touches"><input type="checkbox" id="live-same"> same sheet</label>
         <label class="note" title="Measure each pen on the touch strip after it is picked up: the colours line up (needs the strip surveyed: python -m plot.xytouch survey)"><input type="checkbox" id="live-xy"> XY on the strip</label>
-        <label class="note" title="Wait after each pen (pen up): Continue goes on"><input type="checkbox" id="live-pause"> pause after each pen</label>
+        <label class="note" title="Wait (pen up) after these pens: T1 T4, each (every pen), end (before the last pen goes home); Continue goes on">pause after <input type="text" id="live-pause" size="8" placeholder="T1 end"></label>
         <label class="note" title="Go on with the last live plot that failed or was stopped, from its last drawn stroke (the same sheet, still in place)"><input type="checkbox" id="live-resume"> resume</label>
         <button id="live-go" hidden title="The live plot waits (a pause, or a pen to put into a holder by hand): go on">Continue</button>
         <button id="live" title="Plot it live: the host drives it stroke by stroke, each pen touches the paper where it draws (no mesh needed)">Live plot</button>

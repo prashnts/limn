@@ -2935,11 +2935,11 @@ $('#live').addEventListener('click', async () => {
     return;
   }
   const same = $('#live-same').checked, xy = $('#live-xy').checked;
-  const resume = $('#live-resume').checked, pause = $('#live-pause').checked;
+  const resume = $('#live-resume').checked, pause = $('#live-pause').value.replace(/,/g, ' ').trim();
   const skip = [...hiddenLayers].filter((t) => /^T\d+$/.test(t));     // hidden pens' layers don't plot
   if (!twice('live', $('#live'), `Plot it live${resume ? ', resuming the last one' : same ? ' on the same sheet' : ' on a new sheet'}`
-    + `${xy ? ', XY on the strip' : ''}${skip.length ? `, without ${skip.join(' ')}` : ''}${pause ? ', pausing after each pen' : ''}: the machine moves`)) return;
-  const r = await api('POST', '/api/printer/live', { same_sheet: same, xy, resume, skip_tools: skip, pause_after: pause ? 'each' : [] });
+    + `${xy ? ', XY on the strip' : ''}${skip.length ? `, without ${skip.join(' ')}` : ''}${pause ? `, pausing after ${pause}` : ''}: the machine moves`)) return;
+  const r = await api('POST', '/api/printer/live', { same_sheet: same, xy, resume, skip_tools: skip, pause_after: pause.split(/\s+/).filter(Boolean) });
   printer = { ...(printer || {}), job: r.job };
   toast('Live plot started');
   renderLive(); watchJob();

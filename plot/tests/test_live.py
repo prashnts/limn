@@ -350,3 +350,13 @@ def test_only_some_pens():
     assert [x['tool'] for x in job_steps(r, only={'T1', 'T4'})] == ['T1', 'T4']
     with pytest.raises(PlotError, match='with T9'):
         job_steps(r, only={'T9'})
+
+
+def test_pause_at_the_end_before_the_pen_goes_home():
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    live = Live(sim, s)
+    waits = []
+    live.on_pause = lambda lv, why: waits.append((why, 'UNDOCK' in sim.cmds))
+    live.plot(two_pens(big_a(), big_a()), pause_after=('end',))
+    assert waits == [('the end, before the pen goes home', False)] and sim.cmds.count('UNDOCK') == 1

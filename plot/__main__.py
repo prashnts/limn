@@ -140,7 +140,7 @@ def live_(path: Path,
           strip: Path = typer.Option(Path('plot-data/xy/strip.json'), help='the touch strip'),
           only: str = typer.Option('', help='plot these pens only, e.g. T1,T4'),
           skip: str = typer.Option('', help='plot all but these pens, e.g. T0'),
-          pause_after: str = typer.Option('', help="wait (Enter) after these pens, e.g. T1, or 'each'"),
+          pause_after: str = typer.Option('', help="wait (Enter) after these pens, e.g. T1,end; 'each': every pen, 'end': before the last goes home"),
           resume: bool = typer.Option(False, help='go on with the last plot in OUT from its last drawn stroke'),
           spacing: float = 10.0, skip_near: float = 1.0):
     '''A saved job, live: the pens touch the paper where they draw (plot/live.py).'''
@@ -151,7 +151,7 @@ def live_(path: Path,
     _report(result)
     split = lambda v: {t.strip() for t in v.split(',') if t.strip()}
     steps = lv.job_steps(result, only=split(only) or None, skip=split(skip))
-    pauses = 'each' if pause_after == 'each' else tuple(split(pause_after))
+    pauses = tuple(split(pause_after))
     s = lv.Settings(spacing=spacing, skip_near=skip_near)
     for st in steps:
         typer.echo(f"{st['tool']} ({st['call']}): {len(st['paths'])} strokes, press {st['press']}, feed {st['feed']}")

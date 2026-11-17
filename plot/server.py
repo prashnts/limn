@@ -1506,7 +1506,7 @@ def create_app(data=None):
         where they draw. {"same_sheet": true} goes on with the last live plot's touches, {"xy": true}
         measures each pen on the touch strip (plot-data/xy/strip.json, surveyed) for its XY,
         {"tools": ["T1", "T4"]} plots those pens only, {"skip_tools": ["T0"]} all but those (the UI's
-        hidden layers), {"pause_after": ["T1"] | "each"} waits after
+        hidden layers), {"pause_after": ["T1", "end"] | "each"} waits after
         them (/api/printer/live/resume goes on; a pen swapped into a holder by hand waits too),
         {"resume": true} goes on with a plot that failed, from its last drawn stroke (same sheet).
         Runs as the printer job (/api/printer says how far it is, and why it waits);
@@ -1520,7 +1520,7 @@ def create_app(data=None):
         except lv.PlotError as e:
             raise HTTPException(409, str(e))
         pause_after = body.get('pause_after') or ()
-        pause_after = pause_after if pause_after == 'each' else tuple(pause_after)
+        pause_after = tuple(pause_after.replace(',', ' ').split()) if isinstance(pause_after, str) else tuple(pause_after)
         strip = lv.load_strip(ws.data / 'xy' / 'strip.json') if body.get('xy') else None
         if body.get('xy') and not strip:
             raise HTTPException(409, 'no surveyed touch strip (plot-data/xy/strip.json): python -m plot.xytouch survey')

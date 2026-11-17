@@ -471,11 +471,13 @@ class Live:
     def plot(self, steps, skip=0, pause_after=()):
         '''steps: [{tool, call, press, feed, paths, swap}] in order; call None: the pen carried now.
         skip: strokes already drawn (a resume: the first `skip` are left out). pause_after: tools
-        (or 'each') after whose strokes it waits (resume()). A step with `swap` (a pen put into a
+        after whose strokes it waits (resume()), 'each' (every tool), 'end' (before the last tool
+        goes home). A step with `swap` (a pen put into a
         holder by hand mid-plot): the carried tool goes home, it waits for the swap, then picks.
         Ends at safe_z, the tool put away when it picked one. An error: the pen up, motors off.'''
         self.total = sum(len(st_['paths']) for st_ in steps)
         self.done = min(skip, self.total)
+        pauses = {pause_after} if isinstance(pause_after, str) else set(pause_after or ())
         self.note(kind='start', settings=asdict(self.s), off=self.off, prior=self.prior, sheet=len(self.model.pts),
                   skip=self.done, steps=[{k: v for k, v in st_.items() if k != 'paths'} for st_ in steps])
         n = 0
@@ -505,8 +507,10 @@ class Live:
                     self.done += 1
                     if self.on_progress:
                         self.on_progress(self)
-                if pause_after == 'each' or self.tool in (pause_after or ()):
+                if 'each' in pauses or self.tool in pauses:
                     self.wait(f'after {self.tool}')
+            if 'end' in pauses:
+                self.wait('the end, before the pen goes home')
         except Exception as e:
             self.note(kind='error', error=str(e), done=self.done)
             try:
