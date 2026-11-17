@@ -1,7 +1,7 @@
 # uv run python ext/tests/test_docking.py
 from fakes import run_tests
 from limn.docking import (Docking, DockIO, DockError, Holder, judge, band_centre, lock_x_from, better,
-                          CARRIED_MIN)
+                          CARRIED_MIN, LOCK_EDGE)
 
 # Holder 42 on 2026-11-08 (notebooks/dock-cal/data/42-xpf-*, h42u-*): Y56.5 Z8.05 clean to 173,
 # the face wall from 173.5; Y55.5 walls at 168.5; Z7.9 a + wall at 173; Z8.5 drags -20..-30.
@@ -118,6 +118,8 @@ class SimHolder(DockIO):
             self.on_head, self.grabbed = False, False
         if script in ('G28 X', 'G28 Y'):
             self.pos[0 if script.endswith('X') else 1] = 0.0
+        if script == 'G28 Z':
+            self.pos[2] = 8.0
 
     def say(self, msg):
         self.said.append(msg)
@@ -129,13 +131,18 @@ class SimHolder(DockIO):
 H42 = Holder(42, 125.0, 56.5, 8.05, 49.0, 8.05)
 
 
-def test_pick_slotted_locks_twice_second_in_the_air():
+def test_pick_slotted_unlocks_once_locks_at_the_edge_then_in_the_air():
     sim = SimHolder()
+    locks_at = []
+    run = sim.run
+    sim.run = lambda script: (locks_at.append(sim.pos[0]) if script == 'K_LOCK' else None, run(script))
     r = Docking(sim).pick(Holder(**{**H42.__dict__}))
     assert r['second'] == 'air' and r['carried_g'] <= -CARRIED_MIN
-    assert sim.ran.count('K_UNLOCK') == 2 and sim.ran.count('K_LOCK') == 2
+    assert sim.ran.count('K_UNLOCK') == 1 and sim.ran.count('K_LOCK') == 3
+    lx = H42.lock_x
+    assert locks_at == [lx + 0.3, lx - LOCK_EDGE, H42.x]      # the grab, the edge (between the walls), the air
     i = sim.ran.index('TOOL_CHANGE_PHASE PHASE=leave')
-    assert sim.ran[i + 1:] == ['K_LOCK']                      # lock 2 after leaving
+    assert sim.ran[i + 1:] == ['K_LOCK']
 
 
 def test_pick_pogo_locks_twice_in_the_holder():
@@ -143,7 +150,7 @@ def test_pick_pogo_locks_twice_in_the_holder():
     r = Docking(sim).pick(Holder(**{**H42.__dict__}))
     assert r['kind'] == 'passive' and r['second'] == 'holder'
     i = sim.ran.index('TOOL_CHANGE_PHASE PHASE=leave')
-    assert sim.ran[:i].count('K_LOCK') == 2
+    assert sim.ran[:i].count('K_LOCK') == 3
 
 
 def test_pick_off_in_y_stops_backs_out_and_homes():
@@ -153,7 +160,39 @@ def test_pick_off_in_y_stops_backs_out_and_homes():
         assert False
     except DockError as e:
         assert 'homed' in str(e)
-    assert 'G28 X' in sim.ran and 'G28 Y' in sim.ran and 'K_LOCK' not in sim.ran
+    homes = [c for c in sim.ran if c.startswith('G28')]
+    assert homes == ['G28 Z', 'G28 X', 'G28 Y'] and 'K_LOCK' not in sim.ran   # the safe clearance: Z, X, Y
+
+
+def test_pick_safe_tries_again_then_motors_off():
+    sim = SimHolder(y=58.5)
+    try:
+        Docking(sim).pick_safe(Holder(**{**H42.__dict__}))
+        assert False
+    except DockError as e:
+        assert 'motors off' in str(e) and '2 tries' in str(e)
+    homes = [c for c in sim.ran if c.startswith('G28')]
+    assert homes == ['G28 Z', 'G28 X', 'G28 Y'] * 2 + ['G28 Z'] and sim.ran[-1] == 'M84'
+
+
+def test_pick_safe_puts_a_hanging_tool_back_and_picks_again():
+    # 2026-11-17, holder 41: locked in the air, the tool hung tilted, the head read ~0 g
+    class Hanging(SimHolder):
+        tries = 0
+
+        def grams(self, seconds=0.06):
+            if self.on_head and self.tries == 0 and self.pos[0] <= H42.x + 1:
+                return 0.0
+            return super().grams(seconds)
+
+        def run(self, script):
+            super().run(script)
+            if script.startswith('K_UNLOCK IN_HOLDER'):
+                self.tries += 1
+    sim = Hanging()
+    r = Docking(sim).pick_safe(Holder(**{**H42.__dict__}))
+    assert sim.on_head and r['carried_g'] <= -CARRIED_MIN
+    assert 'K_UNLOCK IN_HOLDER=1' in sim.ran and 'M84' not in sim.ran
 
 
 def test_a_pickup_after_a_return_does_not_unlock_again():
@@ -163,7 +202,7 @@ def test_a_pickup_after_a_return_does_not_unlock_again():
     d.put_back(Holder(**{**H42.__dict__}))
     n = len(sim.ran)
     d.pick(Holder(**{**H42.__dict__}))
-    assert 'K_UNLOCK' not in sim.ran[n:] and sim.ran[n:].count('K_LOCK') == 2
+    assert 'K_UNLOCK' not in sim.ran[n:] and sim.ran[n:].count('K_LOCK') == 3
 
 
 def test_return_steps_to_the_switch_then_unlocks_twice():

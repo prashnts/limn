@@ -7,13 +7,17 @@
 # on LIT, + = the nose pushed up. Clean to the tool's face, then a wall. Off in Z: an early + wall
 # (low) or a steady - drag (high); off in Y: an early wall, or the tool lifted off its switch.
 #
-# Pickup: K open (twice: overdrive), in, the nudge, lock 1 = the grab. Then lock 2 turns the key on:
+# Pickup: K open (once, 2026-11-17: twice was no use), in, the nudge, lock 1 = the grab, out to the
+# holder's edge and lock again (the walls still hold the tool upright: it seats square; locked in
+# the air only, a tool hung tilted, 41 on 2026-11-17). Then lock 2 turns the key on:
 # a slotted tool in the air (magnets seat it on the kinematics), a pogo tool (TOOL_ID to GND through
 # a resistor) still in the holder, leaning in, or the pogos twist it around the key. Return: in at
 # the carried Z until the holder's switch, a bit deeper, K open twice, out.
 #
 # Moves go to (holder x, holder y) at SAFE_Z first, then in and out along X only: the carried tool
-# reaches into the dock. A guard trip backs out along X and homes X and Y (a stall loses X steps).
+# reaches into the dock. A guard trip clears by homing Z, then X, then Y (a stall loses X steps).
+# A pick that ends with the tool not on the head puts it back (guarded) and tries once more; a
+# failure that stays leaves the motors off (M84) to clear by hand.
 from dataclasses import dataclass, asdict
 
 SAFE_Z = 9.2
@@ -35,6 +39,8 @@ CARRIED_MIN = 12.0      # g a carried tool weighs at least (the test tool: ~30)
 PROFILE_GUARD = 40.0    # calibration passes stop here: over a Z-too-high drag (-20..-35 g), under
                         #   the walls; a wall pushed to 50 g skipped an X step each pass (2026-11-08)
 PROFILE_HOME_G = 25.0   #   a pass that touched more than this homes X/Y after it
+LOCK_EDGE = 2.0         # mm out from the lock X: the edge lock, the tool still between the walls
+PICK_TRIES = 2          # a pick that leaves the tool behind (or hanging): back in, and once more
 UNLOCK_DEPTH = 0.0      # mm past where the switch closes (the holder's magnets pull the tool home)
 RETURN_CHECKS = (5.0, 1.5)  # mm before the lock X: one force check each, moving between them
 RETURN_CHECK_G = 150.0  #   off by more than this at a check: out (the ride is up to ~+115)
@@ -166,14 +172,19 @@ class Docking:
         self.io.wait()
 
     def _out(self, h, home=False):
-        '''Back along X to the approach point; home X and Y when a stall may have lost steps.'''
-        self.io.move(x=h.x, speed=LEAVE)
+        '''Back along X to the approach point. home (a stall may have lost steps): the safe
+        clearance instead, Z homed first, then X (out of the dock), then Y.'''
         if home:
-            self.io.move(z=SAFE_Z, speed=Z_SPEED)
-            self.io.wait()
-            self.io.run("G28 X")
-            self.io.run("G28 Y")
+            self.clear()
+            return
+        self.io.move(x=h.x, speed=LEAVE)
         self.io.wait()
+
+    def clear(self):
+        '''The safe clearance: home Z (up), then X, then Y.'''
+        self.io.wait()
+        for axis in 'ZXY':
+            self.io.run(f"G28 {axis}")
 
     def _crawl(self, h, x_from, x_to, guard, base, until=None, step=0.5, coarse=True):
         '''Guarded steps from x_from to x_to (1 mm ones up to 2 mm before it when coarse):
@@ -195,9 +206,9 @@ class Docking:
         return rows
 
     def unlock_open(self):
-        '''K open, overdriven: two K_UNLOCKs since the last K_LOCK (a return leaves it so).'''
+        '''K open: one K_UNLOCK since the last K_LOCK (a return leaves it so).'''
         done = self.io.k_unlocks() or 0
-        for _ in range(max(0, 2 - done)):
+        for _ in range(max(0, 1 - done)):
             self.io.run("K_UNLOCK")
 
     def pick(self, h, push=0.3, second='auto'):
@@ -231,6 +242,10 @@ class Docking:
                     break
             io.run("K_LOCK")
             self._at(x0)
+        # the edge lock: out a little, the walls still hold the tool upright, lock again
+        io.move(x=x0 - LOCK_EDGE, speed=NUDGE)
+        io.wait()
+        io.run("K_LOCK")
         io.run("TOOL_CHANGE_PHASE PHASE=leave")
         io.move(x=h.x, speed=LEAVE)
         io.wait()
@@ -245,6 +260,38 @@ class Docking:
                             f"{carried:.0f} g read)")
         return {'tool': h.tool, 'kind': kind, 'second': where, 'lock1_g': round(g1, 1),
                 'carried_g': round(carried, 1), 'peak_g': max(abs(r[1]) for r in rows) if rows else 0.0}
+
+    def pick_safe(self, h, push=0.3, second='auto', tries=PICK_TRIES):
+        '''pick(), recovering: a tool not on the head after the pick (left in its holder, or hanging
+        off the head) goes back in, guarded, and the pick goes again; a guard trip on the way in
+        (cleared: homed Z, X, Y) goes again too. The last failure: cleared, motors off (M84).'''
+        for i in range(tries):
+            try:
+                return self.pick(h, push=push, second=second)
+            except DockError as e:
+                last = e
+                self.io.say(f"[Dock] pick {i + 1}/{tries} of {h.tool}: {e}")
+                if i + 1 == tries:
+                    break
+                if 'not on the head' in str(e):
+                    try:
+                        if self.io.in_holder(h.tool) is not True:
+                            self.put_back(h)            # hanging off the head: back into its holder
+                        else:
+                            self._out(h)
+                    except DockError as e2:
+                        last = e2
+                        break
+        self.give_up()
+        raise DockError(f"{last} (after {tries} tries; motors off: clear it by hand, then home)")
+
+    def give_up(self):
+        '''Z up (homed) if it can, then the motors off: the user clears it by hand.'''
+        try:
+            self.io.run("G28 Z")
+        except Exception:
+            pass
+        self.io.run("M84")
 
     def put_back(self, h, depth=UNLOCK_DEPTH, unlock_at=None):
         '''Return the carried tool to holder h. -> a summary dict. unlock_at: mm before the lock X

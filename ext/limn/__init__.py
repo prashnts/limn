@@ -1581,7 +1581,15 @@ class Limn:
         self._dock_busy = True      # docking has its own force guards; the crash watch steps aside
         try:
             return fn(dock)
-        except (DockError, OSError) + ROUTINE_ERRORS as e:
+        except DockError as e:
+            if 'motors off' not in str(e):      # a tool change gone wrong: free to clear it by hand
+                try:
+                    dock.give_up()
+                except Exception:
+                    pass
+                e = f"{e} (motors off: clear it by hand, then home)"
+            raise gcmd.error(f"[Dock] {e}")
+        except (OSError,) + ROUTINE_ERRORS as e:
             raise gcmd.error(f"[Dock] {e}")
         finally:
             self._dock_busy = False
@@ -1595,7 +1603,7 @@ class Limn:
         if second not in ('auto', 'holder', 'air'):
             raise gcmd.error("[Dock] SECOND=auto|holder|air")
         h, saved = self._holder_geometry(tool)
-        r = self._dock_run(gcmd, lambda d: d.pick(h, push=push, second=second))
+        r = self._dock_run(gcmd, lambda d: d.pick_safe(h, push=push, second=second))
         gcmd.respond_info(f"[Dock] picked {tool} ({'calibrated' if saved else '_DOCK_HOME'}): tool {r['kind']}, "
                           f"lock 2 in the {r['second']}, lock 1 at {r['lock1_g']:+.0f} g, carried "
                           f"{r['carried_g']:+.0f} g, peak {r['peak_g']:.0f} g")
