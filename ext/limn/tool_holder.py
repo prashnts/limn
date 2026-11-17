@@ -32,6 +32,10 @@ NAME_LEN = 20
 # no colour. One read covers 4 pages: 4, 8, 12 read the whole tag.
 PAGE_PEN, PAGE_COLOR = 4, 10
 FORMAT_2, FORMAT_2_NO_COLOR = 0xC2, 0xC0
+# Format 3 (2026-11-17, new A5 bed): the same pages; only its offsets count. Older tags read
+# with offsets 0 (their dx/dy/dz were for the old bed and holders); any write makes it format 3.
+FORMAT_3, FORMAT_3_NO_COLOR = 0xC3, 0xC1
+COLORED, PEN_FORMATS = (FORMAT_2, FORMAT_3), (FORMAT_2, FORMAT_2_NO_COLOR, FORMAT_3, FORMAT_3_NO_COLOR)
 PEN_LEN = 8
 PEN_CHARS = set('abcdefghijklmnopqrstuvwxyz0123456789-_.')
 
@@ -70,9 +74,9 @@ def decode_name(b):
 
 
 def encode_color(color):
-    '''"#rrggbb" -> page 10, None / "" -> none (still format 2).'''
+    '''"#rrggbb" -> page 10, None / "" -> none (still format 3).'''
     if not color:
-        return bytes([0, 0, 0, FORMAT_2_NO_COLOR])
+        return bytes([0, 0, 0, FORMAT_3_NO_COLOR])
     c = color.lstrip('#')
     try:
         rgb = bytes.fromhex(c)
@@ -80,11 +84,11 @@ def encode_color(color):
         rgb = b''
     if len(rgb) != 3:
         raise ValueError(f"colour {color!r}: give it as #rrggbb")
-    return rgb + bytes([FORMAT_2])
+    return rgb + bytes([FORMAT_3])
 
 
 def decode_color(b):
-    return '#' + bytes(b[:3]).hex() if b[3] == FORMAT_2 else None
+    return '#' + bytes(b[:3]).hex() if b[3] in COLORED else None
 
 
 def encode_pen(pen):
@@ -108,6 +112,7 @@ class Tag:
     reference: bool = False
     pen: str | None = None      # format 2: the pen library's key
     color: str | None = None    # format 2: #rrggbb
+    format: int = 3             # older: offsets read 0
 
 
 class ToolHolder:
@@ -297,12 +302,14 @@ class ToolHolder:
         page = lambda p, n=1: data[(p - 4) * 4:(p - 4 + n) * 4]
         nums = page(PAGE_DX, 4)
         pen = color = None
-        if page(PAGE_COLOR)[3] in (FORMAT_2, FORMAT_2_NO_COLOR):
+        mark = page(PAGE_COLOR)[3]
+        if mark in PEN_FORMATS:
             pen = decode_pen(page(PAGE_PEN, 2))
             color = decode_color(page(PAGE_COLOR))
-        return Tag(uid.hex(), decode_num(nums[0:4]), decode_num(nums[4:8]),
-                   decode_num(nums[8:12]), decode_name(page(PAGE_NAME, 5)), bytes(nums[12:16]) == REFERENCE,
-                   pen, color)
+        fmt = 3 if mark in (FORMAT_3, FORMAT_3_NO_COLOR) else 2 if pen is not None or mark in PEN_FORMATS else 1
+        dxyz = [decode_num(nums[i:i + 4]) if fmt == 3 else 0.0 for i in (0, 4, 8)]
+        return Tag(uid.hex(), *dxyz, decode_name(page(PAGE_NAME, 5)), bytes(nums[12:16]) == REFERENCE,
+                   pen, color, fmt)
 
     def write_tag(self, dx=None, dy=None, dz=None, name=None, reference=None, pen=None, color=None,
                   timeout=0.5):
@@ -316,17 +323,12 @@ class ToolHolder:
     def _write_tag(self, dx, dy, dz, name, reference, pen, color, timeout):
         if self.nfc.read_uid(timeout) is None:
             raise RuntimeError("no tag on the reader")
-        if pen is not None or color is not None:
-            # Format 2 from here: a format 1 tag gets the mark, and no pen or colour but these
-            old = self._read_tag(timeout)
-            if old is None:
-                raise RuntimeError("no tag on the reader")
-            pen = (old.pen or '') if pen is None else pen
-            color = (old.color or '') if color is None else color
-            data = encode_pen(pen)
-            for i in range(0, PEN_LEN, 4):
-                self.nfc.ntag_write(PAGE_PEN + i // 4, data[i:i + 4])
-            self.nfc.ntag_write(PAGE_COLOR, encode_color(color))       # last: now it is format 2
+        old = self._read_tag(timeout)
+        if old is None:
+            raise RuntimeError("no tag on the reader")
+        if old.format < 3:
+            # its offsets don't count: the ones not given are written 0
+            dx, dy, dz = (0.0 if v is None else v for v in (dx, dy, dz))
         for i, value in enumerate((dx, dy, dz)):
             if value is not None:
                 self.nfc.ntag_write(PAGE_DX + i, encode_num(value))
@@ -336,6 +338,14 @@ class ToolHolder:
                 self.nfc.ntag_write(PAGE_NAME + i // 4, data[i:i + 4])
         if reference is not None:
             self.nfc.ntag_write(PAGE_FLAGS, REFERENCE if reference else NOT_REFERENCE)
+        if pen is not None or color is not None or old.format < 3:
+            # Format 3 from here: the mark on page 10 goes last (a tag written halfway stays old)
+            pen = (old.pen or '') if pen is None else pen
+            color = (old.color or '') if color is None else color
+            data = encode_pen(pen)
+            for i in range(0, PEN_LEN, 4):
+                self.nfc.ntag_write(PAGE_PEN + i // 4, data[i:i + 4])
+            self.nfc.ntag_write(PAGE_COLOR, encode_color(color))
         tag = self._read_tag(timeout)
         wrote = {'dx': dx, 'dy': dy, 'dz': dz}
         if tag is None or any(v is not None and abs(getattr(tag, k) - v) > 0.006 for k, v in wrote.items()) \
