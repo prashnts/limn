@@ -43,6 +43,7 @@ code, not a kit: expect to fork it and do some debugging. There's a
 - `slicer/`: the old PrusaSlicer based setup, retired.
 - `GEOMETRY.md`: plotter coordinates, hardware.
 - `docs/`: the details below.
+- The UI matrix (Unicorn HAT HD) is drawn by dipanel, in the disinfo repo: setup in `disinfo/libs/dipanel/README.md`.
 
 ## Development
 
