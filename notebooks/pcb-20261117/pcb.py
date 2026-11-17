@@ -171,6 +171,11 @@ def main():
     ap.add_argument('--h', type=float, default=100)
     ap.add_argument('--margin', type=float, default=6.5, help='bare copper edge for the tape')
     ap.add_argument('-o', type=Path, default=Path(__file__).with_name('pcb.svg'))
+    ap.add_argument('--fill', type=Path, help='also: the bare copper as one fill, the boards cleared by --gap '
+                    '(less to etch; a second pass over the same placement)')
+    ap.add_argument('--gap', type=float, default=1.0)
+    ap.add_argument('--edge', type=float, default=1.5, help='the fill stays this far in from the sheet edge')
+    ap.add_argument('--tape', default='40,86,70,100;0,0,19,17', help='x0,y0,x1,y1;.. (SVG mm) left bare: taped')
     a = ap.parse_args()
     placed = sheet(a.w, a.h, a.margin)
     cu = unary_union([affinity.translate(b.copper(), x, y) for b, x, y in placed])
@@ -181,6 +186,15 @@ def main():
         f'<path d="{svg_path(cu)}" fill="#000000" fill-rule="evenodd"/>\n'
         f'<path d="{frames}" fill="none" stroke="#0000e0" stroke-width="0.5"/>\n</svg>\n')
     print(f'{a.o}: {len(placed)} boards, copper {cu.area:.0f} mm²')
+    if a.fill:
+        tape = [box(*map(float, t.split(','))) for t in a.tape.split(';') if t]
+        fill = box(a.edge, a.edge, a.w - a.edge, a.h - a.edge).difference(cu.buffer(a.gap)).difference(unary_union(tape))
+        fill = unary_union([g for g in getattr(fill, 'geoms', [fill]) if g.area > 1.0])
+        a.fill.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{a.w}mm" height="{a.h}mm" '
+                          f'viewBox="0 0 {a.w} {a.h}">\n'
+                          f'<rect x="0" y="0" width="{a.w}" height="{a.h}" fill="none" stroke="#c0c0c0" stroke-width="0.1"/>\n'
+                          f'<path d="{svg_path(fill)}" fill="#000000" fill-rule="evenodd"/>\n</svg>\n')
+        print(f'{a.fill}: fill {fill.area:.0f} mm², {a.gap} mm clear of the boards')
 
 
 if __name__ == '__main__':
