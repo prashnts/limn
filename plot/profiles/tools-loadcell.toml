@@ -9,6 +9,7 @@ width = 0.2
 feed = 1500
 press = 0.08
 press_max = 0.15
+tip = 0.5               # needle radius on the touch strip (pens.toml has it too; tools don't read it)
 
 [T1]
 kind = "pen"
@@ -19,6 +20,7 @@ width = 0.25
 feed = 1500             # as the live runs on 2026-11-16/17
 press = 0.08            # the 11-16 live Micron runs
 press_max = 0.15
+tip = 0.5               # needle radius on the touch strip (pens.toml has it too; tools don't read it)
 
 [T3]
 kind = "pen"
@@ -46,3 +48,4 @@ width = 0.2
 feed = 1500             # 2026-11-17 card: as T0/T1
 press = 0.08            # 2026-11-15: fragile, from 0.03 up by logged grams; 0.08 drew well on 11-17
 press_max = 0.15
+tip = 0.5               # needle radius on the touch strip (pens.toml has it too; tools don't read it)
