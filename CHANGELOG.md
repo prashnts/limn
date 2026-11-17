@@ -72,7 +72,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Known issues
 - Paper curls up under ink: touches there read high (fail-safe, floats).
-- Docking applies each tag's XY offsets in live plots too; tags written for old holders or pens shift the new ones (a renamed tag keeps its offsets).
+- Live plots apply no tag offsets (DOCK saves them, nothing sets them: checked 2026-11-17 on the plotter); `_APPLY_OFFSETS` paths (emitted G-code, marks) still do, with stale tag XY.
 
 ## [2026.10.18] - Plot bed firmware, KiCad, posters
 
