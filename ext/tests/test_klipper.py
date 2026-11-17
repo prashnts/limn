@@ -847,6 +847,15 @@ def test_a_carried_tool_stays_high_outside_the_bed():
     for ok in ((60.0, 176.5, 7.4, 0.0), (60.0, 50.0, -0.6, 0.0), (115.0, 45.0, 3.3, 0.0)):
         kin.check_move(FakeMove(*ok))
     assert kin.checked[-1] == (115.0, 45.0, 3.3, 0.0)
+    assert ext.bed == 'BED_A5'                          # no id: the basic bed, its window and strip
+    for ok in ((10.0, 2.0, 1.0, 0.0), (125.0, 160.0, 2.0, 0.0), (70.0, 171.0, 1.0, 0.0)):
+        kin.check_move(FakeMove(*ok))
+    for bad in ((100.0, 171.0, 2.0, 0.0), (135.0, 50.0, 2.0, 0.0)):
+        try:
+            kin.check_move(FakeMove(*bad))
+            assert False, f'{bad}: low over the frame'
+        except GcodeError:
+            pass
     svv['currently_docked_tool'] = 0                    # TOOL_PICK doesn't set it: the key does
     printer.objects['gcode_macro _K_STATE'] = type('M', (), {'variables': {'unlocks': 0}})()
     try:

@@ -21,7 +21,28 @@ MARKS_MAX_X = 110
 TOOL_MAX_DXY = 5            # mm, |dx| and |dy|
 TOOL_DZ = (-0.5, 3.0)       # over the probe's z, the reference tool is ~1.0
 
+# No ID read (no resistor, no bed MCU): the basic bed is assumed. The paper is held; a bare
+# plotter is the operator's error.
+DEFAULT_BED = 'BED_A5'
+
 BEDS = {
+    # The basic bed: the A5 paper frame (Limn-A5-Paper-Frame-Base v1.step), no pogo pins, no
+    # sensor. A5 sheet clamped under it (window 141 x 203); its touch strip sits on the frame in
+    # a notch of the window. Placed turned 180 degrees: square A (frame -30.1, -66.5) surveyed at
+    # X99.98 Y160.12 (plot-data/xy/strip.json, 2026-11-17), so X = 69.88 - fx, Y = 93.62 - fy.
+    # `paper`: the window; `edge`: mm kept off its walls (3 mm frame, a pen's 45 degree cone);
+    # `cutouts`: frame inside the window, `top` mm over the paper; `low_areas`: where a carried
+    # pen may go under carried_safe_z (Klipper's guard): the window up to the holders' X130,
+    # with the strip, to Y172 (the reach: holder 45 is at Y176.5). Every rect is (x0, y0, x1, y1).
+    'BED_A5': {
+        'sensor': None,
+        'paper': (-0.62, -7.88, 140.38, 195.12),
+        'edge': 3.0,
+        'cutouts': [{'name': 'A5 frame: touch strip', 'rect': (82.48, 151.42, 140.38, 195.12), 'top': 3.0}],
+        'low_areas': [(0, 0, 130, 168), (0, 168, 82.48, 172)],
+        'meshes': [{'origin': (5, 5), 'size': (120, 140), 'profile': 'lrt_paper', 'probe_count': '4,6'}],
+    },
+
     # Resistive touch panel.
     'BED_3': {
         'sensor': 'rtp',

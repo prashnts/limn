@@ -54,7 +54,7 @@ from .dock import Dock
 from .samples import Samples, Sample, FSR, RTP, S_SAMPLE, S_MATRIX
 from .machine import Machine
 from .geometry import ProbeValue, wipe_slots, prime_strokes, plus_strokes
-from .beds import BEDS, NO_BED_MESHES, REFERENCE_TOOL, PANEL_ZHOME
+from .beds import BEDS, DEFAULT_BED, NO_BED_MESHES, REFERENCE_TOOL, PANEL_ZHOME
 from .placement import placement_key, mesh_fingerprint, mesh_bounds, stale_meshes, next_mark, mesh_move_z, MOVE_Z_MARGIN
 from . import marks
 from .rtp import Rtp
@@ -146,7 +146,7 @@ class Limn:
             self.dock.on(kind, lambda data, kind=kind: self._on_log(kind, data))
 
         self.debug = False
-        self.bed = None
+        self.bed = DEFAULT_BED      # what read_bed_id says; no id read: the basic bed (beds.py)
         self.placement = None       # placement_key() of the bed on the plotter, None: not known
         self._session = os.urandom(4).hex()
         self._bed_lines = 0         # bed_detected / bed_removed lines seen
@@ -444,13 +444,13 @@ class Limn:
             self.gcode.respond_info(f"[LRT] {name} hop {sample.hop}: {sample.values}")
 
     def _on_bed_id(self, data):
-        self.bed = data[0]
+        self.bed = data[0] if data[0] not in (None, 'NONE') else DEFAULT_BED
         live = f"live:{self._session}:{self.dock.connects}:{self._bed_lines}"
         self.placement = placement_key(data, live)
 
     def _on_bed_moved(self, kind, data):
         self._bed_lines += 1
-        self.bed, self.placement = None, None
+        self.bed, self.placement = DEFAULT_BED, None
         self._fsr_last = None       # off the plotter, it may have been wiped
         if kind == 'bed_removed':
             self.gcode.respond_info("[LRT] The bed was removed: meshes and test marks start over")
@@ -469,7 +469,8 @@ class Limn:
         try:
             data = self.dock.request('read_bed_id()', 'read_bed_id', timeout=3)
         except (TimeoutError, ConnectionError) as e:
-            raise gcmd.error(f"[LRT] could not read the bed id: {e}")
+            gcmd.respond_info(f"[LRT] could not read the bed id ({e}): the basic bed, {DEFAULT_BED}")
+            data = [None]
         self._on_bed_id(data)
         gcmd.respond_info(f"[LRT] Bed: {self.bed}")
         return self.bed
@@ -478,6 +479,8 @@ class Limn:
         bed = self._read_bed_id(gcmd)
         if bed not in BEDS:
             raise gcmd.error(f"[LRT] no calibration known for bed {bed}")
+        if not BEDS[bed]['sensor']:
+            raise gcmd.error(f"[LRT] bed {bed} has no sensor")
         if sensor and BEDS[bed]['sensor'] != sensor:
             raise gcmd.error(f"[LRT] needs a bed with the {sensor.upper()}, this is {bed}")
         return BEDS[bed]
@@ -1086,7 +1089,7 @@ class Limn:
                 gcmd.respond_info(f"[Tool] {e}")
         if need:
             why = None
-            if bed not in BEDS:
+            if bed not in BEDS or not BEDS[bed]['sensor']:
                 why = f"bed {bed} has no sensor to measure it on"
             elif not self.calibrated(BEDS[bed]['sensor']):
                 why = f"bed {bed} isn't calibrated (LIMN_SENSOR_CALIBRATE)"
@@ -2248,7 +2251,7 @@ class Limn:
             low = self._low_outside(move.end_pos)
             if low is not None:
                 raise move.move_error(f"A tool may be on (carried, or the key locked): Z {low[2]:.2f} at X{low[0]:.1f} Y{low[1]:.1f}, outside the "
-                                      f"bed only at Z{self.safe_z:g} or higher (carried_low_area)")
+                                      f"bed only at Z{self.safe_z:g} or higher ({self.bed}'s low_areas, or carried_low_area)")
             check(move)
         kin.check_move = check_move
 
@@ -2280,12 +2283,13 @@ class Limn:
         return None
 
     def _low_outside(self, *points):
-        '''The first point below safe_z outside low_area while a tool may be on, else None.'''
-        if self.low_area is None or not (self._carried() or self._key_locked()):
+        '''The first point below safe_z outside the low areas while a tool may be on, else None: the
+        bed's `low_areas` (beds.py), carried_low_area for a bed without.'''
+        areas = (BEDS.get(self.bed) or {}).get('low_areas') or ([self.low_area] if self.low_area else [])
+        if not areas or not (self._carried() or self._key_locked()):
             return None
-        x0, y0, x1, y1 = self.low_area
         for p in points:
-            if p[2] < self.safe_z and not (x0 <= p[0] <= x1 and y0 <= p[1] <= y1):
+            if p[2] < self.safe_z and not any(x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for x0, y0, x1, y1 in areas):
                 return p
         return None
 

@@ -75,7 +75,7 @@ def test_mark_problems():
     assert 'dz=4' in marks.problems(strokes, (0, 0, 4), paper)[0]
     assert 'off the paper' in marks.problems(strokes, (0, 0, 1.0), ((25, 100), (115, 175)))[0]
     assert 'past X' in marks.problems(mark_strokes((100, 120), (114, 120), 4), (0, 0, 1.0), paper)[0]
-    for name, bed in BEDS.items():                          # each bed's marks fit its paper mesh
+    for name, bed in ((n, b) for n, b in BEDS.items() if 'marks' in b):     # each bed's marks fit its paper mesh
         paper_mesh = next(m for m in bed['meshes'] if m['profile'] == 'lrt_paper')
         (x0, y0), (w, h) = paper_mesh['origin'], paper_mesh['size']
         points = mark_points(bed['marks'])
@@ -338,10 +338,10 @@ def test_older_dock_firmware_is_only_trusted_until_a_restart():
     p.run('LRT_MESH_CALIBRATE', IF_STALE=1)
     assert p.meshed == ['lrt_paper', 'lrt_panel']
 
-def test_no_bed_meshes_the_whole_bed():
+def test_no_bed_id_is_the_basic_bed():
     p = plotter(carried=0, bed=reply('NONE', powered=False))
     p.run('LRT_MESH_CALIBRATE')
-    assert p.meshed == ['default'] and 'BED_MESH_CALIBRATE PROFILE=default' in p.gcode.scripts
+    assert p.meshed == ['lrt_paper'] and p.ext.bed == 'BED_A5'
     p = plotter(carried=0, bed=reply('BED_1'))
     assert 'no meshes known for bed BED_1' in raises(lambda: p.run('LRT_MESH_CALIBRATE'))
     p = plotter(carried=0, bed=reply(powered=False))
