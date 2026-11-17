@@ -418,6 +418,19 @@ def measure(t, tool, holes=(), squares=()):
     return out
 
 
+def mean_offset(off):
+    '''offsets() -> (dx, dy): the squares' mean (A and the others measured; holes only logged).'''
+    ds = [off['a']] + [v for k, v in off.items() if k[0] == 's']
+    return round(st.mean(x for x, _ in ds), 4), round(st.mean(y for _, y in ds), 4)
+
+
+def tag_write(off):
+    '''The carried tool's tag from its offset (mean_offset): _APPLY_OFFSETS' G-code offset moves
+    the carriage by +dx, so the tag is the opposite of where the tip lands.'''
+    dx, dy = off
+    return f'TOOL_TAG_WRITE DX={-dx:.2f} DY={-dy:.2f}'
+
+
 def offsets(pen, ref):
     '''Where the pen's tip lands against ref's for the same command, from A, the other squares and
     each hole both measured (a tip landing +X finds the strip at -X):
@@ -453,6 +466,8 @@ def main():
                                      'on the A5 frame: 0.1,0.4 (its nib, then a shoulder: a cliff)')
     ap.add_argument('--drop', type=float, help='needle: a touch this deep has dropped (Settings.drop); the 11-17 '
                                          'Stabilo (45) on the A5 frame: --tip 0.3 --drop 0.8, its shoulder\'s cliff')
+    ap.add_argument('--write-tag', action='store_true', help='measure: the offset against --ref into the '
+                    'carried tool\'s tag (for G-code plots: _APPLY_OFFSETS); the reference itself gets 0')
     ap.add_argument('--out', type=Path, default=OUT)
     ap.add_argument('--moon', default='https://limn.nb.malow.im')
     ap.add_argument('--sim', action='store_true', help='on plot.xysim\'s fake strip and pen')
@@ -501,6 +516,13 @@ def main():
                     pens.write_text(json.dumps(allp, indent=1) + '\n')
                 if a.ref and str(a.ref) in allp and a.ref != tool:
                     res['offsets'] = offsets(res, allp[str(a.ref)])
+                if a.write_tag:
+                    if not (a.ref and (a.ref == tool or 'offsets' in res)):
+                        raise SystemExit('--write-tag needs --ref (a measured reference; the reference itself: 0)')
+                    off = (0.0, 0.0) if a.ref == tool else mean_offset(res['offsets'])
+                    printer.run(tag_write(off))
+                    res['tag'] = [-off[0], -off[1]]
+                    print(f'tag written: {tag_write(off)}')
             log.write(json.dumps({'kind': a.cmd, **res}) + '\n')
         finally:
             printer.run('LIT_LOG START=0')

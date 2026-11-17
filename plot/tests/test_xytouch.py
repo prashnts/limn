@@ -123,3 +123,10 @@ def test_short_ramp_window():
     t = Touch(sim, strip, Settings(window=(0.1, 0.4), depth0=0.25))
     res = survey(t)
     assert (strip.x, strip.y) == pytest.approx((TRUE['x'], TRUE['y']), abs=0.01)
+
+
+def test_tag_is_the_opposite_of_where_the_tip_lands():
+    from plot.xytouch import mean_offset, tag_write
+    off = {'a': (0.53, -0.08), 's1': (0.45, -0.12), 'dz': 0.9, '0': (9.0, 9.0)}   # holes don't count
+    assert mean_offset(off) == (0.49, -0.1)
+    assert tag_write(mean_offset(off)) == 'TOOL_TAG_WRITE DX=-0.49 DY=0.10'

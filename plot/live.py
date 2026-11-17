@@ -334,9 +334,7 @@ class Live:
         if self.xy_ref is None:
             self.xy_ref, d = m, (0.0, 0.0)
         else:
-            off = xytouch.offsets(m, self.xy_ref)
-            ds = [off['a']] + [v for k, v in off.items() if k[0] == 's']
-            d = (st.mean(x for x, _ in ds), st.mean(y for _, y in ds))
+            d = xytouch.mean_offset(xytouch.offsets(m, self.xy_ref))
         self.note(kind='xy', holder=step.get('holder'), a=m['a'], top=m['top'], cone_r=m['cone_r'], d=d,
                   ref=self.xy_ref.get('tool'), touches=t.n)
         if math.hypot(*d) > self.s.xy_max:
