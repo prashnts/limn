@@ -19,6 +19,9 @@ from shapely.ops import unary_union
 
 TRACE, FINE = 0.8, 0.5          # trace widths: normal, fan-out between fine pads
 RING, HOLE = 2.0, 0.8           # THT pad: ring outer and bare hole diameters
+PEN = 0.5                       # the Staedtler's line
+THIN = 0.7                      # narrower than this: the slicer's fill skips it (2026-11-17: 0.5 traces and
+                                #   0.6 pads came out dashed or missing) -> also drawn as a centreline (--thin)
 P = 2.54
 
 # KiCad footprints: (x, y, w, h) of each pad, footprint origin
@@ -34,12 +37,17 @@ LED1206 = {'1': (-1.4, 0, 1.25, 1.75), '2': (1.4, 0, 1.25, 1.75)}      # 1 = cat
 class Board:
     def __init__(self, w, h):
         self.w, self.h, self.cu, self.holes, self.at = w, h, [], [], {}
+        self.thin = []              # centrelines of what is too narrow for the slicer's fill (pen 0.5)
 
     def fp(self, name, pads, x, y, rot=0):
         '''A footprint at x, y turned rot degrees (180: upside down); pad centres kept as name.pad.'''
         for k, (px, py, pw, ph) in pads.items():
             r = affinity.rotate(box(px - pw / 2, py - ph / 2, px + pw / 2, py + ph / 2), rot, origin=(0, 0))
             self.cu.append(affinity.translate(r, x, y))
+            if min(pw, ph) <= THIN:     # a pen stroke down its long side, the pen's radius in from its ends
+                h = max(pw, ph) / 2 - PEN / 2
+                seg = LineString([(px - h, py), (px + h, py)] if pw > ph else [(px, py - h), (px, py + h)])
+                self.thin.append(affinity.translate(affinity.rotate(seg, rot, origin=(0, 0)), x, y))
             c = affinity.rotate(Point(px, py), rot, origin=(0, 0))
             self.at[f'{name}.{k}'] = (x + c.x, y + c.y)
 
@@ -51,6 +59,8 @@ class Board:
     def trace(self, pts, w=TRACE):
         pts = [self.at[p] if isinstance(p, str) else p for p in pts]
         self.cu.append(LineString(pts).buffer(w / 2, cap_style='round', join_style='round'))
+        if w <= THIN:
+            self.thin.append(LineString(pts))
 
     def copper(self):
         return unary_union(self.cu).difference(unary_union(self.holes)) if self.holes else unary_union(self.cu)
@@ -132,8 +142,10 @@ def test_strip():
         y += 0.6
     for i in range(6):                              # JST pitch
         b.cu.append(box(17.5 + i * 1.0 - 0.3, 1.5, 17.5 + i * 1.0 + 0.3, 3.05))
+        b.thin.append(LineString([(17.5 + i * 1.0, 1.75), (17.5 + i * 1.0, 2.8)]))
     for i in range(5):                              # SOIC pitch
         b.cu.append(box(17.5 + i * 1.27 - 0.3, 5.0, 17.5 + i * 1.27 + 0.3, 6.95))
+        b.thin.append(LineString([(17.5 + i * 1.27, 5.25), (17.5 + i * 1.27, 6.7)]))
     return b
 
 
@@ -174,6 +186,7 @@ def main():
     ap.add_argument('--fill', type=Path, help='also: the bare copper as one fill, the boards cleared by --gap '
                     '(less to etch; a second pass over the same placement)')
     ap.add_argument('--gap', type=float, default=1.0)
+    ap.add_argument('--thin', type=Path, help='also: the narrow traces and pads as centrelines, one pen line wide')
     ap.add_argument('--edge', type=float, default=1.5, help='the fill stays this far in from the sheet edge')
     ap.add_argument('--tape', default='40,86,70,100;0,0,19,17', help='x0,y0,x1,y1;.. (SVG mm) left bare: taped')
     a = ap.parse_args()
@@ -186,6 +199,14 @@ def main():
         f'<path d="{svg_path(cu)}" fill="#000000" fill-rule="evenodd"/>\n'
         f'<path d="{frames}" fill="none" stroke="#0000e0" stroke-width="0.5"/>\n</svg>\n')
     print(f'{a.o}: {len(placed)} boards, copper {cu.area:.0f} mm²')
+    if a.thin:
+        lines = [affinity.translate(g, x, y) for b, x, y in placed for g in b.thin]
+        d = ' '.join('M' + ' L'.join(f'{px:.3f} {py:.3f}' for px, py in g.coords) for g in lines)
+        a.thin.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{a.w}mm" height="{a.h}mm" '
+                          f'viewBox="0 0 {a.w} {a.h}">\n'
+                          f'<rect x="0" y="0" width="{a.w}" height="{a.h}" fill="none" stroke="#c0c0c0" stroke-width="0.1"/>\n'
+                          f'<path d="{d}" fill="none" stroke="#000000" stroke-width="{PEN}" stroke-linecap="round"/>\n</svg>\n')
+        print(f'{a.thin}: {len(lines)} centrelines')
     if a.fill:
         tape = [box(*map(float, t.split(','))) for t in a.tape.split(';') if t]
         fill = box(a.edge, a.edge, a.w - a.edge, a.h - a.edge).difference(cu.buffer(a.gap)).difference(unary_union(tape))
