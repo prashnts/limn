@@ -9,7 +9,7 @@ from plot import poster
 from plot.emit import plot
 from plot.job import Group, Placement, Poster
 from plot.preview import DRAW, parse
-from plot.profile import load_machine
+from plot.profile import clear_area, load_machine
 
 RED = {'stroke #ff0000': Group(tool='T3')}
 # A frame 280 x 180 mm (the SVG's y down): bigger than the paper (about 105 x 137) both ways
@@ -47,7 +47,8 @@ def test_every_sheet_draws_its_part_and_they_join(write_svg, job_of, sheet, turn
     job.poster = Poster(sheet=sheet, marks=False)
     r, _ = plot(job)
     m, lay = load_machine(), r.layout
-    w, h = m.draw_area[2] - m.draw_area[0], m.draw_area[3] - m.draw_area[1]
+    a = clear_area(m)
+    w, h = a[2] - a[0], a[3] - a[1]
     assert (lay.sheet_w, lay.sheet_h) == ((w, h) if sheet == 'portrait' else (h, w))
     # The grid goes round what is drawn, the sheets sharing the overlap
     c = lay.content
@@ -58,7 +59,7 @@ def test_every_sheet_draws_its_part_and_they_join(write_svg, job_of, sheet, turn
     assert {s.n for s, _ in runs} == {s.n for s in lay.sheets if s.n not in
                                        [int(x.split()[1].rstrip(':')) for x in r.problems if x.endswith('left out')]}
     total = 0.0
-    x0, y0, x1, y1 = m.draw_area
+    x0, y0, x1, y1 = clear_area(m)
     for sh, pts in runs:
         assert (pts[:, 0] >= x0 - 1e-6).all() and (pts[:, 0] <= x1 + 1e-6).all()      # on the paper
         assert (pts[:, 1] >= y0 - 1e-6).all() and (pts[:, 1] <= y1 + 1e-6).all()

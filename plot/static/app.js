@@ -2261,7 +2261,7 @@ function renderMachine() {
   const follow = store.get('followBed', true);
   fill($('#machine'), `
     <label for="m-bed">Bed</label>
-    <select id="m-bed">${opt('', m.bed_id || '', 'none')}${beds.map((b) => opt(b, m.bed_id)).join('')}</select>
+    <select id="m-bed">${opt('', m.bed_id || '', 'default')}${beds.map((b) => opt(b, m.bed_id)).join('')}</select>
     <label></label><label class="check"><input type="checkbox" id="m-follow"${follow ? ' checked' : ''}> follow Klipper</label>
     <label>Paper</label><div class="mono">${m.draw_area.map((v) => num(v, 1)).join(', ')}</div>
     <label>Mesh</label><div class="mono">${esc(m.mesh || '(last loaded)')}</div>

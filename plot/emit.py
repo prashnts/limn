@@ -34,7 +34,7 @@ from .gcode import Writer, num
 from .order import improve, join, order
 from . import ink, poster, svg
 from .preview import parse, stats
-from .profile import holder_tools, load_machine, load_pens, load_tools, plan_pens, press_variants, reach, with_tags
+from .profile import clear_area, holder_tools, load_machine, load_pens, load_tools, plan_pens, press_variants, reach, with_tags
 from .slicer import Cache, cut, goes_under, lightness, slice_object
 from .tools import DRAW
 
@@ -273,15 +273,44 @@ def swaps(machine, tools, used, problems):
     return out, order
 
 
+def clip_out(pts, rect):
+    '''The parts of the polyline `pts` (n, 3) outside `rect`: clip's complement.'''
+    parts, cur = [], []
+
+    def flush():
+        if len(cur) > 1:
+            parts.append(np.array(cur))
+
+    for a, b in zip(pts[:-1], pts[1:]):
+        inner = clip(np.array([a, b]), rect)
+        if not inner:
+            cur = cur or [a]
+            cur.append(b)
+            continue
+        s, e = inner[0][0], inner[0][-1]
+        if np.abs(s - a).max() > 1e-9:
+            cur = cur or [a]
+            cur.append(s)
+        flush()
+        cur = [e, b] if np.abs(e - b).max() > 1e-9 else []
+    flush()
+    return parts
+
+
 def _on_paper(machine, oid, tid, paths, placement, problems, quiet=False):
-    '''The paths placed, and clipped to the paper; a problem when that cut any (not `quiet`:
-    a poster's sheets cut every drawing that goes on to the next).'''
+    '''The paths placed, and clipped to the paper less the zones on it (a frame's cutouts);
+    a problem when that cut any (not `quiet`: a poster's sheets cut every drawing that goes on
+    to the next).'''
     if not paths:
         return []
     starts = np.cumsum([0] + [len(p) for p in paths[:-1]])
     pts = placement.apply(np.vstack(paths))     # all at once: a picture's lines are tens of thousands
     x0, y0, x1, y1 = machine.draw_area
     bad = ((pts[:, 0] < x0 - 1e-6) | (pts[:, 0] > x1 + 1e-6) | (pts[:, 1] < y0 - 1e-6) | (pts[:, 1] > y1 + 1e-6))
+    holes = [z.rect for z in machine.zones
+             if z.rect[0] < x1 and z.rect[2] > x0 and z.rect[1] < y1 and z.rect[3] > y0]
+    for zx0, zy0, zx1, zy1 in holes:
+        bad |= (pts[:, 0] > zx0) & (pts[:, 0] < zx1) & (pts[:, 1] > zy0) & (pts[:, 1] < zy1)
     off = np.logical_or.reduceat(bad, starts)
     out = []
     for p, cut_, a in zip(np.split(pts, starts[1:]), off, starts):
@@ -292,7 +321,10 @@ def _on_paper(machine, oid, tid, paths, placement, problems, quiet=False):
             x, y = pts[a + int(np.argmax(bad[a:a + len(p)])), :2]
             problems.append(f'{oid}: {tid} draws at ({num(x)}, {num(y)}), outside the draw area '
                             f'{list(machine.draw_area)}: only the part on the paper is drawn')
-        out += clip(p, machine.draw_area)
+        kept = clip(p, machine.draw_area)
+        for h in holes:
+            kept = [q for k in kept for q in clip_out(k, h)]
+        out += kept
     return out
 
 
@@ -647,6 +679,7 @@ def emit_poster(job, machine, tools, sliced) -> Result:
     a plot of its own (PLOT_END puts the pen away): the plan says where each starts; the Result's
     `sheets` where each sheet's lines are, to put them back onto the poster.'''
     P = job.poster
+    machine = machine.model_copy(update={'draw_area': clear_area(machine)})   # the sheets clear of the zones
     turned = P.sheet == 'landscape'
     boxes = ink_boxes(job)
     lay = poster.layout(P, machine, job.objects, boxes)

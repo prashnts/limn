@@ -33,7 +33,7 @@ def test_structure_and_heights(write_svg, job_of):
     g = r.gcode
     lines = [l for l in g.splitlines() if l and not l.startswith(';')]
     assert lines[:6] == ['LAZY_HOME', 'PLOT_START EXT=3', '_CLEAR_OFFSETS HOME=1', 'T3',
-                         'TOOL_PREPARE CALIBRATE=auto PRIME=0', '_APPLY_OFFSETS HOME=1']
+                         'TOOL_PREPARE CALIBRATE=auto PRIME=0', '_APPLY_OFFSETS HOME=1 MESH=lrt_paper']
     assert lines[-1] == 'PLOT_END'
     m, pen = load_machine(), load_tools()['T3']
     down = m.z_touch - pen.press
@@ -509,3 +509,12 @@ def test_light_inks_plot_first_unless_the_order_is_asked_for(write_svg, job_of):
     r, _ = plot(job, tags=TAGS)
     tools = [s['tool'] for s in r.plan if s['kind'] == 'tool']
     assert tools.index('T5') < tools.index('T7') and tools.index('T0') < tools.index('T5')
+
+
+def test_the_a5_frame_notch_is_not_drawn_on():
+    from plot.emit import _on_paper
+    from plot.job import Placement
+    m, problems = load_machine(), []                    # no bed id: BED_A5, its touch strip's notch
+    out = _on_paper(m, 'o', 'T3', [np.array([[60, 160, 0], [120, 160, 0], [120, 100, 0]], float)], Placement(), problems)
+    assert [p[:, :2].round(2).tolist() for p in out] == [[[60, 160], [79.48, 160]], [[120, 148.42], [120, 100]]]
+    assert problems

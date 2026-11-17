@@ -91,7 +91,7 @@ def test_bed_and_z_overrides(client):
         'MESH=lrt_paper' in client.get('/api/gcode?inline=1').text
     st = client.patch('/api/job', json={'machine_overrides': {'bed_id': None, 'z_travel': None}}).json()
     from plot.profile import load_machine
-    assert st['machine']['bed_id'] == '' and st['machine']['z_travel'] == load_machine().z_travel
+    assert st['machine']['bed_id'] == 'BED_A5' and st['machine']['z_travel'] == load_machine().z_travel
     assert client.patch('/api/job', json={'machine_overrides': {'z_max': 'high'}}).status_code == 400
 
 

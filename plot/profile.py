@@ -132,9 +132,13 @@ def load_machine(name='limn', overrides=None) -> Machine:
         m = m.model_copy(update={'moonraker': os.environ['LIMN_MOONRAKER']})
     if os.environ.get('LIMN_FLUIDD'):
         m = m.model_copy(update={'fluidd': os.environ['LIMN_FLUIDD']})
+    beds = _beds_module(m)
+    if not m.bed_id and getattr(beds, 'DEFAULT_BED', None):     # no id: the basic bed (beds.py)
+        m = m.model_copy(update={'bed_id': beds.DEFAULT_BED})
     papers = bed_papers(m)
     if m.bed_id in papers:
-        m = m.model_copy(update={'draw_area': papers[m.bed_id], 'mesh': m.paper_mesh})
+        m = m.model_copy(update={'draw_area': papers[m.bed_id], 'mesh': m.paper_mesh,
+                                 'zones': m.zones + bed_cutouts(m)})
     return m.model_copy(update={'draw_area': _inside(m.draw_area, reach(m))})
 
 
@@ -151,17 +155,45 @@ def _inside(a, b):
     return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
 
 
-def bed_papers(machine) -> dict[str, Rect]:
-    '''The paper of each bed in `machine.beds`: its paper_mesh, inside draw_limit.'''
+def clear_area(machine) -> Rect:
+    '''The biggest rect of the draw area no zone cuts into (a poster's sheet: the A5 frame's
+    notch would cut the same corner off every sheet).'''
+    rects = [tuple(machine.draw_area)]
+    for z in machine.zones:
+        zx0, zy0, zx1, zy1 = z.rect
+        out = []
+        for x0, y0, x1, y1 in rects:
+            if zx0 >= x1 or zx1 <= x0 or zy0 >= y1 or zy1 <= y0:
+                out.append((x0, y0, x1, y1))
+                continue
+            out += [r for r in ((x0, y0, zx0, y1), (zx1, y0, x1, y1), (x0, y0, x1, zy0), (x0, zy1, x1, y1))
+                    if r[2] > r[0] and r[3] > r[1]]
+        rects = out
+    return max(rects, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]), default=tuple(machine.draw_area))
+
+
+def _beds_module(machine):
+    '''beds.py, data only: loaded on its own, not through the Klipper extension. None: no file.'''
     if not machine.beds or not Path(machine.beds).exists():
-        return {}
-    # beds.py is data only; loaded on its own, not through the Klipper extension
+        return None
     spec = importlib.util.spec_from_file_location('limn_plot_beds', machine.beds)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def bed_papers(machine) -> dict[str, Rect]:
+    '''The paper of each bed in `machine.beds`, inside draw_limit: its `paper` less its `edge`
+    (a frame's window), else its paper_mesh.'''
+    module = _beds_module(machine)
     lx0, ly0, lx1, ly1 = machine.draw_limit
     out = {}
     for name, bed in getattr(module, 'BEDS', {}).items():
+        if bed.get('paper'):
+            e = bed.get('edge', 0.0)
+            x0, y0, x1, y1 = bed['paper']
+            out[name] = (max(x0 + e, lx0), max(y0 + e, ly0), min(x1 - e, lx1), min(y1 - e, ly1))
+            continue
         for mesh in bed.get('meshes', []):
             if mesh.get('profile') == machine.paper_mesh:
                 (ox, oy), (w, h) = mesh['origin'], mesh['size']
@@ -169,14 +201,23 @@ def bed_papers(machine) -> dict[str, Rect]:
     return out
 
 
+def bed_cutouts(machine) -> list[Zone]:
+    '''The placed bed's `cutouts` (frame inside its paper), grown by its `edge`: zones nothing is
+    drawn in, travels go over at their top (z_touch + `top`) and clearance.'''
+    module = _beds_module(machine)
+    bed = getattr(module, 'BEDS', {}).get(machine.bed_id) or {}
+    e = bed.get('edge', 0.0)
+    return [Zone(name=c['name'], rect=(c['rect'][0] - e, c['rect'][1] - e, c['rect'][2] + e, c['rect'][3] + e),
+                 z=machine.z_touch + c['top'] if c.get('top') is not None else None)
+            for c in bed.get('cutouts', [])]
+
+
 def bed_wipe(machine):
     '''The wipe area of the bed placed (beds.py `wipe`): {rect, enabled, slots}, None: it has none.
     Pens are primed there, and the test marks of pens probed mid-plot go there (ext/limn).'''
-    if not machine.beds or not Path(machine.beds).exists() or not machine.bed_id:
+    module = _beds_module(machine)
+    if module is None or not machine.bed_id:
         return None
-    spec = importlib.util.spec_from_file_location('limn_plot_beds', machine.beds)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     w = (getattr(module, 'BEDS', {}).get(machine.bed_id) or {}).get('wipe')
     if not w:
         return None

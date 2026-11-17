@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .job import Placement
+from .profile import clear_area
 
 MARK = 3.0          # mm a crop mark goes in from the paper's edge
 
@@ -32,7 +33,7 @@ class Sheet:
 
     def to_bed(self, machine, turned):
         '''Placement mapping poster mm onto the bed for this sheet: (rotate, x, y).'''
-        dx0, dy0, dx1, _ = machine.draw_area
+        dx0, dy0, dx1, _ = clear_area(machine)
         if not turned:
             return 0.0, dx0 - self.rect[0], dy0 - self.rect[1]
         # landscape: the sheet's (u, v) from its bottom left go to (dx1 - v, dy0 + u) on the bed
@@ -85,7 +86,7 @@ def placed_box(obj, box):
 
 def layout(poster, machine, objects, boxes) -> Layout:
     '''The sheets: boxes {object id: its ink, object mm}.'''
-    dx0, dy0, dx1, dy1 = machine.draw_area
+    dx0, dy0, dx1, dy1 = clear_area(machine)
     w, h = dx1 - dx0, dy1 - dy0
     if poster.sheet == 'landscape':
         w, h = h, w
