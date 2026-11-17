@@ -230,7 +230,7 @@ class Touch:
         h, (lo, hi), s = side / 2, self.s.window, self.s
         seen, good, d_in = [], [], s.first_in
         out, past = None, None      # bracket: furthest in still on the top, least in past the ramp
-        for _ in range(8):
+        for _ in range(10):
             u = h - d_in
             dx, dy = self.strip.vec(nx * u + ax * lane, ny * u + ay * lane)
             x, y = cx + dx, cy + dy
@@ -238,7 +238,7 @@ class Touch:
             seen.append((round(d_in, 4), round(depth, 4)))
             if lo <= depth <= hi:
                 good.append((d_in, depth))
-            if len(good) >= s.ramp_n and max(d for d, _ in good) - min(d for d, _ in good) >= 0.15:
+            if len(good) >= s.ramp_n and max(d for d, _ in good) - min(d for d, _ in good) >= min(0.15, (hi - lo) / 3):
                 break
             if depth < lo:          # on the top: the rim is further in
                 out = d_in if out is None else max(out, d_in)
@@ -248,7 +248,8 @@ class Touch:
                 d_in -= (1.5 if depth > floor - 0.3 else 1.0) * s.step if not good else 0.5 * s.step
             else:                   # on the ramp: next, the window's depth furthest from those had
                 g = line_fit(*zip(*good))[0] if len(good) >= 2 else 1.0
-                aims = [lo + 0.15 + (hi - lo - 0.3) * i / (s.ramp_n - 1) for i in range(s.ramp_n)]
+                m = min(0.15, (hi - lo) / 6)     # aims this far inside the window (a short ramp: closer)
+                aims = [lo + m + (hi - lo - 2 * m) * i / (s.ramp_n - 1) for i in range(s.ramp_n)]
                 aim = max(aims, key=lambda a: min(abs(a - z) for _, z in good))
                 d_in += (aim - depth) / min(max(g, 0.5), 4.0)
             if out is not None and past is not None and not out < d_in < past:

@@ -5,7 +5,7 @@ import pytest
 
 from plot.live import PlotError
 from plot.xysim import Pen, StripSim
-from plot.xytouch import Strip, Touch, fit_v, interp, measure, offsets, survey
+from plot.xytouch import Settings, Strip, Touch, fit_v, interp, measure, offsets, survey
 
 TRUE = dict(x=111.7, y=96.4, rot=0.6)       # the strip as built
 PLACED = dict(x=112.0, y=96.0)              # where the user said it is
@@ -115,3 +115,11 @@ def test_steep_ramp_is_bisected():
     strip, res = surveyed(pen=Pen(cone=0.33, r_max=0.6))
     assert (strip.x, strip.y) == pytest.approx((TRUE['x'], TRUE['y']), abs=0.01)
     assert strip.rot == pytest.approx(TRUE['rot'], abs=0.2)     # the lanes' corr take the rest
+
+
+def test_short_ramp_window():
+    '''A nib ramp 0.3 deep (window 0.1-0.4): the aims spread over it, not all at its middle.'''
+    sim, strip = setup(pen=Pen(cone=0.7, r_max=0.3))
+    t = Touch(sim, strip, Settings(window=(0.1, 0.4), depth0=0.25))
+    res = survey(t)
+    assert (strip.x, strip.y) == pytest.approx((TRUE['x'], TRUE['y']), abs=0.01)
