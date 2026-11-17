@@ -47,12 +47,13 @@ const LED_STATES = {
 };
 // The 16 x 16's zones (dipanel/limn/view.py): x, y, w, h, name, what
 const ZONES_16 = [
-  [0, 0, 7, 6, 'Sign', 'Red octagon: stop. Amber triangle, its ! blinking: look here. Rounded box: fine (green), busy (blue, its edge marching), plotting (fills up)'],
-  [8, 0, 6, 6, 'Key', 'The toolchanger\'s key: the dowel along the slot open (teal), across it locked (gold), grey not known'],
-  [15, 0, 1, 6, 'Load cell', 'The force on the pen, up the column; flashes on a touch; a dot scans while it tares; blue tip: armed'],
+  [0, 0, 7, 6, 'Sign', 'Red octagon: stop. Filled triangle: yellow a warning, amber look here. Rounded box: fine (green), busy (blue, its edge marching), plotting (fills up)'],
+  [8, 0, 5, 5, 'Key', 'The toolchanger\'s key: the dowel along the slot open (teal), turned across it locked (gold), grey not known'],
+  [13, 0, 3, 6, 'Load cell', 'The force on the pen, up the columns; an arrow down on a touch; a dot scans while it tares; blue tip: armed'],
+  [0, 6, 16, 1, 'X Y Z', 'Where the head is: a dot on each track, X, Y, Z (right the nearer the paper)'],
   [0, 7, 16, 1, 'Holders', 'Holders 41-45: warm a pen home, green picked (amber: its tag not read), blue the change\'s target, red failed'],
-  [0, 8, 16, 1, 'Rail', 'Marches while the machine is busy; a plot\'s progress; a touch ripples along it'],
-  [0, 9, 16, 7, 'Stage', 'One page at a time: messages, a tool change, the tag reader, an activity, the carried tool and its pen, a plot, the clock'],
+  [0, 8, 16, 1, 'Rail', 'Marches while the machine is busy; a plot\'s progress; a touch pad\'s hold; a touch ripples along it'],
+  [0, 9, 16, 7, 'Stage', 'One page at a time: the touch pads, messages, a tool change, the tag reader, an activity, the carried tool and its pen, a plot'],
 ];
 const zone16 = (x, y) => ZONES_16.find(([zx, zy, w, h]) => x >= zx && x < zx + w && y >= zy && y < zy + h);
 

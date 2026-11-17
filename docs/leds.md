@@ -2,25 +2,28 @@
 
 The extension sets the tool holder and UI LEDs from what it knows. `klipper/leds.cfg` has how each state looks (`_led_styles`); `TOOL_LEDS` redraws them and lists the states.
 
-**The UI matrix** is a Pimoroni Unicorn HAT HD since 2026-11-11: 16 × 16 RGB on SPI0, a plain matrix (no plate). Klipper doesn't draw it: the extension exports what each part says (`printer.limn.leds`, `leds.py`; `lit`, `tools`, `tag`) and **dipanel** (disinfo `libs/dipanel`, `python -m dipanel.limn` on the Pi) draws it (`dipanel/limn/view.py`, looks in `styles.py`). Macros reach it through `[gcode_macro _UI]` (`prompt` 1: the amber triangle) and `M117` (scrolls by).
+**The UI matrix** is a Pimoroni Unicorn HAT HD since 2026-11-11: 16 × 16 RGB on SPI0, a plain matrix (no plate). Klipper doesn't draw it: the extension exports what each part says (`printer.limn.leds`, `leds.py`; `lit`, `tools`, `tag`) and **dipanel** (disinfo `libs/dipanel`, `python -m dipanel.limn` on the Pi) draws it (`dipanel/limn/view.py`, looks in `styles.py`). Macros reach it through `[gcode_macro _UI]` (`prompt` 1: the amber triangle) and `M117` (scrolls by). `UI_DEMO` plays every state and effect in 59 s.
 
 ```
-SSSSSSS.KKKKKK.L   S  the sign: red octagon stop, amber triangle look here (its ! blinks yellow),
-SSSSSSS.KKKKKK.L      rounded box fine (green, a check: ready), busy (blue, its edge marching), plotting
-SSSSSSS.KKKKKK.L   K  the key as built: the pinion's dowel turns 90° in the plate's slot;
-SSSSSSS.KKKKKK.L      along it open (teal), across it locked (gold), grey not known (_K_STATE)
-SSSSSSS.KKKKKK.L   L  LIT's load cell: force up the column, a flash on a touch, a dot scanning
-SSSSSSS.KKKKKK.L      while it tares, a blue tip while armed
-................
-.HH.HH.HH.HH.HH.   H  holders 41-45: warm a pen home, green picked (amber: tag not read),
-RRRRRRRRRRRRRRRR      blue the change's target, red failed, dim missing, amber to red drying
-PPPPPPPPPPPPPPPP   R  the rail: marches while busy, fills with a plot's progress, a touch ripples it
-PPPPPPPPPPPPPPPP   P  the stage, 16 x 7: one page at a time, sliding in (below)
+SSSSSSS.KKKKK.LL   S  the sign: red octagon stop; filled triangle, its ! dark: yellow a warning, amber
+SSSSSSS.KKKKK.LL      look here / it waits on you; rounded box fine (green, a check: ready), busy (blue,
+SSSSSSS.KKKKK.LL      its edge marching), plotting (it fills)
+SSSSSSS.KKKKK.LL   K  the key as built: the pinion's dowel in the plate's slot; along it (horizontal) open,
+SSSSSSS.KKKKK.LL      teal; turned 90° anticlockwise across it locked, gold; grey not known (_K_STATE)
+SSSSSSS.......LL   L  LIT's load cell: force up the columns, an arrow down on a touch, a dot scanning
+XXXXX.YYYYY.ZZZZ      while it tares, a blue tip armed, warm on top while touching
+.HH.HH.HH.HH.HH.   X Y Z  where the head is, a dot on each track (Z: right the nearer the paper)
+RRRRRRRRRRRRRRRR   H  holders 41-45: warm a pen home, green picked (amber: tag not read), blue the
+PPPPPPPPPPPPPPPP      change's target, red failed, dim missing, amber to red drying
+...                R  the rail: marches while busy, fills with a plot's progress or a touch pad's hold
+                   P  the stage, 16 x 7: one page at a time, sliding in (below)
 ```
 
-With Klipper not ready its message scrolls by under a red octagon; without Moonraker a grey box marches. Calm and unchanged for 10 min, it dims. Film strips of every state: `python -m dipanel.limn --strip DIR`.
+With Klipper not ready its message scrolls by under a red octagon; without Moonraker a grey box marches. Calm and unchanged for 5 min, only the sign stays on, dimmed.
 
-**The stage** shows, the first of: a message going by (bitocra7: `M117`, an activity starting, a tag failing, a plot starting); a tool change (the target's number, chevrons to or off the dock, the traffic light); the tag reader (a card, waves out: reading cyan, writing gold; in: listening for a pen held to it; a check: read, taken); an activity's icon with the tool's number (calibrate, probe, mesh, mark, wipe, the sheet full, a drop for pens drying); else slides: a plot's percent, its file, the carried tool and its pen in the tag's ink; idle, the carried tool and the clock.
+**The stage** shows, the first of: a touch pad (what it will do, dock mode); a message going by (bitocra7: `M117`, an activity starting, a tag failing, a plot starting); a tool change (the target's number, chevrons to or off the dock, the traffic light); the tag reader (a card, waves out: reading cyan, writing gold; in: listening for a pen held to it; a check: read, taken); an activity's icon with the tool's number; else slides: a plot's percent, its file, the carried tool; idle, the carried tool and its pen (the tag's ink, then its name); nothing carried, blank, now and then 'limn'.
+
+**Touch pads** (Pimoroni Touch pHAT, I2C, optional; `dipanel/limn/buttons.py`), hold one 0.8 s to fire: 1 lock / unlock the key, 2 home, 3 motors off, 4 dock mode (a tap), 6 `UI_DEMO`. Dock mode: 1-5 `DOCK T=41..45`, 6 `UNDOCK`; the pads light for the holders with a pen home. Nothing fires while a plot runs.
 
 | Where | State | Means |
 |---|---|---|
