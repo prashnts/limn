@@ -240,6 +240,9 @@ class Docking:
         carried = io.grams(0.2)
         if carried is None or carried > -CARRIED_MIN:
             raise DockError(f"holder {h.tool}: the tool is not on the head ({carried} g carried)")
+        if io.in_holder(h.tool) is True:    # 2026-11-17, holder 41: a missed grab read -12 g and more (the head
+            raise DockError(f"holder {h.tool}: the tool is not on the head (still in its holder; "   # dragging)
+                            f"{carried:.0f} g read)")
         return {'tool': h.tool, 'kind': kind, 'second': where, 'lock1_g': round(g1, 1),
                 'carried_g': round(carried, 1), 'peak_g': max(abs(r[1]) for r in rows) if rows else 0.0}
 

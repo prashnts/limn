@@ -22,10 +22,10 @@ press_max = 0.15
 
 [T3]
 kind = "pen"
-name = "Stabilo (T44)"
-color = "#2a3a90"
-width = 0.4
-feed = 1500             # as the live runs on 2026-11-17
+name = "Staedtler permanent 0.5 black (T44)"     # 2026-11-17; the Stabilo moved to 45
+color = "#202020"
+width = 0.5
+feed = 1500
 press = 0.08
 press_max = 0.3
 

@@ -216,5 +216,24 @@ def test_calibrate_finds_the_holder_from_a_rough_guess():
     assert 8.2 <= found.zc <= 8.5 and not sim.on_head, found
 
 
+def test_a_missed_grab_that_reads_heavy_is_not_a_pick():
+    # 2026-11-17, holder 41: the grab missed, the head read heavy leaving (dragging), the switch said
+    # the tool never left: calibration's proof saved it as picked
+    class Missed(SimHolder):
+        def run(self, script):
+            super().run(script)
+            self.grabbed = False
+
+        def grams(self, seconds=0.06):
+            return -25.0 if self.pos[0] <= H42.x + 1 else super().grams(seconds)
+    sim = Missed()
+    try:
+        Docking(sim).pick(Holder(**{**H42.__dict__}))
+    except DockError as e:
+        assert 'not on the head' in str(e)
+    else:
+        raise AssertionError('a missed grab passed as a pick')
+
+
 if __name__ == '__main__':
     run_tests(globals())
