@@ -81,6 +81,8 @@ press = 0.15              # a felt tip: lightly, a little more than a fineliner
 press_max = 0.3
 dry = 240                   # dry-safe ink: Stabilo says it keeps for days uncapped
 colors = { black = "#1e1e1e", blue = "#3a4fb8", red = "#e03030", green = "#2e9a3e", purple = "#7a3aa0", orange = "#f07820", pink = "#e8508c", turquoise = "#10a8b8", "light green" = "#8ccc3c", yellow = "#f0d020", brown = "#7a4a2a", grey = "#8a8a8a" }
+tip = 0.3                   # touch strip: its nib, then a shoulder: rims by the cliff (2026-11-17)
+drop = 0.8
 
 [ball]
 short = "Ballpoint"

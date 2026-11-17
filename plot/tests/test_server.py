@@ -437,3 +437,11 @@ def test_replace_svg_keeps_placement(client):
     assert 'stroke #0000ff' in [g['key'] for g in st['objects'][oid]['groups']]
     assert client.post(f'/api/objects/{oid}/svg', files={'file': ('x.svg', b'nope', 'image/svg+xml')}).status_code == 400
     assert client.post('/api/objects/none/svg', files={'file': ('x.svg', METRO.encode(), 'image/svg+xml')}).status_code == 404
+
+
+def test_job_profiles(client):
+    '''The UI's job on other profiles (live plots: limn-loadcell / tools-loadcell); names only.'''
+    r = client.patch('/api/job', json={'machine': 'limn-loadcell', 'tools': 'tools-loadcell'})
+    assert r.status_code == 200, r.text
+    assert (r.json()['job']['machine'], r.json()['job']['tools']) == ('limn-loadcell', 'tools-loadcell')
+    assert client.patch('/api/job', json={'tools': '../x'}).status_code == 400
