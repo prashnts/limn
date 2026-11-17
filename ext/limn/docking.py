@@ -7,9 +7,9 @@
 # on LIT, + = the nose pushed up. Clean to the tool's face, then a wall. Off in Z: an early + wall
 # (low) or a steady - drag (high); off in Y: an early wall, or the tool lifted off its switch.
 #
-# Pickup: K open (once, 2026-11-17: twice was no use), in, the nudge, lock 1 = the grab, out to the
-# holder's edge and lock again (the walls still hold the tool upright: it seats square; locked in
-# the air only, a tool hung tilted, 41 on 2026-11-17). Then lock 2 turns the key on:
+# Pickup: K open (once, 2026-11-17: twice was no use), in, the nudge, lock 1 = the grab. (An edge
+# lock 2 mm out, between the walls, was tried on 41 on 2026-11-17: it hung tilted 4 picks out of 4;
+# the holders sit at an angle to X, the brushing is heard: the dock plate's screws first.) Then lock 2 turns the key on:
 # a slotted tool in the air (magnets seat it on the kinematics), a pogo tool (TOOL_ID to GND through
 # a resistor) still in the holder, leaning in, or the pogos twist it around the key. Return: in at
 # the carried Z until the holder's switch, a bit deeper, K open twice, out.
@@ -39,7 +39,6 @@ CARRIED_MIN = 12.0      # g a carried tool weighs at least (the test tool: ~30)
 PROFILE_GUARD = 40.0    # calibration passes stop here: over a Z-too-high drag (-20..-35 g), under
                         #   the walls; a wall pushed to 50 g skipped an X step each pass (2026-11-08)
 PROFILE_HOME_G = 25.0   #   a pass that touched more than this homes X/Y after it
-LOCK_EDGE = 2.0         # mm out from the lock X: the edge lock, the tool still between the walls
 PICK_TRIES = 2          # a pick that leaves the tool behind (or hanging): back in, and once more
 UNLOCK_DEPTH = 0.0      # mm past where the switch closes (the holder's magnets pull the tool home)
 RETURN_CHECKS = (5.0, 1.5)  # mm before the lock X: one force check each, moving between them
@@ -242,10 +241,6 @@ class Docking:
                     break
             io.run("K_LOCK")
             self._at(x0)
-        # the edge lock: out a little, the walls still hold the tool upright, lock again
-        io.move(x=x0 - LOCK_EDGE, speed=NUDGE)
-        io.wait()
-        io.run("K_LOCK")
         io.run("TOOL_CHANGE_PHASE PHASE=leave")
         io.move(x=h.x, speed=LEAVE)
         io.wait()
