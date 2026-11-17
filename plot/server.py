@@ -802,6 +802,8 @@ def create_app(data=None):
         with ws.lock:
             changed = tags != ws.tags
             ws.tags = tags
+        if ws.printer_job and ws.printer_job.get('live'):
+            ws.printer_job['paused'] = ws.live.paused if ws.live else None
         return {'ok': True, 'url': url, 'state': ps.get('state'), 'file': ps.get('filename'),
                 'tools': tags, 'tools_changed': changed, 'job': ws.printer_job,
                 'progress': (st.get('virtual_sdcard') or {}).get('progress'),
@@ -1502,16 +1504,23 @@ def create_app(data=None):
     def live_plot(body: dict = Body(default={})):
         '''The plot, live (plot/live.py): the host drives it stroke by stroke, the pens touch the paper
         where they draw. {"same_sheet": true} goes on with the last live plot's touches, {"xy": true}
-        measures each pen on the touch strip (plot-data/xy/strip.json, surveyed) for its XY. Runs as the
-        printer job (/api/printer says how far it is); /api/printer/live/stop stops it after a stroke.'''
+        measures each pen on the touch strip (plot-data/xy/strip.json, surveyed) for its XY,
+        {"tools": ["T1", "T4"]} plots those pens only, {"skip_tools": ["T0"]} all but those (the UI's
+        hidden layers), {"pause_after": ["T1"] | "each"} waits after
+        them (/api/printer/live/resume goes on; a pen swapped into a holder by hand waits too),
+        {"resume": true} goes on with a plot that failed, from its last drawn stroke (same sheet).
+        Runs as the printer job (/api/printer says how far it is, and why it waits);
+        /api/printer/live/stop stops it after a stroke.'''
         from . import live as lv
         ws.sliced()
         with ws.lock:
             result = ws.result
         try:
-            steps = lv.job_steps(result)
+            steps = lv.job_steps(result, only=set(body.get('tools') or ()) or None, skip=set(body.get('skip_tools') or ()))
         except lv.PlotError as e:
             raise HTTPException(409, str(e))
+        pause_after = body.get('pause_after') or ()
+        pause_after = pause_after if pause_after == 'each' else tuple(pause_after)
         strip = lv.load_strip(ws.data / 'xy' / 'strip.json') if body.get('xy') else None
         if body.get('xy') and not strip:
             raise HTTPException(409, 'no surveyed touch strip (plot-data/xy/strip.json): python -m plot.xytouch survey')
@@ -1532,6 +1541,7 @@ def create_app(data=None):
 
         def progress(live):
             job['what'] = f'live plot {live.done}/{live.total} · {live.touches} touches'
+            job['paused'] = live.paused
 
         def hook(live):
             ws.live = live
@@ -1539,7 +1549,8 @@ def create_app(data=None):
         def go():
             try:
                 lv.plot_job(lv.Moonraker(url), steps, lv.Settings(), ws.data / 'live',
-                            new=not body.get('same_sheet'), progress=progress, hook=hook, strip=strip)
+                            new=not (body.get('same_sheet') or body.get('resume')), progress=progress, hook=hook,
+                            strip=strip, resume=bool(body.get('resume')), pause_after=pause_after)
             except lv.Stopped:
                 job['what'] += ' (stopped)'
             except Exception as e:
@@ -1557,6 +1568,15 @@ def create_app(data=None):
         if not live:
             raise HTTPException(409, 'no live plot running')
         live.stop = True
+        return {'ok': True}
+
+    @app.post('/api/printer/live/resume')
+    def live_resume():
+        '''A live plot waiting (a pause, a pen to swap by hand) goes on.'''
+        live = ws.live
+        if not live or not live.paused:
+            raise HTTPException(409, 'no live plot waiting')
+        live.resume()
         return {'ok': True}
 
     @app.get('/api/printer/live/sheet')

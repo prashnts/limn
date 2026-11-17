@@ -295,3 +295,58 @@ def test_xy_on_the_strip_sim(squares):
     pen.measure_xy({'tool': 'T2', 'holder': 43})
     assert pen.dxy == pytest.approx((0.12, -0.05), abs=0.01)
     assert pen.at(50, 60) == f'X{50 - pen.dxy[0]:.3f} Y{60 - pen.dxy[1]:.3f}'
+
+
+def test_resume_skips_the_drawn_strokes():
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    first = Live(sim, s)
+
+    def fail(lv):
+        if lv.done == 3:
+            raise PlotError('the touch went wrong')
+    first.on_progress = fail
+    steps = two_pens(big_a(), place(big_a(), (28, 62)))
+    with pytest.raises(PlotError):
+        first.plot(steps)
+    assert sim.cmds[-1] == 'M84'                    # an error: pen up, motors off to clear by hand
+    assert first.dump()['done'] == 3
+    sim2 = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    again = Live(sim2, s, sheet=first.dump())
+    drawn = []
+    again.on_progress = lambda lv: drawn.append(lv.done)
+    again.plot(steps, skip=first.dump()['done'])
+    assert again.done == again.total == first.total
+    assert drawn == list(range(4, first.total + 1))     # from the 4th stroke on, each once
+
+
+def test_pause_after_a_tool_waits_for_resume():
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    live = Live(sim, s)
+    waits = []
+    live.on_pause = lambda lv, why: waits.append((why, lv.done, sim.g[2]))
+    live.plot(two_pens(big_a(), big_a()), pause_after=('T4',))
+    assert waits == [('after T4', len(big_a()), s.safe_z)]       # the pen up while it waits
+
+
+def test_a_swap_puts_the_tool_away_and_waits():
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T5': 0.4})
+    live = Live(sim, s)
+    waits = []
+    live.on_pause = lambda lv, why: waits.append((why, list(sim.cmds)))
+    live.plot([{'tool': 'T4', 'call': 'T4', 'paths': big_a()},
+               {'tool': 'T5', 'call': 'T4', 'swap': 45, 'name': 'Stabilo red', 'paths': place(big_a(), (28, 62))}])
+    assert waits[0][0] == 'put Stabilo red into holder 45' and 'UNDOCK' in waits[0][1]
+    assert sim.cmds.count('T4') == 2                # picked again after the swap
+
+
+def test_only_some_pens():
+    from types import SimpleNamespace
+    from plot.live import job_steps
+    st = lambda t: {'tool': t, 'paths': [[[0, 0], [1, 1]]], 'kind': 'pen', 'z': 0.0, 'swap': None}
+    r = SimpleNamespace(steps=[st('T0'), st('T1'), st('T4')], sheets=None)
+    assert [x['tool'] for x in job_steps(r, only={'T1', 'T4'})] == ['T1', 'T4']
+    with pytest.raises(PlotError, match='with T9'):
+        job_steps(r, only={'T9'})

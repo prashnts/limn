@@ -2825,6 +2825,8 @@ async function pollPrinter() {
     toast(job.error ? `${job.what}: ${job.error}` : `${job.what}: done`, !!job.error);
   }
   lastJob = job;
+  if (job && job.live && job.paused && !(before && before.paused)) toast(`Live plot waits: ${job.paused}`);
+  renderLive();
   if (printer.tools_changed) { setState(await api('GET', '/api/state'), { quiet: true }); loadMacros(); }
   else if (S) quietly(renderTools);
   const pill = $('#printer-pill');
@@ -2918,7 +2920,14 @@ function renderLive() {
   b.textContent = liveRunning() ? 'Stop live' : 'Live plot';
   b.classList.toggle('danger', liveRunning());
   b.disabled = !liveRunning() && (!st || !st.draw_mm);
+  const why = liveRunning() && printer.job.paused;
+  $('#live-go').hidden = !why;
+  $('#live-go').textContent = why ? `Continue (${why})` : 'Continue';
 }
+$('#live-go').addEventListener('click', async () => {
+  await api('POST', '/api/printer/live/resume');
+  toast('Going on');
+});
 $('#live').addEventListener('click', async () => {
   if (liveRunning()) {
     await api('POST', '/api/printer/live/stop');
@@ -2926,8 +2935,11 @@ $('#live').addEventListener('click', async () => {
     return;
   }
   const same = $('#live-same').checked, xy = $('#live-xy').checked;
-  if (!twice('live', $('#live'), `Plot it live${same ? ' on the same sheet' : ' on a new sheet'}${xy ? ', XY on the strip' : ''}: the machine moves`)) return;
-  const r = await api('POST', '/api/printer/live', { same_sheet: same, xy });
+  const resume = $('#live-resume').checked, pause = $('#live-pause').checked;
+  const skip = [...hiddenLayers].filter((t) => /^T\d+$/.test(t));     // hidden pens' layers don't plot
+  if (!twice('live', $('#live'), `Plot it live${resume ? ', resuming the last one' : same ? ' on the same sheet' : ' on a new sheet'}`
+    + `${xy ? ', XY on the strip' : ''}${skip.length ? `, without ${skip.join(' ')}` : ''}${pause ? ', pausing after each pen' : ''}: the machine moves`)) return;
+  const r = await api('POST', '/api/printer/live', { same_sheet: same, xy, resume, skip_tools: skip, pause_after: pause ? 'each' : [] });
   printer = { ...(printer || {}), job: r.job };
   toast('Live plot started');
   renderLive(); watchJob();

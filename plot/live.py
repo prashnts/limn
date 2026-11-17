@@ -16,6 +16,7 @@
 import json
 import math
 import statistics as st
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -258,6 +259,9 @@ class Live:
         self.stop = False           # set from another thread: stops before the next stroke
         self.on_progress = None     # f(live) after every stroke
         self.done = self.total = 0
+        self.paused = None          # why it waits (a pause, a pen to swap by hand), None: it doesn't
+        self.on_pause = None        # f(live, why) blocking until it may go on (the CLI); None: resume()
+        self._go = threading.Event()
         self.sense()
 
     def sense(self):
@@ -269,7 +273,27 @@ class Live:
 
     def dump(self):
         return {'prior': self.prior, 'pts': [[round(v, 4) for v in p] for p in self.model.pts],
-                'lengths': self.lengths, 'xy_ref': self.xy_ref, 'saved': round(time.time(), 1)}
+                'lengths': self.lengths, 'xy_ref': self.xy_ref, 'done': self.done, 'saved': round(time.time(), 1)}
+
+    def wait(self, why):
+        '''Pen up, then wait until resume() (or on_pause returns); stop() still stops.'''
+        self.up_safe()
+        self.paused = why
+        self.note(kind='pause', why=why, done=self.done)
+        try:
+            if self.on_pause:
+                self.on_pause(self, why)
+            else:
+                while not self._go.wait(0.5):
+                    if self.stop:
+                        raise Stopped('stopped')
+        finally:
+            self._go.clear()
+            self.paused = None
+        self.note(kind='resume', done=self.done)
+
+    def resume(self):
+        self._go.set()
 
     def note(self, **kw):
         if self.log:
@@ -444,38 +468,56 @@ class Live:
         if self.strip:
             self.measure_xy(step)
 
-    def plot(self, steps):
-        '''steps: [{tool, call, press, feed, paths}] in order; call None: the pen carried now.
-        Ends at safe_z, the tool put away when it picked one.'''
+    def plot(self, steps, skip=0, pause_after=()):
+        '''steps: [{tool, call, press, feed, paths, swap}] in order; call None: the pen carried now.
+        skip: strokes already drawn (a resume: the first `skip` are left out). pause_after: tools
+        (or 'each') after whose strokes it waits (resume()). A step with `swap` (a pen put into a
+        holder by hand mid-plot): the carried tool goes home, it waits for the swap, then picks.
+        Ends at safe_z, the tool put away when it picked one. An error: the pen up, motors off.'''
         self.total = sum(len(st_['paths']) for st_ in steps)
+        self.done = min(skip, self.total)
         self.note(kind='start', settings=asdict(self.s), off=self.off, prior=self.prior, sheet=len(self.model.pts),
-                  steps=[{k: v for k, v in st_.items() if k != 'paths'} for st_ in steps])
+                  skip=self.done, steps=[{k: v for k, v in st_.items() if k != 'paths'} for st_ in steps])
+        n = 0
         try:
             for step in steps:
-                if not step['paths']:
+                paths = step['paths'][max(0, skip - n):]
+                n += len(step['paths'])
+                if not paths:
                     continue
                 self.tool = step.get('tool')
+                if step.get('swap'):
+                    if self.picked:
+                        self.up_safe()
+                        self.p.run('UNDOCK')
+                    self.call = None
+                    self.wait(f"put {step.get('name') or self.tool} into holder {step['swap']}")
                 if step.get('call') and step['call'] != self.call:
                     self.pick(step)
                 self.press = self.s.press if step.get('press') is None else step['press']
                 self.feed = step.get('feed') or self.s.feed
                 if self.length is None:
-                    self.find_length(step['paths'])
-                for pts in step['paths']:
+                    self.find_length(paths)
+                for pts in paths:
                     if self.stop:
                         raise Stopped('stopped')
                     self.stroke(pts)
                     self.done += 1
                     if self.on_progress:
                         self.on_progress(self)
+                if pause_after == 'each' or self.tool in (pause_after or ()):
+                    self.wait(f'after {self.tool}')
         except Exception as e:
-            self.note(kind='error', error=str(e))
+            self.note(kind='error', error=str(e), done=self.done)
             try:
                 self.up_safe()
                 if isinstance(e, Stopped) and self.picked:
                     self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
-            finally:
-                raise
+                elif not isinstance(e, Stopped):
+                    self.p.run('M84')          # free to clear by hand; a resume homes again
+            except Exception:
+                pass
+            raise
         self.up_safe()
         if self.picked:
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
@@ -555,14 +597,16 @@ class DryRun:
         return self.m.z(*self.last)
 
 
-def job_steps(result):
-    '''The sliced plot's steps (emit.Result.steps), checked for what a live plot can't do yet.'''
-    steps = [st_ for st_ in result.steps if st_['paths']]
+def job_steps(result, only=None, skip=()):
+    '''The sliced plot's steps (emit.Result.steps), checked for what a live plot can't do yet.
+    only: these tools' steps alone, skip: not these (a plot of some of the pens).'''
+    steps = [st_ for st_ in result.steps
+             if st_['paths'] and (not only or st_['tool'] in only) and st_['tool'] not in skip]
     if not steps:
-        raise PlotError('nothing to draw' + (' (posters: not live yet)' if result.sheets else ''))
+        raise PlotError('nothing to draw' + (' (posters: not live yet)' if result.sheets else '')
+                        + (f' with {", ".join(sorted(only))}' if only else '')
+                        + (f' without {", ".join(sorted(skip))}' if skip else ''))
     for st_ in steps:
-        if st_['swap']:
-            raise PlotError(f"{st_['tool']} is swapped into holder {st_['swap']} by hand: not live yet")
         if st_['kind'] not in ('pen', 'pencil'):
             raise PlotError(f"{st_['tool']} is a {st_['kind']}: only pens touch the paper")
         if st_['z'] > 0.01:
@@ -585,11 +629,13 @@ def load_strip(path):
     return strip if strip.surveyed and strip.top is not None else None
 
 
-def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progress=None, hook=None, strip=None):
+def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progress=None, hook=None, strip=None,
+             resume=False, pause_after=(), on_pause=None):
     '''A live plot: the start, LIT's log, the steps (Live.plot). The sheet's touches are kept in
     out/sheet.json (every few strokes, and at the end however it ends); new=False goes on with them.
     hook(live) once it is made (to stop it from another thread). strip: a surveyed touch strip, each
-    pen's XY measured on it after its pick. -> (live, its log's path).'''
+    pen's XY measured on it after its pick. resume: on the same sheet (new is False), from the
+    stroke after the last drawn (sheet.json's `done`). -> (live, its log's path).'''
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     path = out / 'sheet.json'
@@ -600,6 +646,7 @@ def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progre
     with open(logp, 'w') as log:
         printer.run(f'LIT_LOG START=1 NAME=live-{name}')
         live = Live(printer, s, log, old, strip)
+        live.on_pause = on_pause
 
         def save():
             path.write_text(json.dumps(live.dump()) + '\n')
@@ -613,7 +660,7 @@ def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progre
         if hook:
             hook(live)
         try:
-            live.plot(steps)
+            live.plot(steps, skip=(old or {}).get('done', 0) if resume else 0, pause_after=pause_after)
         finally:
             save()
             printer.run('LIT_LOG START=0')

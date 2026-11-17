@@ -138,6 +138,10 @@ def live_(path: Path,
           out: Path = typer.Option(Path('plot-data/live'), help='logs and the sheet'),
           xy: bool = typer.Option(False, help='measure each pen on the touch strip (plot-data/xy/strip.json, surveyed)'),
           strip: Path = typer.Option(Path('plot-data/xy/strip.json'), help='the touch strip'),
+          only: str = typer.Option('', help='plot these pens only, e.g. T1,T4'),
+          skip: str = typer.Option('', help='plot all but these pens, e.g. T0'),
+          pause_after: str = typer.Option('', help="wait (Enter) after these pens, e.g. T1, or 'each'"),
+          resume: bool = typer.Option(False, help='go on with the last plot in OUT from its last drawn stroke'),
           spacing: float = 10.0, skip_near: float = 1.0):
     '''A saved job, live: the pens touch the paper where they draw (plot/live.py).'''
     from . import live as lv
@@ -145,7 +149,9 @@ def live_(path: Path,
     job = Job.load(path)
     result, _ = plot(job)
     _report(result)
-    steps = lv.job_steps(result)
+    split = lambda v: {t.strip() for t in v.split(',') if t.strip()}
+    steps = lv.job_steps(result, only=split(only) or None, skip=split(skip))
+    pauses = 'each' if pause_after == 'each' else tuple(split(pause_after))
     s = lv.Settings(spacing=spacing, skip_near=skip_near)
     for st in steps:
         typer.echo(f"{st['tool']} ({st['call']}): {len(st['paths'])} strokes, press {st['press']}, feed {st['feed']}")
@@ -160,7 +166,11 @@ def live_(path: Path,
 
     def progress(live):
         typer.echo(f'\r{live.done}/{live.total} strokes, {live.touches} touches', nl=False)
-    live, log = lv.plot_job(m, steps, s, out, new=not same_sheet, prior=prior, progress=progress, strip=st_)
+    def wait(live, why):
+        typer.echo(f'\nwaiting: {why}. Enter goes on')
+        input()
+    live, log = lv.plot_job(m, steps, s, out, new=not (same_sheet or resume), prior=prior, progress=progress,
+                            strip=st_, resume=resume, pause_after=pauses, on_pause=wait)
     typer.echo(f'\n{live.touches} touches, lengths {live.lengths}, log {log}')
 
 
