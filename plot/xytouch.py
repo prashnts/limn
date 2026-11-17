@@ -229,6 +229,7 @@ class Touch:
         _, _, side, floor = self.strip.squares[k]
         h, (lo, hi), s = side / 2, self.s.window, self.s
         seen, good, d_in = [], [], s.first_in
+        out, past = None, None      # bracket: furthest in still on the top, least in past the ramp
         for _ in range(8):
             u = h - d_in
             dx, dy = self.strip.vec(nx * u + ax * lane, ny * u + ay * lane)
@@ -240,14 +241,22 @@ class Touch:
             if len(good) >= s.ramp_n and max(d for d, _ in good) - min(d for d, _ in good) >= 0.15:
                 break
             if depth < lo:          # on the top: the rim is further in
+                out = d_in if out is None else max(out, d_in)
                 d_in += s.step if not good else 0.5 * s.step
             elif depth > hi:        # past the ramp (the floor: well past)
+                past = d_in if past is None else min(past, d_in)
                 d_in -= (1.5 if depth > floor - 0.3 else 1.0) * s.step if not good else 0.5 * s.step
             else:                   # on the ramp: next, the window's depth furthest from those had
                 g = line_fit(*zip(*good))[0] if len(good) >= 2 else 1.0
                 aims = [lo + 0.15 + (hi - lo - 0.3) * i / (s.ramp_n - 1) for i in range(s.ramp_n)]
                 aim = max(aims, key=lambda a: min(abs(a - z) for _, z in good))
-                d_in += (aim - depth) / min(max(g, 0.5), 3.0)
+                d_in += (aim - depth) / min(max(g, 0.5), 4.0)
+            if out is not None and past is not None and not out < d_in < past:
+                # a ramp steeper than the steps (2026-11-17 A5 frame: ~3:1): bisect the bracket,
+                # away from the points already on the ramp
+                gaps = sorted([out, past] + [d for d, _ in good])
+                a, b = max(zip(gaps, gaps[1:]), key=lambda ab: ab[1] - ab[0])
+                d_in = (a + b) / 2
         else:
             raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: no ramp in {seen}')
         g, b = line_fit([d for d, _ in good], [z for _, z in good])

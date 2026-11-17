@@ -107,3 +107,11 @@ def test_needle_tip_by_the_drop(rn):
     assert res['cone_r'] == pytest.approx(rn, abs=0.01)         # the drop: its radius
     assert 'cone' in res['holes']['0']['error']
     assert res['touches'] < 100
+
+
+def test_steep_ramp_is_bisected():
+    '''2026-11-17 A5 frame: the Stabilo's ramp ~3:1 (1.26 deep over 0.4 mm): the fixed steps went
+    back and forth over it; the bracket is bisected.'''
+    strip, res = surveyed(pen=Pen(cone=0.33, r_max=0.6))
+    assert (strip.x, strip.y) == pytest.approx((TRUE['x'], TRUE['y']), abs=0.01)
+    assert strip.rot == pytest.approx(TRUE['rot'], abs=0.2)     # the lanes' corr take the rest
