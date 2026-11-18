@@ -166,6 +166,14 @@ class PlanPen(BaseModel):
     calibrate: bool = False         # probed on the bed's sensor once it is in, whatever its tag says
 
 
+class ProgramStep(BaseModel):
+    '''One line of the run: a pen's pass, or a pause for work by hand (tape, an overlay).'''
+    model_config = ConfigDict(extra='forbid')
+    kind: Literal['pen', 'pause'] = 'pen'
+    tool: str | None = None         # kind pen: its tool id; listed again: another pass
+    note: str = ''                  # kind pause: what to do
+
+
 class Job(BaseModel):
     model_config = ConfigDict(extra='forbid')
     machine: str = 'limn'
@@ -176,6 +184,7 @@ class Job(BaseModel):
                                     # a tool's tool_overrides win
     tool_order: list[str] | None = None
     pens: dict[str, PlanPen] = {}   # the plan's own pens, by tool id: T5, T6, .. (after the holders')
+    program: list[ProgramStep] = [] # the run's order, passes and pauses; empty: each pen once, in tool order
     objects: list[Obj] = []
     poster: Poster | None = None    # None: the drawings are on the bed, one sheet
     _root: Path = PrivateAttr(default_factory=lambda: Path('.'))

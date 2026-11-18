@@ -15,6 +15,7 @@
 # uv run python -m plot.live a|line|mix|touch [--dry] [--moon URL]
 import json
 import math
+import re
 import statistics as st
 import threading
 import time
@@ -253,6 +254,7 @@ class Live:
         self.lengths = []           # (tool, length) per pick
         self.press, self.feed = self.s.press, self.s.feed
         self.tool, self.call, self.picked = None, None, False
+        self.holder = None          # the carried pen's holder, None: not known
         self.z = None               # gcode z now (None: unknown, go to safe_z first)
         self.xy = None              # where the tip is (drawing mm: the pen's XY offset taken out)
         self.dxy = (0.0, 0.0)       # the carried pen's tip against the reference pen's: commands go to X - dx
@@ -260,6 +262,14 @@ class Live:
         self.on_progress = None     # f(live) after every stroke
         self.done = self.total = 0
         self.paused = None          # why it waits (a pause, a pen to swap by hand), None: it doesn't
+        self.problem = None         # the trouble it waits on (run.classify), None: none
+        self.action = None          # what the user chose for it
+        self.on_error = None        # f(live, error) -> 'retry', 'skip', None: give up
+        self.on_swap = None         # f(live, step) once a pen is in its holder by hand
+        self.on_wait = None         # f(live, why) when it starts waiting for the user
+        self.want_pause = False     # set from another thread: waits before the next stroke
+        self.steps, self.op = [], 0     # the steps, the one it is on
+        self.swaps, self.swapped, self._swaps_at = {}, set(), 0.0
         self.on_pause = None        # f(live, why) blocking until it may go on (the CLI); None: resume()
         self._go = threading.Event()
         self.sense()
@@ -275,11 +285,18 @@ class Live:
         return {'prior': self.prior, 'pts': [[round(v, 4) for v in p] for p in self.model.pts],
                 'lengths': self.lengths, 'xy_ref': self.xy_ref, 'done': self.done, 'saved': round(time.time(), 1)}
 
-    def wait(self, why):
-        '''Pen up, then wait until resume() (or on_pause returns); stop() still stops.'''
-        self.up_safe()
+    def wait(self, why, until=None, soft=False):
+        '''Pen up, then wait until resume() (or on_pause returns, or until() says so); stop() still
+        stops. soft: the printer may be in trouble, a pen-up that fails doesn't matter.'''
+        try:
+            self.up_safe()
+        except Exception:
+            if not soft:
+                raise
         self.paused = why
         self.note(kind='pause', why=why, done=self.done)
+        if self.on_wait:
+            self.on_wait(self, why)
         try:
             if self.on_pause:
                 self.on_pause(self, why)
@@ -287,13 +304,113 @@ class Live:
                 while not self._go.wait(0.5):
                     if self.stop:
                         raise Stopped('stopped')
+                    if until and until():
+                        break
         finally:
             self._go.clear()
             self.paused = None
         self.note(kind='resume', done=self.done)
 
-    def resume(self):
+    def resume(self, action=None):
+        self.action = action
         self._go.set()
+
+    def hold(self, why, problem):
+        '''Trouble it can go on from: waits for what the user decides -> their action.'''
+        self.problem, self.action = problem, None
+        try:
+            self.wait(why, soft=True)
+        finally:
+            self.problem = None
+        return self.action or 'retry'
+
+    def away(self):
+        '''The pen back in its holder, the head off the paper and out of the way of a hand.'''
+        self.up_safe()
+        if self.picked:
+            self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
+        self.picked, self.call, self.holder = False, None, None
+        self.z, self.xy = None, None
+
+    def occupied(self):
+        '''The holders whose switch is closed, None: not known.'''
+        f = getattr(self.p, 'occupied', None)
+        return f() if f else None
+
+    def carried(self):
+        f = getattr(self.p, 'carried', None)
+        return f() if f else None
+
+    def update_swaps(self, force=False):
+        '''Swaps to come: a holder is free for one once its pen is home and nothing needs it before
+        (another pen drawing meanwhile). The switch going open, then closed, is the swap done.'''
+        pending = [(i, st_) for i, st_ in enumerate(self.steps[self.op:], self.op)
+                   if st_.get('swap') and i not in self.swapped]
+        if not pending or (not force and time.monotonic() - self._swaps_at < 1):
+            return
+        self._swaps_at = time.monotonic()
+        try:
+            occ = self.occupied()
+        except Exception:
+            occ = None
+        seen = set()
+        for i, st_ in pending:
+            h = st_['swap']
+            first, seen = h not in seen, seen | {h}
+            cur = self.swaps.setdefault(i, {'op': i, 'holder': h, 'tool': st_.get('tool'),
+                                            'name': st_.get('name') or st_.get('tool'), 'state': 'wait'})
+            busy = not first or self.holder == h or any(x.get('holder') == h and x.get('paths')
+                                                        for x in self.steps[self.op:i])
+            if cur['state'] == 'wait' and not busy:
+                cur['state'] = 'free'
+            if occ is not None and cur['state'] == 'free' and h not in occ:
+                cur['state'] = 'out'
+            elif occ is not None and cur['state'] == 'out' and h in occ:
+                cur['state'] = 'done'
+
+    def swap_done(self, holder):
+        '''The user says the pen is in. -> whether a swap was open for it.'''
+        self.update_swaps(force=True)
+        for cur in self.swaps.values():
+            if cur['holder'] == holder and cur['state'] in ('free', 'out') and cur['op'] not in self.swapped:
+                cur['state'] = 'done'
+                return True
+        return False
+
+    def do_swap(self, i, step):
+        h = step['swap']
+        self.update_swaps(force=True)
+        cur = self.swaps.get(i) or {}
+        if cur.get('state') != 'done':
+            if self.call and (self.holder is None or self.holder == h):
+                self.away()                 # its own holder, or not known which: out of the way first
+                self.update_swaps(force=True)
+            def ready():
+                self.update_swaps()
+                return (self.swaps.get(i) or {}).get('state') == 'done'
+            self.wait(f"put {step.get('name') or step.get('tool')} into holder {h}", until=ready)
+        if self.holder == h:
+            self.call = None
+        self.swapped.add(i)
+        self.note(kind='swap', holder=h, op=i)
+        if self.on_swap:
+            self.on_swap(self, step)
+
+    def load_holder(self, step):
+        '''A pen wanted from an empty holder (and not on the head): waits for it to be put in.'''
+        h = step.get('holder')
+        try:
+            occ = self.occupied()
+            if not h or occ is None or h in occ or self.carried() == h:
+                return
+        except Exception:
+            return
+        def ready():
+            try:
+                return h in (self.occupied() or ())
+            except Exception:
+                return False
+        self.wait(f"put {step.get('name') or step.get('tool')} into holder {h}", until=ready)
 
     def note(self, **kw):
         if self.log:
@@ -454,59 +571,93 @@ class Live:
         '''A tool change: up to safe_z, the tool's macro (T4: DOCK T=45), the pen as the probe, the
         prior mesh again (DOCK clears it); the pen's length is touched before it draws.'''
         self.up_safe()
-        self.p.run(step['call'])
+        try:
+            self.p.run(step['call'])
+        except PlotError as e:          # a tag that can't be read: the rack knows the pen
+            if not re.search(r'\b(tag|RFID|PN532)\b', str(e), re.I) or self.carried() != step.get('holder'):
+                raise
+            self.note(kind='tag', error=str(e)[:200])
         self.p.run('LRT_PROBE_TIP TIP=pen')
         if self.prior:
             self.p.run(f'BED_MESH_PROFILE LOAD={self.prior}')
         self.picked = True
         self.call, self.length, self.z, self.xy = step['call'], None, None, None
+        self.holder = step.get('holder')
         self.dxy = (0.0, 0.0)
         self.sense()
         self.note(kind='pick', call=step['call'], holder=step.get('holder'))
         if self.strip:
             self.measure_xy(step)
 
-    def plot(self, steps, skip=0, pause_after=()):
-        '''steps: [{tool, call, press, feed, paths, swap}] in order; call None: the pen carried now.
-        skip: strokes already drawn (a resume: the first `skip` are left out). pause_after: tools
-        after whose strokes it waits (resume()), 'each' (every tool), 'end' (before the last tool
-        goes home). A step with `swap` (a pen put into a
-        holder by hand mid-plot): the carried tool goes home, it waits for the swap, then picks.
-        Ends at safe_z, the tool put away when it picked one. An error: the pen up, motors off.'''
+    def do_step(self, i, starts, pauses):
+        step = self.steps[i]
+        if step.get('pause') is not None:           # programmed: the pen home, the paper free for hands
+            if self.done == starts[i]:
+                self.away()
+                self.wait(step['pause'] or 'paused')
+            return
+        paths = step['paths'][max(0, self.done - starts[i]):]
+        if not paths:
+            return
+        self.tool = step.get('tool')
+        if step.get('swap') and self.done == starts[i] and i not in self.swapped:
+            self.do_swap(i, step)
+        elif step.get('call') and step['call'] != self.call:
+            self.load_holder(step)
+        if step.get('call') and step['call'] != self.call:
+            self.pick(step)
+        self.press = self.s.press if step.get('press') is None else step['press']
+        self.feed = step.get('feed') or self.s.feed
+        if self.length is None:
+            self.find_length(paths)
+        for pts in paths:
+            if self.stop:
+                raise Stopped('stopped')
+            if self.want_pause:
+                self.want_pause = False
+                self.wait('paused')
+            self.stroke(pts)
+            self.done += 1
+            self.update_swaps()
+            if self.on_progress:
+                self.on_progress(self)
+        if 'each' in pauses or self.tool in pauses:
+            self.wait(f'after {self.tool}')
+
+    def plot(self, steps, skip=0, pause_after=(), start=0):
+        '''steps: [{tool, call, press, feed, paths, swap}] in order, or {pause: what to do, paths: []};
+        call None: the pen carried now. skip: strokes already drawn (a restart: the first `skip` are
+        left out), start: the step to start from. pause_after: tools after whose strokes it waits
+        (resume()), 'each' (every tool), 'end' (before the last tool goes home). A step with `swap` (a
+        pen put into a holder by hand): done early when the holder is free (update_swaps), else it
+        waits; only its own holder's pen goes home first. on_error decides what trouble means; without
+        it, or when it gives up: the pen up, motors off, raised. Ends at safe_z, the tool put away.'''
+        self.steps, self.op = steps, start
         self.total = sum(len(st_['paths']) for st_ in steps)
         self.done = min(skip, self.total)
+        starts, n = [], 0
+        for st_ in steps:
+            starts.append(n)
+            n += len(st_['paths'])
         pauses = {pause_after} if isinstance(pause_after, str) else set(pause_after or ())
         self.note(kind='start', settings=asdict(self.s), off=self.off, prior=self.prior, sheet=len(self.model.pts),
-                  skip=self.done, steps=[{k: v for k, v in st_.items() if k != 'paths'} for st_ in steps])
-        n = 0
+                  skip=self.done, op=start, steps=[{k: v for k, v in st_.items() if k != 'paths'} for st_ in steps])
         try:
-            for step in steps:
-                paths = step['paths'][max(0, skip - n):]
-                n += len(step['paths'])
-                if not paths:
-                    continue
-                self.tool = step.get('tool')
-                if step.get('swap'):
-                    if self.picked:
-                        self.up_safe()
-                        self.p.run('UNDOCK')
-                    self.call = None
-                    self.wait(f"put {step.get('name') or self.tool} into holder {step['swap']}")
-                if step.get('call') and step['call'] != self.call:
-                    self.pick(step)
-                self.press = self.s.press if step.get('press') is None else step['press']
-                self.feed = step.get('feed') or self.s.feed
-                if self.length is None:
-                    self.find_length(paths)
-                for pts in paths:
-                    if self.stop:
-                        raise Stopped('stopped')
-                    self.stroke(pts)
-                    self.done += 1
-                    if self.on_progress:
-                        self.on_progress(self)
-                if 'each' in pauses or self.tool in pauses:
-                    self.wait(f'after {self.tool}')
+            while self.op < len(steps):
+                try:
+                    self.do_step(self.op, starts, pauses)
+                    self.op += 1
+                except Stopped:
+                    raise
+                except Exception as e:
+                    self.note(kind='trouble', error=str(e)[:300], op=self.op, done=self.done)
+                    act = self.on_error(self, e) if self.on_error else None
+                    if act is None:
+                        raise
+                    self.z, self.xy = None, None
+                    if act == 'skip':
+                        self.done = starts[self.op] + len(steps[self.op]['paths'])
+                        self.op += 1
             if 'end' in pauses:
                 self.wait('the end, before the pen goes home')
         except Exception as e:
@@ -516,7 +667,7 @@ class Live:
                 if isinstance(e, Stopped) and self.picked:
                     self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
                 elif not isinstance(e, Stopped):
-                    self.p.run('M84')          # free to clear by hand; a resume homes again
+                    self.p.run('M84')          # free to clear by hand; a restart homes again
             except Exception:
                 pass
             raise
@@ -559,6 +710,22 @@ class Moonraker:
         self.run('PROBE')
         return float(self.query('probe')['probe']['last_z_result'])
 
+    def occupied(self):
+        got = (self.query('limn=tool_holder')['limn'].get('tool_holder') or {}).get('occupied')
+        return None if got is None else set(got)
+
+    def carried(self):
+        v = self.query('save_variables')['save_variables']['variables']
+        return int(v.get('currently_docked_tool') or 0) or None
+
+    def klippy(self):
+        '''ready, shutdown, error, startup; None: Moonraker can't be reached.'''
+        try:
+            with urllib.request.urlopen(f'{self.url}/server/info', timeout=5) as r:
+                return json.load(r)['result']['klippy_state']
+        except Exception:
+            return None
+
     def mesh(self):
         return Mesh.from_status(self.query('bed_mesh')['bed_mesh'])
 
@@ -599,9 +766,43 @@ class DryRun:
         return self.m.z(*self.last)
 
 
-def job_steps(result, only=None, skip=()):
-    '''The sliced plot's steps (emit.Result.steps), checked for what a live plot can't do yet.
-    only: these tools' steps alone, skip: not these (a plot of some of the pens).'''
+def program_steps(steps, program):
+    '''The steps as the job's program runs them: its order, a pen listed again is another pass, its
+    pauses between. Pens it doesn't name come last, none is lost. A pass of a pen whose holder got
+    another one by then swaps it back; a swapped pen's next pass finds it there.'''
+    if not program:
+        return steps
+    out, used = [], set()
+    for p in program:
+        if p.kind == 'pause':
+            out.append({'tool': None, 'call': None, 'paths': [], 'pause': p.note, 'kind': 'pause', 'z': 0.0})
+            continue
+        for i, st_ in enumerate(steps):
+            if p.tool == st_['tool'] or p.tool == st_.get('base') or p.tool in (st_.get('aliases') or ()):
+                out.append(dict(st_))
+                used.add(i)
+    out += [dict(st_) for i, st_ in enumerate(steps) if i not in used]
+    return fix_swaps(out)
+
+
+def fix_swaps(steps, start=0, held=None):
+    '''Swaps as the holders go: `held` (holder as str -> the pen in it) from step `start` on.'''
+    held = held or {}
+    for st_ in steps[start:]:
+        h, me = st_.get('holder'), st_.get('base') or st_.get('tool')
+        if st_.get('pause') is not None or not h:
+            continue
+        if st_.get('swap'):
+            st_['swap'] = None if held.get(str(h)) == me else h
+        elif held.get(str(h)) not in (None, me):
+            st_['swap'] = h
+        held[str(h)] = me
+    return steps
+
+
+def job_steps(result, only=None, skip=(), program=()):
+    '''The sliced plot's steps (emit.Result.steps) in the job's program, checked for what a live plot
+    can't do yet. only: these tools' steps alone, skip: not these (a plot of some of the pens).'''
     steps = [st_ for st_ in result.steps
              if st_['paths'] and (not only or st_['tool'] in only) and st_['tool'] not in skip]
     if not steps:
@@ -613,7 +814,7 @@ def job_steps(result, only=None, skip=()):
             raise PlotError(f"{st_['tool']} is a {st_['kind']}: only pens touch the paper")
         if st_['z'] > 0.01:
             raise PlotError(f"{st_['tool']} draws over a surface {st_['z']:.2f} high: not live yet")
-    return steps
+    return program_steps(steps, program)
 
 
 def start_script(prior=''):
@@ -632,12 +833,13 @@ def load_strip(path):
 
 
 def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progress=None, hook=None, strip=None,
-             resume=False, pause_after=(), on_pause=None):
+             resume=False, pause_after=(), on_pause=None, skip=None, start=0, setup=None):
     '''A live plot: the start, LIT's log, the steps (Live.plot). The sheet's touches are kept in
     out/sheet.json (every few strokes, and at the end however it ends); new=False goes on with them.
     hook(live) once it is made (to stop it from another thread). strip: a surveyed touch strip, each
     pen's XY measured on it after its pick. resume: on the same sheet (new is False), from the
-    stroke after the last drawn (sheet.json's `done`). -> (live, its log's path).'''
+    stroke after the last drawn (sheet.json's `done`), or `skip` strokes and `start` steps on.
+    setup(live): before it starts (plot.run's handlers). -> (live, its log's path).'''
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     path = out / 'sheet.json'
@@ -659,10 +861,14 @@ def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progre
             if progress:
                 progress(lv)
         live.on_progress = step
+        if setup:
+            setup(live)
         if hook:
             hook(live)
+        if skip is None:
+            skip = (old or {}).get('done', 0) if resume else 0
         try:
-            live.plot(steps, skip=(old or {}).get('done', 0) if resume else 0, pause_after=pause_after)
+            live.plot(steps, skip=skip, pause_after=pause_after, start=start)
         finally:
             save()
             printer.run('LIT_LOG START=0')
