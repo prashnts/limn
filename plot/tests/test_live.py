@@ -346,7 +346,7 @@ def test_only_some_pens():
     from types import SimpleNamespace
     from plot.live import job_steps
     st = lambda t: {'tool': t, 'paths': [[[0, 0], [1, 1]]], 'kind': 'pen', 'z': 0.0, 'swap': None}
-    r = SimpleNamespace(steps=[st('T0'), st('T1'), st('T4')], sheets=None)
+    r = SimpleNamespace(calls={}, steps=[st('T0'), st('T1'), st('T4')], sheets=None)
     assert [x['tool'] for x in job_steps(r, only={'T1', 'T4'})] == ['T1', 'T4']
     with pytest.raises(PlotError, match='with T9'):
         job_steps(r, only={'T9'})

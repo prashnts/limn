@@ -291,14 +291,15 @@ def holder_tools(tools, holders):
 
 def matching(spec, tools, holders):
     '''The tool in a holder that is the plan pen `spec` (job.PlanPen): its tag names the same
-    pen of the library in the same colour. None: none is.'''
+    pen of the library in the same colour. A pen moved by hand leaves its tag behind in the old
+    holder: one that is there goes before an empty holder, a fresh tag before a stale one.
+    None: none is.'''
     if not spec.pen:
         return None
-    for tid in holder_tools(tools, holders).values():
-        t = tools[tid]
-        if t.draws and t.source in ('tag', 'stale', 'declared') and t.pen == spec.pen and _redmean(t.color, spec.color) < SAME_INK:
-            return tid
-    return None
+    same = [tid for tid in holder_tools(tools, holders).values()
+            if tools[tid].draws and tools[tid].source in ('tag', 'stale', 'declared')
+            and tools[tid].pen == spec.pen and _redmean(tools[tid].color, spec.color) < SAME_INK]
+    return min(same, key=lambda tid: (tools[tid].here is False, tools[tid].source == 'stale'), default=None)
 
 
 def plan_pens(tools, pens, plan, holders) -> dict[str, Tool]:
@@ -351,8 +352,9 @@ def with_tags(tools, pens, tags, holders) -> dict[str, Tool]:
             colors = list((pen.get('colors') or {}).values())
             out[tid] = resolve(kind)(id=tid, kind=kind, **keep, **spec, name=tag.get('name') or pen.get('name', ''),
                                      color=tag.get('color') or (colors[0] if colors else '#000000'),
-                                     pen=tag['pen'], holder=holder, source=source)
+                                     pen=tag['pen'], holder=holder, here=tag.get('here'), source=source)
         elif base is not None:
             out[tid] = type(base)(**{**base.model_dump(), 'name': tag.get('name') or base.name,
-                                     'color': tag.get('color') or base.color, 'holder': holder, 'source': source})
+                                     'color': tag.get('color') or base.color, 'holder': holder,
+                                     'here': tag.get('here'), 'source': source})
     return out

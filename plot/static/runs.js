@@ -100,15 +100,17 @@ function renderProgram() {
       return `<li class="pause" data-i="${i}"><span class="pn">${i + 1}</span>⏸
         <input data-act="note" value="${esc(p.note)}" placeholder="What to do: tape, overlay…" aria-label="What to do">${tools}</li>`;
     }
-    const t = S.tools[p.tool];
+    const t = S.tools[p.tool], auto = t && t.alias ? `Auto (${t.alias})` : 'Auto';
     seen[p.tool] = (seen[p.tool] || 0) + 1;
     return `<li data-i="${i}"><span class="pn">${i + 1}</span><i class="swatch dot" style="background:${esc(t ? t.color : '#888')}"></i>
-      <span class="pname">${esc(t ? t.name || p.tool : p.tool)}${seen[p.tool] > 1 ? ` <span class="badge">pass ${seen[p.tool]}</span>` : ''}</span>${tools}</li>`;
+      <span class="pname">${esc(t ? t.name || p.tool : p.tool)}${seen[p.tool] > 1 ? ` <span class="badge">pass ${seen[p.tool]}</span>` : ''}</span>
+      <select data-act="from" aria-label="Take the pen from" title="The holder this step takes its pen from, drawn as sliced. Later passes follow">
+        ${opt('', p.holder == null ? '' : String(p.holder), auto)}${holderOpts(p.holder)}</select>${tools}</li>`;
   }).join('') || '<li class="note">Paint something first.</li>');
 }
 $('#program').addEventListener('click', (e) => {
   const act = e.target.dataset.act, li = e.target.closest('li[data-i]');
-  if (!li || !act || act === 'note') return;
+  if (!li || !act || act === 'note' || act === 'from') return;
   const p = programNow(), i = +li.dataset.i;
   if (act === 'up' && i) [p[i - 1], p[i]] = [p[i], p[i - 1]];
   else if (act === 'down' && i < p.length - 1) [p[i + 1], p[i]] = [p[i], p[i + 1]];
@@ -118,9 +120,12 @@ $('#program').addEventListener('click', (e) => {
   saveProgram(p);
 });
 $('#program').addEventListener('change', (e) => {
-  if (e.target.dataset.act !== 'note') return;
+  const act = e.target.dataset.act, i = +(e.target.closest('li') || { dataset: {} }).dataset.i;
+  if (act !== 'note' && act !== 'from') return;
   const p = programNow();
-  p[+e.target.closest('li').dataset.i].note = e.target.value;
+  if (act === 'note') p[i].note = e.target.value;
+  else p.forEach((x, j) => { if (j >= i && x.kind === 'pen' && x.tool === p[i].tool) x.holder = e.target.value ? +e.target.value : null; });
+  e.target.blur();
   saveProgram(p);
 });
 $('#prog-pause').addEventListener('click', () => saveProgram([...programNow(), { kind: 'pause', tool: null, note: '' }]));
@@ -129,13 +134,39 @@ $('#prog-reset').addEventListener('click', () => saveProgram([]));
 // The card: whatever the run needs from you, on every page
 let restart = null;         // {id, op, done, paper} being chosen
 const opLabel = (o, i) => `${i + 1} · ${o.kind === 'pause' ? `Pause${o.note ? ': ' + o.note : ''}` : o.name}`;
+// Which holder a step of the run takes its pen from: the paths stay as sliced
+const stepLocked = (r, i) => r.status === 'running' && (i < r.op || (i === r.op && !r.waiting && !r.error));
+const holderSelect = (r, i) => `<select class="op-holder" data-op="${i}" aria-label="Take the pen of step ${i + 1} from" ${stepLocked(r, i) ? 'disabled' : ''}>
+  ${r.ops[i].holder == null ? opt('', '', '?') : ''}${holderOpts(r.ops[i].holder)}</select>`;
+const penFrom = (r, i) => (r.ops[i] && r.ops[i].kind === 'pen' ? `<label class="stack">Pen from ${holderSelect(r, i)}</label>` : '');
+function renderRunSteps(r) {
+  const box = $('#run-steps-box');
+  box.hidden = !r || r.status === 'done';
+  if (box.hidden) return;
+  fill($('#run-steps'), r.ops.map((o, i) => {
+    const cls = i < r.op ? 'past' : i === r.op ? 'now' : '';
+    if (o.kind === 'pause') return `<li class="pause ${cls}"><span class="pn">${i + 1}</span>⏸ <span class="pname">${esc(o.note || 'Pause')}</span></li>`;
+    return `<li class="${cls}"><span class="pn">${i + 1}</span><i class="swatch dot" style="background:${esc(o.color || '#888')}"></i>
+      <span class="pname" title="${o.strokes} strokes">${esc(o.name)}</span>${holderSelect(r, i)}</li>`;
+  }).join(''));
+}
+async function pickStepHolder(e) {
+  const s = e.target.closest('.op-holder');
+  if (!s || !s.value) return;
+  s.blur();
+  await api('POST', '/api/run/pen', { op: +s.dataset.op, holder: +s.value });
+  toast(`Step ${+s.dataset.op + 1}: pen from ${holderT(+s.value)}`);
+  pollPrinter();
+}
+$('#run-steps').addEventListener('change', pickStepHolder);
+$('#run-card').addEventListener('change', pickStepHolder);
 function restartFields(r) {
   if (!restart || restart.id !== r.id) restart = { id: r.id, op: r.op, done: r.done, paper: 'same' };
   const o = r.ops[restart.op] || r.ops[0];
   const paper = [['same', 'No, it did not move'], ['back', 'I put it back: touch again'], ['new', 'New sheet: from the start']];
   return `<fieldset class="seg-f"><legend>Did the paper move?</legend>${paper.map(([v, l]) =>
     `<label><input type="radio" name="paper" value="${v}" ${restart.paper === v ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>
-    ${restart.paper === 'new' ? '' : `<div class="restart-at"><label class="stack">From step
+    ${restart.paper === 'new' ? '' : `<div class="restart-at">${penFrom(r, restart.op)}<label class="stack">From step
       <select id="rs-op">${r.ops.map((x, i) => `<option value="${i}" ${i === restart.op ? 'selected' : ''}>${esc(opLabel(x, i))}</option>`).join('')}</select></label>
       ${o.kind === 'pen' ? `<label class="stack">Stroke, of ${o.strokes}
         <input id="rs-stroke" type="number" min="1" max="${Math.max(1, o.strokes)}" value="${Math.min(o.strokes, restart.done - o.start + 1)}"></label>
@@ -145,6 +176,7 @@ function restartFields(r) {
 function renderRun() {
   renderLive();
   const r = theRun(), card = $('#run-card'), ban = $('#run-banner');
+  renderRunSteps(r);
   if (!r) { card.hidden = ban.hidden = true; drawRunLayer(null); return; }
   const free = (r.swaps || []).filter((s) => ['free', 'out'].includes(s.state));
   ban.hidden = !free.length || !!r.waiting;
@@ -163,14 +195,14 @@ function renderRun() {
   if (going && err) {
     const names = { retry: 'Retry', skip: 'Skip this pen', tare: 'Tare', stop: 'Stop the run' };
     body = `<h2>${esc(err.title)}</h2><p>${esc(err.hint)}</p><pre>${esc(err.message)}</pre><p class="note">${where}. Pen up, motors on.</p>
-      <div class="buttons">${err.actions.map((a) => `<button data-run="${a}" class="${a === 'retry' ? 'primary' : a === 'stop' ? 'danger' : ''}">${names[a]}</button>`).join('')}
+      ${penFrom(r, r.op)}<div class="buttons">${err.actions.map((a) => `<button data-run="${a}" class="${a === 'retry' ? 'primary' : a === 'stop' ? 'danger' : ''}">${names[a]}</button>`).join('')}
       <button data-goto="machine">Machine</button></div>`;
   } else if (going) {
     const put = /^put /.test(r.waiting) ? (r.swaps || []).find((s) => s.state !== 'done') : null;
     const m = /holder (\d+)$/.exec(r.waiting || '');
     const load = m ? +m[1] : put && put.holder;
     body = `<h2>${esc(r.waiting || 'Paused')}</h2><p class="note">${where}.${load ? ' The switch closing goes on by itself.' : ''}</p>
-      <div class="buttons"><button class="primary" data-run="continue">${load ? 'It is in' : 'Continue'}</button>
+      ${penFrom(r, r.op)}<div class="buttons"><button class="primary" data-run="continue">${load ? 'It is in' : 'Continue'}</button>
       <button class="danger" data-run="stop">Stop the run</button><button data-goto="machine">Machine</button></div>`;
   } else {
     const dead = printer && printer.klippy && printer.klippy !== 'ready';

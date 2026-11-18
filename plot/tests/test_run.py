@@ -1,11 +1,14 @@
 # Runs: programs, swaps while another pen draws, trouble, restarts (plot/run.py, plot/live.py)
 import json
+import threading
+import time
 import urllib.error
+from types import SimpleNamespace
 
 import pytest
 
 from plot.job import ProgramStep as P
-from plot.live import Live, PlotError, Settings, big_a, place, program_steps
+from plot.live import Live, PlotError, Settings, big_a, job_steps, place, program_steps
 from plot.livesim import Sim, grid_mesh
 from plot.run import Run, classify
 
@@ -176,3 +179,44 @@ def test_the_touch_preview_counts_each_place_once():
     one = touch_preview(steps()[:1], Settings())['touches']
     again = touch_preview([steps()[0], steps()[0]], Settings())
     assert again['touches'] < 2 * one + 8                    # the second pass finds known ground
+
+
+def test_a_program_line_takes_its_pen_from_a_holder():
+    out = program_steps(steps()[:2], [P(tool='T1', holder=43), P(tool='T2')], {43: 'T9'})
+    assert (out[0]['holder'], out[0]['call'], out[0]['swap']) == (43, 'T9', None)
+    assert out[1]['holder'] == 42
+    with pytest.raises(PlotError):
+        program_steps(steps()[:2], [P(tool='T1', holder=99)], {43: 'T9'})
+
+
+def test_hidden_plan_pen_is_left_out():
+    res = SimpleNamespace(steps=[{**steps()[0], 'aliases': ['T6']}, steps()[1]], sheets=[], calls={})
+    assert [s['tool'] for s in job_steps(res, skip={'T6'})] == ['T2']
+    assert [s['tool'] for s in job_steps(res, only={'T6'})] == ['T1']
+
+
+def test_a_step_goes_to_another_holder_while_it_waits(tmp_path):
+    run = Run(tmp_path)
+    run.begin(steps()[:2], {})
+    p, s = sim()
+    p.occupied = lambda: {42}               # 41 is empty: the pen is in 43
+    p.carried = lambda: None
+    t = threading.Thread(target=run.execute, args=(p, s))
+    t.start()
+    for _ in range(100):
+        if run.live and run.live.paused:
+            break
+        time.sleep(0.05)
+    assert run.live.paused == 'put T1 into holder 41'
+    assert run.set_holder(0, 42, 'T2') == [0]
+    t.join(10)
+    assert not t.is_alive() and run.meta['status'] == 'done'
+    assert run.meta['ops'][0]['holder'] == 42 and json.loads(run.steps_path.read_text())[0]['call'] == 'T2'
+
+
+def test_a_chosen_holder_survives_a_restart_and_follows_the_pen(tmp_path):
+    run = Run(tmp_path)
+    run.begin(steps()[:2] + [steps()[0]], {})
+    assert run.set_holder(0, 43, 'T9') == [0, 2]
+    again = Run(tmp_path).restart_steps(0)
+    assert [(s['holder'], s['call'], s['swap']) for s in again if s['tool'] == 'T1'] == [(43, 'T9', None)] * 2

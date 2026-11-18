@@ -5,6 +5,13 @@
 const holderT = (h) => { const x = S.holders.find((y) => y.holder === h); return x ? x.t : `#${h}`; };
 const occupied = () => (printer && printer.ok && printer.occupied) || null;
 const isIn = (h) => { const o = occupied(); return o ? o.includes(h) : null; };
+// A holder in a list: its tool, what it has, and whether that pen is really there
+function holderLabel(h) {
+  const t = S.tools[h.t] || {}, there = isIn(h.holder), head = printer && printer.carried === h.holder;
+  const state = head ? ' · on the head' : there === false ? ' · empty' : h.tag && h.tag.stale ? ' · old tag' : '';
+  return `${h.t} · ${h.tag ? t.name || h.t : 'no tag'}${state}`;
+}
+const holderOpts = (cur) => S.holders.map((h) => opt(String(h.holder), cur == null ? '' : String(cur), holderLabel(h))).join('');
 const planIds = () => Object.keys(S.job.pens || {});
 const nextPlanId = () => {
   let n = S.holders.length;
@@ -44,7 +51,7 @@ function renderPenStrip() {
     return `<span class="pen ${paintTo === id ? 'on' : ''} ${hiddenLayers.has(id) ? 'off' : ''}" data-id="${esc(id)}" draggable="true">
       <button class="pick" data-act="paint" title="Paint with it (${i < 9 ? i + 1 : ''})"><kbd>${i < 9 ? i + 1 : '·'}</kbd>
         <i class="swatch dot" style="background:${esc(t.color)}"></i><b>${esc(t.name || id)}</b></button>
-      <span class="route ${r.cls}" title="${esc(r.tip)}">${esc(r.text)}</span>
+      <button class="route ${r.cls}" data-act="edit" title="${esc(r.tip)}. Choose where it comes from">${esc(r.text)}</button>
       <button class="more" data-act="edit" title="Change this pen" aria-label="Change ${esc(t.name || id)}">▾</button></span>`;
   }).join('');
   const tail = ['mask', 'skip', 'reset'].map((v) =>
@@ -114,7 +121,8 @@ function libraryRows(q) {
 function loadedRows(q) {
   q = q.toLowerCase();
   return S.holders.map((h) => ({ h, t: S.tools[h.t] })).filter(({ t, h }) => t && t.draws !== false && h.tag
-    && `${t.name} ${h.t}`.toLowerCase().includes(q)).map(({ h, t }) => {
+    && `${t.name} ${h.t}`.toLowerCase().includes(q))
+    .sort((a, b) => (isIn(a.h.holder) === false) - (isIn(b.h.holder) === false)).map(({ h, t }) => {
     const there = isIn(h.holder);
     return `<li><button class="row-b" data-pen="${esc(t.pen || '')}" data-color="${esc(t.color)}" data-name="${esc(t.name)}" data-tool="${esc(t.id)}">
       <i class="swatch dot" style="background:${esc(t.color)}"></i>${esc(t.name)}
@@ -158,7 +166,7 @@ async function picked(v) {
   await picker.pick(v);
 }
 function planSpec(v) {
-  return { pen: v.pen, color: v.color, name: v.pen ? '' : v.name || '', use: v.pen ? null : v.tool || null, holder: null };
+  return { pen: v.pen, color: v.color, name: v.pen ? '' : v.name || '', use: v.tool || null, holder: null };
 }
 async function addPen(at) {
   openPicker(at, { title: 'Add a pen to the plan', pick: async (v) =>
@@ -171,13 +179,13 @@ function editPen2(id, at) {
       pick: async (v) => setState(await api('POST', '/api/plan', { from: 'pen', tool: id, ...planSpec(v) })) });
   }
   const route = spec.use ? `use:${spec.use}` : spec.holder ? `holder:${spec.holder}` : '';
-  const routes = [['', 'Automatic']].concat(realTools().map((r) => [`use:${r.id}`, `Draw with ${r.id} · ${r.name}`]),
+  const routes = [['', 'Automatic']].concat(S.holders.filter((h) => realTools().some((r) => r.id === h.t)).map((h) => [`use:${h.t}`, `Draw with ${holderLabel(h)}`]),
     S.holders.map((h) => [`holder:${h.holder}`, `Swap into ${h.t}`]));
   openPicker(at, { title: t.name || id, color: spec.color, pen: spec.pen,
     extra: `<label class="stack">Comes from <select data-route>${routes.map(([v, l]) => opt(v, route, l)).join('')}</select></label>
       <div class="row"><button class="danger" data-act="remove">Remove from plan</button></div>`,
     route: (v) => { const [k, x] = v.split(':'); return patchPlan(id, { use: k === 'use' ? x : null, holder: k === 'holder' ? +x : null }); },
-    pick: (v) => patchPlan(id, { ...planSpec(v), holder: spec.holder }),
+    pick: (v) => patchPlan(id, { ...planSpec(v), holder: v.tool ? null : spec.holder }),
     remove: async () => setState(await api('PATCH', '/api/job', { pens: { [id]: null } })) });
 }
 async function planFromRack() {

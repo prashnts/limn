@@ -34,7 +34,7 @@ from .emit import ink_boxes, load, plot
 from .fonts import HERSHEY, FontStore
 from .job import Group, Job, Obj, PlanPen, Placement, Poster, ProgramStep, ShapePaint
 from .preview import parse
-from .profile import bed_papers, bed_wipe, load_pens, reach
+from .profile import bed_papers, bed_wipe, holder_tools, load_pens, reach
 from .raster import spec_of
 from .rack import Rack, pen_label
 from .run import Run
@@ -101,11 +101,12 @@ class Workspace:
         self.lock = threading.RLock()
         self.gcode, self.name = None, None
         self.result = None          # emit.Result of self.gcode: its steps for a live plot
-        self.sliced_for = None      # the job (its JSON) self.gcode was sliced from
+        self.sliced_for = None      # the job and tags (slice_key) self.gcode was sliced from
         self.slice_lock = threading.Lock()      # never taken inside self.lock: slice() takes that
         self.unsafe = []            # the sliced G-code breaks safe_z: it isn't sent
         self.undos, self.redos = [], []
         self.raw_tags = None        # printer.limn.tools: what the tools' tags say, None: not asked yet
+        self.present = None         # the holders with their pen there or on the head, None: not known
         self.jog_lock = threading.Lock()
         self.rack = Rack(self.data / 'rack.json')       # what the user says is in the holders: over the tags
         self.run = Run(self.data / 'live')              # the live plot, running or to go on with
@@ -119,11 +120,30 @@ class Workspace:
 
     @property
     def tags(self):
-        return None if self.raw_tags is None else self.rack.apply(self.raw_tags)
+        if self.raw_tags is None:
+            return None
+        tags = self.rack.apply(self.raw_tags)
+        if self.present is None:
+            return tags
+        return {h: {**t, 'here': int(h) in self.present} for h, t in tags.items()}
 
     @tags.setter
     def tags(self, value):
         self.raw_tags = value
+
+    def see_holders(self, tags, occupied, carried):
+        '''What Klipper says of the tools -> whether the plan may change. A run's own picks don't
+        count: it keeps its steps, the plan follows when it is over.'''
+        present = None if occupied is None else {*occupied, *([carried] if carried else [])}
+        if self.run.live:
+            present = self.present
+        changed = tags != self.raw_tags or present != self.present
+        self.raw_tags, self.present = tags, present
+        return changed
+
+    def slice_key(self):
+        '''What a slice depends on: the job, and what the holders have.'''
+        return self.job.model_dump_json() + json.dumps(self.tags, sort_keys=True)
 
     def settings(self):
         try:
@@ -165,17 +185,17 @@ class Workspace:
         '''The tags from Klipper, when it can be reached -> whether they changed.'''
         machine, _ = load(self.job)
         try:
-            r = requests.get(f'{machine.moonraker.rstrip("/")}/printer/objects/query', params={'limn': 'tools'},
+            r = requests.get(f'{machine.moonraker.rstrip("/")}/printer/objects/query', params={'limn': 'tools,tool_holder', 'save_variables': 'variables'},
                              timeout=timeout)
             r.raise_for_status()
-            tags = (r.json()['result']['status'].get('limn') or {}).get('tools') or {}
+            st = r.json()['result']['status']
         except Exception:
             if self.tags is None:
                 self.tags = {}
             return False
-        changed = tags != self.raw_tags
-        self.raw_tags = tags
-        return changed
+        limn = st.get('limn') or {}
+        carried = int(((st.get('save_variables') or {}).get('variables') or {}).get('currently_docked_tool') or 0)
+        return self.see_holders(limn.get('tools') or {}, (limn.get('tool_holder') or {}).get('occupied'), carried)
 
     def state(self):
         if self.tags is None:
@@ -285,7 +305,7 @@ class Workspace:
             with self.lock:
                 job = self.job.model_copy(deep=True)
                 job._root = self.data
-                tags, made_of = self.tags, self.job.model_dump_json()
+                tags, made_of = self.tags, self.slice_key()
             t0 = time.monotonic()
             result, sliced = plot(job, self.cache, self.fonts, tags)
             sim = result.sim or parse(result.gcode)
@@ -328,7 +348,7 @@ class Workspace:
     def sliced(self):
         '''(gcode, name, unsafe) of the job as it is now: sliced again if it changed since.'''
         with self.lock:
-            if self.gcode is not None and self.sliced_for == self.job.model_dump_json():
+            if self.gcode is not None and self.sliced_for == self.slice_key():
                 return self.gcode, self.name, self.unsafe
         self.slice()
         with self.lock:
@@ -822,9 +842,9 @@ def create_app(data=None):
         ps, limn = st.get('print_stats', {}), st.get('limn') or {}
         holder = limn.get('tool_holder') or {}
         tags = limn.get('tools') or {}
+        carried = int(((st.get('save_variables') or {}).get('variables') or {}).get('currently_docked_tool') or 0)
         with ws.lock:
-            changed = tags != ws.raw_tags
-            ws.raw_tags = tags
+            changed = ws.see_holders(tags, holder.get('occupied'), carried)
         if ws.printer_job and ws.printer_job.get('live'):
             ws.printer_job['paused'] = ws.run.live.paused if ws.run.live else None
         return {'ok': True, 'url': url, 'state': ps.get('state'), 'file': ps.get('filename'),
@@ -839,7 +859,7 @@ def create_app(data=None):
                 'absolute': (st.get('gcode_move') or {}).get('absolute_coordinates'),
                 'lit': limn.get('lit'), 'manual': limn.get('manual'), 'phase': holder.get('phase'),
                 'last_manual': holder.get('last_manual'), 'position': (st.get('gcode_move') or {}).get('gcode_position'),
-                'carried': int(((st.get('save_variables') or {}).get('variables') or {}).get('currently_docked_tool') or 0)}
+                'carried': carried}
 
     def klippy_state(url):
         try:
@@ -1609,6 +1629,8 @@ def create_app(data=None):
         from . import live as lv
         if body.get('resume') and ws.run.meta:
             return run_restart({'paper': 'same'})
+        with ws.lock:
+            ws.fetch_tags()             # the plan goes by what the holders have now
         ws.sliced()
         with ws.lock:
             result, program = ws.result, ws.job.program
@@ -1671,6 +1693,26 @@ def create_app(data=None):
         else:
             raise HTTPException(400, f'{act!r}?')
         return {'run': ws.run.summary()}
+
+    @app.post('/api/run/pen')
+    def run_pen(body: dict = Body(...)):
+        '''{op, holder}: that step and the later passes of its pen take it from this holder, as sliced.'''
+        run = ws.run
+        if not run.meta:
+            raise HTTPException(404, 'no run')
+        op, holder = int(body.get('op', -1)), int(body.get('holder') or 0)
+        if not 0 <= op < len(run.meta['ops']) or run.meta['ops'][op]['kind'] != 'pen':
+            raise HTTPException(404, 'no such pen step')
+        with ws.lock:
+            machine, tools = load(ws.job, ws.tags)
+        real = holder_tools(tools, machine.holders)
+        if holder not in real:
+            raise HTTPException(404, f'no holder {holder}')
+        try:
+            run.set_holder(op, holder, tools[real[holder]].call)
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+        return {'run': run.summary()}
 
     @app.post('/api/run/restart')
     def run_restart(body: dict = Body(default={})):

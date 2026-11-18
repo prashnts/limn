@@ -37,6 +37,7 @@ button.estop.armed { background: #fff; color: var(--bad); }
 .pen kbd, kbd { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--rule); border-radius: 3px; padding: 0 3px; }
 .pen b { font-weight: 500; }
 .route { font-size: 11px; color: var(--muted); white-space: nowrap; }
+button.route { border: 0; background: none; padding: 0 2px; cursor: pointer; }
 .route.ok { color: var(--ok); } .route.warn { color: var(--warn); }
 .chip { border-radius: 12px; padding: 2px 9px; flex: none; }
 .chip.on { background: var(--accent); color: var(--accent-ink); }
@@ -95,6 +96,10 @@ dialog::backdrop { background: rgb(0 0 0 / .3); }
 .program li { display: flex; gap: 5px; align-items: center; min-height: 28px; padding: 2px 4px; border: 1px solid var(--rule); border-radius: 5px; }
 .program li.pause { background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .program input { flex: 1; min-width: 0; }
+.program select { flex: 0 1 46%; min-width: 0; }
+#program li:has(select) { flex-wrap: wrap; } #program select { order: 5; flex: 1 0 100%; }
+.program .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.program li.past { opacity: .55; } .program li.now { border-color: var(--ink); }
 .pn { font: 10px var(--mono); color: var(--muted); width: 16px; }
 .pname { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pact { display: inline-flex; flex: none; } .pact button { border: 0; background: none; padding: 1px 4px; color: var(--muted); }

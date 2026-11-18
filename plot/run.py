@@ -16,7 +16,7 @@ import time
 import urllib.error
 from pathlib import Path
 
-from .live import PlotError, Stopped, fix_swaps, plot_job
+from .live import PlotError, Stopped, at_holder, fix_swaps, plot_job
 
 # kind: (title, ends the run, what can be done, what to do)
 KINDS = {
@@ -124,6 +124,26 @@ class Run:
     def restart_steps(self, op):
         '''The steps from `op` with what the holders have now.'''
         return fix_swaps([dict(s) for s in self.load_steps()], op, dict(self.meta.get('held') or {}))
+
+    def set_holder(self, op, holder, call):
+        '''Step `op` and the later passes of its pen take it from `holder`, drawn as sliced. Going:
+        steps still to come, or the one it is waiting on. -> the steps changed.'''
+        steps, live = self.load_steps(), self.live
+        if live and (op < live.op or (op == live.op and not live.paused)):
+            raise ValueError('that step is already drawn or drawing: pause first')
+        pen = steps[op].get('base') or steps[op].get('tool')
+        changed = [i for i in range(op, len(steps)) if steps[i].get('pause') is None
+                   and (steps[i].get('base') or steps[i].get('tool')) == pen]
+        for i in changed:
+            at_holder(steps[i], holder, call)
+            self.meta['ops'][i].update(holder=holder, swap=None)
+            if live:
+                if live.steps is not steps:
+                    at_holder(live.steps[i], holder, call)
+                live.swaps.pop(i, None)
+        _write(self.steps_path, steps)
+        self.save()
+        return changed
 
     # handlers of the Live driving it
     def attach(self, live):

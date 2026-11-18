@@ -387,8 +387,10 @@ class Live:
                 self.update_swaps(force=True)
             def ready():
                 self.update_swaps()
-                return (self.swaps.get(i) or {}).get('state') == 'done'
+                return step.get('swap') != h or (self.swaps.get(i) or {}).get('state') == 'done'
             self.wait(f"put {step.get('name') or step.get('tool')} into holder {h}", until=ready)
+            if step.get('swap') != h:       # the user sent this step to another holder meanwhile
+                return
         if self.holder == h:
             self.call = None
         self.swapped.add(i)
@@ -407,7 +409,7 @@ class Live:
             return
         def ready():
             try:
-                return h in (self.occupied() or ())
+                return step.get('holder') != h or h in (self.occupied() or ())
             except Exception:
                 return False
         self.wait(f"put {step.get('name') or step.get('tool')} into holder {h}", until=ready)
@@ -589,6 +591,20 @@ class Live:
         if self.strip:
             self.measure_xy(step)
 
+    def get_pen(self, i, step, first):
+        '''The step's pen on the head; first: nothing of the step is drawn yet. The holder can be
+        changed while this waits for a hand (Run.set_holder): it then goes by the new one.'''
+        while True:
+            was = step.get('holder'), step.get('swap')
+            if step.get('swap') and first and i not in self.swapped:
+                self.do_swap(i, step)
+            elif step.get('call') and step['call'] != self.call:
+                self.load_holder(step)
+            if was == (step.get('holder'), step.get('swap')):
+                break
+        if step.get('call') and step['call'] != self.call:
+            self.pick(step)
+
     def do_step(self, i, starts, pauses):
         step = self.steps[i]
         if step.get('pause') is not None:           # programmed: the pen home, the paper free for hands
@@ -600,22 +616,20 @@ class Live:
         if not paths:
             return
         self.tool = step.get('tool')
-        if step.get('swap') and self.done == starts[i] and i not in self.swapped:
-            self.do_swap(i, step)
-        elif step.get('call') and step['call'] != self.call:
-            self.load_holder(step)
-        if step.get('call') and step['call'] != self.call:
-            self.pick(step)
+        self.get_pen(i, step, self.done == starts[i])
         self.press = self.s.press if step.get('press') is None else step['press']
         self.feed = step.get('feed') or self.s.feed
         if self.length is None:
             self.find_length(paths)
-        for pts in paths:
+        for n, pts in enumerate(paths):
             if self.stop:
                 raise Stopped('stopped')
             if self.want_pause:
                 self.want_pause = False
                 self.wait('paused')
+                self.get_pen(i, step, False)
+                if self.length is None:
+                    self.find_length(paths[n:])
             self.stroke(pts)
             self.done += 1
             self.update_swaps()
@@ -771,10 +785,22 @@ class DryRun:
         return self.m.z(*self.last)
 
 
-def program_steps(steps, program):
+def at_holder(step, holder, call):
+    '''The step's pen is taken from `holder` by `call`: the user's word, drawn as sliced.'''
+    step.update(holder=holder, call=call, swap=None, chosen=True)
+    return step
+
+
+def names(step, ids):
+    '''Whether `ids` has the step's pen, by any of its ids (T0, or the plan's T6 it draws).'''
+    return bool(set(ids) & {step.get('tool'), step.get('base'), *(step.get('aliases') or ())})
+
+
+def program_steps(steps, program, calls=None):
     '''The steps as the job's program runs them: its order, a pen listed again is another pass, its
-    pauses between. Pens it doesn't name come last, none is lost. A pass of a pen whose holder got
-    another one by then swaps it back; a swapped pen's next pass finds it there.'''
+    pauses between; a line with a holder takes its pen from there (calls: holder -> its pick).
+    Pens it doesn't name come last, none is lost. A pass of a pen whose holder got another one by
+    then swaps it back; a swapped pen's next pass finds it there.'''
     if not program:
         return steps
     out, used = [], set()
@@ -783,8 +809,13 @@ def program_steps(steps, program):
             out.append({'tool': None, 'call': None, 'paths': [], 'pause': p.note, 'kind': 'pause', 'z': 0.0})
             continue
         for i, st_ in enumerate(steps):
-            if p.tool == st_['tool'] or p.tool == st_.get('base') or p.tool in (st_.get('aliases') or ()):
-                out.append(dict(st_))
+            if names(st_, [p.tool]):
+                st_ = dict(st_)
+                if p.holder is not None:
+                    if p.holder not in (calls or {}):
+                        raise PlotError(f'{p.tool}: no tool for holder {p.holder}')
+                    at_holder(st_, p.holder, calls[p.holder])
+                out.append(st_)
                 used.add(i)
     out += [dict(st_) for i, st_ in enumerate(steps) if i not in used]
     return fix_swaps(out)
@@ -795,7 +826,7 @@ def fix_swaps(steps, start=0, held=None):
     held = held or {}
     for st_ in steps[start:]:
         h, me = st_.get('holder'), st_.get('base') or st_.get('tool')
-        if st_.get('pause') is not None or not h:
+        if st_.get('pause') is not None or not h or st_.get('chosen'):
             continue
         if st_.get('swap'):
             st_['swap'] = None if held.get(str(h)) == me else h
@@ -809,7 +840,7 @@ def job_steps(result, only=None, skip=(), program=()):
     '''The sliced plot's steps (emit.Result.steps) in the job's program, checked for what a live plot
     can't do yet. only: these tools' steps alone, skip: not these (a plot of some of the pens).'''
     steps = [st_ for st_ in result.steps
-             if st_['paths'] and (not only or st_['tool'] in only) and st_['tool'] not in skip]
+             if st_['paths'] and (not only or names(st_, only)) and not names(st_, skip)]
     if not steps:
         raise PlotError('nothing to draw' + (' (posters: not live yet)' if result.sheets else '')
                         + (f' with {", ".join(sorted(only))}' if only else '')
@@ -819,7 +850,7 @@ def job_steps(result, only=None, skip=(), program=()):
             raise PlotError(f"{st_['tool']} is a {st_['kind']}: only pens touch the paper")
         if st_['z'] > 0.01:
             raise PlotError(f"{st_['tool']} draws over a surface {st_['z']:.2f} high: not live yet")
-    return program_steps(steps, program)
+    return program_steps(steps, program, result.calls)
 
 
 def start_script(prior=''):

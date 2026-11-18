@@ -171,6 +171,7 @@ class ProgramStep(BaseModel):
     model_config = ConfigDict(extra='forbid')
     kind: Literal['pen', 'pause'] = 'pen'
     tool: str | None = None         # kind pen: its tool id; listed again: another pass
+    holder: int | None = None       # kind pen: taken from this holder, drawn as sliced; None: the plan's
     note: str = ''                  # kind pause: what to do
 
 

@@ -499,3 +499,16 @@ def test_live_settings_are_kept_and_checked(client):
     assert client.get('/api/settings').json()['live_defaults']['spacing'] == 10.0
     assert client.put('/api/settings', json={'live': {'nope': 1}}).status_code == 400
     assert client.put('/api/settings', json={'live': {'spacing': None}}).json()['live'] == {}
+
+
+def test_a_moved_pen_is_found_where_it_is():
+    from plot.job import PlanPen
+    from plot.profile import load_machine, load_pens, load_tools, matching, with_tags
+    machine, pens = load_machine('limn-loadcell'), load_pens()
+    pen = {'pen': 'mic-005', 'color': '#1b1b1b', 'name': 'Black'}
+    tags = {'41': {**pen, 'stale': True, 'here': False}, '43': {**pen, 'here': True}}
+    tools = with_tags(load_tools('tools-loadcell'), pens, tags, machine.holders)
+    assert matching(PlanPen(pen='mic-005', color='#1b1b1b'), tools, machine.holders) == 'T2'
+    tags = {'41': {**pen, 'here': False}, '43': {**pen, 'stale': True, 'here': True}}
+    tools = with_tags(load_tools('tools-loadcell'), pens, tags, machine.holders)
+    assert matching(PlanPen(pen='mic-005', color='#1b1b1b'), tools, machine.holders) == 'T2'

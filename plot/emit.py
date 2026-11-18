@@ -222,6 +222,7 @@ class Result:
     sheets: list = field(default_factory=list)  # a poster's sheets as plotted: {n, first, last} G-code lines
     # plot.live's: {tool, call, press, feed, swap, z, paths} per tool in order, paths as drawn (xy lists)
     steps: list = field(default_factory=list)
+    calls: dict = field(default_factory=dict)   # holder -> what picks its tool up (T2): a step can be sent there
 
 
 def _fields(machine, tool, tools):
@@ -577,7 +578,8 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
     for step in plan:
         if step['kind'] == 'tool':
             step.update(st['tools'].get(step['tool'], {'draw_mm': 0.0, 'strokes': 0, 'time_s': 0.0}))
-    return Result(text, problems + e.problems, st, bad, sim, plan, steps=steps)
+    calls = {h: tools[t].call for h, t in holder_tools(tools, machine.holders).items()}
+    return Result(text, problems + e.problems, st, bad, sim, plan, steps=steps, calls=calls)
 
 
 def load(job, tags=None):
