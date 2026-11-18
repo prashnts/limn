@@ -32,11 +32,13 @@ from . import pens as pen_library
 from . import kicad, poster, profile, svg
 from .emit import ink_boxes, load, plot
 from .fonts import HERSHEY, FontStore
-from .job import Group, Job, Obj, PlanPen, Placement, Poster, ShapePaint
+from .job import Group, Job, Obj, PlanPen, Placement, Poster, ProgramStep, ShapePaint
 from .preview import parse
 from .profile import bed_papers, bed_wipe, load_pens, reach
 from .raster import spec_of
-from .slicer import Cache, default_groups, fillable, image_keys, image_shapes, text_shapes
+from .rack import Rack, pen_label
+from .run import Run
+from .slicer import Cache, colour_distance, default_groups, fillable, image_keys, image_shapes, text_shapes
 from .tools import DRAW, Tool
 
 STATIC = Path(__file__).parent / 'static'
@@ -98,12 +100,13 @@ class Workspace:
         self.lock = threading.RLock()
         self.gcode, self.name = None, None
         self.result = None          # emit.Result of self.gcode: its steps for a live plot
-        self.live = None            # plot.live.Live running now
         self.sliced_for = None      # the job (its JSON) self.gcode was sliced from
         self.slice_lock = threading.Lock()      # never taken inside self.lock: slice() takes that
         self.unsafe = []            # the sliced G-code breaks safe_z: it isn't sent
         self.undos, self.redos = [], []
-        self.tags = None            # printer.limn.tools: what the tools' tags say, None: not asked yet
+        self.raw_tags = None        # printer.limn.tools: what the tools' tags say, None: not asked yet
+        self.rack = Rack(self.data / 'rack.json')       # what the user says is in the holders: over the tags
+        self.run = Run(self.data / 'live')              # the live plot, running or to go on with
         self.printer_job = None     # a scan or a tag write running on the printer, see run_on_printer()
         self.camera_job = None      # limn_cam.scan.Job: the camera tool focusing, looking or scanning
         self.nas_uploads = {}       # scan id -> limn_cam.nas.Upload
@@ -111,6 +114,14 @@ class Workspace:
         self.scan_path = self.data / 'scan.json'
         self.settings_path = self.data / 'settings.json'
         self.gcode_help = None      # Klipper's commands (Moonraker's gcode/help), None: not asked yet
+
+    @property
+    def tags(self):
+        return None if self.raw_tags is None else self.rack.apply(self.raw_tags)
+
+    @tags.setter
+    def tags(self, value):
+        self.raw_tags = value
 
     def settings(self):
         try:
@@ -160,8 +171,8 @@ class Workspace:
             if self.tags is None:
                 self.tags = {}
             return False
-        changed = tags != self.tags
-        self.tags = tags
+        changed = tags != self.raw_tags
+        self.raw_tags = tags
         return changed
 
     def state(self):
@@ -618,6 +629,12 @@ def create_app(data=None):
                     plan[pid] = PlanPen(**{**(plan[pid].model_dump() if pid in plan else {}), **spec})
                 except ValueError as e:
                     raise HTTPException(400, f'{pid}: {e}')
+            program = job.program
+            if 'program' in body:
+                try:
+                    program = [ProgramStep(**p) for p in body['program'] or []]
+                except (TypeError, ValueError) as e:
+                    raise HTTPException(400, f'program: {e}')
             post = job.poster
             if 'poster' in body:                # null: the drawings back on the bed, as they are
                 if body['poster'] is None:
@@ -653,6 +670,7 @@ def create_app(data=None):
                         cur[k] = v
             new = job.model_copy(update={'machine_overrides': mo, 'draw': draw, 'tool_overrides': {k: v for k, v in to.items() if v},
                                          'tool_order': body.get('tool_order', job.tool_order), 'pens': plan, 'poster': post,
+                                         'program': program,
                                          'machine': body.get('machine') or job.machine,
                                          'tools': body.get('tools') or job.tools})
             new._root = ws.data
@@ -791,19 +809,21 @@ def create_app(data=None):
         url = moonraker()
         try:
             r = requests.get(f'{url}/printer/objects/query',
-                             params={'print_stats': '', 'virtual_sdcard': '', 'limn': '', 'toolhead': ''}, timeout=3)
+                             params={'print_stats': '', 'virtual_sdcard': '', 'limn': '', 'toolhead': '',
+                                     'save_variables': '', 'gcode_move': 'gcode_position'}, timeout=3)
             r.raise_for_status()
             st = r.json()['result']['status']
         except Exception as e:
-            return {'ok': False, 'url': url, 'error': str(e), 'job': ws.printer_job}
+            return {'ok': False, 'url': url, 'error': str(e), 'job': ws.printer_job, 'run': ws.run.summary(),
+                    'klippy': klippy_state(url)}
         ps, limn = st.get('print_stats', {}), st.get('limn') or {}
         holder = limn.get('tool_holder') or {}
         tags = limn.get('tools') or {}
         with ws.lock:
-            changed = tags != ws.tags
-            ws.tags = tags
+            changed = tags != ws.raw_tags
+            ws.raw_tags = tags
         if ws.printer_job and ws.printer_job.get('live'):
-            ws.printer_job['paused'] = ws.live.paused if ws.live else None
+            ws.printer_job['paused'] = ws.run.live.paused if ws.run.live else None
         return {'ok': True, 'url': url, 'state': ps.get('state'), 'file': ps.get('filename'),
                 'tools': tags, 'tools_changed': changed, 'job': ws.printer_job,
                 'progress': (st.get('virtual_sdcard') or {}).get('progress'),
@@ -811,7 +831,16 @@ def create_app(data=None):
                 'bed': limn.get('bed'), 'occupied': holder.get('occupied'), 'tag': limn.get('tag'),
                 'scan': limn.get('scan'), 'drying': limn.get('drying') or {},
                 'swap': limn.get('swap'), 'wipe': limn.get('wipe'), 'sheet': limn.get('sheet'),
-                'paused': ps.get('state') == 'paused'}
+                'paused': ps.get('state') == 'paused', 'run': ws.run.summary(), 'klippy': 'ready',
+                'lit': limn.get('lit'), 'manual': limn.get('manual'), 'phase': holder.get('phase'),
+                'last_manual': holder.get('last_manual'), 'position': (st.get('gcode_move') or {}).get('gcode_position'),
+                'carried': int(((st.get('save_variables') or {}).get('variables') or {}).get('currently_docked_tool') or 0)}
+
+    def klippy_state(url):
+        try:
+            return requests.get(f'{url}/server/info', timeout=2).json()['result']['klippy_state']
+        except Exception:
+            return None
 
     def run_on_printer(what, script):
         '''A script that moves the machine for a while (a scan, a tag write), in the
@@ -1500,33 +1529,16 @@ def create_app(data=None):
             raise HTTPException(404, f'no capture {sid}')
         return captures().list()
 
-    @app.post('/api/printer/live')
-    def live_plot(body: dict = Body(default={})):
-        '''The plot, live (plot/live.py): the host drives it stroke by stroke, the pens touch the paper
-        where they draw. {"same_sheet": true} goes on with the last live plot's touches, {"xy": true}
-        measures each pen on the touch strip (plot-data/xy/strip.json, surveyed) for its XY,
-        {"tools": ["T1", "T4"]} plots those pens only, {"skip_tools": ["T0"]} all but those (the UI's
-        hidden layers), {"pause_after": ["T1", "end"] | "each"} waits after
-        them (/api/printer/live/resume goes on; a pen swapped into a holder by hand waits too),
-        {"resume": true} goes on with a plot that failed, from its last drawn stroke (same sheet).
-        Runs as the printer job (/api/printer says how far it is, and why it waits);
-        /api/printer/live/stop stops it after a stroke.'''
+    def launch(new, op=0, done=0):
+        '''The run (ws.run, begun or restarted) in the background, as the printer job.'''
         from . import live as lv
-        ws.sliced()
-        with ws.lock:
-            result = ws.result
-        try:
-            steps = lv.job_steps(result, only=set(body.get('tools') or ()) or None, skip=set(body.get('skip_tools') or ()))
-        except lv.PlotError as e:
-            raise HTTPException(409, str(e))
-        pause_after = body.get('pause_after') or ()
-        pause_after = tuple(pause_after.replace(',', ' ').split()) if isinstance(pause_after, str) else tuple(pause_after)
-        strip = lv.load_strip(ws.data / 'xy' / 'strip.json') if body.get('xy') else None
-        if body.get('xy') and not strip:
+        run, opts = ws.run, ws.run.meta['options']
+        strip = lv.load_strip(ws.data / 'xy' / 'strip.json') if opts.get('xy') else None
+        if opts.get('xy') and not strip:
             raise HTTPException(409, 'no surveyed touch strip (plot-data/xy/strip.json): python -m plot.xytouch survey')
         job = ws.printer_job
-        if job and not job['done']:
-            raise HTTPException(409, f"the printer is busy with {job['what']}")
+        if run.live or (job and not job['done']):
+            raise HTTPException(409, f"the printer is busy with {job['what'] if job else 'a run'}")
         url = moonraker()
         try:
             st = requests.get(f'{url}/printer/objects/query', params={'print_stats': 'state'}, timeout=3)
@@ -1535,54 +1547,286 @@ def create_app(data=None):
             raise HTTPException(502, f'Moonraker at {url}: {e}')
         if state in ('printing', 'paused'):
             raise HTTPException(409, f'the printer is {state}')
-        total = sum(len(x['paths']) for x in steps)
-        job = ws.printer_job = {'what': f'live plot 0/{total}', 'live': True, 'started': time.time(),
+        total = run.meta['total']
+        job = ws.printer_job = {'what': f'live plot {done}/{total}', 'live': True, 'started': time.time(),
                                 'done': False, 'error': None}
 
         def progress(live):
             job['what'] = f'live plot {live.done}/{live.total} · {live.touches} touches'
             job['paused'] = live.paused
 
-        def hook(live):
-            ws.live = live
+        def swapped(step):
+            if step.get('pen') and step.get('swap'):
+                with ws.lock:
+                    ws.rack.put(step['swap'], step['pen'], step.get('color') or '#000000', step.get('name') or '')
+        run.swapped = swapped
 
         def go():
             try:
-                lv.plot_job(lv.Moonraker(url), steps, lv.Settings(), ws.data / 'live',
-                            new=not (body.get('same_sheet') or body.get('resume')), progress=progress, hook=hook,
-                            strip=strip, resume=bool(body.get('resume')), pause_after=pause_after)
-            except lv.Stopped:
-                job['what'] += ' (stopped)'
-            except Exception as e:
-                job['error'] = str(e)
+                run.execute(lv.Moonraker(url), lv.Settings(), strip, new=new, op=op, done=done, progress=progress,
+                            pause_after=tuple(opts.get('pause_after') or ()))
+                err = run.meta.get('error')
+                job['error'] = err['message'] if err else None
+                if run.meta['status'] == 'stopped':
+                    job['what'] += ' (stopped)'
             finally:
-                ws.live = None
                 job['done'], job['ended'] = True, time.time()
         threading.Thread(target=go, daemon=True).start()
-        return {'job': job}
+        return {'job': job, 'run': run.summary()}
+
+    @app.post('/api/printer/live')
+    def live_plot(body: dict = Body(default={})):
+        '''The plot, live (plot/live.py, as a run: plot/run.py). {"same_sheet": true} goes on with the
+        last plot's touches, {"xy": true} measures each pen on the touch strip, {"tools": [..]} plots
+        those pens only, {"skip_tools": [..]} all but those, {"pause_after": ["T1", "end"] | "each"} waits
+        after them, {"resume": true} restarts the last run where it ended.'''
+        from . import live as lv
+        if body.get('resume') and ws.run.meta:
+            return run_restart({'paper': 'same'})
+        ws.sliced()
+        with ws.lock:
+            result, program = ws.result, ws.job.program
+        try:
+            steps = lv.job_steps(result, only=set(body.get('tools') or ()) or None,
+                                 skip=set(body.get('skip_tools') or ()), program=program)
+        except lv.PlotError as e:
+            raise HTTPException(409, str(e))
+        if ws.run.live:
+            raise HTTPException(409, 'a run is going')
+        pause_after = body.get('pause_after') or ()
+        pause_after = tuple(pause_after.replace(',', ' ').split()) if isinstance(pause_after, str) else tuple(pause_after)
+        ws.run.begin(steps, {'xy': bool(body.get('xy')), 'pause_after': list(pause_after)})
+        return launch(new=not body.get('same_sheet'))
 
     @app.post('/api/printer/live/stop')
     def live_stop():
-        '''Stops the live plot after the stroke it is drawing: the pen up, put away.'''
-        live = ws.live
-        if not live:
-            raise HTTPException(409, 'no live plot running')
-        live.stop = True
-        return {'ok': True}
+        return run_action({'action': 'stop'})
 
     @app.post('/api/printer/live/resume')
     def live_resume():
-        '''A live plot waiting (a pause, a pen to swap by hand) goes on.'''
-        live = ws.live
-        if not live or not live.paused:
-            raise HTTPException(409, 'no live plot waiting')
-        live.resume()
+        return run_action({'action': 'continue'})
+
+    @app.get('/api/run')
+    def run_state():
+        return {'run': ws.run.summary()}
+
+    @app.get('/api/run/ops/{op}')
+    def run_op(op: int):
+        '''The paths of a step of the run, thinned for the canvas.'''
+        if not ws.run.meta or not 0 <= op < len(ws.run.meta['ops']):
+            raise HTTPException(404, 'no such step')
+        paths = ws.run.load_steps()[op]['paths']
+        return {'start': ws.run.meta['ops'][op]['start'],
+                'paths': [p if len(p) < 60 else p[::len(p) // 40 + 1] + [p[-1]] for p in paths]}
+
+    @app.post('/api/run/action')
+    def run_action(body: dict = Body(...)):
+        '''What to do with the run going: {action: continue | retry | skip | pause | stop | tare |
+        swap_done, holder}.'''
+        live, act = ws.run.live, body.get('action')
+        if not live:
+            raise HTTPException(409, 'no run going')
+        if act == 'stop':
+            live.stop = True
+            live.resume('stop')
+        elif act == 'pause':
+            live.want_pause = True
+        elif act == 'swap_done':
+            if not live.swap_done(int(body.get('holder') or 0)):
+                raise HTTPException(409, 'that holder is not free for a swap yet')
+            if live.paused and live.paused.startswith('put '):
+                live.resume()
+        elif act == 'tare':
+            send_gcode('LIT_TARE')
+        elif act in ('continue', 'retry', 'skip'):
+            if not live.paused:
+                raise HTTPException(409, 'it is not waiting')
+            live.resume(act)
+        else:
+            raise HTTPException(400, f'{act!r}?')
+        return {'run': ws.run.summary()}
+
+    @app.post('/api/run/restart')
+    def run_restart(body: dict = Body(default={})):
+        '''The saved run again: {op, done: where, default where it ended; paper: same (the touches stay) |
+        back (put back: touched anew) | new}.'''
+        run = ws.run
+        if not run.meta:
+            raise HTTPException(404, 'no run to go on with')
+        if run.live:
+            raise HTTPException(409, 'it is still going')
+        paper = body.get('paper', 'same')
+        if paper not in ('same', 'back', 'new'):
+            raise HTTPException(400, f'paper {paper!r}?')
+        op, done = (0, 0) if paper == 'new' else run.where(body.get('op'), body.get('done'))
+        run.meta['restarts'] = run.meta.get('restarts', 0) + 1
+        return launch(new=paper != 'same', op=op, done=done)
+
+    @app.delete('/api/run')
+    def run_forget():
+        if ws.run.live:
+            raise HTTPException(409, 'it is still going')
+        ws.run.meta = None
+        ws.run.meta_path.unlink(missing_ok=True)
+        return {'run': None}
+
+    # The machine by hand: what Fluidd was opened for
+    READ_ONLY = re.compile(r'(M114|M115|M119|STATUS|HELP|GET_POSITION|QUERY_\w+|LIT_STATUS|TOOL_TAGS)\b', re.I)
+
+    def send_gcode(script):
+        def go():
+            try:
+                requests.post(f'{moonraker()}/printer/gcode/script', json={'script': script}, timeout=1800)
+            except Exception:
+                pass                    # Klipper's answer is in the console
+        threading.Thread(target=go, daemon=True).start()
+
+    @app.post('/api/printer/gcode')
+    def gcode_send(body: dict = Body(...)):
+        '''{script}: as typed in a console, answers in /api/printer/console. While a run is drawing
+        only what doesn't move; when it waits, anything (that is how a problem gets fixed).'''
+        script = (body.get('script') or '').strip()
+        if not script:
+            raise HTTPException(400, 'nothing to send')
+        live = ws.run.live
+        if live and not live.paused and not all(READ_ONLY.match(x.strip()) for x in script.splitlines() if x.strip()):
+            raise HTTPException(409, 'a run is drawing: pause it first')
+        send_gcode(script)
         return {'ok': True}
+
+    @app.get('/api/printer/console')
+    def console(count: int = 200):
+        try:
+            r = requests.get(f'{moonraker()}/server/gcode_store', params={'count': min(count, 1000)}, timeout=3)
+            r.raise_for_status()
+            return {'lines': r.json()['result']['gcode_store']}
+        except Exception as e:
+            raise HTTPException(502, f'Moonraker: {e}')
+
+    @app.get('/api/printer/endstops')
+    def endstops():
+        try:
+            r = requests.get(f'{moonraker()}/printer/query_endstops/status', timeout=3)
+            r.raise_for_status()
+            return r.json()['result']
+        except Exception as e:
+            raise HTTPException(502, f'Moonraker: {e}')
+
+    @app.get('/api/printer/commands')
+    def commands():
+        '''Klipper's commands with their help, for the console's completion.'''
+        try:
+            r = requests.get(f'{moonraker()}/printer/gcode/help', timeout=3)
+            r.raise_for_status()
+            return r.json()['result']
+        except Exception as e:
+            raise HTTPException(502, f'Moonraker: {e}')
+
+    @app.post('/api/printer/emergency')
+    def emergency():
+        live = ws.run.live
+        if live:
+            live.stop = True
+        requests.post(f'{moonraker()}/printer/emergency_stop', timeout=3)
+        return {'ok': True}
+
+    @app.post('/api/printer/restart')
+    def firmware_restart():
+        send_path = f'{moonraker()}/printer/firmware_restart'
+        try:
+            requests.post(send_path, timeout=5).raise_for_status()
+        except Exception as e:
+            raise HTTPException(502, f'Moonraker: {e}')
+        return {'ok': True}
+
+    @app.put('/api/rack/{holder}')
+    def rack_put(holder: int, body: dict = Body(...)):
+        '''{pen, color, name}: what is in the holder now, whatever its tag says. No move, no tag written.'''
+        machine, _ = load(ws.job)
+        if holder not in machine.holders:
+            raise HTTPException(404, f'no holder {holder}')
+        pens = load_pens()
+        pen, color = body.get('pen') or None, (body.get('color') or '').lower()
+        if pen and pen not in pens:
+            raise HTTPException(400, f'no pen {pen!r} in the library')
+        if not re.fullmatch(r'#[0-9a-f]{6}', color):
+            raise HTTPException(400, f'colour {color!r}: #rrggbb')
+        with ws.lock:
+            ws.rack.put(holder, pen, color, body.get('name') or pen_label(pens.get(pen), pen, color))
+            return ws.state()
+
+    @app.delete('/api/rack/{holder}')
+    def rack_clear(holder: int):
+        with ws.lock:
+            ws.rack.clear(holder)
+            return ws.state()
+
+    def remap_tools(data, ids):
+        '''Paint of tool a -> tool b through an object's dump.'''
+        if isinstance(data, dict):
+            return {k: ids.get(v, v) if k == 'tool' and isinstance(v, str)
+                    else [ids.get(x, x) for x in v] if k == 'pens' and isinstance(v, list)
+                    else remap_tools(v, ids) for k, v in data.items()}
+        return [remap_tools(v, ids) for v in data] if isinstance(data, list) else data
+
+    @app.post('/api/plan')
+    def make_plan(body: dict = Body(...)):
+        '''The plan\'s pens at once. {from: "rack", holders: [41, 42]}: what those holders have, what was
+        painted with their tools goes with them. {from: "drawing"}: the library pen nearest each colour
+        of the drawings (a loaded one when it is close).'''
+        with ws.lock:
+            machine, tools = load(ws.job, ws.tags)
+            pens = {k: p for k, p in load_pens().items() if (p.get('kind') or 'pen') == 'pen'}
+            plan = {k: v.model_copy() for k, v in ws.job.pens.items()}
+            n = len(machine.holders)
+
+            def add(spec):
+                nonlocal n
+                for pid, p in plan.items():
+                    if p.pen == spec.pen and p.color.lower() == spec.color.lower() and p.use == spec.use:
+                        return pid
+                while f'T{n}' in plan or f'T{n}' in tools:
+                    n += 1
+                plan[f'T{n}'] = spec
+                return f'T{n}'
+            ids = {}
+            if body.get('from') == 'rack':
+                for i, h in enumerate(machine.holders):
+                    t = tools.get(f'T{i}')
+                    if t and t.draws and h in (body.get('holders') or ()):
+                        ids[t.id] = add(PlanPen(pen=t.pen if t.pen in pens else None, color=t.color, name=t.name,
+                                                use=None if t.pen in pens else t.id))
+            elif body.get('from') == 'drawing':
+                loaded = [(t.pen, t.color) for t in tools.values() if t.source in ('tag', 'stale', 'declared') and t.pen in pens]
+                library = [(k, c.lower()) for k, p in pens.items() for c in (p.get('colors') or {}).values()]
+                if not library:
+                    raise HTTPException(409, 'the pen library has no colours')
+                for o in ws.job.objects:
+                    for key in default_groups(ws.drawing(o), tools, o):
+                        colour = key.split(' ', 1)[1]
+                        if default_groups(ws.drawing(o), tools, o)[key].mask:
+                            continue
+                        best = min(((colour_distance(colour, c) * (0.8 if (k, c) in loaded else 1), k, c)
+                                    for k, c in library))
+                        add(PlanPen(pen=best[1], color=best[2]))
+            else:
+                raise HTTPException(400, 'from: rack or drawing')
+            ws.remember()
+            job = ws.job.model_dump()
+            job['pens'] = {k: v.model_dump() for k, v in plan.items()}
+            job['objects'] = remap_tools(job['objects'], ids)
+            if job.get('tool_order'):
+                job['tool_order'] = [ids.get(t, t) for t in job['tool_order']]
+            new = Job(**job)
+            new._root = ws.data
+            ws.job = new
+            ws.save()
+            return ws.state()
 
     @app.get('/api/printer/live/sheet')
     def live_sheet():
         '''The touches of the last live plot's sheet (plot-data/live/sheet.json).'''
-        live, path = ws.live, ws.data / 'live' / 'sheet.json'
+        live, path = ws.run.live, ws.data / 'live' / 'sheet.json'
         if live:
             return live.dump()
         return json.loads(path.read_text()) if path.exists() else {'pts': []}

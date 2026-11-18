@@ -296,7 +296,7 @@ def matching(spec, tools, holders):
         return None
     for tid in holder_tools(tools, holders).values():
         t = tools[tid]
-        if t.draws and t.source in ('tag', 'stale') and t.pen == spec.pen and _redmean(t.color, spec.color) < SAME_INK:
+        if t.draws and t.source in ('tag', 'stale', 'declared') and t.pen == spec.pen and _redmean(t.color, spec.color) < SAME_INK:
             return tid
     return None
 
@@ -342,7 +342,7 @@ def with_tags(tools, pens, tags, holders) -> dict[str, Tool]:
             continue
         tid = f'T{i}'
         base = out.get(tid)
-        source = 'stale' if tag.get('stale') else 'tag'
+        source = 'declared' if tag.get('declared') else 'stale' if tag.get('stale') else 'tag'
         pen = pens.get(tag.get('pen') or '')
         if pen:
             spec = {k: v for k, v in pen.items() if k not in ('name', 'short', 'colors', 'dry')}

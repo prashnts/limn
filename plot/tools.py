@@ -85,6 +85,7 @@ class Tool(BaseModel):
     pen: str | None = None      # the pen library's key (pens.toml), from the tool's tag
     holder: int | None = None   # the holder it is in, when its tag says what it is
     source: str = 'profile'     # profile: tools.toml; tag: its tag; stale: a tag from before a hand was there;
+                                # declared: the user said what it is (rack.py);
                                 # plan: a pen of the job's plan (job.pens), T5 on: in no holder yet
     # A pen of the plan goes to the plotter one of two ways (profile.plan_pens): drawn by a tool
     # in a holder as it is (alias: the holder's tool id, a pen of the same kind and colour is

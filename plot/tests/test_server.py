@@ -445,3 +445,26 @@ def test_job_profiles(client):
     assert r.status_code == 200, r.text
     assert (r.json()['job']['machine'], r.json()['job']['tools']) == ('limn-loadcell', 'tools-loadcell')
     assert client.patch('/api/job', json={'tools': '../x'}).status_code == 400
+
+
+def test_the_rack_says_what_a_holder_has(client):
+    st = client.get('/api/state').json()
+    h = st['holders'][1]['holder']
+    pen, spec = next((k, p) for k, p in st['pens'].items() if p.get('colors'))
+    color = next(iter(spec['colors'].values()))
+    st = client.put(f'/api/rack/{h}', json={'pen': pen, 'color': color}).json()
+    assert st['tools']['T1']['pen'] == pen and st['tools']['T1']['source'] == 'declared'
+    assert st['holders'][1]['tag']['declared']
+    st = client.post('/api/plan', json={'from': 'rack', 'holders': [h]}).json()
+    pid, plan = next(iter(st['job']['pens'].items()))
+    assert plan['pen'] == pen and st['tools'][pid]['alias'] == 'T1'     # it draws, no swap
+    st = client.delete(f'/api/rack/{h}').json()
+    assert st['tools'][pid]['source'] == 'plan' and not st['tools'][pid]['alias']       # it would be swapped in
+    assert client.put('/api/rack/999', json={'pen': pen, 'color': color}).status_code == 404
+
+
+def test_the_program_is_kept_in_the_job(client):
+    prog = [{'kind': 'pen', 'tool': 'T0'}, {'kind': 'pause', 'note': 'tape'}, {'kind': 'pen', 'tool': 'T0'}]
+    st = client.patch('/api/job', json={'program': prog}).json()
+    assert [p['kind'] for p in st['job']['program']] == ['pen', 'pause', 'pen']
+    assert client.patch('/api/job', json={'program': [{'kind': 'nope'}]}).status_code == 400

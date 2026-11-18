@@ -151,6 +151,7 @@ def colour_distance(a, b):
 
 def nearest_tool(colour, tools):
     tools = {k: t for k, t in (tools or {}).items() if t.draws and not t.of}     # not a camera, nor a press
+    tools = {k: t for k, t in tools.items() if t.source == 'plan'} or tools      # a plan: only its pens
     if not tools:
         return None
     return min(tools.values(), key=lambda t: colour_distance(colour, t.color)).id
