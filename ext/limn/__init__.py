@@ -64,7 +64,7 @@ from .i2c import Bus
 from .tool_holder import ToolHolder, parse_pins
 from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_PHASES
 from .drying import Drying
-from .lit import Lit, LitBus, tone, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD
+from .lit import Lit, LitBus, tone, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
@@ -308,7 +308,9 @@ class Limn:
              "LIT_LOG [START=1|0] [NAME=]: every sample, with where the toolhead was, to "
              "logs/limn-cell/<NAME>.jsonl (100/s while it runs)"),
             ('LIT_TONE', self.cmd_LIT_TONE,
-             "LIT_TONE [F=2000] [MS=100] [GAP=0]: the Modulino buzzer on LIT's Qwiic port plays F Hz for MS ms, then GAP ms of silence, timed on the motion queue (M300 uses it)"),
+             "LIT_TONE [F=2000] [MS=100] [GAP=0] [ADDR=0x1e]: the Modulino buzzer on LIT's Qwiic port plays F Hz for MS ms, then GAP ms of silence, timed on the motion queue (M300 uses it)"),
+            ('LIT_BUZZER_ADDRESS', self.cmd_LIT_BUZZER_ADDRESS,
+             "LIT_BUZZER_ADDRESS NEW=0x1f [OLD=0x1e]: move a Modulino on LIT's Qwiic port to another I2C address"),
             ('LIT_PX', self.cmd_LIT_PX,
              "LIT_PX [FIRST=0] COLORS=ff0000,00ff00 | OFF=1: the indockator strip on LIT, from strip pixel FIRST (capped at 0.2)"),
             ('LIT_SERVO', self.cmd_LIT_SERVO,
@@ -1506,21 +1508,52 @@ class Limn:
         freq = gcmd.get_float('F', 2000., minval=0.)
         ms = gcmd.get_int('MS', 100, minval=0, maxval=10000)
         gap = gcmd.get_int('GAP', 0, minval=0, maxval=10000)
+        address = self._i2c_address(gcmd, 'ADDR', self.buzzer_address)
         toolhead = self.printer.lookup_object('toolhead')
         mcu = self.printer.lookup_object('mcu')
         now = self.reactor.monotonic()
         start = now + max(0., toolhead.get_last_move_time() - mcu.estimated_print_time(now))
         toolhead.dwell((ms + gap) / 1000.)
         if freq > 0 and ms > 0 and self.lit:
-            self.reactor.register_callback(lambda e: self._play(freq, ms), start)
+            self.reactor.register_callback(lambda e: self._play(freq, ms, address), start)
 
-    def _play(self, freq, ms):
+    def _play(self, freq, ms, address=None):
         if not self.lit.connect():
             return
         try:
-            tone(self.lit, freq, ms, self.buzzer_address)
+            tone(self.lit, freq, ms, self.buzzer_address if address is None else address)
         except OSError as e:
             logging.info("[LIT] buzzer: %s", e)
+
+    @staticmethod
+    def _i2c_address(gcmd, name, *default):
+        return gcmd.get(name, *default, parser=lambda v: int(v, 0), minval=0x08, maxval=0x77)
+
+    def cmd_LIT_BUZZER_ADDRESS(self, gcmd):
+        '''Moves a Modulino, checked by a scan before and after. Not during a print: the
+        write resets the module and a failed one makes LIT recover the whole bus.'''
+        new = self._i2c_address(gcmd, 'NEW')
+        old = self._i2c_address(gcmd, 'OLD', self.buzzer_address)
+        if self._printing():
+            raise gcmd.error("[LIT] not while printing")
+        lit = self._lit(gcmd)
+        try:
+            found = lit.i2c_scan()
+            if old not in found:
+                raise gcmd.error(f"[LIT] nothing at 0x{old:02x}")
+            if new in found:
+                raise gcmd.error(f"[LIT] 0x{new:02x} is taken")
+            try:
+                set_address(lit, new, old)
+            except OSError as e:
+                logging.info("[LIT] buzzer address: %s", e)
+            self.reactor.pause(self.reactor.monotonic() + 1.)
+            found = lit.i2c_scan()
+        except OSError as e:
+            raise gcmd.error(f"[LIT] {e}")
+        if new not in found or old in found:
+            raise gcmd.error("[LIT] not moved, Qwiic: " + ', '.join(f'0x{a:02x}' for a in found))
+        gcmd.respond_info(f"[LIT] buzzer moved 0x{old:02x} -> 0x{new:02x}")
 
     def cmd_LIT_PX(self, gcmd):
         lit = self._lit(gcmd)

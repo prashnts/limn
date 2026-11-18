@@ -309,3 +309,9 @@ BUZZER_ADDRESS = 0x1E
 
 def tone(lit, freq, ms, address=BUZZER_ADDRESS):
     lit.i2c(address, int(freq).to_bytes(4, 'little') + int(ms).to_bytes(4, 'little'))
+
+
+def set_address(lit, new, address=BUZZER_ADDRESS):
+    '''A Modulino moves with 40 bytes: 'CF', then the new address doubled. It resets at once,
+    so this write may report an error even when it worked: scan afterwards.'''
+    lit.i2c(address, b'CF' + bytes([new * 2]) + bytes(37))
