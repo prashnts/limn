@@ -1,0 +1,112 @@
+[
+ {
+  "n": 1,
+  "name": "base (concentric)",
+  "x": 10.0,
+  "y": 44.5,
+  "strokes": {
+   "T4": 7,
+   "T0": 3
+  },
+  "problems": []
+ },
+ {
+  "n": 2,
+  "name": "hatch 45",
+  "x": 19.5,
+  "y": 44.5,
+  "strokes": {
+   "T4": 5,
+   "T0": 4
+  },
+  "problems": []
+ },
+ {
+  "n": 3,
+  "name": "crosshatch",
+  "x": 29.0,
+  "y": 44.5,
+  "strokes": {
+   "T4": 6,
+   "T0": 4
+  },
+  "problems": []
+ },
+ {
+  "n": 4,
+  "name": "outline only",
+  "x": 38.5,
+  "y": 44.5,
+  "strokes": {
+   "T4": 3,
+   "T0": 3
+  },
+  "problems": []
+ },
+ {
+  "n": 5,
+  "name": "screen tone",
+  "x": 48.0,
+  "y": 44.5,
+  "strokes": {
+   "T4": 4,
+   "T0": 3
+  },
+  "problems": []
+ },
+ {
+  "n": 6,
+  "name": "strokes as areas",
+  "x": 57.5,
+  "y": 44.5,
+  "strokes": {
+   "T4": 12,
+   "T0": 5
+  },
+  "problems": []
+ },
+ {
+  "n": 7,
+  "name": "overlap 0.3",
+  "x": 10.0,
+  "y": 54.0,
+  "strokes": {
+   "T4": 3,
+   "T0": 3
+  },
+  "problems": []
+ },
+ {
+  "n": 8,
+  "name": "hatch gap 0.5",
+  "x": 19.5,
+  "y": 54.0,
+  "strokes": {
+   "T4": 6,
+   "T0": 4
+  },
+  "problems": []
+ },
+ {
+  "n": 9,
+  "name": "concentric, no border",
+  "x": 29.0,
+  "y": 54.0,
+  "strokes": {
+   "T4": 7,
+   "T0": 3
+  },
+  "problems": []
+ },
+ {
+  "n": 10,
+  "name": "hatch, no border",
+  "x": 38.5,
+  "y": 54.0,
+  "strokes": {
+   "T4": 4,
+   "T0": 3
+  },
+  "problems": []
+ }
+]
