@@ -150,7 +150,7 @@ def live_(path: Path,
     result, _ = plot(job)
     _report(result)
     split = lambda v: {t.strip() for t in v.split(',') if t.strip()}
-    steps = lv.job_steps(result, only=split(only) or None, skip=split(skip))
+    steps = lv.job_steps(result, only=split(only) or None, skip=split(skip), program=job.program)
     pauses = tuple(split(pause_after))
     s = lv.Settings(spacing=spacing, skip_near=skip_near)
     for st in steps:

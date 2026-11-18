@@ -704,7 +704,12 @@ class Moonraker:
                 while self.query('idle_timeout')['idle_timeout']['state'] == 'Printing':
                     time.sleep(1)
                 return
-            raise PlotError(f'{script.splitlines()[0]}..: {e.read().decode(errors="replace")[:300]}') from e
+            text = e.read().decode(errors='replace')
+            try:
+                text = json.loads(text)['error']['message']
+            except (ValueError, KeyError, TypeError):
+                pass
+            raise PlotError(f'{script.splitlines()[0]}: {text[:300]}') from e
 
     def probe(self):
         self.run('PROBE')
