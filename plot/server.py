@@ -48,7 +48,8 @@ OBJ_KEYS = {'placement', 'scale', 'occlude', 'tolerance', 'groups', 'shapes', 's
             'masks', 'raster', 'images', 'locked'}
 MOVES = {'placement', 'scale'}      # what a lock (the drawing's, the poster's) keeps as it is
 SETTINGS = {'printer_url': '',      # the web UI's own (settings.json): printer_url, where Fluidd and its cameras are;
-            'endoscope_url': ''}    # the endoscope's snapshot URL (limn_endoscope, /snapshot.jpg?flip=1): a camera too
+            'endoscope_url': '',
+            'live': {}}             # live plots: plot.live.Settings set apart from their defaults    # the endoscope's snapshot URL (limn_endoscope, /snapshot.jpg?flip=1): a camera too
 
 
 def _d(p, closed):
@@ -105,6 +106,7 @@ class Workspace:
         self.unsafe = []            # the sliced G-code breaks safe_z: it isn't sent
         self.undos, self.redos = [], []
         self.raw_tags = None        # printer.limn.tools: what the tools' tags say, None: not asked yet
+        self.jog_lock = threading.Lock()
         self.rack = Rack(self.data / 'rack.json')       # what the user says is in the holders: over the tags
         self.run = Run(self.data / 'live')              # the live plot, running or to go on with
         self.printer_job = None     # a scan or a tag write running on the printer, see run_on_printer()
@@ -811,7 +813,7 @@ def create_app(data=None):
         try:
             r = requests.get(f'{url}/printer/objects/query',
                              params={'print_stats': '', 'virtual_sdcard': '', 'limn': '', 'toolhead': '',
-                                     'save_variables': '', 'gcode_move': 'gcode_position'}, timeout=3)
+                                     'save_variables': '', 'gcode_move': 'gcode_position,absolute_coordinates'}, timeout=3)
             r.raise_for_status()
             st = r.json()['result']['status']
         except Exception as e:
@@ -834,6 +836,7 @@ def create_app(data=None):
                 'swap': limn.get('swap'), 'wipe': limn.get('wipe'), 'sheet': limn.get('sheet'),
                 'paused': ps.get('state') == 'paused', 'run': ws.run.summary(), 'klippy': 'ready',
                 'strip': (ws.data / 'xy' / 'strip.json').exists(),
+                'absolute': (st.get('gcode_move') or {}).get('absolute_coordinates'),
                 'lit': limn.get('lit'), 'manual': limn.get('manual'), 'phase': holder.get('phase'),
                 'last_manual': holder.get('last_manual'), 'position': (st.get('gcode_move') or {}).get('gcode_position'),
                 'carried': int(((st.get('save_variables') or {}).get('variables') or {}).get('currently_docked_tool') or 0)}
@@ -1000,9 +1003,15 @@ def create_app(data=None):
                 error = None
         return {'fluidd': fluidd.rstrip('/'), 'guessed': guessed, 'set': bool(set_url), 'webcams': cams, 'error': error}
 
+    def live_settings():
+        from . import live as lv
+        return lv.Settings(**ws.settings()['live'])
+
     @app.get('/api/settings')
     def settings_get():
-        return ws.settings()
+        from dataclasses import asdict
+        from . import live as lv
+        return {**ws.settings(), 'live_defaults': asdict(lv.Settings())}
 
     @app.put('/api/settings')
     def settings_put(body: dict = Body(...)):
@@ -1012,6 +1021,21 @@ def create_app(data=None):
         for k, v in body.items():
             if k not in SETTINGS:
                 raise HTTPException(400, f'no setting {k}')
+            if k == 'live':                 # {key: number, null: its default}
+                from dataclasses import asdict
+                from . import live as lv
+                known, now = asdict(lv.Settings()), dict(cur['live'])
+                for key, x in (v or {}).items():
+                    if not isinstance(known.get(key), (int, float)) or isinstance(known[key], bool):
+                        raise HTTPException(400, f'no live setting {key}')
+                    if x is None:
+                        now.pop(key, None)
+                    elif not isinstance(x, (int, float)) or x < 0:
+                        raise HTTPException(400, f'{key}: a number, 0 or more')
+                    else:
+                        now[key] = type(known[key])(x)
+                cur['live'] = now
+                continue
             v = (v or '').strip().rstrip('/')
             if k in ('printer_url', 'endoscope_url') and v and not re.match(r'^https?://[^\s/]+', v):
                 raise HTTPException(400, f'{k} {v!r}: http(s)://host[:port][/path]')
@@ -1565,7 +1589,7 @@ def create_app(data=None):
 
         def go():
             try:
-                run.execute(lv.Moonraker(url), lv.Settings(), strip, new=new, op=op, done=done, progress=progress,
+                run.execute(lv.Moonraker(url), live_settings(), strip, new=new, op=op, done=done, progress=progress,
                             pause_after=tuple(opts.get('pause_after') or ()))
                 err = run.meta.get('error')
                 job['error'] = err['message'] if err else None
@@ -1695,6 +1719,55 @@ def create_app(data=None):
             raise HTTPException(409, 'a run is drawing: pause it first')
         send_gcode(script)
         return {'ok': True}
+
+    @app.post('/api/printer/jog')
+    def jog(body: dict = Body(...)):
+        '''{axis: X|Y|Z, d: mm}: an absolute move from where it is, kept inside the axis. Never G91: a
+        relative move that fails leaves Klipper relative, and the next macro goes wrong.'''
+        axis, d = str(body.get('axis') or '').upper(), float(body.get('d') or 0)
+        if axis not in ('X', 'Y', 'Z') or not d:
+            raise HTTPException(400, 'axis X, Y or Z and d in mm')
+        live = ws.run.live
+        if live and not live.paused:
+            raise HTTPException(409, 'a run is drawing: pause it first')
+        i, url = 'XYZ'.index(axis), moonraker()
+        with ws.jog_lock:
+            try:
+                r = requests.get(f'{url}/printer/objects/query', timeout=3, params={
+                    'toolhead': 'homed_axes,axis_minimum,axis_maximum', 'gcode_move': 'gcode_position,homing_origin'})
+                r.raise_for_status()
+                st = r.json()['result']['status']
+            except Exception as e:
+                raise HTTPException(502, f'Moonraker: {e}')
+            head, move = st['toolhead'], st['gcode_move']
+            if axis.lower() not in head['homed_axes']:
+                raise HTTPException(409, f'{axis} is not homed: Home first')
+            at, off = move['gcode_position'][i], move['homing_origin'][i]
+            to = max(head['axis_minimum'][i] - off, min(head['axis_maximum'][i] - off, at + d))
+            feed = 300 if axis == 'Z' else 6000
+            try:
+                r = requests.post(f'{url}/printer/gcode/script', json={'script': f'G90\nG1 {axis}{to:.3f} F{feed}'}, timeout=20)
+            except Exception as e:
+                raise HTTPException(502, f'Moonraker: {e}')
+            if r.status_code != 200:
+                try:
+                    raise HTTPException(409, r.json()['error']['message'])
+                except (ValueError, KeyError):
+                    raise HTTPException(502, f'Moonraker: HTTP {r.status_code}')
+        return {'at': to}
+
+    @app.get('/api/live/preview')
+    def live_preview():
+        '''Where the run would touch, and the strip: to see before it goes.'''
+        from . import live as lv
+        ws.sliced()
+        with ws.lock:
+            result, program = ws.result, ws.job.program
+        try:
+            steps = lv.job_steps(result, program=program)
+        except lv.PlotError:
+            return {'touches': 0, 'steps': [], 'strip': None}
+        return lv.touch_preview(steps, live_settings(), lv.load_strip(ws.data / 'xy' / 'strip.json'))
 
     @app.get('/api/printer/console')
     def console(count: int = 200):

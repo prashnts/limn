@@ -167,3 +167,12 @@ def test_fatal_trouble_keeps_the_place(tmp_path):
     run.execute(p, s)
     assert run.meta['status'] == 'failed' and run.meta['error']['kind'] == 'shutdown'
     assert json.loads((tmp_path / 'run.json').read_text())['status'] == 'failed'
+
+
+def test_the_touch_preview_counts_each_place_once():
+    from plot.live import touch_preview
+    got = touch_preview(steps()[:2], Settings())
+    assert got['touches'] == sum(s['n'] for s in got['steps']) > 0 and got['strip'] is None
+    one = touch_preview(steps()[:1], Settings())['touches']
+    again = touch_preview([steps()[0], steps()[0]], Settings())
+    assert again['touches'] < 2 * one + 8                    # the second pass finds known ground

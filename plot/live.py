@@ -824,7 +824,42 @@ def job_steps(result, only=None, skip=(), program=()):
 
 def start_script(prior=''):
     '''Before a live plot: homed, no gcode offset, the prior mesh or none (the touches find the paper).'''
-    return 'LAZY_HOME\nSET_GCODE_OFFSET X=0 Y=0 Z=0\n' + (f'BED_MESH_PROFILE LOAD={prior}' if prior else 'BED_MESH_CLEAR')
+    return 'G90\nLAZY_HOME\nSET_GCODE_OFFSET X=0 Y=0 Z=0\n' + (f'BED_MESH_PROFILE LOAD={prior}' if prior else 'BED_MESH_CLEAR')
+
+
+class _Known:
+    '''Where touches will have been, on a grid: enough for a preview.'''
+
+    def __init__(self, cell):
+        self.cell, self.seen = cell, set()
+
+    def key(self, x, y):
+        return round(x / self.cell), round(y / self.cell)
+
+    def predict(self, x, y):
+        return 0.0, 0.0 if self.key(x, y) in self.seen else math.inf
+
+
+def touch_preview(steps, s=None, strip=None, most=1500):
+    '''Where a run will touch, about (the real one also touches again what looks wrong), and the
+    strip each pen goes to for its XY. -> {touches, steps: [{tool, color, start, n, pts}], strip}'''
+    s = s or Settings()
+    known, out, total = _Known(s.spacing / 2), [], 0
+    for st_ in steps:
+        if not st_.get('paths'):
+            continue
+        pts = []
+        for stroke in st_['paths']:
+            for p in scout_points(stroke, known, s.spacing, s.skip_near):
+                known.seen.add(known.key(*p))
+                pts.append([round(p[0], 2), round(p[1], 2)])
+        total += len(pts)
+        out.append({'tool': st_.get('tool'), 'color': st_.get('color'), 'name': st_.get('name'), 'n': len(pts),
+                    'start': [round(v, 2) for v in st_['paths'][0][0][:2]], 'pts': pts[::len(pts) // most + 1]})
+    marks = None
+    if strip:
+        marks = {'squares': [[round(v, 2) for v in strip.square(k)] + [q[2]] for k, q in enumerate(strip.squares)]}
+    return {'touches': total, 'steps': out, 'strip': marks}
 
 
 def load_strip(path):

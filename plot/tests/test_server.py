@@ -468,3 +468,34 @@ def test_the_program_is_kept_in_the_job(client):
     st = client.patch('/api/job', json={'program': prog}).json()
     assert [p['kind'] for p in st['job']['program']] == ['pen', 'pause', 'pen']
     assert client.patch('/api/job', json={'program': [{'kind': 'nope'}]}).status_code == 400
+
+
+def test_jog_is_absolute_and_stays_inside(client, monkeypatch):
+    sent = []
+
+    class R:
+        status_code = 200
+
+        def __init__(self, d=None):
+            self.d = d
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.d
+    st = {'toolhead': {'homed_axes': 'xyz', 'axis_minimum': [0, 0, -3, 0], 'axis_maximum': [180, 177, 10, 0]},
+          'gcode_move': {'gcode_position': [1.0, 20.0, 5.0, 0], 'homing_origin': [0, 0, 0, 0]}}
+    monkeypatch.setattr(server.requests, 'get', lambda *a, **k: R({'result': {'status': st}}))
+    monkeypatch.setattr(server.requests, 'post', lambda u, json=None, **k: sent.append(json['script']) or R({}))
+    assert client.post('/api/printer/jog', json={'axis': 'x', 'd': -5}).json() == {'at': 0}
+    assert sent == ['G90\nG1 X0.000 F6000'] and 'G91' not in sent[0]
+    st['toolhead']['homed_axes'] = 'z'
+    assert client.post('/api/printer/jog', json={'axis': 'Y', 'd': 1}).status_code == 409
+
+
+def test_live_settings_are_kept_and_checked(client):
+    assert client.put('/api/settings', json={'live': {'spacing': 6}}).json()['live'] == {'spacing': 6.0}
+    assert client.get('/api/settings').json()['live_defaults']['spacing'] == 10.0
+    assert client.put('/api/settings', json={'live': {'nope': 1}}).status_code == 400
+    assert client.put('/api/settings', json={'live': {'spacing': None}}).json()['live'] == {}
