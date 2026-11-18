@@ -1349,6 +1349,12 @@ function plotOrder() {
   const asked = S.job.tool_order || Object.keys(S.tools).sort((a, b) => lum(S.tools[b].color) - lum(S.tools[a].color));
   return [...new Set([...done, ...asked, ...Object.keys(S.tools)])];
 }
+// What the slicer says, in the pens' names; where inks meet is a note, the rest needs looking at
+const penWords = (s) => esc(s).replace(/\bT\d+\b/g, (id) => (S && S.tools[id] && esc(S.tools[id].name)) || id);
+function splitProblems(list) {
+  const ink = (p) => /^ink:|drawn anyway/.test(p);
+  return [list.filter(ink), list.filter((p) => !ink(p))];
+}
 function renderLayers() {
   const count = {};
   for (const o of S.job.objects) for (const [to, ids] of Object.entries(layerShapes(o))) count[to] = (count[to] || 0) + ids.length;
@@ -1530,8 +1536,19 @@ function layersHtml(o) {
         ${n ? `<button class="icon" data-act="pick-layer" title="Pick its ${n} shape${n > 1 ? 's' : ''} (the shapes tool, A)">${n} ⬚</button>` : '<span class="note">drop here</span>'}</div>
       ${cs.length ? `<div class="chips">${(all ? cs : cs.slice(0, CHIPS)).map(chip).join('')}${cs.length > CHIPS
         ? `<button class="icon" data-act="all-chips" title="${all ? 'Fewer' : 'Every colour of it'}">${all ? '−' : `+${cs.length - CHIPS}`}</button>` : ''}</div>` : ''}
+      ${layerTexts(o, shapes[to])}
     </div>`;
   }).join('') + chipEditor(o, chips);
+}
+// The texts a layer draws, by what they say: a click goes to the text
+const LAYER_TEXTS = 4;
+const textLabel = (t) => t.text.trim() || 'empty text';
+const textGo = (t, max) => `<button class="text-go" data-go-text="${t.index}" title="Show “${esc(textLabel(t))}” on the drawing">${esc(textLabel(t).slice(0, max))}</button>`;
+function layerTexts(o, ids) {
+  const on = new Set(ids || []), texts = (info(o.id).texts || []).filter((t) => on.has(t.index));
+  if (!texts.length) return '';
+  return `<div class="ltexts"><span class="note">Aa</span>${texts.slice(0, LAYER_TEXTS).map((t) => textGo(t, 18)).join('')}${texts.length > LAYER_TEXTS
+    ? `<button class="icon" data-act="all-texts" title="All the texts">+${texts.length - LAYER_TEXTS}</button>` : ''}</div>`;
 }
 // A chip's settings: for each of its colours. Left empty: as its pen draws
 function chipEditor(o, chips) {
@@ -1728,7 +1745,7 @@ function textsTab(o, I) {
   const rows = styles.map((st, i) => `<div class="text-style" data-style="${i}">
       <div class="row"><span class="swatch" style="background:${esc(st.colour || '#000')}"></span>
         <b class="grow">${esc((st.family || 'no font-family').split(',')[0])}</b><span class="note">${num(st.size, 1)} mm · ${st.runs.length}</span></div>
-      <div class="meta note" title="${esc(st.runs.map((t) => t.text).join(' · '))}">${esc(st.runs.slice(0, 6).map((t) => `“${t.text.trim().slice(0, 18)}”`).join(' '))}${st.runs.length > 6 ? ` +${st.runs.length - 6}` : ''}</div>
+      <div class="ltexts">${st.runs.slice(0, 6).map((t) => textGo(t, 18)).join('')}${st.runs.length > 6 ? `<span class="note">+${st.runs.length - 6}</span>` : ''}</div>
       <div class="opts">${textOpts(common(st.runs), 'data-ts="1"')}</div></div>`).join('');
   const each = I.texts.map((t) => `<div class="text-run" data-i="${t.index}">
       <div class="row"><span class="swatch" style="background:${esc(t.colour || '#000')}"></span><b>“${esc(t.text.trim().slice(0, 28))}”</b>
@@ -1736,7 +1753,11 @@ function textsTab(o, I) {
       <div class="opts">${textOpts(t.spec, '')}</div></div>`).join('');
   const found = I.texts.filter((t) => t.found).length;
   return { key: 'texts', title: 'Text', n: I.texts.length, help: 'How its texts are drawn: by style, or each apart',
-    html: `<p class="note">${styles.length} style${styles.length > 1 ? 's' : ''}; ${found ? `${found} in an uploaded font` : 'no source font uploaded: line fonts (Fonts panel)'}</p>${rows}
+    html: `${I.texts.length > 6 ? '<input data-text-find placeholder="Find a text" aria-label="Find a text">' : ''}
+    <div class="text-list">${I.texts.map((t) => `<button class="text-go" data-go-text="${t.index}" data-q="${esc(textLabel(t).toLowerCase())}" title="Show it on the drawing">
+      <span class="swatch" style="background:${esc(t.colour || '#000')}"></span><span class="tx">${esc(textLabel(t))}</span>
+      <span class="note">${num(t.size, 1)} mm</span></button>`).join('')}</div>
+    <p class="note">${styles.length} style${styles.length > 1 ? 's' : ''}; ${found ? `${found} in an uploaded font` : 'no source font uploaded: line fonts (Fonts panel)'}</p>${rows}
     ${sect('texts-each', 'Each text', each, { n: I.texts.length })}` };
 }
 
@@ -1920,8 +1941,46 @@ $('#object-panel').addEventListener('input', (e) => {
   drawHandles();
   drawRulers();
 });
+// A text picked from its label: the shapes tool on it, in view, its settings open
+function focusShapes(o, ids) {
+  const g = $(`#design-layer g.obj[data-id="${CSS.escape(o.id)}"]`), world_ = [], screen = [];
+  for (const i of ids) {
+    const p = g && $(`path.shape[data-i="${i}"]`, g);
+    if (!p) continue;
+    const b = p.getBBox(), m = p.getScreenCTM();
+    for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]) {
+      const q = new DOMPoint(x, y).matrixTransform(m);
+      screen.push(q);
+      world_.push(worldPt({ clientX: q.x, clientY: q.y }));
+    }
+  }
+  if (!world_.length) return zoomToSel();
+  const { r, l, rt, t, b } = freeArea(), sx = screen.map((q) => q.x - r.left), sy = screen.map((q) => q.y - r.top);
+  const seen = Math.min(...sx) > l && Math.max(...sx) < r.width - rt && Math.min(...sy) > t && Math.max(...sy) < r.height - b;
+  if (seen && Math.max(Math.max(...sx) - Math.min(...sx), Math.max(...sy) - Math.min(...sy)) >= 40) return;
+  const xs = world_.map((q) => q.x), ys = world_.map((q) => q.y);
+  const m = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.6 + 3;
+  fitTo(Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m);
+}
+function goToText(o, i) {
+  shapeSel = { id: o.id, idx: new Set([i]) };
+  spotHover = null;
+  spotPin = { id: o.id, kind: 'text', key: String(i) };           // it stays lit, the others dim
+  spotMute = performance.now() + 800;                             // the list scrolls under the pointer
+  setMode('shapes');
+  render();
+  requestAnimationFrame(() => { focusShapes(o, [i]); revealPicked(o.id, i); drawSpot(); });
+}
+$('#object-panel').addEventListener('input', (e) => {
+  if (!e.target.matches('[data-text-find]')) return;
+  const q = e.target.value.trim().toLowerCase();
+  $$('.text-list .text-go', $('#object-panel')).forEach((b) => { b.hidden = !b.dataset.q.includes(q); });
+});
 $('#object-panel').addEventListener('click', async (e) => {
   const o = obj(sel); if (!o) return;
+  const go = e.target.closest('[data-go-text]');
+  if (go) return goToText(o, +go.dataset.goText);
+  if (e.target.dataset.act === 'all-texts') { store.set('otab', 'texts'); return renderObjectPanel(); }
   const act = e.target.dataset.act, chip = e.target.closest('[data-chip]'), layer = e.target.closest('[data-layer]');
   if (e.target.dataset.img) {                   // the settings below for all its images, or one
     imageSel[o.id] = e.target.dataset.img;
@@ -2067,9 +2126,11 @@ function bulkHtml(o) {
 // one round them all, the rest faded. The one under the pointer; else the one picked (a chip open, an
 // image of the Images tab, a text, a layer or a group clicked), while its tab is on
 let spotHover = null, spotPin = null;           // {id, kind, key}
-const SPOT_ITEMS = '.chip[data-chip], .layer[data-layer] > .lhead, button[data-img], .text-style, .text-run, li[data-set], [data-opane="images"]';
+let spotMute = 0;                               // hovering shows nothing before this time
+const SPOT_ITEMS = '[data-go-text], .chip[data-chip], .layer[data-layer] > .lhead, button[data-img], .text-style, .text-run, li[data-set], [data-opane="images"]';
 const SPOT_TAB = { chip: 'layers', layer: 'layers', image: 'images', tstyle: 'texts', text: 'texts', set: 'groups' };
 function spotOf(el) {
+  if (el.matches('[data-go-text]')) return { kind: 'text', key: el.dataset.goText };
   if (el.matches('.chip')) return { kind: 'chip', key: el.dataset.chip };
   if (el.matches('.lhead')) return { kind: 'layer', key: el.parentElement.dataset.layer };
   if (el.matches('[data-img]')) return { kind: 'image', key: el.dataset.img };
@@ -2139,6 +2200,7 @@ function drawSpot() {
   g.append(box);
 }
 $('#object-panel').addEventListener('pointerover', (e) => {
+  if (performance.now() < spotMute) return;
   const it = e.target.closest(SPOT_ITEMS), o = sel && obj(sel);
   const now = it && o ? { id: o.id, ...spotOf(it) } : null;
   if (JSON.stringify(now) === JSON.stringify(spotHover)) return;
@@ -2202,19 +2264,22 @@ function renderOutput() {
   } else {
     const tools = Object.entries(st.tools).map(([id, t]) => {
       const tool = S.tools[id] || {};
-      return `<div class="tool-line"><span class="swatch" style="background:${esc(tool.color || '#222')}"></span>${esc(id)} ${num(t.draw_mm / 1000, 2)} m · ${t.strokes} strokes</div>`;
+      return `<div class="tool-line"><span class="swatch" style="background:${esc(tool.color || '#222')}"></span>${esc(id)}${programHolder(id) != null ? ` → ${esc(holderT(programHolder(id)))}` : ''} ${num(t.draw_mm / 1000, 2)} m · ${t.strokes} strokes</div>`;
     }).join('');
     $('#stats').innerHTML = `<div><b>~${mins(st.time_s)}</b>${st.sheets ? ` · ${st.sheets} sheets` : ''} · ${st.tool_changes} tool change${st.tool_changes === 1 ? '' : 's'}</div>
       <div>draw ${num(st.draw_mm / 1000, 2)} m · travel ${num(st.travel_mm / 1000, 2)} m</div>${tools}`;
   }
   $('#plan').innerHTML = planHtml();
   // folded to a button over the canvas (panels.js #outbar): what it would say, in short
-  const nprob = preview ? preview.problems.length : 0;
+  const [inkNotes, hardProblems] = splitProblems(preview ? preview.problems : []), nprob = hardProblems.length;
   $('#out-sum').textContent = !st || !st.draw_mm ? '· nothing yet'
     : `· ~${mins(st.time_s)} · ${Object.keys(st.tools).length} pen${Object.keys(st.tools).length === 1 ? '' : 's'}${nprob ? ` · ⚠ ${nprob}` : ''}`;
   $('#out-sum').classList.toggle('warn', !!nprob);
   if (S) renderLayers();                  // in the order the plan has them
-  $('#problems').innerHTML = (preview ? preview.problems : []).map((p) => `<li>${esc(p)}</li>`).join('');
+  const notesOpen = !!$('#problems details[open]');
+  $('#problems').innerHTML = hardProblems.map((p) => `<li>${penWords(p)}</li>`).join('') + (inkNotes.length
+    ? `<li class="ink-notes"><details${notesOpen ? ' open' : ''}><summary>${inkNotes.length} ink note${inkNotes.length > 1 ? 's' : ''}</summary>
+      <ul>${inkNotes.map((p) => `<li>${penWords(p)}</li>`).join('')}</ul></details></li>` : '');
   for (const b of ['#upload', '#print']) {
     $(b).disabled = !st || !st.draw_mm || preview.unsafe;
     $(b).title = preview && preview.unsafe ? 'The pen would go under safe_z off the paper: see the problems' : '';

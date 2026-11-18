@@ -96,8 +96,7 @@ dialog::backdrop { background: rgb(0 0 0 / .3); }
 .program li { display: flex; gap: 5px; align-items: center; min-height: 28px; padding: 2px 4px; border: 1px solid var(--rule); border-radius: 5px; }
 .program li.pause { background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .program input { flex: 1; min-width: 0; }
-.program select { flex: 0 1 46%; min-width: 0; }
-#program li:has(select) { flex-wrap: wrap; } #program select { order: 5; flex: 1 0 100%; }
+.program li:has(select) { flex-wrap: wrap; } .program select { order: 5; flex: 1 0 100%; min-width: 0; }
 .program .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .program li.past { opacity: .55; } .program li.now { border-color: var(--ink); }
 .pn { font: 10px var(--mono); color: var(--muted); width: 16px; }
@@ -110,6 +109,16 @@ dialog::backdrop { background: rgb(0 0 0 / .3); }
 .run-card { position: fixed; z-index: 20; right: 12px; bottom: calc(var(--status) + 12px); width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 70px); overflow: auto;
   padding: 12px; background: var(--panel); border: 2px solid var(--warn); border-radius: 10px; box-shadow: var(--shadow); }
 .run-card.bad { border-color: var(--bad); }
+.run-card.docked { position: static; flex: none; width: auto; max-height: none; overflow: visible; margin: 0 0 10px; box-shadow: none; }
+.side .run-card.docked > h2 { display: block; margin: 0 0 4px; font: 600 15px inherit; font-family: inherit; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.problems li.ink-notes::before { content: none; } .ink-notes summary { cursor: pointer; } .ink-notes ul { list-style: none; margin: 3px 0 0; padding: 0; color: var(--muted); }
+.ltexts { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 4px; }
+.text-go { border: 1px solid var(--rule); border-radius: 4px; background: none; padding: 1px 5px; font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.text-go:hover { border-color: var(--accent); color: var(--accent); }
+.text-list { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 8px; max-height: 220px; overflow: auto; }
+.text-list .text-go { display: flex; align-items: center; gap: 6px; flex: none; text-align: left; padding: 3px 6px; } .text-list .text-go[hidden] { display: none; }
+.text-list .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-text-find] { width: 100%; box-sizing: border-box; margin-top: 4px; }
 .run-card h2 { margin: 0 0 4px; font: 600 15px inherit; font-family: inherit; text-transform: none; letter-spacing: 0; color: var(--ink); } .run-card p { margin: 4px 0; }
 .run-card pre { font: 11px/1.35 var(--mono); white-space: pre-wrap; background: var(--bg); padding: 6px; border-radius: 4px; max-height: 110px; overflow: auto; margin: 4px 0; }
 .run-card fieldset { border: 0; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 3px; } .run-card legend { font-weight: 600; padding: 0; }

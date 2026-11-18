@@ -1023,6 +1023,27 @@ def test_the_settings_page_has_the_plotters_settings(page, base):
     go(page, 'draw')
 
 
+TEXTS = '''<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 80 60">
+<path d="M5 5 H70" fill="none" stroke="#000000"/>
+<text x="10" y="20" font-size="5" fill="#000000">Hello there</text>
+<text x="10" y="45" font-size="2" fill="#000000">tiny label</text></svg>'''
+
+
+def test_a_text_label_goes_to_the_text(page, base, drawing):
+    drawing(TEXTS)
+    page.goto(base + '/')
+    page.wait_for_selector('g.obj path.shape')
+    page.wait_for_selector('.layer .ltexts [data-go-text]')
+    assert 'tiny label' in page.text_content('.layer .ltexts')
+    before = page.evaluate('vb.w')
+    page.click('.layer .ltexts [data-go-text]:has-text("tiny label")')
+    page.wait_for_selector('.text-run.flash-in')
+    i = int(page.get_attribute('.text-run.flash-in', 'data-i'))
+    assert page.evaluate('[mode, [...shapeSel.idx]]') == ['shapes', [i]]
+    assert page.evaluate('vb.w') < before                       # zoomed to it
+    assert page.text_content('.text-list [data-go-text="%d"] .tx' % i) == 'tiny label'
+
+
 @pytest.fixture(autouse=True)
 def quick_failures(request):
     '''A control that isn't there fails in seconds, not half a minute.'''

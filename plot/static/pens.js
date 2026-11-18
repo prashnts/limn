@@ -33,7 +33,19 @@ function stripPens() {
   return [...plan.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)), ...extra]
     .map((id) => ({ id, t: S.tools[id], n: count[id] || 0, planned: plan.includes(id) })).filter((x) => x.t);
 }
+// The holder the job's program sends a pen to, null: none does
+function programHolder(id) {
+  const t = S.tools[id] || {};
+  const p = (S.job.program || []).find((x) => x.kind === 'pen' && x.holder != null
+    && (x.tool === id || x.tool === t.alias || (S.tools[x.tool] || {}).alias === id));
+  return p ? p.holder : null;
+}
 function routeOf(t) {
+  const sent = programHolder(t.id);
+  if (sent != null) {
+    const empty = isIn(sent) === false && !(printer && printer.carried === sent);
+    return { text: `from ${holderT(sent)}`, cls: empty ? 'warn' : 'ok', tip: `The program takes it from holder ${sent}${empty ? ', empty now' : ''}` };
+  }
   if (t.source !== 'plan') return { text: t.id, cls: '', tip: 'A holder\'s tool' };
   if (t.alias) {
     const h = S.tools[t.alias].holder, there = h == null ? null : isIn(h);

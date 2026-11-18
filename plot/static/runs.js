@@ -173,6 +173,15 @@ function restartFields(r) {
         <div class="rs-b"><button data-rs="-10">−10</button><button data-rs="-1">−1</button><button data-rs="1">+1</button>
         <button data-rs="start" title="This step's first stroke">Start</button></div>` : ''}</div>`}`;
 }
+// On the Plot page the card sits at the top of the side column: over neither the canvas nor the panels
+const cardHome = $('#run-card').parentElement;
+function placeRunCard(card, fresh) {
+  const side = $('#side'), dock = curPage === 'plot' && getComputedStyle(side).position === 'fixed';
+  card.classList.toggle('docked', dock);
+  if (dock && side.firstElementChild !== card) side.prepend(card);
+  else if (!dock && card.parentElement !== cardHome) cardHome.append(card);
+  if (dock && fresh) side.scrollTop = 0;
+}
 function renderRun() {
   renderLive();
   const r = theRun(), card = $('#run-card'), ban = $('#run-banner');
@@ -188,8 +197,10 @@ function renderRun() {
   const ended = ['failed', 'interrupted', 'stopped'].includes(r.status);
   if (!(going && (r.waiting || err)) && !ended) { card.hidden = true; drawRunLayer(curPage === 'plot' && going ? r : null); return; }
   if (cardBusy()) return;
+  const fresh = card.hidden;
   card.hidden = false;
   card.className = `run-card ${err || r.status === 'failed' || r.status === 'interrupted' ? 'bad' : ''}`;
+  placeRunCard(card, fresh);
   const where = `Stroke ${r.done} of ${r.total}, step ${Math.min(r.op + 1, r.ops.length)} of ${r.ops.length}`;
   let body;
   if (going && err) {
