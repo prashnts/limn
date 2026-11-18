@@ -307,7 +307,7 @@ function freeArea() {
   const r = svg.getBoundingClientRect(), cs = getComputedStyle(document.documentElement);
   const v = (k, d) => parseFloat(cs.getPropertyValue(k)) || d;
   const ruler = parseFloat(getComputedStyle($('#stage')).getPropertyValue('--ruler')) || 20;
-  return { r, l: v('--dock-l', 0) + ruler + 14, rt: v('--dock-r', 0) + 14, t: v('--top', 0) + ruler + 14, b: 64 };
+  return { r, l: v('--dock-l', 0) + ruler + 14, rt: v('--dock-r', 0) + 14, t: v('--top', 0) + ruler + 14, b: v('--status', 0) + 64 };
 }
 function fitTo(x0, y0, x1, y1) {
   const { r, l, rt, t, b } = freeArea();
@@ -2772,8 +2772,10 @@ function dragStep(input) {
 }
 const decimals = (step) => Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
 document.addEventListener('pointerdown', (e) => {
-  const input = e.target.closest && e.target.closest('input[type=number]');
-  if (!input || e.button !== 0 || input.disabled || document.activeElement === input) return;
+  const label = e.pointerType === 'mouse' && e.target.closest && e.target.closest('label');
+  const next = label && label.nextElementSibling;
+  const input = label && (label.querySelector('input[type=number]') || (next && next.matches('input[type=number]') ? next : null));
+  if (!input || e.target === input || e.button !== 0 || input.disabled || document.activeElement === input) return;
   e.preventDefault();         // no focus, no text selection: it may be a drag
   const v0 = parseFloat(input.value);
   numDrag = { input, lastX: e.clientX, x0: e.clientX, start: input.value, value: Number.isNaN(v0) ? (parseFloat(input.placeholder) || 0) : v0, moved: false };
@@ -2852,6 +2854,7 @@ async function pollPrinter() {
   noteSheetFull();
   if (S) { renderBed(); quietly(renderMachine); }
   if (printer.ok && macros && !macros.checked) loadMacros();      // Klipper is back: which it has
+  onPrinter();
 }
 // A pen swapped in by hand mid-plot: what the paused plot waits for
 let swapWas = null;
@@ -2912,38 +2915,6 @@ async function send(start) {
 }
 $('#upload').addEventListener('click', () => send(false));
 $('#print').addEventListener('click', () => send(true));
-
-// Live plot (plot/live.py): the server drives it stroke by stroke; the same button stops it
-const liveRunning = () => !!(printer && printer.job && printer.job.live && !printer.job.done);
-function renderLive() {
-  const b = $('#live'), st = preview && preview.stats;
-  b.textContent = liveRunning() ? 'Stop live' : 'Live plot';
-  b.classList.toggle('danger', liveRunning());
-  b.disabled = !liveRunning() && (!st || !st.draw_mm);
-  const why = liveRunning() && printer.job.paused;
-  $('#live-go').hidden = !why;
-  $('#live-go').textContent = why ? `Continue (${why})` : 'Continue';
-}
-$('#live-go').addEventListener('click', async () => {
-  await api('POST', '/api/printer/live/resume');
-  toast('Going on');
-});
-$('#live').addEventListener('click', async () => {
-  if (liveRunning()) {
-    await api('POST', '/api/printer/live/stop');
-    toast('Stopping after this stroke');
-    return;
-  }
-  const same = $('#live-same').checked, xy = $('#live-xy').checked;
-  const resume = $('#live-resume').checked, pause = $('#live-pause').value.replace(/,/g, ' ').trim();
-  const skip = [...hiddenLayers].filter((t) => /^T\d+$/.test(t));     // hidden pens' layers don't plot
-  if (!twice('live', $('#live'), `Plot it live${resume ? ', resuming the last one' : same ? ' on the same sheet' : ' on a new sheet'}`
-    + `${xy ? ', XY on the strip' : ''}${skip.length ? `, without ${skip.join(' ')}` : ''}${pause ? `, pausing after ${pause}` : ''}: the machine moves`)) return;
-  const r = await api('POST', '/api/printer/live', { same_sheet: same, xy, resume, skip_tools: skip, pause_after: pause.split(/\s+/).filter(Boolean) });
-  printer = { ...(printer || {}), job: r.job };
-  toast('Live plot started');
-  renderLive(); watchJob();
-});
 
 // --- files: drop on the bed -----------------------------------------------------
 // While a drawing goes up and is read: says so (the bigger ones take seconds), with how much is sent
@@ -3137,20 +3108,23 @@ const KEYS = [
   ['Both tabs', [['0', 'fit the bed'], ['Z', 'zoom to the selection (Plot: the drawing; Scan: the region)'], ['+  −', 'zoom in, out'],
     ['H', 'pan (or hold Space, or the right button)'], ['V', 'the tab\'s own tool: select (Plot), region (Scan)'],
     ['Esc', 'stop: back to that tool, then deselect'], ['← → ↑ ↓', 'nudge the selection 1 mm (Shift 10, Alt 0.1)'],
-    ['\\', 'hide or show the panels'], ['?', 'these shortcuts']]],
+    ['g d/p/l/m/s', 'go to Draw, Pens, Plot, Machine, Scan'], ['Ctrl+K  /', 'find any action, setting or macro'],
+    ['`', 'the console, anywhere'], ['?', 'these shortcuts']]],
+  ['Machine', [['← → ↑ ↓', 'jog X Y by the step'], ['PgUp  PgDn', 'jog Z'], ['[  ]', 'a smaller, a bigger step']]],
+  ['Console', [['↑ ↓', 'history'], ['Tab', 'complete a command or parameter'], ['Ctrl+L', 'clear the view'], ['Esc', 'back to the page']]],
   ['Plot: tools', [['A', 'shapes: pick shapes (Shift adds, a box; Alt: one of a group)'], ['P', 'paint with a pen'],
     ['Shift+0 … 9', 'paint with T0 … T9'], ['M', 'mask: drag over a drawing where it isn’t drawn']]],
   ['Plot: the selected drawing', [['R  Shift+R', 'turn a quarter, either way'], ['C', 'centre it on the paper'],
     ['Tab  Shift+Tab', 'select the next, the previous drawing'], [']  [', 'bring forward, send backward'], ['Shift+]  Shift+[', 'to the front, to the back'],
     ['Ctrl+D', 'duplicate'], ['Del', 'remove it (a masked region, with the mask tool)'],
     ['Shift+click', 'pick drawings together: they move together'], ['Ctrl+G  Ctrl+Shift+G', 'group, ungroup the picked drawings (shapes, with A)']]],
-  ['Plot: view and plot', [['1  2  3', 'Original · Tools · Paths'], ['T', 'travels in the Paths view'], ['G', 'the G-code beside the canvas'],
+  ['Plot: view and plot', [['1 … 9', 'the job\'s pens: paint with that one'], ['Q  W  E', 'Original · Tools · Paths'], ['T', 'travels in the Paths view'], ['Shift+G', 'the G-code beside the canvas'],
     ['K', 'play the plot, pause'], [',  .', 'one G-code line back, on'], ['Shift+,  Shift+.', '100 lines back, on'], ['Home  End', 'the first line, the last'],
     ['Ctrl+S', 'download the G-code'], ['Ctrl+Shift+S', 'save the job as a file (Open job, or drop it on the page, to open it)'], ['Ctrl+Z  Ctrl+Shift+Z', 'undo, redo']]],
   ['Scan', [['L', 'look: one shot where you click'], ['F', 'focus: sweep the height where you click'],
     ['← →', 'in the viewer: the tile before, after'], ['Esc', 'close the viewer']]],
   ['Canvas', [['wheel, pinch', 'zoom'], ['two fingers', 'pan (a trackpad, a touch screen)'], ['drag a corner', 'scale (Alt: about the middle)'],
-    ['drag the knob', 'turn (Shift: 15° steps)'], ['drag a number', 'change it (Shift finer, Ctrl coarser)']]],
+    ['drag the knob', 'turn (Shift: 15° steps)'], ['drag a number\'s label', 'change it (Shift finer, Ctrl coarser)']]],
 ];
 function toggleKeys(show) {
   const el = $('#keys-help');
@@ -3234,7 +3208,10 @@ window.addEventListener('keydown', async (e) => {
     paintTo = t.id;
     return setMode('paint');
   }
-  if (digit && !e.altKey && ['1', '2', '3'].includes(digit[1])) return setView(['original', 'tools', 'paths'][+digit[1] - 1]);
+  if (digit && !e.altKey && digit[1] !== '0') return pickStripPen(+digit[1] - 1);
+  if (key === 'q') return setView('original');
+  if (key === 'w') return setView('tools');
+  if (key === 'e') return setView('paths');
   if (digit && digit[1] === '0') return fit();
   if (key === 'v') return setMode('select');
   if (key === 'a') return setMode('shapes');
@@ -3245,7 +3222,7 @@ window.addEventListener('keydown', async (e) => {
   if (key === '+' || key === '=') return zoom(0.8);
   if (key === '-') return zoom(1.25);
   if (key === 't') { $('#show-travel').click(); return; }
-  if (key === 'g') { $('#gcode-toggle').click(); return; }
+  if (key === 'g' && e.shiftKey) { $('#gcode-toggle').click(); return; }
   if (key === 'k') { $('#play').click(); return; }
   if (e.code === 'Comma') return scrubBy(e.shiftKey ? -100 : -1);
   if (e.code === 'Period') return scrubBy(e.shiftKey ? 100 : 1);
@@ -3315,6 +3292,7 @@ function render() {
   renderPens();
   renderFonts();
   renderOutput();
+  renderShell();
 }
 
 (async function start() {
@@ -3322,6 +3300,7 @@ function render() {
   fit();
   setView(view);
   setState(S);
+  shellReady();
   pollPrinter();
   loadMacros();
   // Quicker while a tool scanned by hand waits for its holder
@@ -3329,6 +3308,6 @@ function render() {
     setTimeout(async () => {
       if (!document.hidden) { try { await pollPrinter(); } catch { /* offline: shown */ } }
       poll();
-    }, printer && printer.scan ? 1000 : 3000);
+    }, printer && (printer.scan || (printer.run && printer.run.status === 'running') || pageIs('machine')) ? 1000 : 3000);
   })();
 })();

@@ -82,7 +82,7 @@ def test_paint_a_hairline_near_miss(page, base, drawing):
     drawing(THIN)
     page.goto(base + '/')
     page.wait_for_selector('g.obj path.shape')
-    page.click('#palette button[data-to="T4"]')
+    page.keyboard.press('Shift+Digit4')
     # 3px beside a 0.05mm line: still that line
     with page.expect_response(lambda r: '/paint' in r.url):
         page.mouse.click(*screen_point(page, 0, off=(0, 3)))
@@ -97,7 +97,7 @@ def test_paint_miss_says_so(page, base, drawing):
     drawing(THIN)
     page.goto(base + '/')
     page.wait_for_selector('g.obj path.shape')
-    page.click('#palette button[data-to="T4"]')
+    page.keyboard.press('Shift+Digit4')
     page.mouse.click(*screen_point(page, 0, off=(0, -25)))       # inside the drawing, far from both lines
     assert 'No shape here' in page.text_content('#hint')
     assert painted(base) == {}
@@ -110,7 +110,7 @@ def test_paths_view_hides_the_drawing(page, base, drawing):
     page.click('#views button[data-view="paths"]')
     page.wait_for_selector('#paths-layer polyline', state='attached')
     assert not page.is_visible('#design-layer')
-    page.check('#show-drawing')
+    shown(page, '#show-drawing')
     assert page.is_visible('#design-layer')
     assert page.get_attribute('g.obj path.shape[data-i="1"]', 'fill') == 'none'
 
@@ -133,9 +133,32 @@ def scanning(served, monkeypatch):
     return url
 
 
+def go(page, name):
+    page.click(f'#ribbon [data-page="{name}"]')
+
+
 def dock_tab(page, side, tab):
-    '''The docks show one tab of panels at a time (panels.js): this one.'''
-    page.click(f'#{side} .dtabs [data-dtab="{tab}"]')
+    '''The page, dialog or fold that has this.'''
+    if tab == 'layers':
+        go(page, 'plot')
+        page.click('details[data-panel="layers"] summary')
+    elif tab == 'printer':
+        go(page, 'machine')
+    else:
+        go(page, 'pens')
+        page.click('[data-dialog="dlg-tools"]')
+
+
+def shown(page, sel, on=True):
+    '''A checkbox of the Show menu.'''
+    page.click('[data-pop="pop-view"]')
+    page.set_checked(sel, on)
+    page.keyboard.press('Escape')
+
+
+def paper_menu(page):
+    '''The Paper fold of the Draw page is open by default.'''
+    page.wait_for_selector('#paper')
 
 
 def open_scan(page, url):
@@ -232,6 +255,7 @@ def test_cameras_overlay_and_fluidd(page, served, monkeypatch):
     real = srv.requests.get
     monkeypatch.setattr(srv.requests, 'get', lambda u, **kw: R() if 'webcams/list' in u else real(u, **kw))
     page.goto(url + '/')
+    go(page, 'machine')
     page.click('#cams-button')
     page.wait_for_selector('#cams [data-cam="top"].on')
     # Moonraker on 127.0.0.1 (the UI on the Pi): the cameras and Fluidd are at this page's host
@@ -401,7 +425,7 @@ def test_the_head_on_the_canvas(page, served, monkeypatch):
     assert page.get_attribute('#head-layer .head-outline', 'transform') == 'translate(60 90) scale(1,-1)'
     at['head'] = [70.0, 90.0, 9.4]                                                     # it moves: it follows
     page.wait_for_function('() => document.querySelector("#head-layer .head-label").textContent.startsWith("X 72.5")')
-    page.uncheck('#show-head')
+    shown(page, '#show-head', False)
     assert page.locator('#head-layer *').count() == 0
 
 
@@ -411,47 +435,6 @@ def drag(page, frm, to, steps=8):
     page.mouse.down()
     page.mouse.move(*to, steps=steps)
     page.mouse.up()
-
-
-def test_panels_fold_float_dock_and_reset(page, base, drawing):
-    drawing()
-    page.goto(base + '/')
-    page.evaluate('() => localStorage.removeItem("limn-plot:layout")')
-    page.reload()
-    page.wait_for_selector('section[data-panel="paint"] .phead')
-    assert page.locator('#ruler-x').bounding_box()['width'] > 200          # the rulers sit between the panels
-    # Output starts folded to a button over the canvas: a tap unfolds it, another folds it
-    assert page.locator('#outbar section[data-panel="output"].collapsed').count() == 1
-    page.click('section[data-panel="output"] .phead h2')
-    assert 'collapsed' not in page.get_attribute('section[data-panel="output"]', 'class')
-    page.click('section[data-panel="output"] .phead h2')
-    assert 'collapsed' in page.get_attribute('section[data-panel="output"]', 'class')
-    # Out over the canvas: it floats
-    h = page.locator('section[data-panel="paint"] .phead h2').bounding_box()
-    drag(page, (h['x'] + 4, h['y'] + 6), (640, 300))
-    assert page.locator('#floats section[data-panel="paint"]').count() == 1
-    # To the left dock, and it stays there
-    h = page.locator('section[data-panel="paint"] .phead h2').bounding_box()
-    drag(page, (h['x'] + 4, h['y'] + 6), (60, 500))
-    assert page.locator('#left section[data-panel="paint"]').count() == 1
-    page.reload()
-    page.wait_for_selector('#left section[data-panel="paint"]')
-    assert page.is_visible('#left section[data-panel="paint"]')            # its tab came with it
-    # The fixed one doesn't move
-    dock_tab(page, 'left', 'objects')
-    assert not page.is_visible('#left section[data-panel="paint"]')
-    h = page.locator('section[data-panel="drawings"] .phead h2').bounding_box()
-    drag(page, (h['x'] + 4, h['y'] + 6), (640, 300))
-    assert page.locator('#left section[data-panel="drawings"]').count() == 1
-    # Panels, shift-clicked: everything back
-    page.click('#layout-button', modifiers=['Shift'])            # twice(): armed (yellow) ..
-    page.click('#layout-button', modifiers=['Shift'])            # .. and done
-    assert page.locator('#right section[data-panel="paint"]').count() == 1
-    # Panels: all hidden, the canvas's tools move out to the edges
-    left_rail = page.locator('#rail').bounding_box()['x']
-    page.click('#layout-button')
-    assert not page.is_visible('#right') and page.locator('#rail').bounding_box()['x'] < left_rail
-    page.click('#layout-button')
 
 
 def test_windows_move_and_resize(page, served, monkeypatch):
@@ -467,8 +450,9 @@ def test_windows_move_and_resize(page, served, monkeypatch):
     real = srv.requests.get
     monkeypatch.setattr(srv.requests, 'get', lambda u, **kw: R() if 'webcams/list' in u else real(u, **kw))
     page.goto(url + '/')
-    page.evaluate('() => localStorage.removeItem("limn-plot:layout")')
+    page.evaluate('() => localStorage.removeItem("limn-plot:windows")')
     page.reload()
+    go(page, 'machine')
     page.click('#cams-button')
     win = page.locator('.win[data-win="cams"]')
     page.wait_for_selector('.win[data-win="cams"] .vbar')
@@ -481,7 +465,7 @@ def test_windows_move_and_resize(page, served, monkeypatch):
     drag(page, (b1['x'] + b1['width'] - 6, b1['y'] + b1['height'] - 6), (b1['x'] + b1['width'] + 94, b1['y'] + b1['height'] + 44))
     b2 = win.bounding_box()
     assert b2['width'] == pytest.approx(b1['width'] + 100, abs=3) and b2['height'] == pytest.approx(b1['height'] + 50, abs=3)
-    assert page.evaluate('() => JSON.parse(localStorage.getItem("limn-plot:layout")).windows.cams.w') == pytest.approx(b2['width'], abs=1)
+    assert page.evaluate('() => JSON.parse(localStorage.getItem("limn-plot:windows")).cams.w') == pytest.approx(b2['width'], abs=1)
 
 
 def test_the_led_display_shows_klipper(page, served, monkeypatch):
@@ -502,6 +486,7 @@ def test_the_led_display_shows_klipper(page, served, monkeypatch):
     monkeypatch.setattr(srv.requests, 'get', lambda u, params=None, **kw: R() if params and 'neopixel picam' in params else real(u, params=params, **kw))
     page.goto(url + '/')
     dock_tab(page, 'right', 'printer')
+    page.click('[data-dialog="dlg-display"]')
     page.wait_for_selector('#leds .ledmatrix rect.led.lit')
     assert page.locator('#leds .ledmatrix rect.led.lit').count() == 5
     assert page.locator('#leds .dockstrip rect.led.lit').count() == 30
@@ -542,26 +527,6 @@ def place_three(base, drawing):
     return [o['id'] for o in objects(base)]
 
 
-def test_a_phone_scrolls_the_panels_under_the_canvas(page, base, drawing):
-    drawing()
-    page.set_viewport_size({'width': 390, 'height': 844})
-    page.goto(base + '/')
-    page.wait_for_selector('section[data-panel="paint"] .phead')
-    stage, drawings = page.locator('#stage').bounding_box(), page.locator('section[data-panel="drawings"]').bounding_box()
-    assert stage['y'] < drawings['y'] and drawings['y'] >= stage['y'] + stage['height'] - 1     # under the canvas
-    assert drawings['width'] > 340                                                         # the page's width
-    assert page.evaluate('document.scrollingElement.scrollHeight') > 2 * 844                 # it scrolls
-    assert page.locator('#floats section').count() == 0
-    # The printer's panel is reached by scrolling the page; a tap on its header folds it
-    page.locator('section[data-panel="printer"] .phead h2').scroll_into_view_if_needed()
-    assert page.evaluate('scrollY') > 0
-    page.click('section[data-panel="printer"] .phead h2')
-    assert 'collapsed' in page.get_attribute('section[data-panel="printer"]', 'class')
-    # A wide screen again: the panels float over the canvas
-    page.set_viewport_size({'width': 1280, 'height': 720})
-    page.wait_for_function('() => getComputedStyle(document.querySelector("#right")).position === "fixed"')
-
-
 def test_order_drawings_from_the_list_and_keys(page, base, drawing):
     a, b, c = place_three(base, drawing)
     page.goto(base + '/')
@@ -580,20 +545,20 @@ def test_order_drawings_from_the_list_and_keys(page, base, drawing):
     with page.expect_response(lambda r: '/order' in r.url):
         page.keyboard.press('Shift+BracketLeft')
     assert [o['id'] for o in objects(base)] == [a, b, c]
-    # Tab: the next in the list; 1 2 3: the views; ?: the shortcuts
+    # Tab: the next in the list; Q W E: the views; ?: the shortcuts
     page.keyboard.press('Tab')
     assert page.get_attribute('#objects li.on', 'data-id') == c
-    page.keyboard.press('3')
+    page.keyboard.press('e')
     assert 'on' in page.get_attribute('#views [data-view="paths"]', 'class')
-    page.keyboard.press('1')
+    page.keyboard.press('q')
     assert 'on' in page.get_attribute('#views [data-view="original"]', 'class')
-    page.keyboard.press('2')
+    page.keyboard.press('w')
     page.keyboard.press('Shift+Slash')
     assert page.is_visible('#keys-help') and 'Bring forward'.lower() in page.text_content('#keys-help').lower()
     page.keyboard.press('Escape')
     assert not page.is_visible('#keys-help')
     page.keyboard.press('Shift+Digit4')
-    assert 'on' in page.get_attribute('#palette [data-to="T4"]', 'class')
+    assert page.evaluate('paintTo') == 'T4'
     page.keyboard.press('Escape')
 
 
@@ -626,8 +591,8 @@ def test_mask_a_region_with_the_mask_tool(page, base, drawing):
 def test_how_every_tool_draws(page, base, drawing):
     drawing()
     page.goto(base + '/')
-    dock_tab(page, 'right', 'tools')
-    page.click('section[data-panel="drawset"] .phead h2')
+    go(page, 'pens')
+    page.click('[data-dialog="dlg-draw"]')
     page.wait_for_selector('#drawset [data-dk="bleed"]')
     page.fill('#drawset [data-dk="bleed"]', '0.3')
     with page.expect_response(lambda r: '/api/job' in r.url):
@@ -646,10 +611,10 @@ def test_how_every_tool_draws(page, base, drawing):
 def test_colour_buttons_are_round(page, base, drawing):
     drawing()
     page.goto(base + '/')
-    page.wait_for_selector('#palette .swatch')
+    page.wait_for_selector('.pen .swatch')
     dock_tab(page, 'right', 'all')
     page.click('#tools .tile[data-t="T1"] > .head .tname')                 # a tool's tile opens its setup
-    for sel in ('#palette .swatch', '#tools .sws input[type=color]'):
+    for sel in ('.pen .swatch', '#tools .sws input[type=color]'):
         b = page.locator(sel).first.bounding_box()
         assert abs(b['width'] - b['height']) < 1, sel
     page.select_option('#tools .tool select[data-d="pen"]', index=1)
@@ -754,7 +719,7 @@ def test_clear_all_takes_two_presses(page, base, drawing):
     page.click('#clear-objects')
     time.sleep(4.2)
     assert page.locator('#clear-objects.armed').count() == 0
-    assert page.inner_text('#clear-objects') == 'Clear all'                    # its label back
+    assert page.inner_text('#clear-objects') == 'Clear'                    # its label back
     page.click('#clear-objects')
     assert len(requests.get(base + '/api/state').json()['job']['objects']) == 1    # armed again, not cleared
 
@@ -789,36 +754,6 @@ def test_an_svg_with_a_picture_asks_what_to_do_with_it(page, base, tmp_path):
     page.wait_for_selector('#object-panel #r-pitch', state='detached')
 
 
-def test_dock_tabs_and_find_a_setting(page, served, monkeypatch, drawing):
-    url, app = served
-    drawing()
-    page.goto(url + '/')
-    page.evaluate('() => localStorage.removeItem("limn-plot:layout")')
-    page.reload()
-    page.wait_for_selector('section[data-panel="paint"] .phead')
-    # One tab of each side at a time; Output stays under every one
-    assert page.is_visible('section[data-panel="paint"]') and not page.is_visible('section[data-panel="machine"]')
-    page.keyboard.press('Escape')
-    dock_tab(page, 'right', 'printer')
-    assert page.is_visible('section[data-panel="machine"]') and not page.is_visible('section[data-panel="paint"]')
-    assert page.is_visible('section[data-panel="output"]')
-    page.reload()                                                          # remembered
-    page.wait_for_selector('section[data-panel="machine"]')
-    assert page.is_visible('section[data-panel="machine"]')
-    # Find a setting (/): every panel's, whatever tab is on, folded or not
-    page.mouse.click(5, 400)
-    page.keyboard.press('/')
-    page.keyboard.type('bleed')
-    assert page.is_visible('#drawset [data-dk="bleed"]')                  # Drawing starts folded
-    assert not page.is_visible('#drawset [data-dk="feed"]')
-    assert not page.is_visible('section[data-panel="machine"]')           # nothing of it there
-    page.fill('#find-setting', 'z travel')
-    assert page.is_visible('#m-z_travel') and not page.is_visible('#m-bed')
-    page.press('#find-setting', 'Escape')
-    assert page.input_value('#find-setting') == '' and page.is_visible('#m-bed')
-    assert not page.is_visible('#drawset [data-dk="bleed"]')              # folded again
-
-
 def test_the_drawings_settings_are_in_tabs(page, base, drawing):
     drawing()
     page.goto(base + '/')
@@ -832,29 +767,6 @@ def test_the_drawings_settings_are_in_tabs(page, base, drawing):
     page.click('#objects li .name')
     page.wait_for_selector('#object-panel [data-opane="masks"]')
     assert page.is_visible('#object-panel [data-opane="masks"]')          # the tab left on
-
-
-def test_a_panel_out_leaves_its_title_and_output_floats_back(page, base, drawing):
-    drawing()
-    page.goto(base + '/')
-    page.evaluate('() => localStorage.removeItem("limn-plot:layout")')
-    page.reload()
-    page.wait_for_selector('section[data-panel="paint"] .phead')
-    h = page.locator('section[data-panel="paint"] .phead h2').bounding_box()
-    drag(page, (h['x'] + 4, h['y'] + 6), (640, 300))
-    assert page.locator('#floats section[data-panel="paint"]').count() == 1
-    assert page.locator('#right .pstub[data-of="paint"]').count() == 1     # its title stays behind
-    page.click('#right .pstub[data-of="paint"]')                          # a tap: back
-    assert page.locator('#right section[data-panel="paint"]').count() == 1 and page.locator('.pstub').count() == 0
-    # Output: out over the canvas, then back onto its place over the scrubber
-    h = page.locator('section[data-panel="output"] .phead h2').bounding_box()
-    drag(page, (h['x'] + 4, h['y'] + 6), (640, 300))
-    assert page.locator('#floats section[data-panel="output"]').count() == 1
-    assert page.locator('#outbar .pstub[data-of="output"]').count() == 1
-    h = page.locator('section[data-panel="output"] .phead h2').bounding_box()
-    vh = page.viewport_size['height']
-    drag(page, (h['x'] + 4, h['y'] + 6), (640, vh - 80))
-    assert page.locator('#outbar section[data-panel="output"]').count() == 1
 
 
 def test_a_pen_of_the_plan_tunes_like_a_holders_tool(page, base, drawing):
@@ -909,6 +821,7 @@ def test_a_poster_is_sheets_of_the_paper_and_its_lock_holds(page, base, tmp_path
     requests.post(base + '/api/objects', files={'file': ('f.svg', svg_text(FRAME, 300, 200).encode(), 'image/svg+xml')})
     try:
         page.goto(base + '/')
+        paper_menu(page)
         page.wait_for_selector('#paper [data-paper="poster"]')
         assert page.locator('#bed-layer .sheet').count() == 0
         page.click('#paper [data-paper="poster"]')
@@ -934,7 +847,120 @@ def test_a_poster_is_sheets_of_the_paper_and_its_lock_holds(page, base, tmp_path
         page.click('#p-lock')
         page.click('#p-lock')                                             # twice(): unlocking asks
         page.wait_for_selector('#p-lock:not(.on)')
+        paper_menu(page)
         page.click('#paper [data-paper="one"]')
         page.wait_for_selector('#bed-layer .sheet', state='detached')
     finally:
         requests.patch(base + '/api/job', json={'poster': None})
+
+
+def test_pages_keep_their_tools_apart(page, base, drawing):
+    drawing()
+    page.goto(base + '/')
+    go(page, 'draw')
+    assert page.is_visible('#objects') and page.is_visible('#penstrip') and not page.is_visible('#rack')
+    go(page, 'pens')
+    assert page.is_visible('#rack') and page.is_visible('#colours') and not page.is_visible('#objects')
+    go(page, 'plot')
+    assert page.is_visible('#program') and page.is_visible('#scrubber')
+    assert 'on' in page.get_attribute('#views [data-view="paths"]', 'class')
+    go(page, 'machine')
+    assert page.is_visible('#con-input') and not page.is_visible('#stage') and not page.is_visible('#penstrip')
+    page.reload()
+    page.wait_for_selector('#con-input')                                    # the page is remembered
+    assert page.is_visible('#con-input')
+    go(page, 'draw')
+
+
+def test_a_holder_is_told_its_pen_and_the_plan_follows(page, base, drawing):
+    drawing()
+    page.goto(base + '/')
+    go(page, 'pens')
+    page.click('#rack .holder[data-h]')
+    page.fill('#pp-q', 'micron')
+    with page.expect_response(lambda r: '/api/rack/' in r.url):
+        page.click('#pp-list button.sw')
+    st = requests.get(base + '/api/state').json()
+    assert st['holders'][0]['tag']['declared'] and st['tools']['T0']['source'] == 'declared'
+    requests.delete(f"{base}/api/rack/{st['holders'][0]['holder']}")
+    go(page, 'draw')
+
+
+def test_a_program_has_passes_and_pauses(page, base, drawing):
+    drawing()
+    page.goto(base + '/')
+    go(page, 'plot')
+    page.wait_for_selector('#program li[data-i] [data-act="again"]')
+    with page.expect_response(lambda r: '/api/job' in r.url):
+        page.click('#program li[data-i="0"] [data-act="again"]')
+    page.wait_for_selector('#program .badge:has-text("pass 2")')
+    with page.expect_response(lambda r: '/api/job' in r.url):
+        page.click('#prog-pause')
+    page.wait_for_selector('#program li.pause input')
+    with page.expect_response(lambda r: '/api/job' in r.url):
+        page.fill('#program li.pause input', 'tape')
+        page.keyboard.press('Tab')
+    prog = requests.get(base + '/api/state').json()['job']['program']
+    assert prog[0] == prog[1] and prog[-1]['kind'] == 'pause' and prog[-1]['note'] == 'tape'
+    requests.patch(base + '/api/job', json={'program': []})
+    go(page, 'draw')
+
+
+def test_find_and_keys_reach_everything(page, base, drawing):
+    drawing()
+    page.goto(base + '/')
+    go(page, 'draw')
+    page.wait_for_selector('.pen')
+    page.keyboard.press('g')
+    page.keyboard.press('p')
+    assert page.is_visible('#rack')
+    page.keyboard.press('Control+k')
+    page.keyboard.type('library')
+    page.keyboard.press('Enter')
+    assert page.is_visible('#dlg-pens')
+    page.keyboard.press('Escape')
+    page.keyboard.press('g')
+    page.keyboard.press('d')
+    page.keyboard.press('1')
+    assert page.evaluate('paintTo') and page.locator('.pen.on').count() == 1
+    page.keyboard.press('Escape')
+    page.keyboard.press('`')
+    assert page.is_visible('#con-input') and page.locator('.win[data-win="console"] #con-input').count() == 1
+    page.keyboard.press('`')
+    assert not page.is_visible('#con-input')
+
+
+def test_what_stops_or_moves_takes_two_presses(page, base):
+    page.goto(base + '/')
+    go(page, 'machine')
+    page.wait_for_selector('#dockpad [data-d="unlock"]')
+    for sel in ('#estop', '#dockpad [data-d="unlock"]'):
+        page.click(sel)
+        assert 'armed' in page.get_attribute(sel, 'class')
+        page.evaluate('[...armed.keys()].forEach(disarm)')
+    go(page, 'draw')
+
+
+def test_a_phone_gets_one_column_and_can_still_zoom(page, base, drawing):
+    drawing()
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.goto(base + '/')
+    go(page, 'draw')
+    stage, side = page.locator('#stage').bounding_box(), page.locator('#side').bounding_box()
+    assert side['y'] >= stage['y'] + stage['height'] - 1 and side['width'] > 340
+    assert page.evaluate('document.documentElement.scrollWidth') <= 391
+    meta = page.get_attribute('meta[name=viewport]', 'content')
+    assert 'user-scalable' not in meta and 'maximum-scale' not in meta
+    go(page, 'machine')
+    assert page.evaluate('document.documentElement.scrollWidth') <= 391
+    page.set_viewport_size({'width': 1280, 'height': 720})                   # zoomed out: the wide layout
+    page.wait_for_function('getComputedStyle(document.querySelector("#machine-page")).position === "fixed"')
+    go(page, 'draw')
+    page.wait_for_function('getComputedStyle(document.querySelector("#side")).position === "fixed"')
+
+
+@pytest.fixture(autouse=True)
+def quick_failures(request):
+    '''A control that isn't there fails in seconds, not half a minute.'''
+    if 'page' in request.fixturenames:
+        request.getfixturevalue('page').set_default_timeout(4000)

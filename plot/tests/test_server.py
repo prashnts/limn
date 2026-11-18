@@ -166,7 +166,7 @@ def test_printer_offline(client, monkeypatch):
         raise ConnectionError('refused')
     monkeypatch.setattr(server.requests, 'get', get)
     assert client.get('/api/printer').json() == {'ok': False, 'url': 'http://localhost:7125', 'error': 'refused',
-                                                 'job': None}
+                                                 'job': None, 'run': None, 'klippy': None}
 
 
 # The fonts on their own

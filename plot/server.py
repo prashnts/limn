@@ -352,7 +352,8 @@ def create_app(data=None):
     def index():
         # Each script and stylesheet by its version: a browser never runs an old one with a new page
         html = (STATIC / 'index.html').read_text()
-        for name in ('app.js', 'zoom.js', 'scan.js', 'cams.js', 'head.js', 'leds.js', 'panels.js', 'app.css'):
+        for name in ('app.js', 'zoom.js', 'scan.js', 'cams.js', 'head.js', 'leds.js', 'shell.js', 'pens.js', 'runs.js',
+                     'machine.js', 'app.css', 'shell.css'):
             html = html.replace(f'/static/{name}"', f'/static/{name}?v={int((STATIC / name).stat().st_mtime)}"')
         return HTMLResponse(html, headers={'Cache-Control': 'no-cache'})
 
@@ -832,6 +833,7 @@ def create_app(data=None):
                 'scan': limn.get('scan'), 'drying': limn.get('drying') or {},
                 'swap': limn.get('swap'), 'wipe': limn.get('wipe'), 'sheet': limn.get('sheet'),
                 'paused': ps.get('state') == 'paused', 'run': ws.run.summary(), 'klippy': 'ready',
+                'strip': (ws.data / 'xy' / 'strip.json').exists(),
                 'lit': limn.get('lit'), 'manual': limn.get('manual'), 'phase': holder.get('phase'),
                 'last_manual': holder.get('last_manual'), 'position': (st.get('gcode_move') or {}).get('gcode_position'),
                 'carried': int(((st.get('save_variables') or {}).get('variables') or {}).get('currently_docked_tool') or 0)}
@@ -1809,8 +1811,13 @@ def create_app(data=None):
                         best = min(((colour_distance(colour, c) * (0.8 if (k, c) in loaded else 1), k, c)
                                     for k, c in library))
                         add(PlanPen(pen=best[1], color=best[2]))
+            elif body.get('from') == 'pen':      # {tool, pen, color, ..}: a holder tool's paint goes to this plan pen
+                if body.get('tool') not in tools:
+                    raise HTTPException(404, f"no tool {body.get('tool')!r}")
+                keys = ('pen', 'color', 'name', 'use', 'holder')
+                ids[body['tool']] = add(PlanPen(**{k: body[k] for k in keys if body.get(k) is not None}))
             else:
-                raise HTTPException(400, 'from: rack or drawing')
+                raise HTTPException(400, 'from: rack, drawing or pen')
             ws.remember()
             job = ws.job.model_dump()
             job['pens'] = {k: v.model_dump() for k, v in plan.items()}

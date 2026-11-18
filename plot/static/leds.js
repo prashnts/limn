@@ -145,8 +145,8 @@ function renderLeds() {
 }
 
 function ledsShown() {
-  const sec = $('#leds') && $('#leds').closest('section');
-  return !!sec && !document.hidden && sec.offsetParent !== null && !sec.classList.contains('collapsed');
+  const sec = $('#leds') && $('#leds').closest('dialog');
+  return !!sec && !document.hidden && sec.open;
 }
 async function pollLeds() {
   clearTimeout(ledTimer);
