@@ -1041,6 +1041,8 @@ def test_a_text_label_goes_to_the_text(page, base, drawing):
     i = int(page.get_attribute('.text-run.flash-in', 'data-i'))
     assert page.evaluate('[mode, [...shapeSel.idx]]') == ['shapes', [i]]
     assert page.evaluate('vb.w') < before                       # zoomed to it
+    page.wait_for_timeout(1000)                                 # the list has scrolled under the pointer: it stays lit
+    assert page.get_attribute('g.obj path.shape.spot-on', 'data-i') == str(i)
     assert page.text_content('.text-list [data-go-text="%d"] .tx' % i) == 'tiny label'
 
 

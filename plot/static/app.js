@@ -1962,11 +1962,11 @@ function focusShapes(o, ids) {
   const m = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.6 + 3;
   fitTo(Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m);
 }
-function goToText(o, i) {
+function goToText(o, i, e) {
   shapeSel = { id: o.id, idx: new Set([i]) };
   spotHover = null;
   spotPin = { id: o.id, kind: 'text', key: String(i) };           // it stays lit, the others dim
-  spotMute = performance.now() + 800;                             // the list scrolls under the pointer
+  spotStill = { x: e.clientX, y: e.clientY };                     // the list scrolls under a pointer that stays
   setMode('shapes');
   render();
   requestAnimationFrame(() => { focusShapes(o, [i]); revealPicked(o.id, i); drawSpot(); });
@@ -1979,7 +1979,7 @@ $('#object-panel').addEventListener('input', (e) => {
 $('#object-panel').addEventListener('click', async (e) => {
   const o = obj(sel); if (!o) return;
   const go = e.target.closest('[data-go-text]');
-  if (go) return goToText(o, +go.dataset.goText);
+  if (go) return goToText(o, +go.dataset.goText, e);
   if (e.target.dataset.act === 'all-texts') { store.set('otab', 'texts'); return renderObjectPanel(); }
   const act = e.target.dataset.act, chip = e.target.closest('[data-chip]'), layer = e.target.closest('[data-layer]');
   if (e.target.dataset.img) {                   // the settings below for all its images, or one
@@ -2126,7 +2126,7 @@ function bulkHtml(o) {
 // one round them all, the rest faded. The one under the pointer; else the one picked (a chip open, an
 // image of the Images tab, a text, a layer or a group clicked), while its tab is on
 let spotHover = null, spotPin = null;           // {id, kind, key}
-let spotMute = 0;                               // hovering shows nothing before this time
+let spotStill = null;                           // {x, y}: hovering shows nothing until the pointer leaves there
 const SPOT_ITEMS = '[data-go-text], .chip[data-chip], .layer[data-layer] > .lhead, button[data-img], .text-style, .text-run, li[data-set], [data-opane="images"]';
 const SPOT_TAB = { chip: 'layers', layer: 'layers', image: 'images', tstyle: 'texts', text: 'texts', set: 'groups' };
 function spotOf(el) {
@@ -2200,7 +2200,8 @@ function drawSpot() {
   g.append(box);
 }
 $('#object-panel').addEventListener('pointerover', (e) => {
-  if (performance.now() < spotMute) return;
+  if (spotStill && Math.hypot(e.clientX - spotStill.x, e.clientY - spotStill.y) < 4) return;
+  spotStill = null;
   const it = e.target.closest(SPOT_ITEMS), o = sel && obj(sel);
   const now = it && o ? { id: o.id, ...spotOf(it) } : null;
   if (JSON.stringify(now) === JSON.stringify(spotHover)) return;
