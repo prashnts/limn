@@ -131,7 +131,7 @@ function openPicker(at, opts) {
   const pop = $('#pen-pop');
   pop.innerHTML = `<h3>${esc(opts.title)}</h3><input id="pp-q" placeholder="Type a pen or a colour" aria-label="Find a pen">
     <ul id="pp-list"></ul>
-    <div class="row"><label class="check">Any colour <input type="color" id="pp-color" value="${esc(opts.color || '#000000')}"></label></div>
+    <label class="setrow">Any colour <span class="colorchip"><input type="color" id="pp-color" value="${esc(opts.color || '#000000')}"></span></label>
     ${opts.extra || ''}`;
   pickerBody();
   openPop(pop, at);

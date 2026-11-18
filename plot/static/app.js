@@ -13,6 +13,18 @@ const store = {
   set(k, v) { try { localStorage.setItem('limn-plot:' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 
+// This browser's settings (the Settings page). twoPress null: on touch screens
+const UI = { font: '3270', rotate: true, bedArt: false, twoPress: null, touches: true, ...store.get('ui', {}) };
+const touchScreen = () => document.documentElement.dataset.touch === '1';
+const twoPresses = () => (UI.twoPress === null ? touchScreen() : UI.twoPress);
+const rotated = () => !!UI.rotate;
+// The view turned 90 degrees clockwise: +X goes down the screen, +Y to the right
+const WORLD = () => (rotated() ? 'matrix(0 1 1 0 0 0)' : 'scale(1,-1)');
+// Text at a world point, upright on the screen whichever way the view is
+const uprightAt = (x, y) => `translate(${x} ${y}) ${WORLD()}`;
+// A direction on the screen (right, up) -> in the world
+const screenDir = (dx, dy) => (rotated() ? [-dy, dx] : [dx, dy]);
+
 let S = null;                   // the server's state
 let sel = store.get('sel', null);
 let view = store.get('view', 'tools');
@@ -100,7 +112,9 @@ function disarm(key) {
 function reArm() {              // after a redraw: the armed ones look armed again
   for (const a of armed.values()) for (const b of armedButtons(a)) showArmed(b, a, true);
 }
+const ALWAYS_TWICE = /^(clear-captures|del-capture|run-forget|pen-|font-)/;     // what nothing brings back
 function twice(key, btn, what) {
+  if (!twoPresses() && !ALWAYS_TWICE.test(key)) return true;
   btn = btn && btn.closest ? btn.closest('button, a, label.button') || btn : btn;      // not an icon in it
   const a = armed.get(key);
   if (a && Date.now() - a.at < ARM_MS) {
@@ -312,8 +326,9 @@ function freeArea() {
 function fitTo(x0, y0, x1, y1) {
   const { r, l, rt, t, b } = freeArea();
   const fw = Math.max(r.width - l - rt, 80), fh = Math.max(r.height - t - b, 80);
-  const k = Math.max((x1 - x0) / fw, (y1 - y0) / fh);              // mm a pixel
-  vb = { x: x0 - (l + (fw - (x1 - x0) / k) / 2) * k, y: -y1 - (t + (fh - (y1 - y0) / k) / 2) * k, w: r.width * k, h: r.height * k };
+  const [u0, v0, u1, v1] = rotated() ? [y0, x0, y1, x1] : [x0, -y1, x1, -y0];      // as the view has them
+  const k = Math.max((u1 - u0) / fw, (v1 - v0) / fh);              // mm a pixel
+  vb = { x: u0 - (l + (fw - (u1 - u0) / k) / 2) * k, y: v0 - (t + (fh - (v1 - v0) / k) / 2) * k, w: r.width * k, h: r.height * k };
   applyVb();
 }
 function fit() {
@@ -414,7 +429,7 @@ function rot(p, deg) {
 }
 function toWorld(pl, p) { const r = rot(p, pl.rotate); return { x: pl.x + r.x, y: pl.y + r.y }; }
 function toLocal(pl, w) { return rot({ x: w.x - pl.x, y: w.y - pl.y }, -pl.rotate); }
-const mmPerPx = () => 1 / world.getScreenCTM().a;
+const mmPerPx = () => { const m = world.getScreenCTM(); return 1 / Math.hypot(m.a, m.b); };
 
 function setMode(m) {
   mode = m;
@@ -731,7 +746,7 @@ function drawHandles() {
     const pts = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }].map((p) => toWorld(pl, p));
     svgEl('polygon', { class: 'frame locked', points: pts.map((p) => `${p.x},${p.y}`).join(' ') }, L);
     const px = mmPerPx(), c = pts[3];
-    const t = svgEl('text', { class: 'lock-badge', x: c.x, y: -c.y - 4 * px, transform: 'scale(1,-1)', 'font-size': 14 * px }, L);
+    const t = svgEl('text', { class: 'lock-badge', x: 0, y: -4 * px, transform: uprightAt(c.x, c.y), 'font-size': 14 * px }, L);
     t.textContent = '🔒';
     return;
   }
@@ -759,7 +774,7 @@ function drawRulers() {
   const dpr = window.devicePixelRatio || 1;
   const style = getComputedStyle(document.documentElement);
   const ink = style.getPropertyValue('--muted').trim(), accent = style.getPropertyValue('--accent').trim();
-  const pxmm = ctm.a;
+  const pxmm = Math.hypot(ctm.a, ctm.b);
   // a label's room: wider for longer numbers (a poster runs to thousands of mm)
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => s * pxmm >= Math.max(45, 7 * String(Math.round(s * 20)).length + 14)) || 1000;
   const minor = step / (step % 5 === 0 && step >= 5 ? 5 : 2);
@@ -782,18 +797,20 @@ function drawRulers() {
     g.font = '10px ui-monospace, monospace';
     g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = 1;
     // screen px of a world coordinate, relative to the ruler
-    const at = axis === 'x' ? (v) => ctm.a * v + ctm.e - box.left : (v) => ctm.d * v + ctm.f - box.top;
+    // (turned: the top ruler is the machine's Y, the left one its X)
+    const wi = (axis === 'x') !== rotated() ? 0 : 1;        // which machine axis this ruler shows
+    const kk = axis === 'x' ? ctm.a || ctm.c : ctm.d || ctm.b, off = axis === 'x' ? ctm.e - box.left : ctm.f - box.top;
+    const at = (v) => kk * v + off;
     const len = axis === 'x' ? W : H;
-    const lo = axis === 'x' ? (box.left - ctm.e) / ctm.a : (box.top + len - ctm.f) / ctm.d;
-    const hi = axis === 'x' ? (box.left + len - ctm.e) / ctm.a : (box.top - ctm.f) / ctm.d;
+    const lo = -off / kk, hi = (len - off) / kk;
     if (ext) {
       g.fillStyle = accent; g.globalAlpha = 0.18;
-      const [a, b] = axis === 'x' ? [at(ext[0]), at(ext[2])] : [at(ext[3]), at(ext[1])];
+      const a = Math.min(at(ext[wi]), at(ext[wi + 2])), b = Math.max(at(ext[wi]), at(ext[wi + 2]));
       axis === 'x' ? g.fillRect(a, 0, b - a, H) : g.fillRect(0, a, W, b - a);
       g.globalAlpha = 1; g.fillStyle = ink;
     }
     if (posterOn()) {                         // the sheets along it: every other one tinted, where they are cut
-      const P = S.poster, i0 = axis === 'x' ? 0 : 1, size = P.sheet[i0], pitch = size - P.overlap, n = axis === 'x' ? P.cols : P.rows;
+      const P = S.poster, i0 = wi, size = P.sheet[i0], pitch = size - P.overlap, n = wi === 0 ? P.cols : P.rows;
       g.save(); g.fillStyle = accent; g.strokeStyle = accent;
       for (let i = 0; i < n; i++) {
         const a0 = P.origin[i0] + i * pitch, [a, b] = [at(a0), at(a0 + size)];
@@ -821,7 +838,7 @@ function drawRulers() {
       }
     }
     if (cursor) {
-      const p = at(axis === 'x' ? cursor.x : cursor.y);
+      const p = at(wi === 0 ? cursor.x : cursor.y);
       g.strokeStyle = accent; g.beginPath();
       if (axis === 'x') { g.moveTo(p, 0); g.lineTo(p, H); } else { g.moveTo(0, p); g.lineTo(W, p); }
       g.stroke();
@@ -897,7 +914,7 @@ function renderPosterBed(L) {
     if (sh.col > 0) rect([x0, y0, x0 + ov, y1], 'sheet-overlap', g);
     if (sh.row > 0) rect([x0, y0, x1, y0 + ov], 'sheet-overlap', g);
     const k = Math.min(x1 - x0, y1 - y0) / 6;
-    const t = svgEl('text', { class: 'sheet-n', x: x0 + k * 0.35, y: -(y1 - k * 1.1), transform: 'scale(1,-1)', 'font-size': k }, g);
+    const t = svgEl('text', { class: 'sheet-n', x: 0, y: 0, transform: uprightAt(x0 + k * 0.35, y1 - k * 1.1), 'font-size': k }, g);
     t.textContent = sh.n;
     svgEl('title', {}, g).textContent = `Sheet ${sh.n} of ${P.sheets.length}: ${num(x1 - x0, 0)} × ${num(y1 - y0, 0)} mm`;
   }
@@ -3245,7 +3262,7 @@ window.addEventListener('keydown', async (e) => {
   if (e.code === 'BracketRight') return reorder(o.id, e.shiftKey ? 'front' : 'forward');
   if (e.code === 'BracketLeft') return reorder(o.id, e.shiftKey ? 'back' : 'backward');
   const d = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
-  const moves = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, d], ArrowDown: [0, -d] };
+  const moves = { ArrowLeft: screenDir(-d, 0), ArrowRight: screenDir(d, 0), ArrowUp: screenDir(0, d), ArrowDown: screenDir(0, -d) };
   if ((key === 'c' || key === 'r' || moves[e.key]) && movers(o.id).some(isLocked)) { e.preventDefault(); return lockedSay(movers(o.id).find(isLocked)); }
   if (key === 'c') return centre(o);
   if (moves[e.key]) {

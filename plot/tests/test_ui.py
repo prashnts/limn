@@ -591,8 +591,7 @@ def test_mask_a_region_with_the_mask_tool(page, base, drawing):
 def test_how_every_tool_draws(page, base, drawing):
     drawing()
     page.goto(base + '/')
-    go(page, 'pens')
-    page.click('[data-dialog="dlg-draw"]')
+    go(page, 'settings')
     page.wait_for_selector('#drawset [data-dk="bleed"]')
     page.fill('#drawset [data-dk="bleed"]', '0.3')
     with page.expect_response(lambda r: '/api/job' in r.url):
@@ -689,10 +688,11 @@ def test_where_fluidd_is_for_the_cameras(page, served, monkeypatch):
     monkeypatch.setattr(srv.requests, 'get', lambda u, **kw: R() if 'webcams/list' in u else real(u, **kw))
     try:
         page.goto(url + '/')
-        dock_tab(page, 'right', 'printer')
+        go(page, 'settings')
         page.wait_for_selector('#printer-url-in')
         page.fill('#printer-url-in', 'https://limn.example')
         page.click('#printer-url [data-act="save-url"]')
+        go(page, 'machine')
         page.wait_for_function('() => document.querySelector("#fluidd-link").href.startsWith("https://limn.example")')
         page.click('#cams-button')
         page.wait_for_selector('#cams [data-cam="top"]')
@@ -959,8 +959,75 @@ def test_a_phone_gets_one_column_and_can_still_zoom(page, base, drawing):
     page.wait_for_function('getComputedStyle(document.querySelector("#side")).position === "fixed"')
 
 
+def test_a_long_list_stays_open_and_finds(page, base, drawing):
+    drawing()
+    page.goto(base + '/')
+    go(page, 'draw')
+    page.wait_for_selector('.pen')
+    added = page.evaluate("""() => { const s = document.createElement('select'); s.id = 'long';
+        for (let i = 0; i < 12; i++) s.add(new Option('pen ' + i, 'v' + i)); document.querySelector('#objects').before(s);
+        s.addEventListener('change', () => { s.dataset.got = s.value; }); return s.options.length; }""")
+    assert added == 12
+    page.click('#long')
+    page.wait_for_timeout(150)
+    assert page.is_visible('#combo-pop li')                                # still open after the button came up
+    page.keyboard.type('11')
+    page.keyboard.press('Enter')
+    assert page.get_attribute('#long', 'data-got') == 'v11'
+    page.evaluate("document.querySelector('#long').remove()")
+
+
+def test_one_press_on_a_desktop_unless_asked(page, base):
+    page.goto(base + '/')
+    go(page, 'settings')
+    page.uncheck('#set-two')
+    assert page.evaluate("twice('x', null, 'x')") is True
+    assert page.evaluate("twice('run-forget', null, 'x')") is False        # what nothing brings back: always two
+    page.evaluate('[...armed.keys()].forEach(disarm)')
+    page.check('#set-two')
+    assert page.evaluate("twice('x', null, 'x')") is False
+    page.evaluate('[...armed.keys()].forEach(disarm)')
+    go(page, 'draw')
+
+
+def test_the_view_turns_clockwise(page, base, drawing):
+    drawing()
+    page.goto(base + '/')
+    go(page, 'settings')
+    page.check('#set-rotate')
+    go(page, 'draw')
+    got = page.evaluate("""() => { const m = world.getScreenCTM();
+        const scr = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+        const o = scr(0, 0), x = scr(10, 0), y = scr(0, 10);
+        return { xDown: x[1] - o[1], xSide: x[0] - o[0], yRight: y[0] - o[0], yUp: y[1] - o[1], px: mmPerPx() }; }""")
+    assert got['xDown'] > 0 and got['yRight'] > 0 and abs(got['xSide']) < 1e-6 and abs(got['yUp']) < 1e-6
+    assert got['px'] > 0
+    b = page.locator('g.obj').first.bounding_box()                         # fitted: the drawing is on the canvas
+    box = page.locator('#canvas').bounding_box()
+    assert box['x'] < b['x'] < box['x'] + box['width'] and box['y'] < b['y'] < box['y'] + box['height']
+    go(page, 'settings')
+    page.uncheck('#set-rotate')
+    go(page, 'draw')
+
+
+def test_the_settings_page_has_the_plotters_settings(page, base):
+    page.goto(base + '/')
+    go(page, 'settings')
+    assert page.is_visible('#machine') and page.is_visible('#drawset') and page.is_visible('#printer-url')
+    page.wait_for_selector('#ls-spacing')
+    with page.expect_response(lambda r: '/api/settings' in r.url and r.request.method == 'PUT'):
+        page.fill('#ls-spacing', '7')
+        page.keyboard.press('Tab')
+    assert requests.get(base + '/api/settings').json()['live'] == {'spacing': 7.0}
+    requests.put(base + '/api/settings', json={'live': {'spacing': None}})
+    go(page, 'draw')
+
+
 @pytest.fixture(autouse=True)
 def quick_failures(request):
     '''A control that isn't there fails in seconds, not half a minute.'''
     if 'page' in request.fixturenames:
-        request.getfixturevalue('page').set_default_timeout(4000)
+        page = request.getfixturevalue('page')
+        page.set_default_timeout(4000)
+        page.add_init_script("""if (!localStorage.getItem('limn-plot:ui'))
+            localStorage.setItem('limn-plot:ui', JSON.stringify({rotate: false, font: 'system', twoPress: true, bedArt: true}))""")

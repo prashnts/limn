@@ -61,7 +61,7 @@ function drawHead() {
   svgEl('line', { class: 'head-cross', x1: tx - r, x2: tx + r, y1: ty, y2: ty }, L);
   svgEl('line', { class: 'head-cross', x1: tx, x2: tx, y1: ty - r, y2: ty + r }, L);
   svgEl('circle', { class: 'head-cross', cx: tx, cy: ty, r: 3.5 * s }, L);
-  const label = svgEl('text', { class: 'head-label', x: tx + 11 * s, y: -(ty + 11 * s), transform: 'scale(1,-1)', 'font-size': 11 * s }, L);
+  const label = svgEl('text', { class: 'head-label', x: 11 * s, y: -11 * s, transform: uprightAt(tx, ty), 'font-size': 11 * s }, L);
   label.textContent = `X ${num(tx, 2)} Y ${num(ty, 2)} Z ${num(z, 2)}`;
 }
 

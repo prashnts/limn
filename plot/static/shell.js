@@ -5,8 +5,10 @@
 
 let curPage = store.get('page', 'draw');
 let viewBefore = null;
+let fitPending = false;         // asked to fit with no canvas on the page: done when it is back
 const pageIs = (p) => curPage === p;
-const PAGE_KEYS = { d: 'draw', p: 'pens', l: 'plot', m: 'machine', s: 'scan' };
+const PAGE_KEYS = { d: 'draw', p: 'pens', l: 'plot', m: 'machine', s: 'scan', ',': 'settings' };
+const noCanvas = () => curPage === 'machine' || curPage === 'settings';
 
 function showPage(p) {
   if (p === 'plot' && curPage !== 'plot') { viewBefore = view; setView('paths'); }
@@ -23,21 +25,30 @@ function showPage(p) {
   $$('[data-pages]').forEach((el) => { el.hidden = !el.dataset.pages.split(' ').includes(p); });
   placeConsole();
   insets();
+  if (fitPending && !noCanvas()) { fitPending = false; fit(); }
   renderShell();
   if (p === 'machine') onMachinePage();
+  if (p === 'settings') renderSettings();
 }
 $('#ribbon').addEventListener('click', (e) => {
   const b = e.target.closest('[data-page]');
   if (b) showPage(b.dataset.page);
 });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-goto]');
+  if (b && !b.closest('#run-card')) showPage(b.dataset.goto);
+});
 
 // What the fixed bars take: the canvas's tools and its fit keep clear of them
 let insetsWere = '';
+function fitNow() {
+  if (noCanvas()) fitPending = true; else fit();
+}
 function insets() {
   const narrow = matchMedia('(max-width: 760px)').matches;
   const bars = ['#penstrip', '#rb'].map((s) => $(s)).find((el) => el.getClientRects().length);
   const side = $('#side');
-  const sideOn = !narrow && curPage !== 'machine';
+  const sideOn = !narrow && !noCanvas();
   const top = narrow ? 0 : Math.round(bars.getBoundingClientRect().bottom);
   const r = sideOn ? Math.round(side.getBoundingClientRect().width) : 0;
   const st = narrow ? 0 : Math.round($('#statusbar').getBoundingClientRect().height);
@@ -103,9 +114,11 @@ function comboPick(v) {
 }
 const comboable = (s) => s.matches && s.matches('select') && !s.multiple && s.options.length > 8
   && document.documentElement.dataset.device === 'desktop';
+// Opened on the click, not the press: a popover opened on the press closes when the button comes up
 document.addEventListener('mousedown', (e) => {
-  if (comboable(e.target)) { e.preventDefault(); e.target.focus(); comboOpen(e.target); }
+  if (comboable(e.target)) { e.preventDefault(); e.target.focus(); }
 }, true);
+document.addEventListener('click', (e) => { if (comboable(e.target)) comboOpen(e.target); }, true);
 document.addEventListener('keydown', (e) => {
   if (comboable(e.target) && (e.key === 'Enter' || e.key === ' ' || e.key.length === 1) && !e.ctrlKey && !e.metaKey) {
     e.preventDefault(); comboOpen(e.target);
@@ -193,7 +206,7 @@ function palItems() {
       if (label) out.push({ label, sub: pg, run: () => { showPage(pg); b.click(); } });
     }
   }
-  for (const [id, label] of [['dlg-tools', 'Tool setup'], ['dlg-pens', 'Pen library'], ['dlg-machine', 'Machine settings']]) {
+  for (const [id, label] of [['dlg-tools', 'Tool setup'], ['dlg-pens', 'Pen library']]) {
     out.push({ label, sub: 'settings', run: () => $(`#${id}`).showModal() });
   }
   for (const m of (macros && macros.macros) || []) {
@@ -233,9 +246,9 @@ addEventListener('keydown', (e) => {
   if (e.key === '/' && !mod) { stop(); return openPalette(); }
   if (Date.now() - chordAt < 1000 && PAGE_KEYS[e.key]) { chordAt = 0; stop(); return showPage(PAGE_KEYS[e.key]); }
   if (e.key === 'g' && !mod && !e.altKey) { chordAt = Date.now(); return stop(); }
-  if (curPage === 'machine') {
+  if (noCanvas()) {
     if (e.key === '?') return;
-    if (machineKey(e)) return stop();
+    if (curPage === 'machine' && machineKey(e)) return stop();
     if (!mod) e.stopImmediatePropagation();
   }
 }, true);
@@ -251,19 +264,72 @@ function renderShell() {
 }
 function onPrinter() {
   if (printer && printer.ok && !conCommands.length) conLoad();
-  renderRack();
-  renderPenStrip();
-  renderRun();
-  renderMachineLive();
-  renderHint();
+  quietly(() => {             // what didn't change stays: a click on it isn't lost
+    renderRack();
+    renderPenStrip();
+    renderRun();
+    renderMachineLive();
+    renderHint();
+  });
 }
+
+// --- the Settings page: this browser's (UI), and the server's for live plots ---------
+function setUi(k, v) {
+  UI[k] = v;
+  store.set('ui', UI);
+  applyUi();
+}
+function applyUi(first) {
+  const was = world.getAttribute('transform');
+  document.documentElement.dataset.font = UI.font;
+  world.setAttribute('transform', WORLD());
+  $('#show-art').checked = UI.bedArt;
+  if (S && !first) {
+    bedSig = null;
+    renderBed();
+    if (was !== WORLD()) { render(); fitNow(); renderJog(); if (typeof drawHead === 'function') drawHead(); }
+    drawRulers();
+    renderSettings();
+  }
+}
+const LIVE_SET = [['spacing', 'Touch every', 'mm'], ['press', 'Press past the touch', 'mm'], ['hop', 'Pen-up hop', 'mm'],
+                  ['approach', 'Approach', 'mm'], ['clamp', 'Never deeper than touches by', 'mm'], ['reject', 'Touch again when off by', 'mm'],
+                  ['safe_z', 'Safe Z', 'mm'], ['xy_max', 'Largest XY offset', 'mm'], ['feed', 'Draw speed', 'mm/min'],
+                  ['feed_travel', 'Travel speed', 'mm/min'], ['feed_z', 'Z speed', 'mm/min']];
+let liveSet = null;
+async function renderSettings() {
+  $$('#set-font button').forEach((b) => b.classList.toggle('on', b.dataset.v === UI.font));
+  $('#set-two').checked = twoPresses();
+  $('#set-two-note').textContent = UI.twoPress === null ? `Automatic: ${touchScreen() ? 'on, this is a touch screen' : 'off, this is not a touch screen'}` : 'Set by you';
+  $('#set-rotate').checked = rotated();
+  $('#paper-hex').textContent = $('#paper-color').value;
+  if (!liveSet) { try { liveSet = await api('GET', '/api/settings'); } catch { return; } }
+  fill($('#live-set'), LIVE_SET.map(([k, label, unit]) => `<label for="ls-${k}">${label}</label>
+    <div class="row nowrap"><input id="ls-${k}" data-ls="${k}" type="number" min="0" step="any" value="${liveSet.live[k] ?? ''}" placeholder="${liveSet.live_defaults[k]}">
+    <span class="note">${unit}</span></div>`).join(''));
+}
+$('#set-font').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setUi('font', b.dataset.v); });
+$('#set-two').addEventListener('change', (e) => setUi('twoPress', e.target.checked));
+$('#set-rotate').addEventListener('change', (e) => setUi('rotate', e.target.checked));
+$('#show-art').addEventListener('change', (e) => setUi('bedArt', e.target.checked));
+$('#paper-color').addEventListener('input', (e) => { $('#paper-hex').textContent = e.target.value; });
+$('#live-set').addEventListener('change', async (e) => {
+  const k = e.target.dataset.ls;
+  if (!k) return;
+  const r = await api('PUT', '/api/settings', { live: { [k]: e.target.value === '' ? null : +e.target.value } });
+  liveSet = { ...liveSet, live: r.live };
+  touchesFor = null;
+  toast('Saved: the next run uses it');
+});
+applyUi(true);
 // What to do next, in a line
 function renderHint() {
   if (!S) return;
   const plan = Object.keys(S.job.pens || {}).length;
   const stats = preview && preview.stats;
   let h = '';
-  if (curPage === 'machine') h = 'Arrows jog · PgUp/PgDn Z · [ ] step · ` console · two presses for anything that moves a lot';
+  if (curPage === 'settings') h = 'This screen\'s settings stay in this browser; live plot settings are the plotter\'s.';
+  else if (curPage === 'machine') h = `Arrows jog · PgUp/PgDn Z · [ ] step · \` console${twoPresses() ? ' · two presses for anything that moves a lot' : ''}`;
   else if (!S.job.objects.length) h = 'Start: Add drawing, or drop an SVG anywhere.';
   else if (!plan) h = 'Next: Pens page: Use loaded, or Plan from drawing.';
   else if (curPage === 'draw') h = '1-9 paint with a pen · V select · A shapes · ? all keys';
@@ -279,5 +345,5 @@ function shellReady() {
   if (!$(`#ribbon [data-page="${curPage}"]`)) curPage = 'draw';
   showPage(curPage);
   insets();
-  fit();
+  fitNow();
 }

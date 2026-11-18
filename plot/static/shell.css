@@ -1,5 +1,7 @@
 /* The shell: top bar, ribbon, pen strip, side column, status bar, pages. Over app.css.
    Width decides the layout; html[data-device], html[data-touch] what only fingers and phones need. */
+@font-face { font-family: "IBM 3270"; src: url(fonts/3270-Regular.ttf); font-display: swap; }
+@font-face { font-family: "IBM 3270 Semi"; src: url(fonts/3270SemiCondensed-Regular.ttf); font-display: swap; }
 :root { --rule: var(--line); --status: 26px; --side: 320px; --ok: #2e8b57; --ruler: 20px; }
 button, a.button, label.button, input, select, summary { touch-action: manipulation; }
 input[type=number] { cursor: text; }
@@ -150,6 +152,7 @@ dialog::backdrop { background: rgb(0 0 0 / .3); }
   html, body { height: auto; }
   body .topbar { order: 0; } .rb { order: 1; } .penstrip { order: 2; } #stage { order: 3; }
   .side, .machine { order: 4; } .statusbar { order: 5; } #floats { order: 6; }
+  .machine.settings { display: block; columns: auto; }
   body .topbar { position: sticky; flex-wrap: wrap; height: auto; min-height: 40px; padding: 4px 8px; gap: 4px 6px; }
   .topbar .brand, #slice-status { display: none; }
   .topbar .ribbon { order: 5; width: 100%; overflow-x: auto; } .topbar .ribbon button { padding: 7px 10px; }
@@ -166,3 +169,31 @@ dialog::backdrop { background: rgb(0 0 0 / .3); }
   .win[data-win=viewer] { position: fixed !important; inset: 0; width: auto !important; height: auto !important; }
   .win[data-win=console] { position: fixed !important; inset: auto 0 0 0; width: auto !important; height: 60dvh !important; }
 }
+
+/* IBM 3270 (Settings): on what is short and read at a glance; running text keeps the system font */
+html[data-font="3270"] { --mono: "IBM 3270", ui-monospace, monospace; --btn: "IBM 3270 Semi", "IBM 3270", ui-monospace, monospace; }
+html[data-font="3270"] :is(button, .button, .pill, .rlabel, .route, kbd, .brand, .side h2, .machine h2, .statusbar) { font-family: var(--btn); font-size: 14px; }
+html[data-font="3270"] .rlabel { font-size: 12px; }
+html[data-font="3270"] :is(.side h2, .machine h2) { font-size: 13px; letter-spacing: .03em; }
+html[data-font="3270"] .statusbar { font-size: 13px; }
+html[data-font="3270"] .con-log { font-size: 14px; line-height: 1.25; }
+html[data-font="3270"] .con-form input, html[data-font="3270"] .info dl { font-size: 14px; }
+html[data-font="3270"] .big-num { font-size: 28px; }
+[data-device=phone][data-font="3270"] .con-log { font-size: 15px; }
+[data-device=phone][data-font="3270"] .con-form input { font-size: 16px; }
+/* the settings page */
+body[data-page=settings] .side, body[data-page=settings] #stage { display: none; }
+.machine.settings { display: block; columns: 3 340px; column-gap: 10px; }
+.settings section { break-inside: avoid; margin-bottom: 10px; }
+.setrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 32px; }
+.setrow small { display: block; color: var(--muted); font-size: 11px; }
+.setrow > input[type=checkbox] { flex: none; }
+.colorchip { display: inline-flex; padding: 2px; border: 1px solid var(--rule); border-radius: 5px; }
+.colorchip input[type=color] { width: 54px !important; height: 20px !important; padding: 0; border: 0; border-radius: 3px; background: none; cursor: pointer; }
+.settings .form { grid-template-columns: minmax(120px, 1fr) minmax(0, 1fr); }
+.settings input[type=number] { width: 100%; min-width: 0; }
+/* the touches a run will make */
+.touch-dot { fill: none; stroke-width: 4px; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .75; }
+.touch-way { stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: .55; }
+.touch-strip { fill: none; stroke: var(--warn); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+body:not([data-page=plot]) #touch-layer { display: none; }

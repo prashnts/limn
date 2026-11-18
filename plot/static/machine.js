@@ -5,7 +5,7 @@
 const gc = (script) => api('POST', '/api/printer/gcode', { script });
 // Two presses, then the G-code
 async function gc2(btn, key, what, script) {
-  if (twice(key, btn, what)) { await gc(script); toast(`${script.split('\n')[0]} sent`); }
+  if (twice(key, btn, what)) { await gc(script); toast(`${script.split('\n').pop()} sent`); }
 }
 
 // --- console -------------------------------------------------------------------
@@ -143,17 +143,17 @@ $('#con-close').addEventListener('click', toggleConsole);
 // --- jog -------------------------------------------------------------------------
 const STEPS = [0.1, 1, 5, 10, 50];
 let jogStep = store.get('jogStep', 1);
-function jog(axis, sign) {
-  const f = axis === 'Z' ? 300 : 6000;
-  return gc(`G91\nG1 ${axis}${sign * jogStep} F${f}\nG90`);
-}
+const jog = (axis, sign) => api('POST', '/api/printer/jog', { axis, d: sign * jogStep });
 function setJogStep(s) { jogStep = s; store.set('jogStep', s); renderJog(); }
 function renderJog() {
   const b = (ax, s, l) => `<button data-jog="${ax}" data-s="${s}" aria-label="${ax} ${s > 0 ? 'plus' : 'minus'}">${l}</button>`;
+  // as the canvas is turned: what is up on the pad is up on the canvas
+  const [up, down, left, right] = rotated() ? [b('X', -1, 'X−'), b('X', 1, 'X+'), b('Y', -1, 'Y−'), b('Y', 1, 'Y+')]
+    : [b('Y', 1, 'Y+'), b('Y', -1, 'Y−'), b('X', -1, 'X−'), b('X', 1, 'X+')];
   fill($('#jog'), `<div class="jogpad">
-      <span></span>${b('Y', 1, 'Y+')}<span></span><span class="gap"></span>${b('Z', 1, 'Z+')}
-      ${b('X', -1, 'X−')}<span class="here" id="jog-here"></span>${b('X', 1, 'X+')}<span class="gap"></span><span></span>
-      <span></span>${b('Y', -1, 'Y−')}<span></span><span class="gap"></span>${b('Z', -1, 'Z−')}</div>
+      <span></span>${up}<span></span><span class="gap"></span>${b('Z', 1, 'Z+')}
+      ${left}<span class="here" id="jog-here"></span>${right}<span class="gap"></span><span></span>
+      <span></span>${down}<span></span><span class="gap"></span>${b('Z', -1, 'Z−')}</div>
     <div class="seg" role="group" aria-label="Step">${STEPS.map((s) => `<button data-step="${s}" class="${s === jogStep ? 'on' : ''}">${s}</button>`).join('')}</div>
     <div class="buttons"><button data-m="home" title="Home all axes. Press twice">Home</button>
       <button data-m="off" title="Motors off: the position is lost. Press twice">Motors off</button></div>`);
@@ -168,7 +168,9 @@ $('#jog').addEventListener('click', (e) => {
 });
 function machineKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
-  const move = { ArrowLeft: ['X', -1], ArrowRight: ['X', 1], ArrowUp: ['Y', 1], ArrowDown: ['Y', -1], PageUp: ['Z', 1], PageDown: ['Z', -1] }[e.key];
+  const turn = rotated();
+  const move = { ArrowLeft: turn ? ['Y', -1] : ['X', -1], ArrowRight: turn ? ['Y', 1] : ['X', 1], ArrowUp: turn ? ['X', -1] : ['Y', 1],
+                 ArrowDown: turn ? ['X', 1] : ['Y', -1], PageUp: ['Z', 1], PageDown: ['Z', -1] }[e.key];
   if (move) { if (!e.repeat) jog(...move); return true; }
   const at = STEPS.indexOf(jogStep);
   if (e.key === '[' && at > 0) { setJogStep(STEPS[at - 1]); return true; }
@@ -181,7 +183,9 @@ function renderDock() {
   const p = printer || {}, r = theRun(), going = r && r.status === 'running';
   fill($('#dockpad'), `<div class="headline">Head: <b>${p.carried ? esc(holderT(p.carried)) + ' · ' + esc((S.tools[holderT(p.carried)] || {}).name || p.carried) : p.manual ? 'tool by hand' : 'empty'}</b></div>
     <div class="buttons"><button data-d="lock">Lock key</button><button data-d="unlock">Unlock key</button>
-      <button data-d="undock" ${p.carried ? '' : 'disabled'}>Undock</button><button data-d="rfid">Read tag</button></div>
+      <button data-d="undock" ${p.carried ? '' : 'disabled'}>Undock</button>
+      <button data-d="rfid" ${p.carried ? '' : 'disabled'} title="${p.carried ? 'Take the carried tool to the reader and read its tag' : 'Dock a tool first: this reads the tool on the head'}">Read tag</button></div>
+    ${p.tag ? `<div class="note">Last tag: ${p.tag.ok === false ? `<span class="c-bad">${esc(p.tag.error || 'failed')}</span>` : esc(p.tag.name || p.tag.pen || 'read')}</div>` : ''}
     <div class="holders-d">${S.holders.map((h) => {
       const here = isIn(h.holder);
       return `<div class="hd ${here ? 'in' : here === false ? 'empty' : ''}"><b>${esc(h.t)}</b><span class="note">${h.holder}${here === false ? ' · empty' : ''}</span>
@@ -197,13 +201,13 @@ $('#dockpad').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const r = theRun(), going = r && r.status === 'running';
-  if (b.dataset.dock) return gc2(b, `dock-${b.dataset.dock}`, `Dock ${holderT(+b.dataset.dock)}`, `DOCK T=${b.dataset.dock}`);
+  if (b.dataset.dock) return gc2(b, `dock-${b.dataset.dock}`, `Dock ${holderT(+b.dataset.dock)}`, `G90\nDOCK T=${b.dataset.dock}`);
   if (b.dataset.fix) return conPrefill(`_DOCK_TOOL T=${b.dataset.fix} ACT=`);
   switch (b.dataset.d) {
     case 'lock': return gc2(b, 'k-lock', 'Lock the key', 'K_LOCK');
     case 'unlock': return gc2(b, 'k-unlock', 'Unlock the key: a tool on the head can drop', 'K_UNLOCK');
-    case 'undock': return gc2(b, 'undock', 'Put the tool away', 'UNDOCK');
-    case 'rfid': return gc('RFID_READ');
+    case 'undock': return gc2(b, 'undock', 'Put the tool away', 'G90\nUNDOCK');
+    case 'rfid': await gc('G90\nRFID_READ'); return toast('Going to the tag reader');
     case 'tag': return conPrefill('WRITE_TOOL_TAG ');
     case 'restart': if (twice('fw2', b, 'Restart the firmware')) { await api('POST', '/api/printer/restart'); toast('Restarting Klipper'); } return;
     case 'pause':
@@ -233,7 +237,7 @@ const INFO = [
   { id: 'pos', title: 'Position', render(p) {
     const a = p.position || [];
     return `<dl>${['X', 'Y', 'Z'].map((n, i) => `<dt>${n}</dt><dd>${a[i] == null ? '—' : a[i].toFixed(3)}</dd>`).join('')}
-      <dt>homed</dt><dd>${esc(p.homed || 'no')}</dd><dt>state</dt><dd>${esc(p.state || p.klippy || '?')}</dd></dl>`;
+      <dt>homed</dt><dd>${esc(p.homed || 'no')}</dd><dt>moves</dt><dd>${p.absolute === false ? '<button data-i="g90" class="c-bad" title="Klipper is in relative mode: macros go wrong. Back to absolute">relative: fix</button>' : 'absolute'}</dd><dt>state</dt><dd>${esc(p.state || p.klippy || '?')}</dd></dl>`;
   } },
   { id: 'holders', title: 'Holders', render() {
     return `<dl>${S.holders.map((h) => `<dt>${esc(h.t)}</dt><dd>${isIn(h.holder) === null ? '?' : yes(isIn(h.holder), 'in', 'empty')}</dd>`).join('')}</dl>`;
@@ -248,6 +252,7 @@ $('#info').addEventListener('click', async (e) => {
   if (!b) return;
   if (b.dataset.i === 'tare') return gc2(b, 'tare', 'Tare the load cell', 'LIT_TARE');
   if (b.dataset.i === 'litstatus') return gc('LIT_STATUS');
+  if (b.dataset.i === 'g90') return gc('G90');
   if (b.dataset.i === 'ends') { endstops = await api('GET', '/api/printer/endstops'); renderMachineLive(); }
 });
 function renderMachineLive() {
@@ -258,7 +263,7 @@ function renderMachineLive() {
   fill($('#info'), INFO.map((c) => `<article><header><b>${c.title}</b><span class="grow"></span>${c.tools || ''}</header>${p.ok || c.id === 'ends' ? c.render(p) : '<span class="note">No printer</span>'}</article>`).join(''));
   renderDock();
   const here = $('#jog-here');
-  if (here) here.textContent = p.homed ? (p.homed === 'xyz' || p.homed.includes('x') ? '' : '') : 'not homed';
+  if (here) here.textContent = p.homed ? '' : 'not homed';
 }
 function onMachinePage() { renderJog(); renderMachineLive(); conPoll(); }
 $('#macro-find').addEventListener('input', (e) => {

@@ -27,7 +27,8 @@ function renderLive() {
   const pauses = (S.job.program || []).filter((p) => p.kind === 'pause').length;
   const strip = printer && printer.strip;
   $('#preflight').textContent = st && st.draw_mm ? [`~${Math.round(st.time_s / 60)} min`, swaps && `${swaps} swap${swaps > 1 ? 's' : ''}`,
-    pauses && `${pauses} pause${pauses > 1 ? 's' : ''}`, strip ? 'strip ok' : 'no strip'].filter(Boolean).join(' · ') : '';
+    pauses && `${pauses} pause${pauses > 1 ? 's' : ''}`, touchData && `~${touchData.touches} touches`, strip ? 'strip ok' : 'no strip'].filter(Boolean).join(' · ') : '';
+  loadTouches();
   const xy = $('#live-xy');
   xy.disabled = !strip;
   if (!strip) xy.checked = false;
@@ -49,6 +50,35 @@ $('#run-pause').addEventListener('click', () => runAct('pause').then(() => toast
 $('#run-stop').addEventListener('click', (e) => {
   if (twice('run-stop', e.currentTarget, 'Stop after this stroke')) runAct('stop');
 });
+
+// Before it goes: where the pens will touch, and the way to the strip
+let touchData = null, touchesFor = null;
+$('#show-touches').checked = UI.touches;
+$('#show-touches').addEventListener('change', (e) => { setUi('touches', e.target.checked); drawTouches(); });
+$('#live-xy').addEventListener('change', () => drawTouches());
+async function loadTouches() {
+  if (curPage !== 'plot' || !preview || !preview.stats || touchesFor === preview) return;
+  touchesFor = preview;
+  try { touchData = await (await fetch('/api/live/preview')).json(); } catch { touchData = null; }
+  drawTouches();
+  renderLive();
+}
+function drawTouches() {
+  const g = $('#touch-layer');
+  g.textContent = '';
+  if (!touchData || !UI.touches) return;
+  const xy = $('#live-xy').checked && touchData.strip;
+  let out = '';
+  for (const st of touchData.steps) {
+    out += `<path class="touch-dot" style="stroke:${esc(st.color || '#888')}" d="${st.pts.map((p) => `M${p[0]} ${p[1]}h.001`).join('')}"/>`;
+    if (xy) {
+      const a = touchData.strip.squares[0];
+      out += `<line class="touch-way" style="stroke:${esc(st.color || '#888')}" x1="${a[0]}" y1="${a[1]}" x2="${st.start[0]}" y2="${st.start[1]}"/>`;
+    }
+  }
+  if (xy) for (const [x, y, side] of touchData.strip.squares) out += `<rect class="touch-strip" x="${x - side / 2}" y="${y - side / 2}" width="${side}" height="${side}"/>`;
+  g.innerHTML = out;
+}
 
 // The program: the pens in order, passes and pauses. Empty in the job: each pen once
 function programNow() {

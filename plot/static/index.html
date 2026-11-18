@@ -12,6 +12,9 @@
   const phone = /iPhone|Android.+Mobile/.test(navigator.userAgent) || (touch && short < 600);
   d.touch = touch || phone ? '1' : '0';
   d.device = phone ? 'phone' : touch ? 'tablet' : 'desktop';
+  let ui = {};
+  try { ui = JSON.parse(localStorage.getItem('limn-plot:ui')) || {}; } catch { /* private mode */ }
+  d.font = ui.font || '3270';
 })();
 </script>
 <link rel="stylesheet" href="/static/app.css">
@@ -39,11 +42,12 @@
   <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
     <defs><pattern id="mask-hatch" patternUnits="userSpaceOnUse" width="1.2" height="1.2" patternTransform="rotate(45)">
       <line x1="0" y1="0" x2="0" y2="1.2" class="hatch-line"/></pattern></defs>
-    <g id="world" transform="scale(1,-1)">
+    <g id="world">
       <g id="bed-layer"></g>
       <g id="scan-under"></g>
       <g id="design-layer"></g>
       <g id="paths-layer"></g>
+      <g id="touch-layer"></g>
       <g id="run-layer"></g>
       <g id="overlay-layer"></g>
       <g id="scan-layer"></g>
@@ -76,6 +80,7 @@
     <button role="tab" data-tab="plot" data-page="plot" title="Plot: the run, its order, pauses and passes (g l)">Plot</button>
     <button role="tab" data-tab="plot" data-page="machine" title="Machine: console, jog, dock, live info (g m)">Machine</button>
     <button role="tab" data-tab="scan" data-page="scan" title="Scan: photos of the bed with the camera tool (g s)">Scan</button>
+    <button role="tab" data-tab="plot" data-page="settings" title="Settings: the plotter, live plots, this screen (g ,)">Settings</button>
   </nav>
   <div class="grow"></div>
   <div id="slice-status" class="status">—</div>
@@ -147,7 +152,7 @@
     <div class="rgroup"><div class="rrow">
       <button data-dialog="dlg-pens" title="The pen library: pens, colours and how they draw">Library…</button>
       <button data-dialog="dlg-tools" title="Advanced: each tool's tag and tuning">Tool setup…</button>
-      <button data-dialog="dlg-draw" title="Advanced: how every pen draws (speed, fills, bleed)">Drawing…</button>
+      <button data-goto="settings" title="How every pen draws: on the Settings page">Drawing…</button>
     </div><span class="rlabel">Advanced</span></div>
   </div>
   <div class="rtab" data-pages="plot">
@@ -158,6 +163,7 @@
     <div class="rgroup"><div class="rrow">
       <label class="check" title="Keep the touches of the last run: the sheet has not moved"><input type="checkbox" id="live-same"> same sheet</label>
       <label class="check" title="Measure each pen on the touch strip after it is picked up"><input type="checkbox" id="live-xy"> XY on strip</label>
+      <label class="check" title="Show on the canvas where the pens will touch, and the way to the strip"><input type="checkbox" id="show-touches"> touches</label>
     </div><span class="rlabel">Options</span></div>
     <div class="rgroup"><div class="rrow">
       <button id="run-pause" title="Wait before the next stroke, pen up">Pause</button>
@@ -171,10 +177,15 @@
   <div class="rtab" data-pages="machine">
     <div class="rgroup"><div class="rrow">
       <button id="cams-button" title="Klipper's cameras, in a window you can move">Cameras</button>
-      <button data-dialog="dlg-machine" title="The plotter's settings for this job">Settings…</button>
       <button data-dialog="dlg-display" title="The LED matrix and the dock strip, as they shine now">LEDs…</button>
       <a id="fluidd-link" class="button" href="#" target="_blank" title="Open Fluidd in a new tab">Fluidd ↗</a>
     </div><span class="rlabel">Open</span></div>
+  </div>
+  <div class="rtab" data-pages="settings">
+    <div class="rgroup"><div class="rrow">
+      <button data-dialog="dlg-pens">Pen library…</button><button data-dialog="dlg-tools">Tool setup…</button>
+      <button data-dialog="dlg-fonts">Fonts…</button><button data-dialog="dlg-display">LEDs…</button>
+    </div><span class="rlabel">Also</span></div>
   </div>
   <div class="rtab" data-pages="scan">
     <div class="rgroup"><div class="rrow"><button id="scan-cams" title="Klipper's cameras, in a window you can move">Cameras</button></div><span class="rlabel">Open</span></div>
@@ -238,8 +249,25 @@
   <section class="m-tools"><h2>Head and dock</h2><div id="dockpad"></div></section>
   <section class="m-info"><h2>Live</h2><div id="info" class="info"></div></section>
   <section class="m-macros"><h2>Macros</h2><input id="macro-find" type="search" placeholder="Find a macro" aria-label="Find a macro"><div id="macros" class="macros"></div></section>
-  <section class="m-conn"><h2>Printer</h2><div id="printer" class="form"></div><div id="printer-url" class="form printer-url"></div></section>
+  <section class="m-conn"><h2>Printer</h2><div id="printer" class="form"></div></section>
   </div>
+</main>
+
+<main id="settings-page" class="machine settings" data-pages="settings">
+  <section><h2>This screen</h2>
+    <div class="setrow"><span>Font</span><div class="seg" id="set-font" role="group" aria-label="Font">
+      <button data-v="3270">IBM 3270</button><button data-v="system">System</button></div></div>
+    <label class="setrow"><span>Two presses for important buttons<small id="set-two-note"></small></span><input type="checkbox" id="set-two"></label>
+  </section>
+  <section><h2>Canvas</h2>
+    <label class="setrow"><span>Turn the view 90° clockwise<small>Canvas, head and rulers; arrows follow</small></span><input type="checkbox" id="set-rotate"></label>
+    <label class="setrow"><span>Bed art<small>The bed's artwork under the drawing</small></span><input type="checkbox" id="show-art"></label>
+    <label class="setrow"><span>Paper colour<small id="paper-hex" class="mono"></small></span><span class="colorchip"><input type="color" id="paper-color" value="#ffffff"></span></label>
+  </section>
+  <section><h2>Live plot</h2><div id="live-set" class="form"></div></section>
+  <section><h2>Printer and cameras</h2><div id="printer-url" class="form printer-url"></div></section>
+  <section><h2>Plotter, for this job</h2><div id="machine" class="form"></div></section>
+  <section><h2>How every pen draws</h2><div id="drawset" class="drawset"></div></section>
 </main>
 
 <footer id="statusbar" class="statusbar">
@@ -249,10 +277,8 @@
 
 <div id="pop-view" popover class="pop checks">  <label class="check plot-only" title="Show the travel moves (pen up) in the Paths view"><input type="checkbox" id="show-travel" checked> travel</label>
   <label class="check plot-only" title="Show the drawings' outlines, faint, under the paths in the Paths view"><input type="checkbox" id="show-drawing"> drawing</label>
-  <label class="check" title="Show the bed's artwork under the drawing, as a guide"><input type="checkbox" id="show-art" checked> bed art</label>
   <label class="check" title="Show where the head is, live: its outline from above, a crosshair at the tool's tip; on the Scan tab with the camera on, what it sees now"><input type="checkbox" id="show-head" checked> head</label>
   <label class="check plot-only" id="under-toggle" hidden title="Show the scans pinned with 'Under the plot' (Scan tab) under the drawings, where they were taken: place drawings on what is on the bed. Each can be hidden in the list on the left"><input type="checkbox" id="show-under" checked> scans</label>
-  <label class="check" title="The paper's colour on the canvas, whatever the theme"><input type="color" id="paper-color" value="#ffffff"> paper</label>
 </div>
 <div id="pop-gcode" popover class="pop"><h3>G-code</h3><p class="note">For Klipper to run by itself: no touches, no recovery.</p>
   <div class="buttons"><a id="download" class="button" href="/api/gcode">Download</a><button id="upload">Upload</button>
@@ -262,8 +288,6 @@
 
 <dialog id="dlg-pens" class="sheet"><h2>Pen library <button data-close>×</button></h2><div id="pens" class="pens"></div></dialog>
 <dialog id="dlg-tools" class="sheet"><h2>Tool setup <button data-close>×</button></h2><div id="tools" class="tools"></div></dialog>
-<dialog id="dlg-draw" class="sheet"><h2>How pens draw <button data-close>×</button></h2><div id="drawset" class="drawset"></div></dialog>
-<dialog id="dlg-machine" class="sheet"><h2>Machine settings <button data-close>×</button></h2><div id="machine" class="form"></div></dialog>
 <dialog id="dlg-display" class="sheet"><h2>LEDs <button data-close>×</button></h2><div id="leds"></div></dialog>
 <dialog id="dlg-fonts" class="sheet"><h2>Fonts <button data-close>×</button></h2>
   <label class="drop small"><input type="file" id="font-input" accept=".ttf,.otf,.svg" multiple hidden>Upload TTF / OTF, or SVG single-line fonts</label>
