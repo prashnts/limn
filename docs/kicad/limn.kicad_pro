@@ -651,6 +651,10 @@
     [
       "1341c4fc-f301-59b7-91a6-c88a2359a904",
       "Beam slide (XY)"
+    ],
+    [
+      "7a272f69-d2af-53f6-9df4-4326c348ddd4",
+      "Toolhead camera"
     ]
   ],
   "text_variables": {}

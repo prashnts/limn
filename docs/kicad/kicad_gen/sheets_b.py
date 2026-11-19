@@ -190,17 +190,17 @@ def toolhead_sheet(s, standalone=False):
     s.glabel('BLTOUCH_SENSE', 'U501', 'SENSE white', shape='output', stub=7.62)
     s.enclose(261.62, 220.98, 325.12, 256.54, 'Gone: the BLTouch (no BLTouch planned)', planned=True)
     EB = s.add_block(*boards.endoscope())
-    s.place(EB, 'U503', 'Xitech USB camera board (0bde:8076)', 373.38, 236.22)
-    s.glabel('USB_ENDO', 'U503', 'USB', stub=7.62)
+    s.place(EB, 'U503', 'Xitech USB camera board (0bde:8076)', 373.38, 236.22, dnp=True)
+    s.nc('U503', 'USB')
     ES = s.add_block(*boards.endo_sensor())
-    s.place(ES, 'U504', 'endoscope sensor', 444.5, 236.22)
+    s.place(ES, 'U504', 'endoscope sensor', 444.5, 236.22, dnp=True)
     for k, p in enumerate(('VDD', 'VCLK', 'VOUT')):
         s.connect('U503', p, 'U504', p, lane=k - 1)
     gnd(s, 'U503', 'GND', stub=2.54)
     gnd(s, 'U504', 'GND', stub=2.54)
     s.text('Our adapter: a GND between VOUT and VCLK, short runs away from the\nstepper wires, decoupling on VDD at the sensor, never hot-plugged.\n'
            'Light: two fibers on the connector\'s optical port (an LED, planned).', 345.44, 251.46)
-    s.enclose(340.36, 218.44, 477.52, 269.24, 'Endoscope camera')
+    s.enclose(340.36, 218.44, 477.52, 269.24, 'Going: the UVC endoscope (now sheet Toolhead camera, USB_ENDO)', planned=True)
 
     notes = [
         (15.24, 'THE FFC', 'Pin = the breakouts\' printed numbers, the same on both ends:\n'

@@ -3,8 +3,8 @@
 # board's: these sheets' parts are "not on board" there (sheets_b.own_board), so Update PCB never brings them in.
 # Never writes over an existing board (--force does); later changes: by hand, or a sync like tools/sync.py.
 #
-#   python3 tools/mkboard.py aux|beam|head [--force]
-import re, sys, subprocess, tempfile
+#   python3 tools/mkboard.py aux|beam|head|cam [--force]
+import json, re, sys, subprocess, tempfile
 from pathlib import Path
 import pcbnew
 
@@ -34,7 +34,44 @@ BOARDS = {   # sheet name, file, title, perfboard args
              dict(cols=17, rows=13, margin=1.27, holes=False)),       # 43.2 x 33.0 mm, to fit the bed
     'head': ('', 'toolhead_board.kicad_pcb', 'Limn toolhead PCB: the toolchanger',        # its own project's root
              dict(cols=25, rows=21, margin=1.27, holes=False)),       # 61 x 50.8 mm: a first outline, to fit the head
+    'cam': ('', 'camera_board.kicad_pcb', 'Limn toolhead camera: plotted carrier',         # its own project's root
+            dict(cols=17, rows=15, margin=1.27, holes=False)),        # 43 x 38 mm: a first outline (the user's to draw)
 }
+
+# Boards made on limn (marker resist, notebooks/pcb-20261117): what the 0.5 pen draws. Traces < 0.7 came out dashed
+# (0.5 only as a fan-out between fine pads), gaps 0.5 not yet proven by an etch. One copper side; B.Cu = wire links
+# (a "jumper" layer): straight hops between two vias (2.0 ring, 0.8 drill), never a second routed side
+PLOTTED = {
+    'rules': {'min_clearance': 0.5, 'min_track_width': 0.5, 'min_via_diameter': 1.7, 'min_via_annular_width': 0.3,
+              'min_through_hole_diameter': 0.6, 'min_hole_clearance': 0.5, 'min_hole_to_hole': 1.0,
+              'min_copper_edge_clearance': 1.0, 'min_connection': 0.5},
+    'track_widths': [0.0, 0.5, 0.8, 1.0, 1.2, 1.6],         # 0 = the netclass's; 0.5 fan-out only
+    'via_dimensions': [{'diameter': 0.0, 'drill': 0.0}, {'diameter': 2.0, 'drill': 0.8}, {'diameter': 1.7, 'drill': 0.6}],
+    'classes': [('Default', 0.8, 0.6), ('Power', 1.2, 0.6)],  # name, track, clearance; vias 2.0 / 0.8
+    'patterns': [('Power', '+*'), ('Power', 'GND')],
+    # pads keep their footprints' own gaps (the 3528 LED: 0.55) down to the pen's 0.5; tracks keep the netclass's 0.6
+    'dru': '(version 1)\n(rule "pad to pad: the footprints\' own gaps"\n  (condition "A.Type == \'Pad\' && B.Type == \'Pad\'")\n'
+           '  (constraint clearance (min 0.5mm)))\n',
+}
+
+
+def plotted_settings(pro, pcb):
+    '''A plotted board's rules into its project (KiCad fills in the rest on open) and B.Cu as the links layer.'''
+    proj = json.loads(pro.read_text()) if pro.exists() else {'meta': {'filename': pro.name, 'version': 3}}
+    ds = proj.setdefault('board', {}).setdefault('design_settings', {})
+    ds.setdefault('rules', {}).update(PLOTTED['rules'])
+    ds['track_widths'], ds['via_dimensions'] = PLOTTED['track_widths'], PLOTTED['via_dimensions']
+    ns = proj.setdefault('net_settings', {'meta': {'version': 4}})
+    ns['classes'] = [{'name': n, 'track_width': t, 'clearance': c, 'via_diameter': 2.0, 'via_drill': 0.8,
+                      'priority': 2147483647 if n == 'Default' else 0} for n, t, c in PLOTTED['classes']]
+    ns['netclass_patterns'] = [{'netclass': n, 'pattern': p} for n, p in PLOTTED['patterns']]
+    pro.write_text(json.dumps(proj, indent=2) + '\n')
+    pro.with_suffix('.kicad_dru').write_text(PLOTTED['dru'])
+    text = pcb.read_text()
+    links = re.sub(r'\((\d+) "B\.Cu" \w+( "[^"]*")?\)', r'(\1 "B.Cu" jumper "B.Links")', text, count=1)
+    if links == text:
+        sys.exit('B.Cu not found in the board\'s layers')
+    pcb.write_text(links)
 
 
 def netlist(project='limn'):
@@ -125,6 +162,8 @@ def main():
         x = px + bx + bw + P
         shelf = max(shelf, py + by + bh - y)
     board.Save(str(dst))
+    if key == 'cam':
+        plotted_settings(dst.with_suffix('.kicad_pro'), dst)
     off = [r for r, c in comps.items() if c['sheet'] == sheet and not c['fp'] and not r.startswith('#')]
     print(f'wrote {file}: {len(parts)} parts, {len(nets)} nets; no footprint (off the board): {" ".join(off) or "-"}')
 

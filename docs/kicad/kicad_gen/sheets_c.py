@@ -1,0 +1,162 @@
+# Limn KiCad generator - sheets: toolhead camera
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# References: toolhead camera 11xx.
+from . import boards
+from .core import g, num, Q
+from .sheets_a import gnd
+from .sheets_b import _pin_rail, own_board
+
+P, I, O, PO = 'passive', 'input', 'output', 'power_out'
+TIPS = ('1: down', '2: front (later)', '3: spare', '4: dev header')
+LEDS = 'NESW'
+
+
+def _field(s, ref, name, x, y, ang=0):
+    '''Move a placed part's Reference/Value text.'''
+    for it in s.items:
+        if it[0] == 'symbol' and any(isinstance(f, list) and f[:3] == ['property', Q('Reference'), Q(ref)] for f in it):
+            for f in it:
+                if isinstance(f, list) and f[:2] == ['property', Q(name)]:
+                    f[3] = ['at', num(g(x)), num(g(y)), str(ang)]
+
+
+def toolhead_camera_sheet(s, standalone=False):
+    '''Still cameras on the carriage (2026-11-19): bare OVM6946 tips on one MCU, equivalent-time capture on its
+    ADC, one tip at a time, stills over USB to the Pi. The MCU is a block of roles (abstract), its pin numbers the
+    RP2350A-Zero's pads. Refs 11xx. Its own board: camera_board.kicad_pcb (standalone: that project's root).'''
+    s.title_text('TOOLHEAD CAMERA: OVM6946 tips on one MCU, stills over USB', 15.24, 15.24)
+    s.text('One MCU under the carriage, 1-4 bare OVM6946 tips (~10 cm wires, never past the steppers), ~30 mm over the bed, fixed.\n'
+           'Equivalent-time capture on the MCU\'s ADC (the Pico driver, 2026-10-03), one tip at a time; every tip clocked + powered.\n'
+           'Stills over one thin flexible USB cable in the chain, straight to the Pi (USB_ENDO, sheet Host). The slicer asks for them.\n'
+           'Plan, numbers, decisions: lab Projects/endoscope/Toolhead camera.', 15.24, 22.86)
+    R, C = s.use('Device', 'R'), s.use('Device', 'C')
+
+    M = s.add_block(*boards.block(
+        'Camera_MCU', 'Camera MCU, abstract: pins by role, GPIOs set in firmware. Any RP2040/RP2350 board with USB, '
+        '1-4 ADC pins and PIO. Planned: Waveshare RP2350A-Zero (ADC GP26-29, USB-C on the board, castellated)',
+        left=[('USB', P, 24)], top=[('5V', PO, 23), None, ('3V3', PO, 21)], bottom=[('GND', P, 22)],
+        right=[('ADC0', I, 17), ('ADC1', I, 18), ('ADC2', I, 19), ('ADC3', I, 20), None, ('XVCLK', O, 9),
+               ('CAM_EN', O, 5), None, ('LED1', O, 1), ('LED2', O, 2), ('LED3', O, 3), ('LED4', O, 4)],
+        value='Camera MCU (abstract)'))
+    s.place(M, 'U1101', 'Camera MCU (abstract; RP2350A-Zero planned)', 76.2, 96.52)
+    s.glabel('USB_ENDO', 'U1101', 'USB', stub=7.62)
+    s.power('+5V', 'U1101', '5V', net='+5V_CAM')
+    s.power('+3V3', 'U1101', '3V3', net='+3V3_CAM')
+    gnd(s, 'U1101', 'GND')
+    if standalone:                         # its own project: nothing else drives GND
+        s.flag_at(s.P('U1101', 'GND'))
+    for i in range(4):
+        s.label(f'VOUT_{i + 1}', 'U1101', f'ADC{i}', stub=5.08)
+        s.label(f'LED_{LEDS[i]}', 'U1101', f'LED{i + 1}', stub=5.08)
+    s.label('XVCLK', 'U1101', 'XVCLK', stub=5.08)
+    s.label('CAM_EN', 'U1101', 'CAM_EN', stub=5.08)
+    s.text('5V = the USB\'s VBUS (the LEDs), 3V3 = the board\'s\nregulator. XVCLK: one PIO pin, 4 MHz, for all tips.\n'
+           'ADC0-3: one per tip, also driven (100R) to write\nthe registers. LED1-4: one group each, DC.\n\n'
+           'RP2350A-Zero (Waveshare pads, as the RP2040-Zero):\nADC0-3 = GP26-29 (17-20), XVCLK = GP8 (9; GP7 free\n'
+           'for the driver\'s 2-pin side-set), CAM_EN = GP4 (5),\nLED1-4 = GP0-3 (1-4), 5V 23, 3V3 21, GND 22.\n'
+           'XVCLK on the far side from GP26-29; GP14/15\n(beside GP26) stay unused. GP16 = its pixel.\n'
+           'Side pins only: the bottom row (GP9-13) has no\npads, so other Waveshare boards fit.', 45.72, 129.54)
+    s.enclose(35.56, 50.8, 124.46, 156.21, 'The MCU board')
+
+    # the tips' AVDD: ferrite + 10u off the MCU's 3V3, a high-side P-FET (CAM_EN low = on)
+    s.title_text('TIP POWER (AVDD)', 25.4, 160.02)
+    s.place(s.use('Device', 'FerriteBead'), 'FB1101', 'ferrite (salvaged)', 38.1, 190.5, rot=90)
+    v = (31.75, 190.5)
+    s.wire(s.P('FB1101', '1'), v)
+    s.power_at('+3V3', v, net='+3V3_CAM')
+    q = s.place(s.use('Transistor_FET', 'AO3401A'), 'Q1101', 'AO3401A', 71.12, 187.96, rot=270)
+    _field(s, q, 'Reference', 78.74, 184.15, 270)
+    _field(s, q, 'Value', 78.74, 186.69, 270)
+    a = (50.8, 190.5)
+    s.wire(s.P('FB1101', '2'), a)
+    s.wire(a, s.P(q, 'S'))
+    s.junction(a)
+    s.place(C, 'C1101', '10u', a[0], g(a[1] + 3.81))
+    gnd(s, 'C1101', '2')
+    s.place(R, 'R1101', '10k', a[0], g(a[1] - 3.81))
+    gate = s.P(q, 'G')
+    s.wire(s.P('R1101', '1'), gate)
+    s.wire(gate, (gate[0], g(gate[1] - 5.08)))
+    s.junction(gate)
+    s.label_at('CAM_EN', (gate[0], g(gate[1] - 5.08)), 90)
+    d = s.P(q, 'D')
+    rail, flag = (g(d[0] + 12.7), d[1]), (g(d[0] + 17.78), d[1])
+    s.wire(d, rail)
+    s.wire(rail, flag)
+    s.power_at('+3V3', rail, net='+3V3_TIP')
+    s.flag_at(flag)
+    s.text('Off the MCU\'s 3V3 through a ferrite + 10u (its digital\nnoise stays out of VOUT). R1101 keeps the tips off\n'
+           'until the firmware runs; CAM_EN high = off: a power\ncycle resets the sensors\' registers, no unplugging.', 25.4, 205.74)
+
+    # the tips: VOUT 100R to its ADC pin, XVCLK 47R from the shared clock, 100n + 1u at the tip
+    for i, name in enumerate(TIPS):
+        n, fitted = i + 1, i in (0, 3)
+        jx, jy = g(208.28 + 55.88 * i), 76.2
+        j = s.place(s.use('Connector_Generic', 'Conn_01x04'), f'J110{n}', 'dev camera' if n == 4 else f'tip {n}', jx, jy,
+                    dnp=not fitted, note='wire pads: AVDD, AGND, XVCLK, VOUT (check the tip\'s colours)')
+        _pin_rail(s, j, '1', '+3V3', '+3V3_TIP')
+        gnd(s, j, '2', stub=2.54)
+        rc, rv = f'R111{n}', f'R112{n}'
+        s.place(R, rc, '47R', g(jx - 17.78), g(jy + 2.54), rot=90, dnp=not fitted)
+        s.wire(s.P(rc, '2'), s.P(j, '3'))
+        s.label('XVCLK', rc, '1', stub=2.54)
+        s.place(R, rv, '100R', g(jx - 17.78), g(jy + 10.16), rot=90, dnp=not fitted)
+        s.connect(j, '4', rv, '2')
+        s.label(f'VOUT_{n}', rv, '1', stub=2.54)
+        for k, (ref, val) in enumerate(((f'C111{n}', '100n'), (f'C112{n}', '1u'))):
+            s.place(C, ref, val, g(jx - 33.02 + 12.7 * k), g(jy - 12.7), dnp=not fitted)
+            s.power('+3V3', ref, '1', net='+3V3_TIP')
+            gnd(s, ref, '2')
+        s.enclose(jx - 40.64, jy - 30.48, jx + 12.7, jy + 17.78, f'Tip {name}' + ('' if fitted else ' (DNP)'),
+                  planned=not fitted)
+    s.text('Per tip: VOUT through 100R into its own ADC pin (the MCU writes the registers back through it, as on the\n'
+           'Pico), XVCLK through 47R from the one clock pin, 100n + 1u at the tip. Meter AVDD, VOUT, XVCLK to AGND\n'
+           'on the bare tip before power. Tip 2 = the front tip (pens), later. J1104: a 2.54 header for a dev camera on\n'
+           'Dupont leads (same order), on its own channel (VOUT_4), so tip 1 stays soldered. Tip 3: drawn only.',
+           172.72, 101.6)
+
+    # the LEDs: 4 groups around tip 1, DC (never PWM), low-side AO3400, 100k pull-down
+    led, nfet = s.use('Device', 'LED'), s.use('Transistor_FET', 'Q_NMOS_GSD')
+    for i, side in enumerate(LEDS):
+        lx = g(185.42 + 45.72 * i)
+        rl, d, ql, rp = f'R113{i + 1}', f'D113{i + 1}', f'Q113{i + 1}', f'R114{i + 1}'
+        s.place(R, rl, '100R', lx, 134.62)
+        s.power('+5V', rl, '1', net='+5V_CAM')
+        s.place(led, d, f'3528 4500K ({side})', lx, 146.05, rot=90, note=f'around tip 1, {side}, behind the diffuser')
+        s.wire(s.P(rl, '2'), s.P(d, 'A'))
+        s.place(nfet, ql, 'AO3400', g(lx - 2.54), 157.48)
+        s.wire(s.P(d, 'K'), s.P(ql, 'D'))
+        gnd(s, ql, 'S')
+        gate = s.P(ql, 'G')
+        node = (g(gate[0] - 5.08), gate[1])
+        s.wire(gate, node)
+        s.place(R, rp, '100k', node[0], g(node[1] + 3.81), left=True)
+        gnd(s, rp, '2')
+        lab = (g(node[0] - 5.08), node[1])
+        s.wire(node, lab)
+        s.junction(node)
+        s.label_at(f'LED_{side}', lab, 180)
+    s.text('3528 PLCC2 neutral white (4500 K) LEDs, off-axis around tip 1 behind a diffuser: all on for a still, or one\n'
+           'group at a time (shading shows the relief). DC only, never PWM: PWM aliases into equivalent time. Each\n'
+           '~(5 - 3.1) / 100R = 19 mA (3528: ~20 mA rated), 75 mA all on, from VBUS. 100k: off at boot. Two a group: one 100R each.\n'
+           'They must outshine the room (fixed white balance); polariser film over LEDs + tip if prints glare.', 162.56, 180.34)
+    s.enclose(160.02, 121.92, 345.44, 177.8, 'LEDs: four groups around tip 1 (N, E, S, W)')
+
+    s.title_text('TO FILL IN', 25.4, 228.6)
+    s.text('- the RP2350A-Zero\'s real pinout vs the RP2040-Zero\'s (the map in the MCU box)\n'
+           '- the tip\'s wire colours vs AVDD/AGND/XVCLK/VOUT\n- the LEDs\' Vf at 20 mA (100R assumes ~3.1 V; Lumonic 3528, 4500 K)\n'
+           '- a carrier PCB or parts on the breakout (user, 2026-11-19); one spare GPIO for a line laser if wanted',
+           25.4, 236.22)
+    # its own board, plotted (camera_board.kicad_pcb): tips 1 and 2 on it, 3-4 drawn only. Off limn.kicad_pcb
+    own_board(s, {'limn:Waveshare_RP2040_Zero_SMD': 'U1101', 'limn:Wire_pads_1x04_strong': 'J1101 J1102',
+                  'Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical': 'J1104',
+                  'Resistor_SMD:R_0805_2012Metric': 'R1101 R1111 R1112 R1114 R1121 R1122 R1124 R1131 R1132 R1133 R1134 '
+                                                    'R1141 R1142 R1143 R1144',
+                  'Capacitor_SMD:C_0805_2012Metric': 'C1101 C1111 C1112 C1114 C1121 C1122 C1124',
+                  'Inductor_SMD:L_0805_2012Metric': 'FB1101',
+                  'Package_TO_SOT_SMD:SOT-23': 'Q1101 Q1131 Q1132 Q1133 Q1134',
+                  'LED_SMD:LED_Everlight-SMD3528_3.5x2.8mm_67-21ST': 'D1131 D1132 D1133 D1134'},
+              standalone=standalone)

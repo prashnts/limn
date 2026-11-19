@@ -21,7 +21,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "1e6a54d8-ac81-40df-9c93-232e0c3b6e75")
+		(uuid "8a885c3e-87bf-4148-bc17-8e36b91fc549")
 	)
 	(text "Open a block for its sheet. Sheets meet through global labels and named power rails.\nSolid boxes: one board or assembly. Dashed: planned, or going (its parts DNP). Wires turn at 45 degrees.\nGathered from the code and docs (2026-10-16): notebooks/pinout.md, micropython/nodes, klipper/*.cfg,\nprojects/limn/content/electronics.md, docs/block-diagrams.md, docs/load-cell.md. Missing details: marked \"to fill in\"."
 		(exclude_from_sim no)
@@ -32,7 +32,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "2ed3ebf8-3ec4-4908-8eee-ee972c308742")
+		(uuid "9a670d26-b537-4720-8da2-c4189827bfb8")
 	)
 	(rectangle
 		(start 17.78 40.64)
@@ -45,7 +45,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "f5072daf-4c89-49e3-8acd-3f0ec0308ce7")
+		(uuid "c1218373-0832-4cfd-9334-4ba3ffdd9b43")
 	)
 	(text "Supply"
 		(exclude_from_sim no)
@@ -57,7 +57,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "536b787a-9df9-4e03-92ed-c542ef9ba2ff")
+		(uuid "46e17f18-43c7-4b03-9402-acf58dd3d530")
 	)
 	(rectangle
 		(start 17.78 99.06)
@@ -70,7 +70,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "fd9e0136-7000-4bb9-b748-58a732c6c1e8")
+		(uuid "d46e5102-7e2b-4a9f-8ae0-be8aedb021b1")
 	)
 	(text "At the back"
 		(exclude_from_sim no)
@@ -82,7 +82,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "40e29788-ec12-4caa-8032-b7ab9b0b79a4")
+		(uuid "5b26f3b3-25c2-44ab-bb69-0284d0c69bdf")
 	)
 	(rectangle
 		(start 104.14 40.64)
@@ -95,7 +95,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "569a9ee8-7ff8-4e41-95b2-3c827f228dc8")
+		(uuid "ac97cb06-f534-4dcd-91f2-19eddceaf432")
 	)
 	(text "Host"
 		(exclude_from_sim no)
@@ -107,7 +107,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "85920f87-30ed-4e60-8170-4764e8c9960d")
+		(uuid "87f2bbad-3f04-4a5a-8a3b-41e6fce9b0eb")
 	)
 	(rectangle
 		(start 104.14 99.06)
@@ -120,7 +120,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "22063d2d-0197-4b68-bb41-168653c8acf6")
+		(uuid "ba3d58fa-f09c-47c5-b931-e8915cf423e5")
 	)
 	(text "Motion and the toolhead"
 		(exclude_from_sim no)
@@ -132,7 +132,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "089b54b4-34a4-4e98-91e3-7dfd47e321da")
+		(uuid "4e35a4bd-98c3-4f73-997f-5e1598df7432")
 	)
 	(rectangle
 		(start 180.34 40.64)
@@ -145,7 +145,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "6c4fa3c1-2f1e-4aba-9402-d3ec09833368")
+		(uuid "a0f380db-f672-49d5-bc64-e0bf3e5f3cba")
 	)
 	(text "Docks"
 		(exclude_from_sim no)
@@ -157,7 +157,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "33fe1d83-3c01-4282-952a-b1f4e5345e14")
+		(uuid "649c6fe9-12dd-41ad-bf48-4baa169ce46a")
 	)
 	(rectangle
 		(start 256.54 99.06)
@@ -170,7 +170,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "a7d5fa43-1c91-495d-97b6-aae51811c4c8")
+		(uuid "df10687b-d1fe-446f-94d2-2be0782e7ffe")
 	)
 	(text "Beds"
 		(exclude_from_sim no)
@@ -182,7 +182,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "83a745bc-aa75-4f34-bae9-4f8b142a1d4c")
+		(uuid "109c6998-4382-4896-9951-99d8b8b8033e")
 	)
 	(text "Nexode 100W: C1 12 V (motion,\nswitched), C2 the Pi, C3 =\n+5V_AUX, A never. No bucks.\nRails: +12V, +5V_AUX, +5V_LOAD."
 		(exclude_from_sim no)
@@ -193,7 +193,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "5a0a1e24-dee4-4b0c-8a44-a24e0b3d637d")
+		(uuid "041e5557-0f05-489a-b2f3-3079c07834ed")
 	)
 	(text "Pi 4: the overhead camera, the\nhub on LIT (data), the Unicorn\nHAT HD, I2C1 to the MPU9250."
 		(exclude_from_sim no)
@@ -204,7 +204,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "d735e9a9-4f87-4c6f-8600-09bb322e2fbf")
+		(uuid "645fe465-78bf-4382-8b6e-fea6894c82d6")
 	)
 	(text "Melzi v2.0: motors A, B, Z, K,\nthe endstops, the EXT header,\nthe probe pin (PROBE_A4)."
 		(exclude_from_sim no)
@@ -215,7 +215,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "09fa65ab-7ecb-42a3-99ab-90887d2410ac")
+		(uuid "ccebb448-ab0f-4e39-ab30-25f176ffcc2f")
 	)
 	(text "The toolchanger PCB (coupling,\nK lock, cell pads, FFC), the\naxis, the drag chain."
 		(exclude_from_sim no)
@@ -226,7 +226,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "6b224477-44f8-4f12-8daa-a1e119362beb")
+		(uuid "5df9803e-0e1b-4d49-89b9-80564516dab6")
 	)
 	(text "MCP23017 + 5 holder switches,\nthe PN532 (LIT's Qwiic), the\nindockator strip (LIT DO)."
 		(exclude_from_sim no)
@@ -237,7 +237,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "31de389e-c1ed-4bf6-bd2a-4d4592152c7e")
+		(uuid "2529f71c-9a73-4e03-832b-55ce57bf6ade")
 	)
 	(text "The detachable bed: ID resistor,\nthe FSR node and its 4 x 8\nsheet, on the pogo."
 		(exclude_from_sim no)
@@ -248,7 +248,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "b3bdda87-800d-4032-862f-d4118ef9cf66")
+		(uuid "28dc88f2-f8b1-42fb-b1aa-358371642e83")
 	)
 	(text "limn.kicad_pcb: the head cell,\nADS1220, touch, tool ID, bed\ndock, C3, +5V_LOAD, USB hub."
 		(exclude_from_sim no)
@@ -259,7 +259,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "29710225-ffa0-4b03-8fa1-ed89876284f2")
+		(uuid "e232d040-54a9-46df-8e6a-748d16c3b885")
 	)
 	(text "RP2040-Tiny on LIT's link\n(GP8/9), two IR LEDs + PT1206BS\nin an L, a servo slide."
 		(exclude_from_sim no)
@@ -270,7 +270,18 @@
 			)
 			(justify left top)
 		)
-		(uuid "521023e8-47f1-4db4-993a-6fc82f209cf0")
+		(uuid "409b8477-5184-4724-9e72-be0eec87b999")
+	)
+	(text "Camera MCU (abstract), 1-4\nOVM6946 tips, LEDs; stills\nover USB_ENDO to the Pi."
+		(exclude_from_sim no)
+		(at 193.04 111.76 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "8af8b031-a2a2-451b-b5a4-583ad0b6aad9")
 	)
 	(sheet
 		(at 25.4 50.8)
@@ -604,6 +615,48 @@
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
 					(page "9")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 190.5 109.22)
+		(size 50.8 25.4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "7a272f69-d2af-53f6-9df4-4326c348ddd4")
+		(property "Sheetname" "Toolhead camera"
+			(at 190.5 108.508 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "toolhead_camera.kicad_sch"
+			(at 190.5 135.205 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "limn"
+				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
+					(page "10")
 				)
 			)
 		)

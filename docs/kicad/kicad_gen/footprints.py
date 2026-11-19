@@ -10,6 +10,10 @@ def _font(size=1.0):
     return f'(effects (font (size {size} {size}) (thickness {size * 0.15:.3f})))'
 
 
+# castellated pads (kind: dx, dy, w, h): 1.5 wide on 2.54 (1.04 gaps for the 0.5 pen), 1.0 under the module's edge
+CAST = {'castL': (-0.9, 0, 3.0, 1.5), 'castR': (0.9, 0, 3.0, 1.5), 'castB': (0, 0.9, 1.5, 3.0)}
+
+
 def _fp(name, descr, ref_at, pads, outline, texts=(), smd=False, model=None):
     x1, y1, x2, y2 = outline
     out = [f'(footprint "{name}"', '\t(version 20241229)', '\t(generator "limn_gen")', '\t(layer "F.Cu")',
@@ -26,6 +30,13 @@ def _fp(name, descr, ref_at, pads, outline, texts=(), smd=False, model=None):
     for num, x, y, kind in pads:
         if kind == 'smd':           # a connector on the module (no hole): the cable, not soldered
             out.append(f'\t(pad "{num}" smd rect (at {x} {y}) (size 1 1) (layers "F.Cu" "F.Mask"))')
+        elif kind in CAST:          # a castellated hole soldered flat: a pad from under the edge, out past it
+            dx, dy, w, h = CAST[kind]
+            out.append(f'\t(pad "{num}" smd rect (at {round(x + dx, 2)} {round(y + dy, 2)}) (size {w} {h}) '
+                       '(layers "F.Cu" "F.Paste" "F.Mask"))')
+        elif kind == 'wire':        # a fine wire up through the board, soldered on a big pad: the hole at one end
+            out.append(f'\t(pad "{num}" thru_hole rect (at {x} {y}) (size 1.7 4.0) (drill 0.8 (offset 0 1.0)) '
+                       '(layers "*.Cu" "*.Mask"))')
         elif kind == 'pogo':        # a pogo pin's flat base (D 2.0) soldered on
             out.append(f'\t(pad "{num}" smd circle (at {x} {y}) (size 2.4 2.4) (layers "F.Cu" "F.Paste" "F.Mask"))')
         elif kind == 'slot':        # a flat solder tab through a slot
@@ -127,6 +138,34 @@ def rp2040_zero(tiny=False):
     oy = 21.91 if tiny else 22.01
     return _fp(name, descr, (7.62, -3.0), pads, (-edge, -top, round(18 - edge, 2), round(8 * P + (1.59 if tiny else 1.69), 2)),
                texts, model=(f'{name}.stpZ', (-edge, -oy, 0)))
+
+
+def rp2040_zero_smd():
+    # the Zero soldered flat on a plotted carrier (2026-11-19, the toolhead camera): its castellated holes on SMD
+    # pads, nothing to drill; Waveshare's numbers as rp2040_zero (the RP2350A-Zero: the same pinout, to check).
+    # The two long sides only (2026-11-19): the bottom row (10-14, GP9-13) varies between Waveshare's boards, so
+    # it gets no pads and the boards that match on the sides all fit. Keep copper out from under the module
+    right = [(str(i + 1), round(6 * P, 2), round(i * P, 2), 'castR') for i in range(9)]
+    left = [(str(23 - i), 0, round(i * P, 2), 'castL') for i in range(9)]
+    names = ['5V', 'GND', '3V3', 'GP29', 'GP28', 'GP27', 'GP26', 'GP15', 'GP14']
+    texts = [(1.9, round(i * P, 2), n, 0.6) for i, n in enumerate(names)]
+    texts += [(round(6 * P - 2.0, 2), round(i * P, 2), f'GP{i}', 0.6) for i in range(9)]
+    texts += [(round(3 * P, 2), 0.6, 'USB-C', 0.8), (round(3 * P, 2), round(4 * P, 2), 'no copper under it', 0.6)]
+    pads = right + left + [('24', round(3 * P, 2), -0.5, 'smd')]
+    return _fp('Waveshare_RP2040_Zero_SMD', 'Waveshare RP2040-Zero / RP2350A-Zero soldered flat: the 18 side castellated holes '
+               '(the bottom row left off) on SMD pads (2.54, rows 15.24 apart), top view; pads = Waveshare\'s pin numbers, 24 = the USB (a marker); '
+               'no copper under the module', (7.62, -3.0), pads, (-1.33, -1.49, 16.67, round(8 * P + 1.69, 2)),
+               texts, smd=True, model=('Waveshare_RP2040_Zero.stpZ', (-1.33, -22.01, 0)))
+
+
+def wire_pads(n, pitch=P):
+    # n fine wires (a bare camera tip's, 2026-11-19: strong pads, close, no fan-out): each up through a 0.8 hole at
+    # the pad's +y end, soldered on a 1.7 x 4.0 pad (0.84 gaps); two 1.0 holes beside the row for a tie across the bundle
+    end = round((n - 1) * pitch, 2)
+    pads = [(str(i + 1), round(i * pitch, 2), 0, 'wire') for i in range(n)]
+    pads += [('', -2.6, 1.0, 'tie'), ('', round(end + 2.6, 2), 1.0, 'tie')]
+    return _fp(f'Wire_pads_1x{n:02d}_strong', f'{n} fine wires through 0.8 holes on 1.7 x 4.0 pads, {pitch} apart '
+               '(pin 1 left), tie holes either side', (round(end / 2, 2), -3.2), pads, (-3.4, -2.25, round(end + 3.4, 2), 2.25))
 
 
 def usb_pads(name, descr, size):
@@ -267,7 +306,8 @@ def stepper_slider():
 
 ALL = {'FPC20_breakout': fpc20_breakout, 'Pogo_pin_D2.0_L5.0': pogo_pin, 'Micro_limit_sw_inline': micro_limit_sw_inline,
        'Stepper_slider_5mm_flex4': stepper_slider,
-       'Waveshare_RP2040_Zero': rp2040_zero, 'Waveshare_RP2040_Tiny': lambda: rp2040_zero(tiny=True),
+       'Waveshare_RP2040_Zero': rp2040_zero, 'Waveshare_RP2040_Zero_SMD': rp2040_zero_smd,
+       'Wire_pads_1x04_strong': lambda: wire_pads(4), 'Waveshare_RP2040_Tiny': lambda: rp2040_zero(tiny=True),
        'Adafruit_USB_C_breakout': usb_c_breakout, 'USB_cable_pads': usb_cable, 'FE1.1s_USB_hub_breakout': fe11s_hub,
        'Adafruit_CH334F_hub': ch334f_hub, 'Wire_pad': wire_pad,
        'Cable_tie_5.08': lambda: cable_tie(2), 'Cable_tie_7.62': lambda: cable_tie(3), 'Pololu_Mini_MOSFET_Slide_Switch': pololu_slide_switch, 'ADS1220_module': ads1220_module, 'SparkFun_Pro_Micro_RP2040': pro_micro_rp2040, 'Mini_buck_3A': mini_buck}

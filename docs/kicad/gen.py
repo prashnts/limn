@@ -7,7 +7,7 @@
 #   --check: ERC, the netlist audit (audit.py) and one SVG per sheet in svg/
 #
 # The root sheet is the overview, one sheet per role or board: power, host, tool dock, Melzi, toolhead,
-# calibration bed, plot bed board (with the USB hub), beam bed. Sheets meet through global labels (USB_*, I2C1_*,
+# calibration bed, plot bed board (with the USB hub), beam bed, toolhead camera. Sheets meet through global labels (USB_*, I2C1_*,
 # MOT_*, ENDSTOP_*, PROBE_*, BED_*, ...) and the named power rails (+12V, +5V_AUX, +5V_TOOL, ...).
 # Gathered from the code and the docs (see kicad_gen/boards.py). Once the files are edited in
 # KiCad, don't regenerate over them: --force overwrites.
@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from kicad_gen.core import Sheet, Q, dump, font, num, u, stable  # noqa: E402
-from kicad_gen import sheets_a, sheets_b                         # noqa: E402
+from kicad_gen import sheets_a, sheets_b, sheets_c               # noqa: E402
 
 PROJECT = 'limn'
 ROOT_UUID = stable('root', 'limn.kicad_sch')
@@ -33,6 +33,7 @@ SHEETS = [  # file, name, builder, title, root position (x, y), size (w, h)
     ('cal_bed.kicad_sch', 'Calibration bed', sheets_b.cal_bed_sheet, 'Limn: calibration bed', (266.7, 109.22), (50.8, 25.4)),
     ('plot_bed_board.kicad_sch', 'Plot bed board', sheets_b.plot_bed_board_sheet, 'Limn: the plot bed board (head cell, tool ID, bed dock)', (190.5, 152.4), (50.8, 25.4)),
     ('beam_slide.kicad_sch', 'Beam slide (XY)', sheets_b.beam_slide_sheet, 'Limn: the beam slide, XY by two IR break-beams', (266.7, 165.1), (50.8, 25.4)),
+    ('toolhead_camera.kicad_sch', 'Toolhead camera', sheets_c.toolhead_camera_sheet, 'Limn: toolhead camera, OVM6946 tips on one MCU', (190.5, 109.22), (50.8, 25.4)),
 ]
 
 
@@ -40,6 +41,7 @@ SHEETS = [  # file, name, builder, title, root position (x, y), size (w, h)
 # drawn again as that project's root. Edit the generator, not one copy: the two are written together
 STANDALONE = [  # file, project, builder, title
     ('toolhead_board.kicad_sch', 'toolhead_board', sheets_b.toolhead_sheet, 'Limn: the toolhead PCB (its own project)'),
+    ('camera_board.kicad_sch', 'camera_board', sheets_c.toolhead_camera_sheet, 'Limn: the toolhead camera board (its own project)'),
 ]
 
 DESCRIPTIONS = [
@@ -51,6 +53,7 @@ DESCRIPTIONS = [
     'The detachable bed: ID resistor,\nthe FSR node and its 4 x 8\nsheet, on the pogo.',
     'limn.kicad_pcb: the head cell,\nADS1220, touch, tool ID, bed\ndock, C3, +5V_LOAD, USB hub.',
     'RP2040-Tiny on LIT\'s link\n(GP8/9), two IR LEDs + PT1206BS\nin an L, a servo slide.',
+    'Camera MCU (abstract), 1-4\nOVM6946 tips, LEDs; stills\nover USB_ENDO to the Pi.',
 ]
 
 

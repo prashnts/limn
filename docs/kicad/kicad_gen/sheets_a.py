@@ -82,7 +82,7 @@ def host_sheet(s):
     s.place(CAM, 'U203', 'UVC camera 0 (which one? ask)', 182.88, 50.8)
     s.connect('U201', 'USB-A 1', 'U203', 'USB')
     s.glabel('USB_ENDO', 'U201', 'USB-A 2', stub=10.16)
-    s.text('USB_ENDO: the endoscope\'s board, on the\ntoolhead (USB-C cable in the chain).', 147.32, 66.04)
+    s.text('USB_ENDO: the toolhead camera (sheet Toolhead\ncamera): a thin USB cable in the chain.', 147.32, 66.04)
     s.glabel('USB_HUB', 'U201', 'USB-A 3', stub=10.16)
     s.text('USB_HUB: the hub (U990, sheet Plot bed board):\nthe Melzi, the tool, LIT, the beam slide. The hub runs on this port\'s 5 V\n(a reboot or uhubctl resets it).', 147.32, 83.82)
     s.nc('U201', 'USB-A 4')
