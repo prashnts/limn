@@ -181,3 +181,18 @@ def test_needle_on_a_ramp_is_cut_where_it_crosses():
     res = measure(Touch(StripSim(Strip(**TRUE), pen, wobble=0.015, seed=3), strip, tip=0.15), 42)
     assert offsets(res, ref)['a'] == pytest.approx((0.31, -0.17), abs=0.012)
     assert res['touches'] <= 34
+
+
+def test_each_pen_touches_the_top_in_its_lane():
+    # 11-19: every pen's top touch landed on the same spot, on the others' ink
+    strip, _ = surveyed()
+    at = {}
+    for holder in (41, 45):
+        sim = StripSim(Strip(**TRUE), Pen(needle=0.15), wobble=0.015, seed=holder)
+        t = Touch(sim, strip, tip=0.15)
+        moves = []
+        run = sim.run
+        sim.run = lambda script, counted=True: (moves.append(script), run(script, counted))[1]
+        t.find_top(strip.lanes[strip.lane(holder)])
+        at[holder] = [ln for sc in moves for ln in sc.splitlines() if ' X' in ln][-1]
+    assert at[41] != at[45]

@@ -77,7 +77,7 @@ class Strip:
     holes: list = field(default_factory=lambda: [[-11.0, 0.0, 2.18, 2.4], [-18.0, 0.0, 2.62, 2.4],
                                                  [-25.0, 0.0, 3.1, 2.4]])
     lanes: list = field(default_factory=lambda: [-2.5, -1.25, 0.0, 1.25, 2.5])  # holders 41..45
-    land: list = field(default_factory=lambda: [0.0, -6.5])     # local spot on the top: pen lengths
+    land: list = field(default_factory=lambda: [0.0, -6.5])     # local spot on the top: pen lengths (+ the lane along u)
     corr: dict = field(default_factory=dict)    # square -> rim -> per lane: its depth0 point less the middle lane's
     found: dict = field(default_factory=dict)   # hole i / square 'sK' (not A) -> [x, y] in the survey
     surveyed: str = ''
@@ -216,9 +216,9 @@ class Touch:
         self.note(kind='touch', x=round(x, 4), y=round(y, 4), z=round(z, 4), zs=[round(v, 4) for v in zs])
         return z
 
-    def find_top(self):
-        '''This pen's touch on the strip's top (its length).'''
-        x, y = self.strip.at(*self.strip.land)
+    def find_top(self, lane=0.0):
+        '''This pen's touch on the strip's top (its length), in its lane: no other pen's ink under it.'''
+        x, y = self.strip.at(self.strip.land[0] + lane, self.strip.land[1])
         if self.prior.get('top') is not None:     # this holder's last: the pen's moved a little at most
             frm = self.prior['top'] + self.s.again + 0.2
         elif self.strip.top is not None:
@@ -432,7 +432,7 @@ def measure(t, tool, holes=(), squares=()):
     '''The carried pen on the strip: its top, A's centre in its lane, the other squares and the holes
     asked for.'''
     sp, lane = t.strip, t.strip.lane(tool)
-    t.find_top()
+    t.find_top(sp.lanes[lane])
     (x, y), cone_r, d, raw = t.centre(lane)
     shift = (x - sp.x, y - sp.y) if sp.corr else (0.0, 0.0)
     out = {'tool': tool, 'at': time.strftime('%Y-%m-%d %H:%M'), 'top': round(t.top, 4),
