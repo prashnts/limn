@@ -90,7 +90,7 @@ class StripSim:
                 break
         else:
             raise PlotError(f"PROBE_XY AXIS={a['AXIS']}: No trigger on probe after full movement")
-        self.last_xy = {'x': round(g[0], 4), 'y': round(g[1], 4), 'z': round(self.g[2], 4)}
+        self.last_xy = {'x': round(g[0], 4), 'y': round(g[1], 4), 'z': round(self.g[2], 4), 'travel': round(k * 0.0125, 4)}
         g[i] -= sign * float(a.get('BACK', 0.2))
         self.g[:2] = g
         self.moved = True

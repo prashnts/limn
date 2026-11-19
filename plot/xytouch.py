@@ -59,6 +59,10 @@ class Settings:
     side_g: float = 2.0         # side: PROBE_XY's G (sideways motion alone reads 0 +- 0.4 g)
     side_speed: float = 2.0     # side: PROBE_XY's SPEED, mm/s: 2 repeated 0.01-0.05 on both Microns, 0.5 stopped
                                 #   0.6-0.8 early on some rims (2026-11-19 eve, notebooks/xyprobe-20261119)
+    side_unknown: float = 0.8   # side: further in when the rims known are another pen's (a fatter cone: the Stabilo
+                                #   started on the wall from a Micron's, 2026-11-19: contacts after 0.07-0.4 mm)
+    side_min: float = 0.25      # side: a contact this soon after the start started on the wall: again, side_back in
+    side_back: float = 0.6
     ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
     ring_n: int = 8
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
@@ -298,35 +302,46 @@ class Touch:
 
     def side(self, rim, lane, k=0, c=None):
         '''Square k's `rim` at `lane` by PROBE_XY: in the pocket side_depth under the top, out onto the
-        rim until the touch. No trigger: that rim by the drop. -> (how far inside the rim's nominal line
-        the contact is, None, [])'''
+        rim until the touch. A contact within side_min of the start started on the wall (a fat cone):
+        again from side_back further in, twice. No trigger: that rim by the drop. -> (how far inside the
+        rim's nominal line the contact is, None, [])'''
         (nx, ny), (ax, ay) = RIMS[rim]
         cx, cy = c or self.strip.square(k)
         h, s = self.strip.squares[k][2] / 2, self.s
         p = self.known(rim, lane, k)
+        same = bool(self.prior) and self.prior.get('top') is not None     # its own rims (live's xy_prior)
         d_in = (p if p is not None else (self.tip or 0.5)) + s.side_clear + s.side_depth
-        dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
-        x, y = cx + dx, cy + dy
+        d_in += 0.0 if same and p is not None else s.side_unknown
         ox, oy = self.strip.vec(nx, ny)
         axis, i = ('X', 0) if abs(ox) > abs(oy) else ('Y', 1)
         sign = 1 if (ox, oy)[i] > 0 else -1
-        self.go(x, y, self.top + self.s.drop_hop)
-        self.go(x, y, self.top - s.side_depth)
-        self.p.run('\n'.join(['G90', *self.pending]))
-        self.pending = []
-        try:
-            self.p.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={s.side_clear + s.side_depth + s.side_over:.3f} '
-                       f'BACK=0.3 G={s.side_g:g} SPEED={s.side_speed:g}')
-            got = self.p.query('limn=probe_xy')['limn']['probe_xy']
-        except PlotError as e:
-            got = {'error': str(e)[:160]}
-            self.p.run(f'G90\nG1 X{x:.3f} Y{y:.3f} F300')         # off the wall before going up
-        up = self.gz(x, y, self.top + self.s.drop_hop)
-        self.p.run(f'G90\nG1 Z{up:.3f} F{s.feed_z:.0f}')
-        self.gz_now, self.xy = up, None
-        self.n += 1
-        if 'error' in got:
-            self.note(kind='side', square=k, rim=rim, lane=lane, error=got['error'])
+        extra = d_in - (p if p is not None else (self.tip or 0.5)) - s.side_clear - s.side_depth
+        for attempt in range(3):
+            dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
+            x, y = cx + dx, cy + dy
+            self.go(x, y, self.top + self.s.drop_hop)
+            self.go(x, y, self.top - s.side_depth)
+            self.p.run('\n'.join(['G90', *self.pending]))
+            self.pending = []
+            try:
+                self.p.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={min(3.0, s.side_clear + s.side_depth + s.side_over + extra):.3f} '
+                           f'BACK=0.3 G={s.side_g:g} SPEED={s.side_speed:g}')
+                got = self.p.query('limn=probe_xy')['limn']['probe_xy']
+            except PlotError as e:
+                got = {'error': str(e)[:160]}
+                self.p.run(f'G90\nG1 X{x:.3f} Y{y:.3f} F300')         # off the wall before going up
+            up = self.gz(x, y, self.top + self.s.drop_hop)
+            self.p.run(f'G90\nG1 Z{up:.3f} F{s.feed_z:.0f}')
+            self.gz_now, self.xy = up, None
+            self.n += 1
+            close = 'error' not in got and got.get('travel') is not None and got['travel'] < s.side_min
+            if not close or attempt == 2:
+                break
+            self.note(kind='side_close', square=k, rim=rim, lane=lane, travel=got['travel'], d_in=round(d_in, 4))
+            d_in += s.side_back
+            extra += s.side_back
+        if 'error' in got or close:
+            self.note(kind='side', square=k, rim=rim, lane=lane, error=got.get('error', f"started on the wall: {got}"))
             return self.drop(rim, lane, k, c)
         u, v = self.strip.vec(got['x'] - cx, got['y'] - cy, back=True)
         d0 = h - (nx * u + ny * v)

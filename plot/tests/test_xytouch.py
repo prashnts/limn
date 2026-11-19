@@ -198,6 +198,23 @@ def test_each_pen_touches_the_top_in_its_lane():
     assert at[41] != at[45]
 
 
+@pytest.mark.parametrize('same', [False, True])
+def test_side_mode_a_fat_pen_after_a_needle(same):
+    # 2026-11-19: the Stabilo in a holder a Micron was measured in started its side probes on the walls
+    # (contacts after 0.07-0.4 mm) and drew 1.3 mm off. Another pen's rims: further in; a contact right
+    # at the start: again from further in. Same pen ox/oy: the same centre
+    # (a pen 1 mm off the Micron, with a flank of 0.95 mm: a probe started on the wall echoes the prior)
+    strip, first, pen = needle_pair(0.0)
+    prior = first if same else {k: v for k, v in first.items() if k != 'top'}
+    fat = Pen(**dict(pen, needle=0.95, ox=pen['ox'] + 1.0, oy=pen['oy'] - 0.6))
+    ref = measure(Touch(StripSim(Strip(**TRUE), Pen(**dict(pen, needle=0.95, ox=pen['ox'] + 1.0, oy=pen['oy'] - 0.6)),
+                                 wobble=0.015, seed=5), strip, Settings(mode='drop'), tip=0.3), 42)
+    res = measure(Touch(StripSim(Strip(**TRUE), fat, wobble=0.015, seed=3), strip, Settings(mode='side'),
+                        tip=0.3, prior=prior), 42)
+    assert res['a'] == pytest.approx(ref['a'], abs=0.05)       # where its drops put it
+    assert math.dist(res['a'], first['a']) > 0.9               # not the Micron's echoed
+
+
 def test_side_mode_by_probe_xy():
     # 2026-11-19: PROBE_XY's sideways touch for the rims, against the drops, same pen
     strip, first, pen = needle_pair(0.0)
