@@ -90,7 +90,7 @@ name = "Staedtler Lumocolor permanent S"
 width = 0.4                 # S: 0.4 mm (to measure on paper)
 feed = 3000
 press = 0.15                # a fibre tip in a cone, like the Stabilo
-press_max = 0.3
+press_max = 0.25            # std-: the fineliners' cap
 dry = 10                    # alcohol ink: short until measured; idle priming takes it with the fineliners
 colors = { black = "#1b1b1b", blue = "#1f4aa8", red = "#c8102e", green = "#1e7b45" }
 tip = 0.3                   # touch strip: as the Stabilo (2026-11-19, assumed)
