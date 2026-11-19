@@ -1081,12 +1081,13 @@ def test_idle_priming_fineliners_first_after_a_quiet_minute():
     assert scripts == []
     ext._idle_prime_check(161.0, False)
     ext.reactor.pause(ext.reactor.monotonic() + 0.1)
-    assert scripts == ['LAZY_HOME\nPRIME_PEN T=43,42,41 HOME=0'] and not ext._priming
+    assert scripts == ['LAZY_HOME\nPRIME_PEN T=43 HOME=0', 'LAZY_HOME\nPRIME_PEN T=42 HOME=0',
+                       'LAZY_HOME\nPRIME_PEN T=41 HOME=0'] and not ext._priming
     gcode.run('PRIME_IDLE', ON=0)
     ext._idle_prime_check(1000.0, False)
     ext._idle_prime_check(2000.0, False)
     ext.reactor.pause(ext.reactor.monotonic() + 0.1)
-    assert len(scripts) == 1
+    assert len(scripts) == 3
 
 
 def test_idle_priming_docks_back_after_a_failure_and_waits():
@@ -1100,7 +1101,23 @@ def test_idle_priming_docks_back_after_a_failure_and_waits():
     ext._idle_prime_check(70.0, False)
     ext._idle_prime_check(200.0, False)
     ext.reactor.pause(ext.reactor.monotonic() + 0.1)
-    assert len(scripts) == 2                    # backing off
+    assert len(scripts) == 2                    # backing off (the rest skipped too)
+
+
+def test_idle_priming_gives_way_to_gcode_between_pens():
+    ext, gcode, scripts = idle_priming()
+    original = gcode.run_script
+
+    def run_script(script):
+        original(script)
+        gcode.mutex.locked = True               # a command waited for this pen: it holds the lock next
+    gcode.run_script = run_script
+    gcode.run('PRIME_IDLE', ON=1)
+    ext._idle_prime_check(0.0, False)
+    ext._idle_prime_check(60.0, False)
+    ext.reactor.pause(ext.reactor.monotonic() + 1.0)
+    assert scripts == ['LAZY_HOME\nPRIME_PEN T=43 HOME=0']
+    assert 'stopped for other G-code; 42, 41 later' in gcode.said[-1] and not ext._priming
 
 
 def test_nothing_is_primed_with_a_tool_on_or_not_due():

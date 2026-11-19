@@ -43,7 +43,10 @@ class FakeReactor:
             self.t = min(until, self.t + 0.01)
             for callback, when in list(self.timers.items()):
                 if when <= self.t and callback in self.timers:
-                    self.timers[callback] = callback(self.t)
+                    self.timers[callback] = self.NEVER      # as Klipper's: not again while it runs (a pause in it)
+                    waketime = callback(self.t)
+                    if callback in self.timers:
+                        self.timers[callback] = waketime
 
 
 class FakeDock:

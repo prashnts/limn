@@ -2712,21 +2712,30 @@ class Limn:
             self.reactor.register_callback(lambda e: self._idle_prime(due))
 
     def _idle_prime(self, tools):
-        '''PRIME_PEN for `tools` holding the G-code lock (other commands wait); quick: no homing after
-        each dock (DOCK HOME=0). The tool always goes back, also when a prime fails.'''
-        t = ','.join(str(x) for x in tools)
-        self.gcode.respond_info(f"[Prime] idle: priming {t} (PRIME_IDLE ON=0 stops this)")
+        '''PRIME_PEN for each of `tools`, one pen a script, quick: no homing after each dock (DOCK
+        HOME=0). Interruptible between pens: G-code that came meanwhile (it waited for the pen in
+        hand) stops the rest, for the next quiet minute. A pen always goes back, also when its prime fails.'''
         try:
-            self.gcode.run_script(f"LAZY_HOME\nPRIME_PEN T={t} HOME=0")
-        except Exception as e:
-            logging.exception("[Prime] idle priming %s", t)
-            self._prime_retry_at = self.reactor.monotonic() + 600.0
-            self.gcode.respond_info(f"[Prime] idle priming {t} failed ({e}): again in 10 min")
-            if self._carried():
+            for i, tool in enumerate(tools):
+                if i:
+                    self.reactor.pause(self.reactor.monotonic() + 0.3)     # a waiting command gets in
+                    if not self.prime_idle or self._pens_wanted() or self._carried():
+                        self.gcode.respond_info(f"[Prime] idle: stopped for other G-code; "
+                                                f"{', '.join(map(str, tools[i:]))} later")
+                        return
+                self.gcode.respond_info(f"[Prime] idle: priming {tool} (PRIME_IDLE ON=0 stops this)")
                 try:
-                    self.gcode.run_script("UNDOCK\nLRT_PROBE_TIP TIP=probe")
-                except Exception as e2:
-                    self.gcode.respond_info(f"[Prime] couldn't dock it back: {e2}")
+                    self.gcode.run_script(f"LAZY_HOME\nPRIME_PEN T={tool} HOME=0")
+                except Exception as e:
+                    logging.exception("[Prime] idle priming %s", tool)
+                    self._prime_retry_at = self.reactor.monotonic() + 600.0
+                    self.gcode.respond_info(f"[Prime] idle priming {tool} failed ({e}): again in 10 min")
+                    if self._carried():
+                        try:
+                            self.gcode.run_script("UNDOCK\nLRT_PROBE_TIP TIP=probe")
+                        except Exception as e2:
+                            self.gcode.respond_info(f"[Prime] couldn't dock it back: {e2}")
+                    return
         finally:
             self._priming = False
             self._prime_quiet_since = None
