@@ -30,7 +30,7 @@ Gathered from the code and the docs on 2026-10-16: `notebooks/pinout.md`, `micro
 python3 docs/kicad/gen.py --force --check
 ```
 
-`kicad_gen/` holds the drawing code: `core.py` (the writer, wires, labels, enclosures), `boards.py` (the blocks), `sheets_a.py` / `sheets_b.py` (one function per sheet), `aside.py` (what is set aside). `gen.py` keeps KiCad's settings in `limn.kicad_pro` and only rewrites its sheet list. `--check` runs ERC, `audit.py` (a net joining two signal pins of one part: the shorts ERC can't see between passive pins) and writes one SVG per sheet into `svg/`. Today (2026-10-23): ERC 0 errors 0 warnings, audit ok. R958 fitted (as traced on the PCB), TOUCH_GP on GP2 only.
+`kicad_gen/` holds the drawing code: `core.py` (the writer, wires, labels, enclosures), `boards.py` (the blocks), `sheets_a.py` / `sheets_b.py` (one function per sheet), `aside.py` (what is set aside). `gen.py` keeps KiCad's settings in `limn.kicad_pro` and only rewrites its sheet list. `--check` runs ERC, `audit.py` (a net joining two signal pins of one part: the shorts ERC can't see between passive pins) and writes one SVG per sheet into `svg/` (not in git). Today (2026-10-23): ERC 0 errors 0 warnings, audit ok. R958 fitted (as traced on the PCB), TOUCH_GP on GP2 only.
 
 Footprints: *Plot bed board* has them (perfboard: R and C in 0805 since 2026-10-23, the fuse in 1812; the modules in `limn.pretty`, written by `kicad_gen/footprints.py`, listed in `fp-lib-table`), and so do the three boards of their own below. The other sheets don't yet.
 

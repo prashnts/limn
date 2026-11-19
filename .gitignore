@@ -41,3 +41,6 @@ notebooks/pen-force/plane*.json
 notebooks/pen-force/draw2-*.json
 notebooks/plot-20261116/pen-mesh-*.json
 notebooks/pointer-20261116/*.png
+
+# Written by docs/kicad/gen.py --check
+docs/kicad/svg/
