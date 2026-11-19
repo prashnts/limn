@@ -1,0 +1,13 @@
+; The plot web UI on a desktop, talking to the plotter over the network. Copy to limn_plot_pc.conf (not in git),
+; fill in <user> and <plotter-pi>, then: sudo ln -sf $PWD/limn_plot_pc.conf /etc/supervisor/conf.d/ && sudo supervisorctl reread && sudo supervisorctl update
+[program:limn_web]
+command=/home/<user>/repo/limn/.venv/bin/python -m plot serve --host 0.0.0.0 --port 4221
+directory=/home/<user>/repo/limn
+user=<user>
+environment=HOME="/home/<user>",PYTHONUNBUFFERED="1",LIMN_PLOT_DATA="/home/<user>/repo/limn/.plot-data",LIMN_MOONRAKER="http://<plotter-pi>:7125"
+autostart=true
+autorestart=true
+startsecs=5
+stopasgroup=true
+killasgroup=true
+redirect_stderr=true

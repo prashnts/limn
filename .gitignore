@@ -44,3 +44,6 @@ notebooks/pointer-20261116/*.png
 
 # Written by docs/kicad/gen.py --check
 docs/kicad/svg/
+
+# Host-specific; limn_plot_pc.conf.example is the template
+limn_plot_pc.conf
