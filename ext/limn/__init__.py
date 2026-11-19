@@ -181,6 +181,7 @@ class Limn:
         self.scan = None            # the tag last held to the reader by hand: {'tag', 'seen'}
         self._awake_until = 0.0     # listening fast: a hand was on the holders
         self._at_reader_now = False # the carriage brings its own tool to the reader
+        self._sound_until = 0.0     # a tone or tune playing: no tag listens (they hold LIT's bus)
         self.scan_idle, self.scan_printing = 1.0, 5.0
         self.clock = time.time      # wall clock, for how long pens have been out of their caps
         self.drying = None          # Drying: the known pens out of their caps, once the holders are there
@@ -1530,6 +1531,7 @@ class Limn:
         now = self.reactor.monotonic()
         start = now + max(0., toolhead.get_last_move_time() - mcu.estimated_print_time(now))
         toolhead.dwell(seconds)
+        self._sound_until = max(self._sound_until, start + seconds)
         return start
 
     def cmd_LIT_TONE(self, gcmd):
@@ -2065,10 +2067,13 @@ class Limn:
 
     def _scan_gate(self):
         '''-> s until the next listen, None: not now. Never in a tool change or a read
-        at the reader: the carriage brings its own tool there.'''
+        at the reader: the carriage brings its own tool there. Nor under a tune: a listen polls
+        the PN532 with a 250 ms bus timeout and the notes wait behind it.'''
         if self._at_reader_now or self.holder.busy() or (self.leds and self.leds.phase in CHANGE_PHASES):
             return None
         now = self.reactor.monotonic()
+        if now < self._sound_until:
+            return None
         if now < self._awake_until or self.swap or (self.scan and now - self.scan['seen'] < SCAN_WINDOW):
             return SCAN_FAST
         return (self.scan_printing if self._printing() else self.scan_idle) or None
