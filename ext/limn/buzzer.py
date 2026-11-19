@@ -95,14 +95,23 @@ class Buzzers:
     def _schedule(self, plan, address):
         plan = list(reversed(plan))
         timer = None
+        seen = dict(notes=len(plan), dropped=0, late=0., write=0.)
 
         def run(eventtime):
             at, hz, ms = plan.pop()
-            left = round(ms - max(0., eventtime - at) * 1000.)
+            late = max(0., self.reactor.monotonic() - at)
+            left = round(ms - late * 1000.)
+            seen['late'] = max(seen['late'], late)
             if left >= LATE_MS:
+                t0 = self.reactor.monotonic()
                 self.tone(hz, left, address)
+                seen['write'] = max(seen['write'], self.reactor.monotonic() - t0)
+            else:
+                seen['dropped'] += 1
             if plan:
                 return plan[-1][0]
+            logging.info("[Buzzer] 0x%02x tune: %d notes, %d dropped, late %.0f ms, write %.0f ms (max)",
+                         address, seen['notes'], seen['dropped'], seen['late'] * 1000, seen['write'] * 1000)
             self.reactor.unregister_timer(timer)
             return self.reactor.NEVER
         timer = self.reactor.register_timer(run, plan[-1][0])
