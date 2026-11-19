@@ -1018,6 +1018,11 @@ def test_a_rail_in_travel_waits_one_low_shuts_down():
     said = printer.objects['gcode'].said
     assert downs == [] and len([m for m in said if 'in travel' in m]) == 1
     z[0] = 1.2                                  # a pen maybe on the paper
+    homed = ['']
+    printer.objects['toolhead'].get_status = lambda t: {'homed_axes': homed[0]}
+    ext._watch_rail(5.0)                        # after a restart: unhomed, Z reads 0: nothing moves
+    assert downs == []
+    homed[0] = 'xyz'
     ext._watch_rail(3.0)
     assert len(downs) == 1 and 'at Z1.20' in downs[0]
 

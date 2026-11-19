@@ -2554,7 +2554,11 @@ class Limn:
             return
         if not (self.pointer or self._carried() or self._key_locked()):
             return
-        z = self.printer.lookup_object('toolhead').get_position()[2]
+        toolhead = self.printer.lookup_object('toolhead')
+        st = toolhead.get_status(self.reactor.monotonic()) if hasattr(toolhead, 'get_status') else {'homed_axes': 'xyz'}
+        if st.get('homed_axes') != 'xyz':
+            return      # unhomed (after a restart: Z reads 0): nothing moves but a homing; blind is no crash
+        z = toolhead.get_position()[2]
         if z >= self.rail_travel_z:
             if not self._rail_said:
                 self._rail_said = True
