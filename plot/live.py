@@ -40,6 +40,8 @@ class Settings:
     skip_near: float = 1.0      # a pen-down this close to a touch comes down to the model, untouched
     verify_unknown: bool = False  # a second touch on unknown ground
     samples: int = 1            # touches per scout point, the last one counts (2: to see the first's bias)
+    dab_lift: float = 0.2       # up this much right after a touch, in its script (the pen sat on the paper
+                                # for the result's query, ~0.3 s: a dot); not at a pen-down: the stroke goes on from it
     seg: float = 2.0            # mm, strokes split so the correction follows
     safe_z: float = 6.0         # over the mesh, first, last and for tool changes (the move guard's carried_safe_z)
     xy_max: float = 3.0         # mm: a pen's XY offset on the touch strip over this stops the plot (a bad measure)
@@ -250,6 +252,7 @@ class Live:
             self.xy_ref = sheet.get('xy_ref')
         self.log = log
         self.touches = 0
+        self.pending = []           # moves sent with the next PROBE or stroke: one request
         self.length = None          # the carried pen's length over the sheet's surface (None: not touched)
         self.lengths = []           # (tool, length) per pick
         self.press, self.feed = self.s.press, self.s.feed
@@ -489,33 +492,45 @@ class Live:
             allp[str(step.get('holder'))] = m
             path.write_text(json.dumps(allp, indent=1) + '\n')
 
+    def send(self, script):
+        '''G-code after the moves queued (go, lift), one request.'''
+        self.p.run('\n'.join(['G90', *self.pending, script]) if self.pending else script)
+        self.pending = []
+
     def up_safe(self):
+        self.pending = []           # moves not sent yet: never made, straight up from here
         self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
         self.z = self.s.safe_z
 
     def go(self, x, y, up):
-        '''Travel to x, y at `up` gcode z, then stay there; the first after a pick goes over at safe_z.'''
+        '''Travel to x, y at `up` gcode z, then stay there; the first after a pick goes over at safe_z.
+        Queued: sent with the next PROBE or stroke.'''
+        q = self.pending
         if self.z is None:
-            self.up_safe()
+            q.append(f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
+            self.z = self.s.safe_z
         if up > self.z:
-            self.p.run(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
-        self.p.run(f'G1 {self.at(x, y)} F{self.s.feed_travel:.0f}')
+            q.append(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
+        q.append(f'G1 {self.at(x, y)} F{self.s.feed_travel:.0f}')
         if up < self.z:
-            self.p.run(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
+            q.append(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
         self.z, self.xy = up, (x, y)
 
     def lift(self, r):
         z = self.gz(r)
-        self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
+        self.pending.append(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
         self.z = z
 
-    def touch(self, x, y, frm):
-        '''One PROBE from r `frm`; one that triggers before moving (it started in the paper) is
-        tried again retry_up higher, twice. -> r of the touch.'''
+    def touch(self, x, y, frm, dab=True):
+        '''One PROBE from r `frm`, with the moves queued; one that triggers before moving (it started
+        in the paper) is tried again retry_up higher, twice. dab: up dab_lift right after it.
+        -> r of the touch.'''
+        lift = self.s.dab_lift if dab else 0.0
         for k in range(3):
             self.lift(frm + k * self.s.retry_up)
+            pre, self.pending = '\n'.join(['G90', *self.pending]), []
             try:
-                raw = self.p.probe()
+                raw = self.p.probe(pre, lift=lift)
                 break
             except PlotError as e:
                 if 'prior to movement' not in str(e) or k == 2:
@@ -527,7 +542,7 @@ class Live:
         pred = self.r(x, y) if self.model.pts and self.length is not None else None
         self.note(kind='touch', x=round(x, 3), y=round(y, 3), raw=round(raw, 4), mesh=round(m, 4), r=round(r, 4),
                   pred=None if pred is None else round(pred, 4))
-        self.z = self.gz(r)
+        self.z = self.gz(r) + lift
         return r
 
     def find_length(self, paths):
@@ -549,19 +564,20 @@ class Live:
         self.lengths.append((self.tool, round(self.length, 4)))
         self.note(kind='length', x=round(x, 3), y=round(y, 3), r=round(r, 4), length=round(self.length, 4))
 
-    def scout(self, x, y):
-        '''Touch(es) at x, y; a touch far off the model is touched again, two that agree win.'''
+    def scout(self, x, y, down=False):
+        '''Touch(es) at x, y; a touch far off the model is touched again, two that agree win.
+        down: the stroke's pen-down, it starts from the touch (one tap: no dab lift).'''
         pred, near = self.model.predict(x, y)
         pred += self.length
         rs = []
         for _ in range(self.s.samples):
-            rs.append(self.touch(x, y, (rs[-1] if rs else self.r(x, y)) + self.s.approach))
+            rs.append(self.touch(x, y, (rs[-1] if rs else self.r(x, y)) + self.s.approach, dab=not down))
         r = rs[-1]
         if (self.s.verify_unknown and near >= 2 * self.s.spacing) or (
                 near < 2 * self.s.spacing and abs(r - pred) > self.s.reject):
-            r2 = self.touch(x, y, r + self.s.approach)
+            r2 = self.touch(x, y, r + self.s.approach, dab=not down)
             if abs(r2 - r) > self.s.agree:
-                r3 = self.touch(x, y, max(r, r2) + self.s.approach)
+                r3 = self.touch(x, y, max(r, r2) + self.s.approach, dab=not down)
                 r2 = st.median([r, r2, r3])
             r = r2
             self.note(kind='retouch', x=round(x, 3), y=round(y, 3), r=round(r, 4), pred=round(pred, 4))
@@ -577,7 +593,7 @@ class Live:
             if i == 0 or math.dist(targets[i - 1], (x, y)) > 2 * s.spacing:
                 up = max(up, self.model.high() + self.length + s.hop + 0.2)     # long travels: over the highest
             self.go(x, y, self.gz(up))
-            self.scout(x, y)
+            self.scout(x, y, down=i == len(targets) - 1 and (x, y) == pts[0])
         x0, y0 = pts[0]
         if self.xy is None or math.dist(self.xy, (x0, y0)) > 1e-3:      # the pen-down untouched
             up = self.r(x0, y0) + s.hop
@@ -592,7 +608,7 @@ class Live:
         ex, ey = pts[-1]
         up = self.gz(self.r(ex, ey) + s.hop)
         lines.append(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
-        self.p.run('\n'.join(lines))       # down, draw, up: one script (a lost link leaves the pen up)
+        self.send('\n'.join(lines))        # down, draw, up: one script (a lost link leaves the pen up)
         self.z, self.xy = up, (ex, ey)
         self.note(kind='stroke', pts=[[round(a, 3) for a in p] for p in pts], z=zs)
 
@@ -601,14 +617,14 @@ class Live:
         prior mesh again (DOCK clears it); the pen's length is touched before it draws.'''
         self.up_safe()
         try:
-            self.p.run(step['call'])
+            self.send(step['call'])
         except PlotError as e:          # a tag that can't be read: the rack knows the pen
             if not re.search(r'\b(tag|RFID|PN532)\b', str(e), re.I) or self.carried() != step.get('holder'):
                 raise
             self.note(kind='tag', error=str(e)[:200])
-        self.p.run('LRT_PROBE_TIP TIP=pen')
+        self.send('LRT_PROBE_TIP TIP=pen')
         if self.prior:
-            self.p.run(f'BED_MESH_PROFILE LOAD={self.prior}')
+            self.send(f'BED_MESH_PROFILE LOAD={self.prior}')
         self.picked = True
         self.call, self.length, self.z, self.xy = step['call'], None, None, None
         self.holder = step.get('holder')

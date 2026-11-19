@@ -386,6 +386,17 @@ def test_xy_prior_from_the_holders_last(tmp_path):
     assert again.touches < cold
 
 
+def test_one_request_a_touch_and_one_tap_at_the_pen_down():
+    # 11-19: a touch was up to 4 requests and sat on the paper ~0.3 s for its result: a dot. The
+    # moves go with the PROBE; a scout touch lifts in its own script; a pen-down's stroke goes on
+    # from its touch
+    sim, live = run(bowl, strokes=[[(20, 60), (60, 60)], [(20, 80), (24, 80)]])
+    assert len(sim.scripts) <= live.touches + 2 + 2          # + the strokes, + the end
+    # the first stroke's pen-down is the length's touch (dabbed); the second's is touched, not lifted
+    assert sim.lifts[-1] == 0.0 and sim.lifts[:-1] == [Settings().dab_lift] * (len(sim.lifts) - 1)
+    assert sim.scripts[-2].startswith('G1 Z-0.19')           # its stroke: straight down to press
+
+
 def test_moonraker_reads_the_probe_from_the_gcode_store(monkeypatch):
     from plot.live import Moonraker
     m = Moonraker('http://x')
