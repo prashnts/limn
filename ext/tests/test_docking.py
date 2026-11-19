@@ -237,6 +237,29 @@ def test_return_at_a_wrong_carried_z_raises_with_the_tool_on():
         assert sim.on_head and 'G28 X' in sim.ran
 
 
+def test_a_return_riding_low_goes_again_higher():
+    # 2026-11-19: a pen in 45 rode +150..+178 at the check 1.5 mm out, three times: the motors went off
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    h = Holder(**{**H42.__dict__, 'zc': 7.8})       # carried Z 0.15 under the band (7.95-8.25)
+    r = d.put_back_safe(h)
+    assert r['dz'] == 0.2 and not sim.on_head and h.zc == 7.8
+    assert any('again at Z8' in m for m in sim.said) and 'M84' not in sim.ran
+
+
+def test_a_return_that_keeps_failing_leaves_the_tool_on_out_and_homed():
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    try:
+        d.put_back_safe(Holder(**{**H42.__dict__, 'zc': 7.0}))
+        assert False
+    except DockError as e:
+        assert 'TOOL_HANDOFF' in str(e) and str(e).count('Z7') >= 3
+    assert sim.on_head and 'M84' not in sim.ran and sim.ran.count('G28 X') == 3
+
+
 def test_from_inside_the_dock_out_along_x_before_any_y_move():
     sim = SimHolder()
     sim.pos = [160.0, 20.0, 7.5]

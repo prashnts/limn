@@ -44,6 +44,9 @@ PICK_TRIES = 2          # a pick that leaves the tool behind (or hanging): back 
 UNLOCK_DEPTH = 0.0      # mm past where the switch closes (the holder's magnets pull the tool home)
 RETURN_CHECKS = (5.0, 1.5)  # mm before the lock X: one force check each, moving between them
 RETURN_CHECK_G = 150.0  #   off by more than this at a check: out (the ride is up to ~+115)
+RETURN_TRIES_UP = (0.2, 0.4)    # a return tripped by + (the nose pushed up: riding low): again this much
+RETURN_TRIES_DOWN = (-0.2,)     #   higher; by -: lower (2026-11-19: a Lumocolor in 45 rode +150..+178 at
+                                #   1.5 mm out, three times the same; the motors went off with it on)
 SETTLE = 0.05           # s after a step before reading the force
 SAMPLE = 0.04           # s of force averaged (4 samples at 100/s)
 
@@ -156,6 +159,7 @@ class Docking:
 
     def __init__(self, io: DockIO):
         self.io = io
+        self.trip_g = None          # put_back's last check trip, g (+: the nose pushed up)
         self.h = None               # the holder whose slot the head is in or at: X moves follow its line
 
     # moves
@@ -324,6 +328,7 @@ class Docking:
             rows.append((x, round(g, 1), io.in_holder(h.tool)))
             if abs(g) > RETURN_CHECK_G:
                 self._out(h, home=True)
+                self.trip_g = g
                 raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} going in carried (Z{h.zc:g}"
                                 f"{', key open' if unlocked else ''}): out, X/Y homed, the tool still on")
             if back == unlock_at and not unlocked:
@@ -333,8 +338,12 @@ class Docking:
             if rows[-1][2]:
                 break
         if not rows[-1][2]:
-            rows += self._crawl(h, rows[-1][0], h.lock_x + 1.0, RETURN_GUARD, base,
-                                until=lambda rows: rows[-1][2], step=0.25, coarse=False)
+            try:
+                rows += self._crawl(h, rows[-1][0], h.lock_x + 1.0, RETURN_GUARD, base,
+                                    until=lambda rows: rows[-1][2], step=0.25, coarse=False)
+            except DockError:
+                self.trip_g = None      # the crawl's guard: its rows are in the message, no direction kept
+                raise
         if not rows or not rows[-1][2]:
             self._out(h, home=True)
             raise DockError(f"holder {h.tool}: its switch never closed (to X{h.lock_x + 1:g}): out, the tool still on"
@@ -350,6 +359,37 @@ class Docking:
         io.wait()
         return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows),
                 'unlocked_at': h.lock_x - unlock_at if unlocked else switch_x}
+
+    def put_back_safe(self, h, depth=UNLOCK_DEPTH, unlock_at=None):
+        '''put_back(), recovering: a return tripped at a check goes again a little higher (+ force: the
+        tool rode low) or lower (-), out and homed in between. The last failure leaves the tool on, the
+        head out of the dock and homed (motors on: TOOL_HANDOFF, or a retry). -> its dict + 'dz'.'''
+        zc, errors = h.zc, []
+        offsets = [0.0]
+        for i in range(1 + len(RETURN_TRIES_UP)):
+            self.trip_g = None
+            dz = offsets[-1]
+            h.zc = round(zc + dz, 3)
+            try:
+                r = self.put_back(h, depth=depth, unlock_at=unlock_at)
+                r['dz'] = dz
+                if dz:
+                    self.io.say(f"[Dock] {h.tool}: back at carried Z{h.zc:g} ({dz:+g}): set zc for this pen/holder?")
+                return r
+            except DockError as e:
+                errors.append(f"Z{h.zc:g}: {e}")
+                if self.trip_g is None or 'never closed' in str(e):
+                    break
+                steps = RETURN_TRIES_UP if self.trip_g > 0 else RETURN_TRIES_DOWN
+                tried = [o for o in offsets if (o > 0) == (self.trip_g > 0) and o]
+                if len(tried) >= len(steps):
+                    break
+                offsets.append(steps[len(tried)])
+                self.io.say(f"[Dock] return {h.tool} tripped at Z{h.zc:g} ({self.trip_g:+.0f} g): again at "
+                            f"Z{zc + offsets[-1]:g}")
+            finally:
+                h.zc = zc
+        raise DockError('; '.join(errors) + " (the tool is still on, the head out and homed: TOOL_HANDOFF, or fix and retry)")
 
     # calibration
     def profile(self, h, y, z, x_guess, span=(10.0, 2.5), guard=PROFILE_GUARD, step=0.5):

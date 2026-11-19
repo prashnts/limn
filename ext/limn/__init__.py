@@ -389,6 +389,9 @@ class Limn:
             ('TOOL_HOLDERS', self.cmd_TOOL_HOLDERS, "Show which tool holders have their tool"),
             ('TOOL_HOLDER_CHECK', self.cmd_TOOL_HOLDER_CHECK,
              "TOOL_HOLDER_CHECK T=41 EXPECT=occupied|empty [ARM=1]: stop unless the holder is so"),
+            ('TOOL_HANDOFF', self.cmd_TOOL_HANDOFF,
+             "TOOL_HANDOFF [X=60 Y=60 Z=9 WAIT=8]: the carried tool into your hand (the key opens after WAIT s), "
+             "then into its holder by hand: when a return fails"),
             ('TOOL_TAG_READ', self.cmd_TOOL_TAG_READ, "Read the carried tool's tag [MOVE=0]"),
             ('TOOL_TAG_WRITE', self.cmd_TOOL_TAG_WRITE,
              "TOOL_TAG_WRITE [DX= DY= DZ= NAME= REFERENCE=0|1 PEN= COLOR=rrggbb] [MOVE=0]: write these to the "
@@ -1816,8 +1819,10 @@ class Limn:
             raise gcmd.error("[Dock] home first")
         return Docking(_KlipperDockIO(self, gcmd, lit)), lit
 
-    def _dock_run(self, gcmd, fn):
-        '''Runs fn() with LIT at the log rate; a DockError becomes the command's error.'''
+    def _dock_run(self, gcmd, fn, motors_off=True):
+        '''Runs fn() with LIT at the log rate; a DockError becomes the command's error. motors_off: a
+        failure turns them off (a pick: the tool may hang anywhere); a return leaves the head out of the
+        dock and homed, the motors on (2026-11-19: M84 there left a pen on and nothing homed).'''
         dock, lit = self._docking(gcmd)
         if not lit.log:
             lit.rate(LOG_HZ)
@@ -1825,7 +1830,7 @@ class Limn:
         try:
             return fn(dock)
         except DockError as e:
-            if 'motors off' not in str(e):      # a tool change gone wrong: free to clear it by hand
+            if motors_off and 'motors off' not in str(e):   # a pick gone wrong: free to clear it by hand
                 try:
                     dock.give_up()
                 except Exception:
@@ -1857,9 +1862,29 @@ class Limn:
         unlock_at = gcmd.get_float('UNLOCK_AT', -1., maxval=9.)
         unlock_at = unlock_at if unlock_at >= 0 else None
         h, saved = self._holder_geometry(tool)
-        r = self._dock_run(gcmd, lambda d: d.put_back(h, depth=depth, unlock_at=unlock_at))
+        r = self._dock_run(gcmd, lambda d: d.put_back_safe(h, depth=depth, unlock_at=unlock_at), motors_off=False)
         gcmd.respond_info(f"[Dock] returned {tool}: switch at X{r['switch_x']:g}, key opened at X{r['unlocked_at']:g}, "
                           f"ride {r['ride_g']:.0f} g")
+
+    def cmd_TOOL_HANDOFF(self, gcmd):
+        '''The carried tool into a hand: the head to X Y at Z (homed, out of the dock), beeps, WAIT s,
+        then the key opens (twice) and the tool is no longer carried: back into its holder by hand.
+        The way out when a return fails (2026-11-19: before, the motors went off with the pen on).'''
+        tool = self._carried()
+        if not tool:
+            raise gcmd.error("[Dock] no tool is carried")
+        toolhead = self.printer.lookup_object('toolhead')
+        if toolhead.get_status(self.reactor.monotonic())['homed_axes'] != 'xyz':
+            raise gcmd.error("[Dock] home first (G28: the tool can stay on)")
+        x, y = gcmd.get_float('X', 60.0), gcmd.get_float('Y', 60.0)
+        z = gcmd.get_float('Z', 9.0, minval=self.safe_z)
+        wait = gcmd.get_float('WAIT', 8.0, minval=2.0, maxval=60.0)
+        self.gcode.run_script_from_command(f"G90\nG1 Z{z:.2f} F600\nG1 X{x:.2f} Y{y:.2f} F6000\nM400")
+        gcmd.respond_info(f"[Dock] hold tool {tool}: the key opens in {wait:g} s")
+        self._beep_twice()
+        self.reactor.pause(self.reactor.monotonic() + wait)
+        self.gcode.run_script_from_command("K_UNLOCK IN_HOLDER=1\nK_UNLOCK IN_HOLDER=1\nDOCK_RESET")
+        gcmd.respond_info(f"[Dock] {tool} handed off: put it into its holder by hand")
 
     def cmd_TOOL_HOLDER_CALIBRATE(self, gcmd):
         tool = gcmd.get_int('T')
