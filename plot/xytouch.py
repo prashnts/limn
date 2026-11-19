@@ -51,6 +51,12 @@ class Settings:
     drop_hop: float = 0.3       # needle: tip over the top for moves between its touches (they stay on one rim)
     drop_start: float = 0.25    # needle: a PROBE starts this far over the top
     prior_step: float = 0.1     # a rim known from a last measure (prior): first steps this long, doubling
+    mode: str = 'drop'          # 'side': rims by PROBE_XY (the touch stops a sideways move; 2026-11-19)
+    side_depth: float = 0.4     # side: the tip this far under the top (one depth per pen: the contact moves
+                                #   ~0.1 with depth, the nib's profile); 0.4 triggered 3/3 for a Stabilo
+    side_clear: float = 0.4     # side: starts this far in from where the contact should be
+    side_over: float = 0.3      # side: may go this far past it, then a drop instead
+    side_g: float = 2.0         # side: PROBE_XY's G (sideways motion alone reads 0 +- 0.4 g)
     ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
     ring_n: int = 8
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
@@ -82,9 +88,9 @@ class Strip:
     found: dict = field(default_factory=dict)   # hole i / square 'sK' (not A) -> [x, y] in the survey
     surveyed: str = ''
 
-    def vec(self, u, v):
-        '''local -> machine, a direction'''
-        a = math.radians(self.rot)
+    def vec(self, u, v, back=False):
+        '''local -> machine, a direction (back: machine -> local)'''
+        a = math.radians(-self.rot if back else self.rot)
         return u * math.cos(a) - v * math.sin(a), u * math.sin(a) + v * math.cos(a)
 
     def at(self, u, v):
@@ -239,6 +245,8 @@ class Touch:
         '''Square k's `rim` at `lane` (local mm along it), c its centre (machine; default: the strip's
         idea): how far inside the rim's nominal line the touch is depth0 deep.
         -> (that distance, ramp slope depth/mm, [(inside, depth)])'''
+        if self.s.mode == 'side':
+            return self.side(rim, lane, k, c)
         if self.tip is not None:
             return self.drop(rim, lane, k, c)
         (nx, ny), (ax, ay) = RIMS[rim]
@@ -285,6 +293,43 @@ class Touch:
         d0 = (s.depth0 - b) / g
         self.note(kind='rim', square=k, rim=rim, lane=lane, d0=round(d0, 4), k=round(g, 3), seen=seen)
         return d0, g, seen
+
+    def side(self, rim, lane, k=0, c=None):
+        '''Square k's `rim` at `lane` by PROBE_XY: in the pocket side_depth under the top, out onto the
+        rim until the touch. No trigger: that rim by the drop. -> (how far inside the rim's nominal line
+        the contact is, None, [])'''
+        (nx, ny), (ax, ay) = RIMS[rim]
+        cx, cy = c or self.strip.square(k)
+        h, s = self.strip.squares[k][2] / 2, self.s
+        p = self.known(rim, lane, k)
+        d_in = (p if p is not None else (self.tip or 0.5)) + s.side_clear + s.side_depth
+        dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
+        x, y = cx + dx, cy + dy
+        ox, oy = self.strip.vec(nx, ny)
+        axis, i = ('X', 0) if abs(ox) > abs(oy) else ('Y', 1)
+        sign = 1 if (ox, oy)[i] > 0 else -1
+        self.go(x, y, self.top + self.s.drop_hop)
+        self.go(x, y, self.top - s.side_depth)
+        self.p.run('\n'.join(['G90', *self.pending]))
+        self.pending = []
+        try:
+            self.p.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={s.side_clear + s.side_depth + s.side_over:.3f} '
+                       f'BACK=0.3 G={s.side_g:g}')
+            got = self.p.query('limn=probe_xy')['limn']['probe_xy']
+        except PlotError as e:
+            got = {'error': str(e)[:160]}
+            self.p.run(f'G90\nG1 X{x:.3f} Y{y:.3f} F300')         # off the wall before going up
+        up = self.gz(x, y, self.top + self.s.drop_hop)
+        self.p.run(f'G90\nG1 Z{up:.3f} F{s.feed_z:.0f}')
+        self.gz_now, self.xy = up, None
+        self.n += 1
+        if 'error' in got:
+            self.note(kind='side', square=k, rim=rim, lane=lane, error=got['error'])
+            return self.drop(rim, lane, k, c)
+        u, v = self.strip.vec(got['x'] - cx, got['y'] - cy, back=True)
+        d0 = h - (nx * u + ny * v)
+        self.note(kind='side', square=k, rim=rim, lane=lane, d0=round(d0, 4), at=[got['x'], got['y']])
+        return d0, None, []
 
     def drop(self, rim, lane, k=0, c=None):
         '''A needle tip on square k's `rim` at `lane`: how far inside the rim's nominal line it drops

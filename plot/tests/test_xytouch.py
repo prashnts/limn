@@ -196,3 +196,12 @@ def test_each_pen_touches_the_top_in_its_lane():
         t.find_top(strip.lanes[strip.lane(holder)])
         at[holder] = [ln for sc in moves for ln in sc.splitlines() if ' X' in ln][-1]
     assert at[41] != at[45]
+
+
+def test_side_mode_by_probe_xy():
+    # 2026-11-19: PROBE_XY's sideways touch for the rims, against the drops, same pen
+    strip, first, pen = needle_pair(0.0)
+    sim = StripSim(Strip(**TRUE), Pen(**pen), wobble=0.015, seed=3)
+    res = measure(Touch(sim, strip, Settings(mode='side'), tip=0.15, prior=first), 42)
+    assert res['a'] == pytest.approx(first['a'], abs=0.02)
+    assert res['touches'] <= 8                                  # top + 4 sideways

@@ -69,8 +69,34 @@ class StripSim:
                     self.moved = True
                     self.xy_at.append(a.get('Z', self.g[2]) + self.off + self.m.z(*self.g[:2]))
                 self.g = [a.get('X', self.g[0]), a.get('Y', self.g[1]), a.get('Z', self.g[2])]
+            elif w and w[0] == 'PROBE_XY':
+                self.probe_xy(dict(t.split('=') for t in w[1:]))
             elif w and w[0] != 'G90':
                 self.cmds.append(line)
+
+    def probe_xy(self, a):
+        '''PROBE_XY: the pen's side (its needle, else its cone at the depth) meets a rim while the tip is
+        under the top; at most DIST, then the error.'''
+        i, sign, dist = 'XY'.index(a['AXIS']), int(a['DIR']), float(a['DIST'])
+        p = self.pen
+        z = self.g[2] + self.off + self.m.z(*self.g[:2]) - p.dz       # the tip itself
+        r = p.needle or min(p.cone * max(self.top - z, 0.05), p.r_max)
+        self.requests += 1
+        for k in range(1, int(dist / 0.0125) + 1):
+            g = list(self.g[:2])
+            g[i] += sign * k * 0.0125
+            floor, d = self.surface_under(g[0] + p.ox, g[1] + p.oy)
+            if z < self.top and d <= r:
+                break
+        else:
+            raise PlotError(f"PROBE_XY AXIS={a['AXIS']}: No trigger on probe after full movement")
+        self.last_xy = {'x': round(g[0], 4), 'y': round(g[1], 4), 'z': round(self.g[2], 4)}
+        g[i] -= sign * float(a.get('BACK', 0.2))
+        self.g[:2] = g
+        self.moved = True
+
+    def query(self, *objs):
+        return {'limn': {'probe_xy': getattr(self, 'last_xy', None)}}
 
     def local(self, x, y):
         s, a = self.strip, math.radians(-self.strip.rot)

@@ -40,6 +40,7 @@ class Settings:
     skip_near: float = 1.0      # a pen-down this close to a touch comes down to the model, untouched
     verify_unknown: bool = False  # a second touch on unknown ground
     samples: int = 1            # touches per scout point, the last one counts (2: to see the first's bias)
+    xy_side: bool = False       # the strip's rims by PROBE_XY (the touch stops a sideways move), not drops
     dab_lift: float = 0.2       # up this much right after a touch, in its script (the pen sat on the paper
                                 # for the result's query, ~0.3 s: a dot); not at a pen-down: the stroke goes on from it
     seg: float = 2.0            # mm, strokes split so the correction follows
@@ -445,7 +446,7 @@ class Live:
         '''The carried pen on the touch strip: where its tip lands against the reference pen's (the
         sheet's first measured). Leaves the head at safe_z.'''
         from plot import xytouch
-        s = xytouch.Settings()
+        s = xytouch.Settings(mode='side' if self.s.xy_side else 'drop')
         if step.get('drop') is not None:
             s.drop = step['drop']
         t = xytouch.Touch(self.p, self.strip, s, log=_Tagged(self.log, 'xy_'), tip=step.get('tip'),
