@@ -195,6 +195,16 @@ def test_silent_reader_is_aborted():
     assert nfc.aborted == 1 and reactor.t - t0 < 0.6
 
 
+def test_without_tags_waits_for_a_listen_and_holds_off_the_next():
+    reactor, holder, *_ = make()
+    holder._nfc_busy = True                             # a listen on its way
+    reactor.register_timer(lambda e: setattr(holder, '_nfc_busy', False) or reactor.NEVER, 0.3)
+    seen = []
+    assert holder.without_tags(lambda: seen.append((reactor.t, holder._nfc_busy)) or 'scan') == 'scan'
+    assert seen[0][0] >= 0.3 and seen[0][1]             # after the listen, none started meanwhile
+    assert not holder._nfc_busy
+
+
 if __name__ == '__main__':
     run_tests(globals())
 

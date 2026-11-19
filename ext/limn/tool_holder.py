@@ -294,6 +294,18 @@ class ToolHolder:
         finally:
             self._nfc_busy = False
 
+    def without_tags(self, fn):
+        '''fn() with no tag read or listen on its way, none starting: through a listen the PN532
+        stretches the clock, and a scan probing it then (short timeout) can leave it holding the
+        bus low until a power cycle (2026-11-19, likely 2026-11-08 too).'''
+        while self._nfc_busy:
+            self._pause(0.05)
+        self._nfc_busy = True
+        try:
+            return fn()
+        finally:
+            self._nfc_busy = False
+
     def begin_tag_reader(self):
         self._tag_io(lambda: None)
 

@@ -1572,7 +1572,7 @@ class Limn:
             raise gcmd.error("[LIT] not while printing")
         lit = self._lit(gcmd)
         try:
-            found = lit.i2c_scan()
+            found = self._qwiic_scan(lit)
             if old not in found:
                 raise gcmd.error(f"[LIT] nothing at 0x{old:02x}")
             if new in found:
@@ -1582,7 +1582,7 @@ class Limn:
             except OSError as e:
                 logging.info("[LIT] buzzer address: %s", e)
             self.reactor.pause(self.reactor.monotonic() + 1.)
-            found = lit.i2c_scan()
+            found = self._qwiic_scan(lit)
         except OSError as e:
             raise gcmd.error(f"[LIT] {e}")
         if new not in found or old in found:
@@ -1606,10 +1606,16 @@ class Limn:
         except TimeoutError as e:
             raise gcmd.error(str(e))
 
+    def _qwiic_scan(self, lit):
+        '''LIT's scan, never through a tag listen (ToolHolder.without_tags).'''
+        if self.holder is not None:
+            return self.holder.without_tags(lit.i2c_scan)
+        return lit.i2c_scan()
+
     def cmd_LIT_QWIIC_SCAN(self, gcmd):
         lit = self._lit(gcmd)
         try:
-            found = lit.i2c_scan()
+            found = self._qwiic_scan(lit)
         except OSError as e:
             raise gcmd.error(f"[LIT] {e}")
         gcmd.respond_info("[LIT] Qwiic: " + (', '.join(f'0x{a:02x}' for a in found) or 'nothing answers'))
