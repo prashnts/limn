@@ -226,6 +226,20 @@ class Limn:
         # -50 g (2026-11-19 logs). Railed samples (full scale, an open wire: 0.05-1 s in fast travel)
         # say nothing about the force: past rail_shutdown_s of them with a tool on, LIT is blind: shut down
         self.rail_shutdown_s = float(config.get('rail_shutdown_s', 3.0))
+        # ... only with the head low (a pen may be on the paper). In travel (Z >= rail_travel_z) a rail
+        # only holds the next arm or touch, up to rail_wait_s; then that G-code fails (the job stops)
+        self.rail_travel_z = float(config.get('rail_travel_z', 4.0))
+        self.rail_wait_s = float(config.get('rail_wait_s', 30.0))
+        self._rail_said = False
+        # Debug mode (2026-11-19): pens left in their holders are primed before they dry (PRIME_PEN, the
+        # bands by the paper's edge), fineliners (the shortest `dry`) first, once a pen is past
+        # prime_idle_at of its dry time and the machine idle for prime_idle_quiet s. PRIME_IDLE ON=1|0
+        self.prime_idle = str(config.get('prime_idle', 'false')).strip().lower() in ('1', 'true', 'yes')
+        self.prime_idle_at = float(config.get('prime_idle_at', 0.8))
+        self.prime_idle_quiet = float(config.get('prime_idle_quiet', 60.0))
+        self._prime_quiet_since = None
+        self._priming = False
+        self._prime_retry_at = 0.0
         # The probe (klipper/probe/*.cfg): the calibration's (a BLTouch, or the toolhead pointer) at
         # its configured offsets, the carriage empty. probe_pen: a carried pen triggers it too (the
         # head load cell), LRT_PROBE_TIP TIP=pen probes with the pen's tip (offsets 0)
@@ -383,6 +397,9 @@ class Limn:
             ('TOOL_CHANGE_PHASE', self.cmd_TOOL_CHANGE_PHASE,
              "TOOL_CHANGE_PHASE PHASE=engage|leave|idle: the tool change's step, for the LEDs"),
             ('TOOL_LEDS', self.cmd_TOOL_LEDS, "Redraw the tool holder and UI LEDs, show their states"),
+            ('PRIME_IDLE', self.cmd_PRIME_IDLE,
+             "PRIME_IDLE [ON=1|0] [AT=0.8] [QUIET=60]: debug mode: prime the pens left in their holders when "
+             "idle, before they dry (fineliners first)"),
             ('TOOL_DRY', self.cmd_TOOL_DRY,
              "TOOL_DRY [RESET=1 [T=41]] [SILENCE=1]: how long each known pen has been out of its cap"),
             ('DOCK_MANUAL', self.cmd_DOCK_MANUAL,
@@ -565,6 +582,7 @@ class Limn:
             for attempt in (1, 2):
                 if lit:
                     toolhead.wait_moves()   # a rail in the travel before it isn't one in the touch
+                    self._wait_lit(gcmd, 'the touch')
                 rails = lit.rails if lit else 0
                 epos = touch(gcmd)
                 if not lit or not self._railed_since(rails):
@@ -1622,6 +1640,7 @@ class Limn:
 
     def cmd_LIT_ARM(self, gcmd):
         lit = self._lit(gcmd)
+        self._wait_lit(gcmd, 'the arm')
         try:
             armed = lit.arm()
         except ROUTINE_ERRORS as e:
@@ -2491,6 +2510,7 @@ class Limn:
     def _watch_force(self, grams):
         '''Every LIT sample: past crash_g with a tool on, outside a tool change -> Klipper shuts
         down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
+        self._rail_said = False
         if not self.crash_g or self._crashed or self._dock_busy or abs(grams) < self.crash_g:
             return
         if not (self.pointer or self._carried() or self._key_locked()):
@@ -2501,14 +2521,36 @@ class Limn:
 
     def _watch_rail(self, seconds):
         '''Every railed LIT sample: LIT can't read the force (an open wire to the cell). Past
-        rail_shutdown_s with a tool on, outside a tool change: blind, Klipper shuts down.'''
+        rail_shutdown_s with a tool on, outside a tool change, with the head low: blind with a pen
+        maybe on the paper, Klipper shuts down. In travel the next arm or touch waits for it instead.'''
         if not self.rail_shutdown_s or self._crashed or self._dock_busy or seconds < self.rail_shutdown_s:
             return
         if not (self.pointer or self._carried() or self._key_locked()):
             return
+        z = self.printer.lookup_object('toolhead').get_position()[2]
+        if z >= self.rail_travel_z:
+            if not self._rail_said:
+                self._rail_said = True
+                self.gcode.respond_info(f"[LIT] railed {seconds:.0f} s in travel (Z{z:.1f}): the next arm or touch "
+                                        f"waits for the cell, up to {self.rail_wait_s:g} s")
+            return
         self._crashed = True
-        self.printer.invoke_shutdown(f"LIT: the cell's reading railed for {seconds:.1f} s with a tool on: a wire to the "
-                                     f"cell? Look, then FIRMWARE_RESTART")
+        self.printer.invoke_shutdown(f"LIT: the cell's reading railed for {seconds:.1f} s with a tool on at Z{z:.2f}: a "
+                                     f"wire to the cell? Look, then FIRMWARE_RESTART")
+
+    def _wait_lit(self, gcmd, what):
+        '''LIT railed: `what` (an arm, a touch) waits for the cell to read again, at most rail_wait_s.'''
+        lit = self.lit
+        if not lit or not lit.flags & RAIL:
+            return
+        gcmd.respond_info(f"[LIT] railed: {what} waits for the cell to read again (up to {self.rail_wait_s:g} s)")
+        end = self.reactor.monotonic() + self.rail_wait_s
+        while lit.flags & RAIL:
+            now = self.reactor.monotonic()
+            if now >= end:
+                raise gcmd.error(f"[LIT] still railed after {self.rail_wait_s:g} s, {what} not done: the cell's wires?")
+            self.reactor.pause(now + 0.05)
+        gcmd.respond_info("[LIT] reading again")
 
     def _key_locked(self):
         '''K_LOCK ran last (_K_STATE.unlocks 0): a tool may be on whatever the variables say
@@ -2638,7 +2680,66 @@ class Limn:
         if loud and self.dry_beep > 0 and (worse or eventtime - self._dry_beep_at >= self.dry_beep):
             self._dry_beep_at = eventtime
             self._beep_twice()
+        self._idle_prime_check(eventtime, busy)
         return eventtime + 1.0
+
+    def _prime_due(self, now):
+        '''Holders whose pen wants priming: past prime_idle_at of its dry time, fineliners (the
+        shortest dry time) first, then the driest.'''
+        d = self.drying
+        occupied = (self.holder.occupied or set()) if self.holder else set()
+        due = [(d.limit(t), -(now - since) / d.limit(t), t) for t, since in d.since.items()
+               if t in occupied and now - since >= self.prime_idle_at * d.limit(t)]
+        return [t for *_, t in sorted(due)]
+
+    def _idle_prime_check(self, eventtime, busy):
+        '''Debug mode: the machine idle for prime_idle_quiet s, nothing carried -> the due pens primed.'''
+        if not self.prime_idle or self._priming:
+            return
+        state = self.printer.get_state_message()[1] if hasattr(self.printer, 'get_state_message') else 'ready'
+        if busy or state != 'ready' or self._crashed or self._carried() or self.manual or self._swap_status():
+            self._prime_quiet_since = None
+            return
+        if self._prime_quiet_since is None:
+            self._prime_quiet_since = eventtime
+        if eventtime - self._prime_quiet_since < self.prime_idle_quiet or eventtime < self._prime_retry_at:
+            return
+        due = self._prime_due(self.clock())
+        if due:
+            self._priming = True
+            self.reactor.register_callback(lambda e: self._idle_prime(due))
+
+    def _idle_prime(self, tools):
+        '''PRIME_PEN for `tools` holding the G-code lock (other commands wait); quick: no homing after
+        each dock (DOCK HOME=0). The tool always goes back, also when a prime fails.'''
+        t = ','.join(str(x) for x in tools)
+        self.gcode.respond_info(f"[Prime] idle: priming {t} (PRIME_IDLE ON=0 stops this)")
+        try:
+            self.gcode.run_script(f"LAZY_HOME\nPRIME_PEN T={t} HOME=0")
+        except Exception as e:
+            logging.exception("[Prime] idle priming %s", t)
+            self._prime_retry_at = self.reactor.monotonic() + 600.0
+            self.gcode.respond_info(f"[Prime] idle priming {t} failed ({e}): again in 10 min")
+            if self._carried():
+                try:
+                    self.gcode.run_script("UNDOCK\nLRT_PROBE_TIP TIP=probe")
+                except Exception as e2:
+                    self.gcode.respond_info(f"[Prime] couldn't dock it back: {e2}")
+        finally:
+            self._priming = False
+            self._prime_quiet_since = None
+
+    def cmd_PRIME_IDLE(self, gcmd):
+        on = gcmd.get_int('ON', None, minval=0, maxval=1)
+        if on is not None:
+            self.prime_idle = bool(on)
+            self._prime_quiet_since, self._prime_retry_at = None, 0.0
+        self.prime_idle_at = gcmd.get_float('AT', self.prime_idle_at, minval=0.1, maxval=2.0)
+        self.prime_idle_quiet = gcmd.get_float('QUIET', self.prime_idle_quiet, minval=5.0)
+        due = self._prime_due(self.clock()) if self.drying else []
+        gcmd.respond_info(f"[Prime] idle priming {'ON' if self.prime_idle else 'off'}: at {self.prime_idle_at:g} of a "
+                          f"pen's dry time, after {self.prime_idle_quiet:g} s idle; due now: "
+                          f"{', '.join(map(str, due)) or 'none'}")
 
     def _beep_twice(self):
         '''Beep beep on LIT's buzzer, off the motion queue: M300 and LIT_TONE dwell (G4),

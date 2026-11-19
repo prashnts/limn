@@ -61,7 +61,7 @@ class FakeGcmd:
             raise self.error(f"missing {key}")
         return default
 
-    def get_int(self, key, default=KeyError):
+    def get_int(self, key, default=KeyError, **limits):
         value = self.get(key, default)
         return None if value is None else int(value)
 
@@ -951,6 +951,7 @@ def test_a_crash_force_of_either_sign_and_a_long_rail_shut_down():
     ext, printer = make()
     downs = []
     printer.invoke_shutdown = downs.append
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0])
     ext._watch_rail(2.9)                        # nothing on: free to rail
     ext._vars()['currently_docked_tool'] = 45
     ext._watch_rail(1.0)                        # travel rails: 0.05-1 s
@@ -1003,6 +1004,115 @@ def test_a_touch_in_a_rail_is_done_again_then_an_error():
         assert False, 'two railed touches'
     except RuntimeError as e:
         assert 'railed during two touches' in str(e)
+
+
+def test_a_rail_in_travel_waits_one_low_shuts_down():
+    ext, printer = make()
+    downs = []
+    printer.invoke_shutdown = downs.append
+    ext._vars()['currently_docked_tool'] = 42
+    z = [6.0]
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, z[0], 0.0])
+    ext._watch_rail(3.0)
+    ext._watch_rail(9.0)                        # travel: said once, no shutdown
+    said = printer.objects['gcode'].said
+    assert downs == [] and len([m for m in said if 'in travel' in m]) == 1
+    z[0] = 1.2                                  # a pen maybe on the paper
+    ext._watch_rail(3.0)
+    assert len(downs) == 1 and 'at Z1.20' in downs[0]
+
+
+def test_an_arm_waits_for_the_cell_to_read_again():
+    ext, printer = make()
+    reactor = ext.reactor
+    lit = types.SimpleNamespace(flags=0x40, arm=lambda: True, connect=lambda: True)
+    ext.lit = lit
+
+    def clean(eventtime):
+        lit.flags = 0
+        return reactor.NEVER
+    reactor.register_timer(clean, reactor.monotonic() + 2.0)
+    printer.objects['gcode'].run('LIT_ARM')
+    said = printer.objects['gcode'].said
+    assert any('waits for the cell' in m for m in said) and said[-1] == '[LIT] armed'
+    lit.flags = 0x40                            # never again: the arm fails, no shutdown
+    ext.rail_wait_s = 1.0
+    try:
+        printer.objects['gcode'].run('LIT_ARM')
+        assert False, 'still railed'
+    except GcodeError as e:
+        assert 'still railed after 1 s' in str(e)
+
+
+def idle_priming(prime_fails=False):
+    from limn.drying import Drying
+    ext, printer = make()
+    gcode = printer.objects['gcode']
+    now = [100000.0]
+    ext.clock = lambda: now[0]
+    ext.holder = types.SimpleNamespace(occupied={41, 42, 43}, busy=lambda: False)
+    ext.drying = Drying(600.0, {'41': now[0] - 0.9 * 14400, '42': now[0] - 500, '43': now[0] - 590, '44': now[0] - 9e9})
+    ext.drying.limits = {41: 14400.0, 42: 600.0, 43: 600.0}
+    carried = [0]
+    ext._carried = lambda: carried[0]
+    scripts = []
+
+    def run_script(script):
+        scripts.append(script)
+        if 'PRIME_PEN' in script and prime_fails:
+            carried[0] = 43
+            raise GcodeError('LIT: tare failed, not armed')
+        if 'UNDOCK' in script:
+            carried[0] = 0
+    gcode.run_script = run_script
+    return ext, gcode, scripts
+
+
+def test_idle_priming_fineliners_first_after_a_quiet_minute():
+    ext, gcode, scripts = idle_priming()
+    ext._idle_prime_check(0.0, False)
+    assert scripts == [] and not ext._priming   # off unless debug mode asks
+    gcode.run('PRIME_IDLE', ON=1)
+    assert 'due now: 43, 42, 41' in gcode.said[-1]          # Microns (10 min) first, the driest first
+    ext._idle_prime_check(10.0, False)
+    ext._idle_prime_check(50.0, True)           # G-code ran: the quiet minute starts again
+    ext._idle_prime_check(100.0, False)
+    ext.reactor.pause(ext.reactor.monotonic() + 0.1)
+    assert scripts == []
+    ext._idle_prime_check(161.0, False)
+    ext.reactor.pause(ext.reactor.monotonic() + 0.1)
+    assert scripts == ['LAZY_HOME\nPRIME_PEN T=43,42,41 HOME=0'] and not ext._priming
+    gcode.run('PRIME_IDLE', ON=0)
+    ext._idle_prime_check(1000.0, False)
+    ext._idle_prime_check(2000.0, False)
+    ext.reactor.pause(ext.reactor.monotonic() + 0.1)
+    assert len(scripts) == 1
+
+
+def test_idle_priming_docks_back_after_a_failure_and_waits():
+    ext, gcode, scripts = idle_priming(prime_fails=True)
+    gcode.run('PRIME_IDLE', ON=1)
+    ext._idle_prime_check(0.0, False)
+    ext._idle_prime_check(60.0, False)
+    ext.reactor.pause(ext.reactor.monotonic() + 0.1)
+    assert scripts[-1] == 'UNDOCK\nLRT_PROBE_TIP TIP=probe' and ext._carried() == 0
+    assert any('again in 10 min' in m for m in gcode.said)
+    ext._idle_prime_check(70.0, False)
+    ext._idle_prime_check(200.0, False)
+    ext.reactor.pause(ext.reactor.monotonic() + 0.1)
+    assert len(scripts) == 2                    # backing off
+
+
+def test_nothing_is_primed_with_a_tool_on_or_not_due():
+    ext, gcode, scripts = idle_priming()
+    gcode.run('PRIME_IDLE', ON=1, AT=1.5)
+    assert 'due now: none' in gcode.said[-1]
+    ext.prime_idle_at = 0.8
+    ext._carried = lambda: 42
+    ext._idle_prime_check(0.0, False)
+    ext._idle_prime_check(100.0, False)
+    ext.reactor.pause(ext.reactor.monotonic() + 0.1)
+    assert scripts == []
 
 
 def test_dock_by_hand_then_take_it_off_at_the_reader():
