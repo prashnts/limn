@@ -3,6 +3,7 @@
 # PYTHONPATH=. .venv/bin/python notebooks/xy-20261119/plot_board.py [--go]
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -153,7 +154,7 @@ def draw_legend(steps, legend):
             d.line([at(*q) for q in p], fill=col, width=1)
     for v in legend:
         d.text(at(v['x'] + 9.2, v['y'] + 8), str(v['n']), fill='#0040c0')
-    im.save('/home/noop/limn-shot/board-20261119-legend.png')
+    im.save(Path(os.environ.get('LIMN_SHOTS', Path.home() / 'limn-shot')) / 'board-20261119-legend.png')
 
 
 def main():

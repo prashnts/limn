@@ -39,7 +39,7 @@
   "objects": [
     {
       "id": "escreturn",
-      "svg": "/home/noop/repo/limn/.plot-data/uploads/escreturn.svg",
+      "svg": ".plot-data/uploads/escreturn.svg",
       "scale": 0.50636,
       "tolerance": 0.02,
       "occlude": true,
@@ -86,7 +86,7 @@
     },
     {
       "id": "marks",
-      "svg": "/home/noop/repo/limn/notebooks/xy-20261118/marks.svg",
+      "svg": "notebooks/xy-20261118/marks.svg",
       "scale": 1.0,
       "tolerance": 0.02,
       "occlude": true,

@@ -13,7 +13,7 @@
  "objects": [
   {
    "id": "card2",
-   "svg": "/home/noop/repo/limn/notebooks/reg-20261117/card2.svg",
+   "svg": "notebooks/reg-20261117/card2.svg",
    "scale": 1.0,
    "tolerance": 0.02,
    "occlude": false,

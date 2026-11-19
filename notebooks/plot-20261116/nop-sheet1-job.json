@@ -9,7 +9,7 @@
   "objects": [
     {
       "id": "nop-sheet1",
-      "svg": "/home/noop/repo/limn/notebooks/plot-20261116/nop-sheet1.svg",
+      "svg": "notebooks/plot-20261116/nop-sheet1.svg",
       "scale": 0.63,
       "tolerance": 0.02,
       "occlude": true,

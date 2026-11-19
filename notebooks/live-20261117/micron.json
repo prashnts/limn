@@ -9,7 +9,7 @@
   "objects": [
     {
       "id": "micron",
-      "svg": "/home/noop/repo/limn/notebooks/live-20261117/micron.svg",
+      "svg": "notebooks/live-20261117/micron.svg",
       "scale": 1.0,
       "tolerance": 0.02,
       "occlude": true,

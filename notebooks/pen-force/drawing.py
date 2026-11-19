@@ -1,5 +1,6 @@
 # The drawn sheet next to the cell's force on every stroke (2026-11-07 runs).
 # uv run --with numpy --with matplotlib --with pillow python drawing.py
+import os
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
@@ -9,7 +10,7 @@ from PIL import Image, ImageOps
 from ana import load
 
 RUNS = ['pen-draw-20261107-121858.jsonl', 'pen-draw-20261107-122119.jsonl']
-PHOTO = '/home/noop/limn-shot/IMG_7490.JPG'
+PHOTO = os.path.join(os.environ.get('LIMN_SHOTS', os.path.expanduser('~/limn-shot')), 'IMG_7490.JPG')
 CROP = (1440, 720, 3490, 2350)        # full-res px: the W, circles, dots and both blocks
 INK, MUTED, SURF = '#0b0b0b', '#52514e', '#fcfcfb'
 BLUE = LinearSegmentedColormap.from_list('seq', ['#cde2fb', '#86b6ef', '#3987e5', '#1c5cab', '#0d366b'])

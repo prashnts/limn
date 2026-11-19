@@ -1,0 +1,41 @@
+# Notebooks
+
+Experiments on the plotter: the write-ups, the scripts that ran them, and the drawings they plotted.
+Raw run data (`*.jsonl`, `*.txt`, `*.out`, logs, G-code, sheet state, measured JSON) stays out of git;
+the scripts expect it next to them. Photos live outside the repo (`$LIMN_SHOTS`, default `~/limn-shot`).
+
+Most scripts talk to Moonraker and expect to run from the repo root (`uv run python notebooks/<dir>/<script>.py`).
+
+## Calibration, 2026-09 → 10 (FSR bed, cameras)
+| | |
+|---|---|
+| `act1-grids.ipynb`, `act3-synthetic-calib.ipynb`, `act-5-z-calib.ipynb` | first calibration grids and Z, synthetic data |
+| `act-6-fsr-alignment.md` … `act-11-fsr-survey-depth.md` | tool XY/Z on the BED_5 FSR film; act-8 is the checkpoint that changed the approach (fix the estimator, not thresholds) |
+| `act-7-camera-ladder.md` | pen-down Z from photos of a Z ladder |
+| `stack.md` | BED_3 plan: resistive panel + FSR side by side (superseded by the load cell) |
+| `pinout.md` | every MCU pin as the code declared it, 2026-10-08 |
+
+## Load-cell head, 2026-10 → 11
+| | |
+|---|---|
+| `load-cell-runs.md`, `cell-test/` | the head cell's builds and runs, plots |
+| `key-lock/` | key lock vs pogo pins: forces, plate lead-ins |
+| `pen-force/` | drawing force per stroke, line widths, holder scans |
+| `dock-cal/` | dock calibration of the 5 holders by force ladders |
+| `pen-probe-20261115/` | the pen as the Z probe: repeatability, speed, paper meshes |
+| `micron-force-20261115/` | press vs force ladders (force follows the place, not the press) |
+| `flex-20261116/` | head cable pulling on the cell with Z |
+| `pointer-20261116/` | a fixed toolhead pointer as Z reference (removed the same day) |
+
+## Live plots and XY, 2026-11
+| | |
+|---|---|
+| `plot-20261116/` | first big sheet plotted with the pen's own mesh |
+| `live-20261117/` | live plot v1 cards (Z from touches, no mesh) |
+| `bump-20261117/` | XY from touches on a rim; touch strip drawing (`strip_svg.py`) |
+| `reg-20261117/`, `xy-20261117/` | registration cards; first XY survey on the A5 frame |
+| `xy-20261118/`, `xy-20261119/`, `xy-20261119b/` | multi-pen sheets with XY on the strip |
+| `xyprobe-20261119/` | `PROBE_XY` bench: sideways touches |
+| `v24-20261119/` | the limn 2.4 card |
+| `pcb-20261117/` | marker resist on copper clad from KiCad footprints |
+| `xmas-cards-20261115/` | card templates and pens |

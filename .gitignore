@@ -23,3 +23,21 @@ limn-backups/
 \#auto_saved_files#
 _autosave-*.kicad_sch
 *.kicad_*.lck
+
+# Notebook run data stays out of git (notebooks/README.md)
+notebooks/**/*.jsonl
+notebooks/**/*.txt
+notebooks/**/*.out
+notebooks/**/*.log
+notebooks/**/*.gcode
+notebooks/**/sheet*.json
+notebooks/**/pens.json
+notebooks/**/*-summary.json
+notebooks/**/statdyn-*.json
+notebooks/**/*-preview.svg
+notebooks/pen_paper*.json
+notebooks/cell-test/*.json
+notebooks/pen-force/plane*.json
+notebooks/pen-force/draw2-*.json
+notebooks/plot-20261116/pen-mesh-*.json
+notebooks/pointer-20261116/*.png

@@ -7,4 +7,4 @@ cmd = ['uv', 'run', 'python', '-m', 'plot', 'slice', 'plot-data/uploads/Postcard
        '--fill', 'concentric', '--scale', scale, '--at', at, '--machine', 'limn-loadcell',
        '--tools', 'tools-loadcell', '-o', f'{P}/postcards.gcode', '--preview', f'{P}/postcards-preview.svg',
        '--save-job', f'{P}/postcards-job.json']
-sys.exit(subprocess.run(cmd, cwd='/home/noop/repo/limn').returncode)
+sys.exit(subprocess.run(cmd, cwd=__import__('pathlib').Path(__file__).resolve().parents[2]).returncode)

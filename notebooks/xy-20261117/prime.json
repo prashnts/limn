@@ -12,7 +12,7 @@
  "objects": [
   {
    "id": "prime",
-   "svg": "/home/noop/repo/limn/notebooks/xy-20261117/prime.svg",
+   "svg": "notebooks/xy-20261117/prime.svg",
    "scale": 1.0,
    "tolerance": 0.02,
    "occlude": false,

@@ -145,5 +145,5 @@ for b, (tx, ty) in zip((0, 2, 3), ((1040, 400), (1060, 650), (880, 660))):
 svg.append('<text class="s" x="850" y="690">balls only seat the plate: all 3 equal</text>')
 svg.append('<text class="s" x="850" y="705">protrusion (3.65), caliper depth rod</text>')
 svg.append('</svg>')
-open('/home/noop/repo/limn/notebooks/key-lock/plate-iso.svg', 'w').write('\n'.join(svg))
+open(__import__('pathlib').Path(__file__).with_name('plate-iso.svg'), 'w').write('\n'.join(svg))
 print(len(svg))

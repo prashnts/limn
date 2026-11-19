@@ -9,7 +9,7 @@
   "objects": [
     {
       "id": "pcb-thin",
-      "svg": "/home/noop/repo/limn/notebooks/pcb-20261117/pcb-thin.svg",
+      "svg": "notebooks/pcb-20261117/pcb-thin.svg",
       "scale": 1.0,
       "tolerance": 0.02,
       "occlude": true,

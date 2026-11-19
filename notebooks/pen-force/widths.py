@@ -1,8 +1,9 @@
 # Line widths from the phone photo (IMG_7490): darkness profiles across both blocks.
+import os
 import numpy as np
 from PIL import Image, ImageOps
 
-im = ImageOps.exif_transpose(Image.open('/home/noop/limn-shot/IMG_7490.JPG')).convert('L')
+im = ImageOps.exif_transpose(Image.open(os.path.join(os.environ.get('LIMN_SHOTS', os.path.expanduser('~/limn-shot')), 'IMG_7490.JPG'))).convert('L')
 a = np.asarray(im, float)
 s = 4032 / 1600                                   # thumbnail -> full res
 

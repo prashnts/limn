@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const require = createRequire('/home/noop/repo/projects/site/mesh/mesh.mjs');
+const require = createRequire(process.env.MESH_MJS ?? `${process.env.HOME}/repo/projects/site/mesh/mesh.mjs`);
 const occt = await require('occt-import-js')();
 const [file, out, ...bodies] = process.argv.slice(2);
 const r = occt.ReadStepFile(new Uint8Array(fs.readFileSync(file)),
