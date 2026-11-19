@@ -939,6 +939,69 @@ def test_a_crash_force_shuts_down_with_a_tool_on():
     assert len(downs) == 1 and '260 g' in downs[0]
 
 
+def test_a_crash_force_of_either_sign_and_a_long_rail_shut_down():
+    ext, printer = make()
+    downs = []
+    printer.invoke_shutdown = downs.append
+    ext._vars()['currently_docked_tool'] = 45
+    ext._watch_force(-120.0)
+    assert downs == []
+    ext._watch_force(-200.0)                    # a push the twisted cell reads backwards
+    assert len(downs) == 1 and '-200 g' in downs[0]
+    ext, printer = make()
+    downs = []
+    printer.invoke_shutdown = downs.append
+    ext._watch_rail(2.9)                        # nothing on: free to rail
+    ext._vars()['currently_docked_tool'] = 45
+    ext._watch_rail(1.0)                        # travel rails: 0.05-1 s
+    assert downs == []
+    ext._watch_rail(3.0)
+    ext._watch_rail(3.1)
+    assert len(downs) == 1 and 'railed for 3.0 s' in downs[0]
+
+
+def test_a_touch_in_a_rail_is_done_again_then_an_error():
+    ext, printer = make()
+    pos, said = [0.0, 0.0, -0.5, 0.0], []      # under probe_drop_above over the last touch: no drop
+
+    class Head:
+        def get_position(self):
+            return list(pos)
+
+        def manual_move(self, p, speed):
+            pos[2] = p[2]
+
+    class Gcmd:
+        error = RuntimeError
+
+        def respond_info(self, msg):
+            said.append(msg)
+
+        def get_int(self, name, default, minval=None, maxval=None):
+            return default
+
+    lit = types.SimpleNamespace(rails=0, flags=0, at=9e9)
+    rail_on = iter([True, False, True, True])
+
+    def touch(gcmd):
+        if next(rail_on):
+            lit.rails += 1
+        pos[2] = -1.2
+        return pos[2]
+    probe = types.SimpleNamespace(probe_session=types.SimpleNamespace(_probe=touch),
+                                  get_probe_params=lambda g: {'sample_retract_dist': 0.5, 'lift_speed': 5})
+    printer.objects['toolhead'] = Head()
+    ext.lit, ext._last_touch_z = lit, -1.0
+    ext._wrap_probe(probe)
+    assert probe.probe_session._probe(Gcmd()) == -1.2
+    assert len(said) == 1 and 'railed' in said[0]
+    try:
+        probe.probe_session._probe(Gcmd())
+        assert False, 'two railed touches'
+    except RuntimeError as e:
+        assert 'railed during two touches' in str(e)
+
+
 def test_dock_by_hand_then_take_it_off_at_the_reader():
     ext, printer, mcp, gcode, svv, leds = make_with_leds(key_open=True)      # empty carriage: the key open
     nfc = _nfc(ext)
@@ -1127,7 +1190,7 @@ def test_probe_xy_moves_sideways_until_the_touch():
                                     status=lambda t: {})
     gcode = printer.objects['gcode']
     gcode.run('PROBE_XY', AXIS='y', DIR=1, DIST=1.5)
-    assert sets == [(2.0, 2.0 * 0.7), (5.0, 3.5)]            # 2 g for this move, LIT's own after
+    assert sets == [(2.0, 2.0 * 0.7, 2.0), (5.0, 3.5)]       # 2 g either sign for this move, LIT's own after
     assert 'M400\nLIT_ARM' in gcode.scripts
     (away, speed), = moves
     assert abs(away[1] - 160.63) < 1e-9 and away[0] == 100.0 and speed == 0.5     # backed off BACK
@@ -1141,7 +1204,7 @@ def test_probe_xy_moves_sideways_until_the_touch():
         assert False
     except GcodeError:
         pass
-    assert sets == [(3.0, 3.0 * 0.7), (5.0, 3.5)] and es.get_steppers() == [z]     # put back on errors too
+    assert sets == [(3.0, 3.0 * 0.7, 3.0), (5.0, 3.5)] and es.get_steppers() == [z]     # put back on errors too
     for bad in ({'AXIS': 'Z', 'DIR': 1}, {'AXIS': 'X', 'DIR': 0}, {'AXIS': 'X', 'DIR': 1, 'DIST': 'x'}):
         try:
             gcode.run('PROBE_XY', **bad)

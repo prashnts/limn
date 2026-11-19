@@ -19,7 +19,7 @@ from .dock import Dock
 
 READ_INTERVAL = 0.01    # s: samples are stamped when read
 KIND_LOAD = 6
-TOUCH, ARMED, CAL, SUM_OK, TARING = 0x01, 0x02, 0x04, 0x08, 0x20   # micropython/lib/link.py LOAD_*
+TOUCH, ARMED, CAL, SUM_OK, TARING, RAIL = 0x01, 0x02, 0x04, 0x08, 0x20, 0x40     # micropython/lib/link.py LOAD_*
 STREAM_HZ = 25          # LIT's own default
 LOG_HZ = 100            # while a log runs (one mains period averaged per sample: ~25 Hz of bandwidth)
 RECENT = 2.0            # s of samples kept for the UI and the debug lines
@@ -52,7 +52,10 @@ class Lit:
         self.i2c_replies = {}       # request id -> its `i2c` line
         self._i2c_id = 0
         self._i2c_busy = False      # one transaction on the bus at a time
-        self.on_sample = None       # callback(grams) on every sample: the host's crash watch
+        self.on_sample = None       # callback(grams) on every good sample: the host's crash watch
+        self.on_rail = None         # callback(seconds) on every railed one (LIT can't read the force)
+        self.rails = 0              # rails seen (LOAD_RAIL rising): a probe during one is no probe
+        self.rail_since = None
         self.resetting = False      # reset(): the crash watch skips LIT until it streams again
 
     # -- the stream -------------------------------------------------------
@@ -71,6 +74,11 @@ class Lit:
         flags, mg = data['values'][0], data['values'][1]
         now = self.reactor.monotonic()
         self.touches += bool(flags & TOUCH and not self.flags & TOUCH)
+        if flags & RAIL and (self.rail_since is None or not self.flags & RAIL):
+            self.rails += 1
+            self.rail_since = now
+        elif not flags & RAIL:
+            self.rail_since = None
         self.flags, self.grams, self.at = flags, mg / 1000.0, now
         self.recent.append((now, self.grams, flags))
         while self.recent and self.recent[0][0] < now - RECENT:
@@ -78,7 +86,10 @@ class Lit:
         if self.log:
             self._log_sample(now, self.grams, flags)
         if self.resetting:
-            self._fresh = self._fresh or not flags & TARING
+            self._fresh = self._fresh or not flags & (TARING | RAIL)
+        elif flags & RAIL:
+            if self.on_rail:
+                self.on_rail(now - self.rail_since)
         elif self.on_sample and not flags & TARING:
             self.on_sample(self.grams)
 
@@ -86,6 +97,8 @@ class Lit:
         text = data.get('text', '') if isinstance(data, dict) else str(data)
         if text.startswith('tune>>'):
             logging.info("[Buzzer] LIT %s", text[6:])
+        elif text.startswith(('rail>>', 'adc>>', 'tare>>failed')):
+            logging.info("[LIT] %s", text.replace('>>', ' ', 1))     # rails: the cell's wiring (2026-11-19)
         self.logs.append(text)
         self.nlogs += 1
 
@@ -162,9 +175,15 @@ class Lit:
         direction), then PWM off. LIT clamps us to 500-2500 and ms to 3000.'''
         return self._wait_log(f'servo({int(us)},{int(ms)})', 'servo')
 
-    def threshold(self, grams, release=None):
-        cmd = f'threshold({grams})' if release is None else f'threshold({grams},{release})'
-        return self._wait_log(cmd, 'threshold')
+    def threshold(self, grams, release=None, negative=None):
+        '''LIT's touch line trips over `grams` (+ = the pen pushed up), lets go under `release`
+        (0.7 x), and with `negative` on a pull under -negative too (None: LIT's node default, + only).'''
+        args = [grams] + ([grams * 0.7 if release is None else release, negative] if negative is not None
+                          else [] if release is None else [release])
+        reply = self._wait_log(f"threshold({','.join(f'{a:g}' for a in args)})", 'threshold')
+        if reply.startswith('refused'):
+            raise ValueError(f"LIT threshold {reply}")
+        return reply
 
     def reset(self):
         '''LIT's reset(): the MCU restarts (its USB goes and comes back), reads its saved threshold and
@@ -301,7 +320,8 @@ class Lit:
 
     def _flag_text(self):
         f = self.flags
-        return ''.join(t for bit, t in ((TOUCH, ' TOUCH'), (ARMED, ' armed'), (TARING, ' taring')) if f & bit) + \
+        return ''.join(t for bit, t in ((TOUCH, ' TOUCH'), (ARMED, ' armed'), (TARING, ' taring'), (RAIL, ' RAILED'))
+                       if f & bit) + \
             ('' if f & SUM_OK else ' ADC-FAULT')
 
     # -- the force log ----------------------------------------------------
@@ -346,6 +366,8 @@ class Lit:
             'armed': bool(self.flags & ARMED),
             'calibrated': bool(self.flags & CAL),
             'adc_ok': bool(self.flags & SUM_OK),
+            'railed': bool(self.flags & RAIL),
+            'rails': self.rails,
             'debug': self.debug_every,
             'logging': self.log['path'] if self.log else None,
         }

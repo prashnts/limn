@@ -70,7 +70,7 @@ from .tool_holder import ToolHolder, parse_pins
 from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_PHASES
 from .drying import Drying
 from .buzzer import Buzzers, parse_voice
-from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD
+from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
@@ -222,6 +222,10 @@ class Limn:
         # More than crash_g on the head while a tool may be on, outside a tool change: shut down
         # (drawing <= ~40 g, a probe <= ~20 g, docking up to ~140 g; a pen 1 mm into the bed: 200+)
         self.crash_g = float(config.get('crash_g', 150.0))
+        # Either sign: a side push can read - (-72 g by hand); outside docking real pulls stay above
+        # -50 g (2026-11-19 logs). Railed samples (full scale, an open wire: 0.05-1 s in fast travel)
+        # say nothing about the force: past rail_shutdown_s of them with a tool on, LIT is blind: shut down
+        self.rail_shutdown_s = float(config.get('rail_shutdown_s', 3.0))
         # The probe (klipper/probe/*.cfg): the calibration's (a BLTouch, or the toolhead pointer) at
         # its configured offsets, the carriage empty. probe_pen: a carried pen triggers it too (the
         # head load cell), LRT_PROBE_TIP TIP=pen probes with the pen's tip (offsets 0)
@@ -239,6 +243,7 @@ class Limn:
         self._crashed = False
         if self.lit:
             self.lit.on_sample = self._watch_force
+            self.lit.on_rail = self._watch_rail
         self.strip_segments = parse_segments(config.get('lit_holder_pixels', ''))   # {tool: range} on LIT's strip
         self.strip_len = max((r.stop for r in self.strip_segments.values()), default=0)
         self._strip_sent = None
@@ -333,7 +338,8 @@ class Limn:
                                                "start does it too"),
             ('LIT_ARM', self.cmd_LIT_ARM, "LIT_ARM: tare, then arm the touch line (before a probe)"),
             ('LIT_THRESHOLD', self.cmd_LIT_THRESHOLD,
-             "LIT_THRESHOLD G=3 [RELEASE=]: grams that trigger the touch line, release (default 0.7 G)"),
+             "LIT_THRESHOLD G=3 [RELEASE=] [NEG=]: grams that trigger the touch line, release (default 0.7 G), "
+             "NEG: a pull under -NEG g too (default + only)"),
             ('LIT_DEBUG', self.cmd_LIT_DEBUG,
              "LIT_DEBUG [ON=0|1] [EVERY=0.5]: a console line with the force every EVERY s"),
             ('LIT_LOG', self.cmd_LIT_LOG,
@@ -538,28 +544,58 @@ class Limn:
         self._wrap_probe(probe)
 
     def _wrap_probe(self, probe):
-        '''probe_drop_first: one extra touch, dropped, when the probe comes down from higher than
+        '''Each touch: one with a rail in it (LIT's reading at full scale, the line held touched) is
+        no touch: lifted and done again, a second one an error (2026-11-19: rails in travel).
+        probe_drop_first: one extra touch, dropped, when the probe comes down from higher than
         probe_drop_above over the last touch (or the first ever); re-touches after a retract count.
         PROBE DROP_FIRST=0: none (plot.xytouch's needle drops: on/off a rim, 0.3 deep, not 0.1 off).'''
         session = getattr(probe, 'probe_session', None)
-        if not self.probe_drop_first or session is None or not hasattr(session, '_probe'):
+        if session is None or not hasattr(session, '_probe'):
             return
         touch = session._probe
         toolhead = self.printer.lookup_object('toolhead')
 
+        def lift(gcmd):
+            params = probe.get_probe_params(gcmd)
+            toolhead.manual_move([None, None, toolhead.get_position()[2] + params['sample_retract_dist']],
+                                 params['lift_speed'])
+
+        def clean_touch(gcmd):
+            lit = self.lit
+            for attempt in (1, 2):
+                rails = lit.rails if lit else 0
+                epos = touch(gcmd)
+                if not lit or not self._railed_since(rails):
+                    return epos
+                z = toolhead.get_position()[2]
+                if attempt == 2:
+                    raise gcmd.error(f"[LRT] LIT's reading railed during two touches (Z{z:.2f}): the cell's wires? "
+                                     f"LIT_DEBUG shows RAILED while it lasts")
+                lift(gcmd)
+                gcmd.respond_info(f"[LRT] touch at Z{z:.2f} dropped: LIT's reading railed during it")
+
         def _probe(gcmd):
             z0 = toolhead.get_position()[2]
             drop = gcmd.get_int('DROP_FIRST', 1, minval=0, maxval=1)
-            if drop and (self._last_touch_z is None or z0 - self._last_touch_z > self.probe_drop_above):
-                touch(gcmd)
-                params = probe.get_probe_params(gcmd)
-                toolhead.manual_move([None, None, toolhead.get_position()[2] + params['sample_retract_dist']],
-                                     params['lift_speed'])
+            if self.probe_drop_first and drop and (self._last_touch_z is None
+                                                   or z0 - self._last_touch_z > self.probe_drop_above):
+                clean_touch(gcmd)
+                lift(gcmd)
                 gcmd.respond_info(f"[LRT] first touch dropped (from Z{z0:.2f})")
-            epos = touch(gcmd)
+            epos = clean_touch(gcmd)
             self._last_touch_z = toolhead.get_position()[2]
             return epos
         session._probe = _probe
+
+    def _railed_since(self, rails, wait=0.06):
+        '''LIT railed after its count was `rails`, or is railed now. Waits for a sample sent after
+        this moment (the edge comes at once, the stream every 40 ms), at most `wait` s.'''
+        lit = self.lit
+        now = self.reactor.monotonic()
+        end = now + wait
+        while lit.at < now and self.reactor.monotonic() < end:
+            self.reactor.pause(self.reactor.monotonic() + 0.005)
+        return lit.rails != rails or bool(lit.flags & RAIL)
 
     def _set_probe_tip(self, tip):
         '''Klipper's probe offsets to `tip`'s: bed_mesh and the probe read them on every probe.'''
@@ -1531,7 +1567,7 @@ class Limn:
         grams = gcmd.get_float('G', 2.0, minval=1.0, maxval=20.)
         if self.lit:
             try:
-                self.lit.threshold(grams, grams * 0.7)
+                self.lit.threshold(grams, grams * 0.7, grams)      # either sign: a side contact can read -
             except ROUTINE_ERRORS as e:
                 raise gcmd.error(f"PROBE_XY: LIT's threshold: {e}")
         try:
@@ -1596,11 +1632,12 @@ class Limn:
         lit = self._lit(gcmd)
         grams = gcmd.get_float('G', 3.0, above=0.)
         release = gcmd.get_float('RELEASE', None, above=0.)
+        negative = gcmd.get_float('NEG', None, minval=0.)
         try:
-            gcmd.respond_info(f"[LIT] threshold {lit.threshold(grams, release)}")
-        except ROUTINE_ERRORS as e:
+            gcmd.respond_info(f"[LIT] threshold {lit.threshold(grams, release, negative)}")
+        except (ValueError,) + ROUTINE_ERRORS as e:
             raise gcmd.error(str(e))
-        self.lit_threshold = (grams, grams * 0.7 if release is None else release)
+        self.lit_threshold = (grams, grams * 0.7 if release is None else release, negative)
 
     def cmd_LIT_DEBUG(self, gcmd):
         lit = self._lit(gcmd)
@@ -2452,13 +2489,24 @@ class Limn:
     def _watch_force(self, grams):
         '''Every LIT sample: past crash_g with a tool on, outside a tool change -> Klipper shuts
         down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
-        if not self.crash_g or self._crashed or self._dock_busy or grams < self.crash_g:
+        if not self.crash_g or self._crashed or self._dock_busy or abs(grams) < self.crash_g:
             return
         if not (self.pointer or self._carried() or self._key_locked()):
             return
         self._crashed = True
-        self.printer.invoke_shutdown(f"LIT: {grams:.0f} g on the head with a tool on (crash_g {self.crash_g:g}): "
+        self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with a tool on (crash_g {self.crash_g:g}): "
                                      f"a crash? Look, then FIRMWARE_RESTART")
+
+    def _watch_rail(self, seconds):
+        '''Every railed LIT sample: LIT can't read the force (an open wire to the cell). Past
+        rail_shutdown_s with a tool on, outside a tool change: blind, Klipper shuts down.'''
+        if not self.rail_shutdown_s or self._crashed or self._dock_busy or seconds < self.rail_shutdown_s:
+            return
+        if not (self.pointer or self._carried() or self._key_locked()):
+            return
+        self._crashed = True
+        self.printer.invoke_shutdown(f"LIT: the cell's reading railed for {seconds:.1f} s with a tool on: a wire to the "
+                                     f"cell? Look, then FIRMWARE_RESTART")
 
     def _key_locked(self):
         '''K_LOCK ran last (_K_STATE.unlocks 0): a tool may be on whatever the variables say

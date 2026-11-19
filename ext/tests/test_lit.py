@@ -4,7 +4,7 @@ import os
 import tempfile
 
 from fakes import FakeReactor, run_tests
-from limn.lit import Lit, LitBus, tone, TOUCH, ARMED, SUM_OK, TARING
+from limn.lit import Lit, LitBus, tone, TOUCH, ARMED, SUM_OK, TARING, RAIL
 from limn.i2c import MCP23017
 from test_dock import FakeSerial
 
@@ -210,6 +210,46 @@ def test_debug_lines():
     n = len(said)
     reactor.pause(1.0)
     assert len(said) == n
+
+
+def test_railed_samples_skip_the_crash_watch_and_count_as_rails():
+    # 2026-11-19: in fast travel LIT's reading sat at full scale (-7570 g) for 0.05-1 s, an open wire
+    reactor, lit, _ = connected_lit()
+    seen, rails = [], []
+    lit.on_sample, lit.on_rail = seen.append, rails.append
+    lit.link.serial.incoming = (sample(1.0) + sample(1.0, SUM_OK | RAIL | TOUCH)).encode()
+    reactor.pause(0.05)
+    lit.link.serial.incoming = (sample(1.0, SUM_OK | RAIL | TOUCH) + sample(1.2)).encode()
+    reactor.pause(0.1)
+    lit.link.serial.incoming = (sample(0.0, RAIL | TOUCH)).encode()
+    reactor.pause(0.15)
+    assert seen == [1.0, 1.2] and lit.rails == 2
+    assert rails[0] == 0.0 and rails[1] > 0.0 and rails[2] == 0.0
+    st = lit.status(reactor.t)
+    assert st['railed'] and st['rails'] == 2
+
+
+def test_rail_lines_go_to_the_log():
+    reactor, lit, _ = connected_lit()
+    lit.link.serial.incoming = b'!LRT>>log>>{"text": "rail>>- 230 ms, 138 samples, raw -8388608..-8388608"}>>\n'
+    reactor.pause(0.05)
+    assert lit.logs[-1].startswith('rail>>- 230 ms')
+
+
+def test_threshold_lines():
+    replies = {c: '!LRT>>log>>{"text": "threshold>>ok"}>>\n'
+               for c in ('threshold(5)', 'threshold(5,3)', 'threshold(2,1.4,2)')}
+    replies['threshold(0)'] = '!LRT>>log>>{"text": "threshold>>refused: 0"}>>\n'
+    reactor, lit, _ = connected_lit(replies)
+    lit.threshold(5)
+    lit.threshold(5, 3)
+    lit.threshold(2, None, 2)
+    assert [w.strip() for w in lit.link.serial.written[-3:]] == ['threshold(5)', 'threshold(5,3)', 'threshold(2,1.4,2)']
+    try:
+        lit.threshold(0)
+        assert False, 'refused'
+    except ValueError:
+        pass
 
 
 if __name__ == '__main__':
