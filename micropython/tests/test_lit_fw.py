@@ -106,7 +106,7 @@ def test_a_rail_in_travel_holds_the_line_and_stays_out_of_the_average():
     assert not rig.touched and not rig.last()[2] & RAIL
     assert abs(rig.last()[3]) < 0.5
     line = rig.logs('rail', t)
-    assert len(line) == 1 and line[0].startswith('- 3') and ' samples, raw -8388608..-8388608' in line[0]
+    assert len(line) == 1 and line[0].startswith('- 3') and ' samples, raw -8388608..' in line[0]
     assert not rig.fw._fault
 
 
@@ -215,6 +215,23 @@ def test_a_single_glitch_neither_trips_nor_flags():
     line = rig.logs('rail', t)[0]
     assert line.startswith('jump ') and ', 1 samples, raw -3650000..-3650000' in line
     assert abs(grams(rig)) < 0.5
+
+
+def test_a_flapping_wire_never_gets_a_partial_reading_through():
+    # 2026-11-19 21:xx: after 24 railed samples one partial (-5360 g) passed as real, no RAIL
+    # flag: the |g| crash watch shut down. Rails come with partial readings between them
+    rig = Rig()
+    rig.cmd('arm(lit)', 400)
+    t = rig.now
+    flap = []
+    for i in range(30):
+        flap += [-FULL - 1] * 25 + [350000 + 5360 * 1000 - i * 40000] + [-FULL - 1] * 3 + [350000 - 900000 + i * 1000]
+    rig.adc.glitches = flap
+    rig.run(len(flap) * 1000 // 600 + 5)
+    rig.run(100)
+    got = rig.samples(t)
+    assert all(abs(s[3]) < 2 for s in got if not s[2] & RAIL), [s for s in got if abs(s[3]) >= 2][:3]
+    assert not rig.touched and abs(rig.last()[3]) < 1
 
 
 def test_a_real_step_is_taken_after_a_short_hold():

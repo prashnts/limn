@@ -202,7 +202,7 @@ AVG = CELL_SPEC.get('avg', max(1, adc.sps // 50))
 # A sample this far from the average is a glitch, not a force: a hit changes <= ~50 g a sample
 JUMP_G = CELL_SPEC.get('jump_g', 500)
 BAD_HOLD = 3            # bad samples in a row before the line holds touched (a glitch is one)
-JUMP_RUN = 2 * AVG      # a jump that lasts this long is real: the average starts again there
+SETTLE = AVG            # after that many: trusted again only after this many in a row that agree
 
 # GP high = the NPN conducts = the Klipper pin reads low = OK.
 touch_out = Pin(NODE['touch_out'], Pin.OUT, value=0)
@@ -421,8 +421,9 @@ _avg = array('i', [0] * AVG)
 # 0 count  1 avg index  2 avg sum  3 avg fill  4 tare  5 sign  6 on counts
 # 7 off counts  8 hold (line touched whatever the force)  9 touching  10 edge
 # 11 bad run (railed or jumped samples in a row)  12 jump counts  13 negative on counts (0: off)
-# 14 negative off counts  15 bad samples (wraps)
-_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0])
+# 14 negative off counts  15 bad samples (wraps)  16 settling: samples that must still agree
+# 17 the last sample (settling compares each with it)
+_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0, 0, 0])
 _read = 0               # next ring sample the main loop takes
 _overruns = 0
 
@@ -435,9 +436,20 @@ def _on_sample(pin):
     _ring[i] = raw
     v[0] = (n + 1) & WRAP
     bad = raw >= RAIL or raw <= -RAIL
-    if not bad and v[3] >= AVG and v[11] < JUMP_RUN:
+    if bad:
+        v[16] = SETTLE if v[11] + 1 >= BAD_HOLD else v[16]
+    elif v[16]:
+        # after a bad run: a flapping wire reads partial values between its rails (2026-11-19:
+        # -5360 g passed as real). Only SETTLE samples in a row that agree count: a real step does
+        d = raw - v[17]
+        v[16] = SETTLE if d > v[12] or -d > v[12] else v[16] - 1
+        bad = v[16] > 0
+        if not bad:
+            v[3] = 0        # trusted: the average starts again from here
+    elif v[3] >= AVG:
         d = raw - v[2] // AVG
         bad = d > v[12] or -d > v[12]
+    v[17] = raw
     if bad:
         _bad[i] = 1
         v[11] += 1
@@ -445,12 +457,11 @@ def _on_sample(pin):
         if v[11] >= BAD_HOLD:
             if v[11] == BAD_HOLD:
                 v[10] = 1
+                v[16] = SETTLE
             touch_out(0)
         return
     _bad[i] = 0
     if v[11]:
-        if v[11] >= JUMP_RUN:
-            v[3] = 0        # it lasted: real, or a rail that ended. The average starts again
         if v[11] >= BAD_HOLD:
             v[10] = 1
         v[11] = 0
@@ -531,8 +542,12 @@ def rail_sample(raw):
     CELL.at = _now()
     r = _rail
     if r is None:
-        r = _rail = [_now(), 0, raw, raw]
+        r = _rail = [_now(), 0, raw, raw, 0, 0]
     r[1] += 1
+    if raw >= RAIL:
+        r[4] += 1
+    elif raw <= -RAIL:
+        r[5] += 1
     if raw < r[2]:
         r[2] = raw
     if raw > r[3]:
@@ -542,11 +557,12 @@ def rail_sample(raw):
         log('adc>>railed for %d ms (raw %d..%d): the cell\'s wires?' % (_since(r[0]), r[2], r[3]))
 
 def rail_end():
-    '''-> `rail>>+|-|jump <ms> ms, <n> samples, raw <lo>..<hi>`: + / - at full scale, jump: a glitch.'''
+    '''-> `rail>>+|-|+-|jump <ms> ms, <n> samples, raw <lo>..<hi>`: at full scale + / - / both; jump: none
+    was, a glitch. The samples include the ones that settled it.'''
     global _rail, _rails, _fault
     r, _rail = _rail, None
     _rails += 1
-    kind = '+' if r[2] >= RAIL else '-' if r[3] <= -RAIL else 'jump'
+    kind = ('+' if r[4] else '') + ('-' if r[5] else '') or 'jump'
     log('rail>>%s %d ms, %d samples, raw %d..%d' % (kind, _since(r[0]), r[1], r[2], r[3]))
     if _fault == 'railed':
         _fault = ''
