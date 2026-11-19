@@ -524,7 +524,8 @@ class Limn:
 
     def _wrap_probe(self, probe):
         '''probe_drop_first: one extra touch, dropped, when the probe comes down from higher than
-        probe_drop_above over the last touch (or the first ever); re-touches after a retract count.'''
+        probe_drop_above over the last touch (or the first ever); re-touches after a retract count.
+        PROBE DROP_FIRST=0: none (plot.xytouch's needle drops: on/off a rim, 0.3 deep, not 0.1 off).'''
         session = getattr(probe, 'probe_session', None)
         if not self.probe_drop_first or session is None or not hasattr(session, '_probe'):
             return
@@ -533,7 +534,8 @@ class Limn:
 
         def _probe(gcmd):
             z0 = toolhead.get_position()[2]
-            if self._last_touch_z is None or z0 - self._last_touch_z > self.probe_drop_above:
+            drop = gcmd.get_int('DROP_FIRST', 1, minval=0, maxval=1)
+            if drop and (self._last_touch_z is None or z0 - self._last_touch_z > self.probe_drop_above):
                 touch(gcmd)
                 params = probe.get_probe_params(gcmd)
                 toolhead.manual_move([None, None, toolhead.get_position()[2] + params['sample_retract_dist']],

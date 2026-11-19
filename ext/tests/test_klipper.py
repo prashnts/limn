@@ -896,10 +896,16 @@ def test_the_first_touch_after_a_descent_is_dropped():
             pos[2] = p[2]
 
     class Gcmd:
+        def __init__(self, drop=1):
+            self.drop = drop
+
         def respond_info(self, msg):
             said.append(msg)
 
-    touches = iter([2.0, -1.24, -1.23])         # 2026-11-16 from Z8: in the air at 2.0, then the paper
+        def get_int(self, name, default, minval=None, maxval=None):
+            return self.drop if name == 'DROP_FIRST' else default
+
+    touches = iter([2.0, -1.24, -1.23, -1.5])   # 2026-11-16 from Z8: in the air at 2.0, then the paper
 
     def touch(gcmd):
         pos[2] = next(touches)
@@ -911,6 +917,8 @@ def test_the_first_touch_after_a_descent_is_dropped():
     assert probe.probe_session._probe(Gcmd()) == -1.24 and len(said) == 1
     pos[2] += 0.5                               # a sample's retract: kept
     assert probe.probe_session._probe(Gcmd()) == -1.23 and len(said) == 1
+    pos[2] = 3.0                                # from high, DROP_FIRST=0: one touch
+    assert probe.probe_session._probe(Gcmd(0)) == -1.5 and len(said) == 1
 
 
 def test_a_crash_force_shuts_down_with_a_tool_on():
