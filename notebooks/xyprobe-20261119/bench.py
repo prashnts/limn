@@ -26,6 +26,7 @@ def main():
     ap.add_argument('--clear', type=float, default=0.4, help='mm short of the expected contact a probe starts')
     ap.add_argument('--over', type=float, default=0.3, help='mm past it a probe may go')
     ap.add_argument('--g', type=float, default=2.0, help='PROBE_XY G: the touch line trips here')
+    ap.add_argument('--speeds', default='0.5', help='PROBE_XY SPEEDs, mm/s: the rims at each (2026-11-19 eve)')
     a = ap.parse_args()
     m = Moonraker(URL)
     strip = Strip.load(DATA / 'strip.json')
@@ -54,7 +55,7 @@ def main():
         cx, cy = strip.square(0)
         top = res['top']
 
-        def probe(rim, depth):
+        def probe(rim, depth, speed=0.5):
             '''From `clear` inside the drop point, `depth` under the top, out onto the rim.'''
             (nx, ny), (ax, ay) = RIMS[rim]
             d_in = rims[rim] + a.clear + depth          # a cone grows with height: start further in
@@ -68,15 +69,18 @@ def main():
             m.run('\n'.join(['G90', *t.pending]))
             t.pending = []
             try:
-                m.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={a.clear + depth + a.over:.3f} BACK=0.3 G={a.g}')
-                got = m.query('limn=probe_xy')['limn']['probe_xy']
+                t1 = time.time()
+                m.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={a.clear + depth + a.over:.3f} BACK=0.3 G={a.g} '
+                      f'SPEED={speed:g}')
+                dt = round(time.time() - t1, 2)
+                got = dict(m.query('limn=probe_xy')['limn']['probe_xy'], s=dt)
             except PlotError as e:
                 got = {'error': str(e)[:200]}
                 m.run(f'G90\nG1 X{x:.3f} Y{y:.3f} F300')     # off the wall first
             t.xy = None                                     # PROBE_XY moved the head: go() starts over
             t.gz_now = None
             m.run(f'G90\nG1 Z{t.gz(x, y, top + 0.5):.3f} F300')
-            note(kind='probe', rim=rim, depth=depth, start=[round(x, 3), round(y, 3)], **got)
+            note(kind='probe', rim=rim, depth=depth, speed=speed, start=[round(x, 3), round(y, 3)], **got)
             return got
 
         depths = [float(v) for v in a.depths.split(',')]
@@ -84,8 +88,9 @@ def main():
             for _ in range(a.reps):
                 probe('+x', depth)
         best = depths[len(depths) // 2]
-        got = {r: [probe(r, best) for _ in range(a.reps)] for r in RIMS}
-        note(kind='rims', depth=best, got=got)
+        for speed in [float(v) for v in a.speeds.split(',')]:
+            got = {r: [probe(r, best, speed) for _ in range(a.reps)] for r in RIMS}
+            note(kind='rims', depth=best, speed=speed, got=got)
     finally:
         m.run('LIT_LOG START=0')
         t.leave() if 't' in dir() else None

@@ -57,6 +57,8 @@ class Settings:
     side_clear: float = 0.4     # side: starts this far in from where the contact should be
     side_over: float = 0.3      # side: may go this far past it, then a drop instead
     side_g: float = 2.0         # side: PROBE_XY's G (sideways motion alone reads 0 +- 0.4 g)
+    side_speed: float = 2.0     # side: PROBE_XY's SPEED, mm/s: 2 repeated 0.01-0.05 on both Microns, 0.5 stopped
+                                #   0.6-0.8 early on some rims (2026-11-19 eve, notebooks/xyprobe-20261119)
     ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
     ring_n: int = 8
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
@@ -314,7 +316,7 @@ class Touch:
         self.pending = []
         try:
             self.p.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={s.side_clear + s.side_depth + s.side_over:.3f} '
-                       f'BACK=0.3 G={s.side_g:g}')
+                       f'BACK=0.3 G={s.side_g:g} SPEED={s.side_speed:g}')
             got = self.p.query('limn=probe_xy')['limn']['probe_xy']
         except PlotError as e:
             got = {'error': str(e)[:160]}
