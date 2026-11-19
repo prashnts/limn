@@ -195,7 +195,8 @@ function renderDock() {
     <div class="buttons"><button data-d="pause">${going ? (r.waiting ? 'Continue' : 'Pause run') : p.state === 'paused' ? 'Resume' : 'Pause'}</button>
       <button data-d="cancel" class="danger">${going ? 'Stop run' : 'Cancel'}</button>
       <button data-d="tag" title="Fills in WRITE_TOOL_TAG in the console">Write tag…</button>
-      <button data-d="restart" title="Firmware restart. Press twice">Restart firmware</button></div>`);
+      <button data-d="litreset" title="Restart LIT, the head's board: re-zeroes the load cell (~3 s). Press twice">Reset LIT</button>
+      <button data-d="restart" title="Firmware restart (resets LIT too). Press twice">Restart firmware</button></div>`);
 }
 $('#dockpad').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
@@ -209,6 +210,7 @@ $('#dockpad').addEventListener('click', async (e) => {
     case 'undock': return gc2(b, 'undock', 'Put the tool away', 'G90\nUNDOCK');
     case 'rfid': await gc('G90\nRFID_READ'); return toast('Going to the tag reader');
     case 'tag': return conPrefill('WRITE_TOOL_TAG ');
+    case 'litreset': if (twice('lit2', b, 'Restart LIT')) { toast('Resetting LIT'); await gc('LIT_RESET'); } return;
     case 'restart': if (twice('fw2', b, 'Restart the firmware')) { await api('POST', '/api/printer/restart'); toast('Restarting Klipper'); } return;
     case 'pause':
       if (going) return runAct(r.waiting ? 'continue' : 'pause');
