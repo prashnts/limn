@@ -782,13 +782,14 @@ if __name__ == '__main__':
 
 
 def test_bed_5_marks_run_down_the_paper_from_its_top_left():
-    '''BED_5: two columns along Y from (84, 152), by the dock (high X) and the paper's far end (high Y),
-    10mm apart; each mark is still a └ and a ┐ that the next pen's └ makes a + with, and with the
-    holder ticks and a pen 5mm off every stroke is on the paper mesh.'''
+    '''BED_5 (area since 2026-10-13: (5, 35)-(88, 155), columns 5 mm apart): marks go down Y
+    from (85, 152), by the dock (high X) and the paper's far end (high Y), 10mm apart; the next column
+    starts half a step lower; each mark is still a └ and a ┐ that the next pen's └ makes a + with, and
+    with the holder ticks and a pen 5mm off every stroke is on the paper mesh.'''
     m = BEDS['BED_5']['marks']
     points = mark_points(m)
-    assert points[0] == (84, 152) and points[1] == (84, 142) and points[11] == (84, 42) and points[12] == (70, 152)
-    assert len(points) == 24
+    assert points[:3] == [(85, 152), (85, 142), (85, 132)]
+    assert len(points) == 124
     paper_mesh = next(x for x in BEDS['BED_5']['meshes'] if x['profile'] == 'lrt_paper')
     (x0, y0), (w, h) = paper_mesh['origin'], paper_mesh['size']
     for a, b in zip(points, points[1:]):
@@ -816,11 +817,12 @@ def test_lrt_mark_draws_the_next_mark_at_a_trim():
     p.run('LRT_MESH_CALIBRATE')
     p.svv['currently_docked_tool'] = 45
     p.run('LRT_MARK')
-    assert p.gcode.scripts.count('G1 Z1.0') == 2 + 5 and p.svv['lrt_marks']['next'] == 1
+    # 2 strokes, 5 ticks, 3 purge rings (purge since 2026-10-13: the pen primed before the mark)
+    assert p.gcode.scripts.count('G1 Z1.0') == 2 + 5 + 3 and p.svv['lrt_marks']['next'] == 1
     p.run('LRT_MARK', TRIM=0.4)
-    assert p.gcode.scripts.count('G1 Z0.9') == 7 and p.svv['lrt_marks']['next'] == 2 and p.said('a trim of 0.40')
+    assert p.gcode.scripts.count('G1 Z0.9') == 10 and p.svv['lrt_marks']['next'] == 2 and p.said('a trim of 0.40')
     p.run('LRT_MARK', Z=1.15)
-    assert p.gcode.scripts.count('G1 Z1.15') == 7 and p.svv['lrt_marks']['next'] == 3
+    assert p.gcode.scripts.count('G1 Z1.15') == 10 and p.svv['lrt_marks']['next'] == 3
     assert 'not both' in raises(lambda: p.run('LRT_MARK', TRIM=0.4, Z=1.0))
     assert 'out of 0.3' in raises(lambda: p.run('LRT_MARK', Z=0.1))
     assert p.svv['lrt_marks']['next'] == 3
