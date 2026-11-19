@@ -21,10 +21,16 @@
 #   - the tool's ID on GP26 against R957 (10k), read with GP27 (R958) off.
 # The touch line goes to a Klipper endstop through an NPN (open collector):
 # `touch_out` high = OK, low = touched. It also reads touched while taring,
-# without samples, or with the RP2040 off, so a probe never starts blind.
+# without samples, railed, or with the RP2040 off, so a probe never starts blind.
+# Rails (2026-11-19): in fast travel the reading sat at full scale for 0.05-1 s (~ -7570 g), an
+# open input. An arm whose tare caught one read +361 g after (a crash watch shutdown), one inside
+# it +7539 g until LIT restarted. A sample at full scale, or one that jumps over JUMP_G from the
+# average, stays out of the average, tares and drift; BAD_HOLD of them in a row hold the line
+# touched and set LOAD_RAIL; a tare window with one starts again; RAIL_FAULT_MS of them: a fault.
 #
 # Commands (USB, or down the chain like the other nodes):
-#   tare()  calibrate()  calibrate(<g>)  threshold(<g>)  threshold(<g>, <release g>)
+#   tare()  calibrate()  calibrate(<g>)  threshold(<g>[, <release g>[, <negative g>]]): negative
+#   g trips on a pull too (0 = + only, the node's neg_threshold_g when left out; Z probes drift -35 g)
 #   stream(on|off)  rate(<Hz>)  arm(lit)  disarm()  diag()  ping()  reset()
 #   i2c(id,addr,w<hex>|r<n>,..)  i2c_scan(id): the Qwiic port (holders, tag reader, buzzer)
 #   tune(addr,delay,hz:ms:at,..): Modulino notes timed here, `at` ms after `delay` ms from now
@@ -42,7 +48,7 @@ from machine import ADC, I2C, PWM, Pin, SPI, Timer, WDT, reset, disable_irq, ena
 from neopixel import NeoPixel
 from link import load_node, from_config, pack_load, Guard, T_CMD, T_HELLO, T_LOG, T_DATA
 from link import S_CALIBRATING, S_CAL_FAILED, S_CALIBRATED, S_SAMPLE
-from link import LOAD_TOUCH, LOAD_ARMED, LOAD_CAL, LOAD_SUM_OK, LOAD_TARING
+from link import LOAD_TOUCH, LOAD_ARMED, LOAD_CAL, LOAD_SUM_OK, LOAD_TARING, LOAD_RAIL
 from bridge import Bridge, teeprint
 from ads1220 import ADS1220
 
@@ -70,6 +76,10 @@ CAL_MS = 1500
 NOISE_MS = 2000
 RETRY_MS = 3000         # setup again of a chip that is missing or stalled
 STALL_MS = 200          # no samples this long: a fault (flash writes stall ~50 ms)
+RAIL = (1 << 23) - 256  # a reading this near full scale: the input is open or overdriven
+RAIL_FAULT_MS = 2000    # railed this long: a fault (setup again every RETRY_MS)
+CLEAN_WAIT_MS = 2000    # a tare window with a railed sample starts again, this long at most
+REG_CHECK_MS = 1000     # the ADC's registers read back this often
 
 # The bed's ID resistor against R966 (10k to 3V3): the Dock's table.
 BEDS = [
@@ -153,6 +163,8 @@ class Collect:
         self.ms = ms
         self.done = done
         self.acc = [0, 0, 0]
+        self.bad = 0            # railed or jumped samples in the window (not in acc)
+        self.first = self.t0    # the first window's start, kept by its retries
 
     def add(self, raw):
         acc = self.acc
@@ -187,6 +199,10 @@ SHIFT = _shift(adc.sps)
 # Samples averaged for the touch decision and the stream: one mains period
 # (20 ms, 12 at 600/s) cancels the 50 Hz the frame picks up (~2 g rms, 2026-10-25).
 AVG = CELL_SPEC.get('avg', max(1, adc.sps // 50))
+# A sample this far from the average is a glitch, not a force: a hit changes <= ~50 g a sample
+JUMP_G = CELL_SPEC.get('jump_g', 500)
+BAD_HOLD = 3            # bad samples in a row before the line holds touched (a glitch is one)
+JUMP_RUN = 2 * AVG      # a jump that lasts this long is real: the average starts again there
 
 # GP high = the NPN conducts = the Klipper pin reads low = OK.
 touch_out = Pin(NODE['touch_out'], Pin.OUT, value=0)
@@ -281,6 +297,8 @@ LED_OFF = (0x0, 0x0, 0x0)
 
 threshold_g = NODE.get('threshold_g', 5.0)
 release_g = NODE.get('release_g', threshold_g * 0.7)
+NEG_THRESHOLD_G = NODE.get('neg_threshold_g', 0.0)
+neg_threshold_g = NEG_THRESHOLD_G
 stream_ms = int(1000 / NODE.get('stream_hz', 25))
 calibrated = False
 
@@ -295,6 +313,9 @@ _line = None
 _led = None
 _loop_max = 0
 _diag_at = _now()
+_rail = None            # the bad run now (main loop's view): [since, samples, lowest raw, highest raw]
+_rails = 0              # bad runs since diag()
+_regs_at = _now()
 
 bed_power = False
 placed = 0
@@ -367,44 +388,86 @@ def setup_adc():
         start_job('tare', TARE_ALL_MS, tare_done)
 
 def check_adc():
-    '''A chip that stops delivering is a fault (and the touch line fails safe);
-    a faulty or missing one is set up again every RETRY_MS.'''
-    global _fault
+    '''A chip that stops delivering, or whose registers changed, is a fault (and the touch
+    line fails safe); a faulty or missing one is set up again every RETRY_MS.'''
+    global _fault, _regs_at
     if not _fault and _since(CELL.at) > max(STALL_MS, 20 * adc.period_ms()):
         _fault = 'no samples'
         log('adc>>no samples for %d ms' % _since(CELL.at))
+    if not _fault and _since(_regs_at) >= REG_CHECK_MS:
+        _regs_at = _now()
+        state = disable_irq()           # the IRQ reads on the same bus
+        try:
+            regs = adc.read_regs()
+            if regs != adc.regs:
+                regs = adc.read_regs()  # once more before calling it a fault
+        finally:
+            enable_irq(state)
+        if regs != adc.regs:
+            _fault = 'registers changed'
+            log('adc>>registers %s, set %s' % (_hex(regs), _hex(adc.regs)))
     if _fault and _since(_setup_at) > RETRY_MS:
         setup_adc()
+
+def _hex(data):
+    return ' '.join('%02x' % b for b in data) if data else '-'
 
 # Shared with the IRQ: only ints in arrays, no allocation there.
 RING = 128              # samples kept for the main loop (~210 ms at 600/s)
 WRAP = 0x0FFFFFF        # sample counter wraps here (small ints only in the IRQ)
 _ring = array('i', [0] * RING)
+_bad = bytearray(RING)  # 1: that sample was railed or jumped, left out of everything
 _avg = array('i', [0] * AVG)
 # 0 count  1 avg index  2 avg sum  3 avg fill  4 tare  5 sign  6 on counts
 # 7 off counts  8 hold (line touched whatever the force)  9 touching  10 edge
-_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0])
+# 11 bad run (railed or jumped samples in a row)  12 jump counts  13 negative on counts (0: off)
+# 14 negative off counts  15 bad samples (wraps)
+_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0])
 _read = 0               # next ring sample the main loop takes
 _overruns = 0
 
 def _on_sample(pin):
-    '''Hard IRQ, DRDY fell: read, average, decide, set the line.'''
+    '''Hard IRQ, DRDY fell: read, check, average, decide, set the line.'''
     v = _iv
     raw = adc.read()
     n = v[0]
-    _ring[n % RING] = raw
+    i = n % RING
+    _ring[i] = raw
     v[0] = (n + 1) & WRAP
-    i = v[1]
-    total = v[2] - _avg[i] + raw
-    _avg[i] = raw
+    bad = raw >= RAIL or raw <= -RAIL
+    if not bad and v[3] >= AVG and v[11] < JUMP_RUN:
+        d = raw - v[2] // AVG
+        bad = d > v[12] or -d > v[12]
+    if bad:
+        _bad[i] = 1
+        v[11] += 1
+        v[15] = (v[15] + 1) & WRAP
+        if v[11] >= BAD_HOLD:
+            if v[11] == BAD_HOLD:
+                v[10] = 1
+            touch_out(0)
+        return
+    _bad[i] = 0
+    if v[11]:
+        if v[11] >= JUMP_RUN:
+            v[3] = 0        # it lasted: real, or a rail that ended. The average starts again
+        if v[11] >= BAD_HOLD:
+            v[10] = 1
+        v[11] = 0
+    j = v[1]
+    total = v[2] - _avg[j] + raw
+    _avg[j] = raw
     v[2] = total
-    v[1] = (i + 1) % AVG
+    v[1] = (j + 1) % AVG
     if v[3] < AVG:
         v[3] += 1
         return
     f = (total // AVG - v[4]) * v[5]
     was = v[9]
-    now = 1 if f > (v[7] if was else v[6]) else 0
+    if was:
+        now = 1 if f > v[7] or v[14] and f < -v[14] else 0
+    else:
+        now = 1 if f > v[6] or v[13] and f < -v[13] else 0
     v[9] = now
     if now != was:
         v[10] = 1
@@ -418,9 +481,12 @@ def sync_irq():
     v[6] = int(threshold_g * CELL.k)
     v[7] = int(release_g * CELL.k)
     v[8] = 1 if hold() else 0
+    v[12] = int(JUMP_G * CELL.k)
+    v[13] = int(neg_threshold_g * CELL.k)
+    v[14] = int(neg_threshold_g * 0.7 * CELL.k)
 
 def drain():
-    '''The samples the IRQ left: tare jobs, drift tracking, the stall check.'''
+    '''The samples the IRQ left: tare jobs, drift tracking, rails, the stall check.'''
     global _read, _fault, _overruns, touching
     n = _iv[0]
     behind = (n - _read) & WRAP
@@ -433,10 +499,19 @@ def drain():
         _fault = ''
         log('adc>>samples again')
         sync_irq()
-    track = not _iv[9] and not armed and not job and abs(CELL.grams(average())) < release_g / 2
+    track = not _iv[9] and not _iv[11] and not armed and not job and abs(CELL.grams(average())) < release_g / 2
     while _read != n:
-        raw = _ring[_read % RING]
+        i = _read % RING
+        raw = _ring[i]
         _read = (_read + 1) & WRAP
+        if _bad[i]:
+            rail_sample(raw)
+            track = False
+            if job:
+                job.bad += 1
+            continue
+        if _rail:
+            rail_end()
         CELL.sample(raw)
         if job:
             job.add(raw)
@@ -450,6 +525,34 @@ def drain():
         send_sample()       # the edge right away, not at the next stream tick
 
 
+def rail_sample(raw):
+    '''A railed or jumped sample: the ADC still delivers; a run of them past RAIL_FAULT_MS is a fault.'''
+    global _rail, _fault
+    CELL.at = _now()
+    r = _rail
+    if r is None:
+        r = _rail = [_now(), 0, raw, raw]
+    r[1] += 1
+    if raw < r[2]:
+        r[2] = raw
+    if raw > r[3]:
+        r[3] = raw
+    if not _fault and _since(r[0]) >= RAIL_FAULT_MS:
+        _fault = 'railed'
+        log('adc>>railed for %d ms (raw %d..%d): the cell\'s wires?' % (_since(r[0]), r[2], r[3]))
+
+def rail_end():
+    '''-> `rail>>+|-|jump <ms> ms, <n> samples, raw <lo>..<hi>`: + / - at full scale, jump: a glitch.'''
+    global _rail, _rails, _fault
+    r, _rail = _rail, None
+    _rails += 1
+    kind = '+' if r[2] >= RAIL else '-' if r[3] <= -RAIL else 'jump'
+    log('rail>>%s %d ms, %d samples, raw %d..%d' % (kind, _since(r[0]), r[1], r[2], r[3]))
+    if _fault == 'railed':
+        _fault = ''
+        log('adc>>samples again')
+
+
 def average():
     '''The IRQ's average of the last AVG samples (the last one until it filled).'''
     return _iv[2] // AVG if _iv[3] >= AVG else CELL.raw
@@ -461,7 +564,7 @@ def hold():
     return job_name.startswith('tare') or bool(_fault) or CELL.tare_q is None
 
 def line_touched():
-    return bool(_iv[9]) or hold()
+    return bool(_iv[9]) or _iv[11] >= BAD_HOLD or hold()
 
 def update_line():
     '''The IRQ sets the line on every sample; this covers the hold changing
@@ -489,6 +592,8 @@ def flags():
         f |= LOAD_SUM_OK
     if job_name.startswith('tare'):
         f |= LOAD_TARING
+    if _iv[11] >= BAD_HOLD or _fault == 'railed':
+        f |= LOAD_RAIL
     return f
 
 def send_sample(state=S_SAMPLE):
@@ -499,14 +604,22 @@ def send_sample(state=S_SAMPLE):
 
 
 # Jobs: tare, calibrate, the noise check. One at a time, the loop keeps going.
-def start_job(name, ms, done):
+def start_job(name, ms, done, first=None):
     global job, job_name
     if job:
         log('%s>>busy with %s' % (name, job_name))
         return False
     job, job_name = Collect(ms, done), name
+    if first is not None:
+        job.first = first
     send_sample(S_CALIBRATING)
     return True
+
+def _again(c, name, ms):
+    '''A window with railed or jumped samples starts over, for CLEAN_WAIT_MS at most.'''
+    if not c.bad or _since(c.first) >= CLEAN_WAIT_MS:
+        return False
+    return start_job(name, ms, c.done, c.first)
 
 def stop_job():
     global job, job_name
@@ -521,6 +634,10 @@ def run_job():
 
 def _tare(c):
     mean = c.mean()
+    if c.bad:
+        log('tare>>failed: %d railed samples for %d ms (the cell\'s wires?), tare kept' % (c.bad, _since(c.first)))
+        send_sample(S_CAL_FAILED)
+        return False
     if mean is None:
         log('tare>>failed: no samples')
         send_sample(S_CAL_FAILED)
@@ -529,12 +646,16 @@ def _tare(c):
     return True
 
 def tare_done(c):
+    if _again(c, 'tare', TARE_ALL_MS):
+        return
     if _tare(c):
         log('tare>>%d' % (CELL.tare_q >> 8))
         send_sample(S_CALIBRATED)
 
 def arm_done(c):
     global armed
+    if _again(c, 'tare_arm', TARE_MS):
+        return
     armed = _tare(c)
     host('armed', {'hop': 0, 'role': ROLE, 'armed': armed})
     send_sample(S_CALIBRATED if armed else S_CAL_FAILED)
@@ -543,6 +664,8 @@ def calibrate(grams):
     def done(c):
         global calibrated
         mean = c.mean()
+        if c.bad:
+            return fail('%d railed samples' % c.bad)
         if mean is None or CELL.tare_q is None:
             return fail('no samples, or no tare')
         k = CELL.counts(mean) / grams
@@ -567,8 +690,8 @@ def noise_done(c):
     if rms is None:
         log('diag>>noise: no samples')
         return
-    log('diag>>noise rms %.1f counts = %.3f uV = %.2f g (%d samples)' % (
-        rms, adc.volts(rms) * 1e6, rms / CELL.k, c.acc[0]))
+    log('diag>>noise rms %.1f counts = %.3f uV = %.2f g (%d samples, %d railed)' % (
+        rms, adc.volts(rms) * 1e6, rms / CELL.k, c.acc[0], c.bad))
 
 
 # The bed dock
@@ -642,15 +765,17 @@ def tool():
 
 
 def diag():
-    global _loop_max, _diag_at
+    global _loop_max, _diag_at, _rails
     secs = max(_since(_diag_at), 1) / 1000
-    regs = ' '.join('%02x' % b for b in adc.regs) if adc.regs else '-'
+    regs = _hex(adc.regs)
     log('diag>>adc: %s, regs %s, %d sps set, %.1f/s measured' % (_fault or 'ok', regs, adc.sps, CELL.count / secs))
     log('diag>>tare %s, %.1f counts/g (%s)' % (None if CELL.tare_q is None else CELL.tare_q >> 8, CELL.k,
                                              'calibrated' if calibrated else 'estimate'))
     log('diag>>threshold %.2f g, release %.2f g, armed %s, line %s, loop max %d ms' % (
         threshold_g, release_g, armed, 'touched' if line_touched() else 'ok', _loop_max))
     log('diag>>samples behind the IRQ ring: %d since boot' % _overruns)
+    log('diag>>rails %d since the last diag, %d bad samples since boot; negative trip %.2f g' % (
+        _rails, _iv[15], neg_threshold_g))
     log('diag>>bed %s (adc %d), power %s, probe %s; +5V_SW %s; tool %s (adc %d)' % (
         read_bed_id()[0], bed_detect.read_u16(), bed_power, 'ok' if bed_probe.value() else 'triggered',
         'on' if sw_5v.value() else 'off', tool()[1], tool_id.read_u16()))
@@ -658,7 +783,7 @@ def diag():
     log('diag>>longest, us: ' + ', '.join('%s %d' % (n, v) for n, v in zip(SECTIONS, _sect)))
     for i in range(len(_sect)):
         _sect[i] = 0
-    _loop_max, _diag_at = 0, _now()
+    _loop_max, _diag_at, _rails = 0, _now(), 0
     CELL.count = 0
     start_job('noise', NOISE_MS, noise_done)
 
@@ -720,7 +845,7 @@ def i2c_scan(rid):
 
 
 def handle(frame):
-    global _debug, _stream, stream_ms, threshold_g, release_g, armed
+    global _debug, _stream, stream_ms, threshold_g, release_g, neg_threshold_g, armed
     if frame.type != T_CMD:
         return
     name, args = parse(frame.payload)
@@ -739,9 +864,14 @@ def handle(frame):
     elif name == 'calibrate':
         calibrate(float(args[0]))
     elif name == 'threshold' and args:
-        threshold_g = float(args[0])
-        release_g = float(args[1]) if len(args) > 1 else threshold_g * 0.7
-        log('threshold>>%.2f g, release %.2f g' % (threshold_g, release_g))
+        g = float(args[0])
+        release = float(args[1]) if len(args) > 1 else g * 0.7
+        neg = float(args[2]) if len(args) > 2 else NEG_THRESHOLD_G
+        if not 0 < release <= g or neg < 0:
+            log('threshold>>refused: %s (0 < release <= threshold, negative >= 0)' % ', '.join(args))
+            return
+        threshold_g, release_g, neg_threshold_g = g, release, neg
+        log('threshold>>%.2f g, release %.2f g, negative %.2f g' % (threshold_g, release_g, neg_threshold_g))
     elif name == 'flip':
         CELL.sign = -CELL.sign
         _iv[5] = CELL.sign
@@ -752,9 +882,13 @@ def handle(frame):
     elif name == 'rate' and args:
         stream_ms = max(10, int(1000 / float(args[0])))
     elif name == 'arm' and args:
-        if args[0] in (ROLE, 'all'):
+        if args[0] in (ROLE, 'all') and job_name != 'tare_arm':     # one arming: one reply
             armed = False
-            start_job('tare_arm', TARE_MS, arm_done)
+            if job_name == 'noise':     # diag()'s 2 s check gives way (it held arms off: no reply)
+                stop_job()
+                log('diag>>noise check stopped by arm')
+            if not start_job('tare_arm', TARE_MS, arm_done):
+                host('armed', {'hop': 0, 'role': ROLE, 'armed': False})
     elif name == 'stall' and args:
         # A test: the main loop busy for <ms>; the touch line must keep working.
         t = _now()
@@ -959,15 +1093,24 @@ def step():
     _loop_max = max(_loop_max, _since(t0))
 
 
-timer_hello = Timer(-1)
-guard = Guard(log)
-on_boot()
-
-while True:
+def turn():
+    '''One pass of the main loop. An error is reported; the line reads touched until a pass goes through.'''
+    global _line
     try:
         step()
         guard.ok()
     except Exception as e:
-        touch_out.value(0)  # touched until a step goes through again
+        touch_out.value(0)
         _line = None
         guard.error(e)
+
+def main():
+    on_boot()
+    while True:
+        turn()
+
+
+timer_hello = Timer(-1)
+guard = Guard(log)
+if __name__ != '__lit_rig__':       # micropython/tests/lit_rig.py runs it on a virtual clock
+    main()

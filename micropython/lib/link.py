@@ -437,6 +437,7 @@ LOAD_CAL     = 0x04     # grams come from a calibration, not the estimate
 LOAD_SUM_OK  = 0x08     # the sum ADC delivers samples
 LOAD_FEET_OK = 0x10     # the feet ADC delivers samples
 LOAD_TARING  = 0x20
+LOAD_RAIL    = 0x40     # the reading is railed or jumped (left out, the line held touched): a wire?
 
 def pack_load(state, flags, sum_mg, sum_raw, feet):
     '''Plot bed: sum and per foot load. feet: [(mg, raw counts)].'''
