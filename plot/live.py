@@ -620,7 +620,9 @@ class Live:
         prior mesh again (DOCK clears it); the pen's length is touched before it draws.'''
         self.up_safe()
         try:
-            self.send(step['call'])
+            # the XY measure after the pickup re-references the pen: no homing after it (DOCK HOME=0;
+            # every second pickup still homes, the dock's own rule). Saves ~12 s a pick (2026-11-19)
+            self.send(step['call'] + (' HOME=0' if self.strip else ''))
         except PlotError as e:          # a tag that can't be read: the rack knows the pen
             if not re.search(r'\b(tag|RFID|PN532)\b', str(e), re.I) or self.carried() != step.get('holder'):
                 raise

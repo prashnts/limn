@@ -2,6 +2,8 @@
 import json
 import math
 
+import re
+
 import pytest
 
 from plot.live import Live, Mesh, Model, PlotError, Settings, Stopped, big_a, place, scout_points
@@ -269,6 +271,21 @@ def test_xy_offsets_from_the_strip(monkeypatch):
     assert b[0][1] == pytest.approx(95.1, abs=1e-3) and a[0][1] == pytest.approx(95, abs=1e-3)
     assert live.dump()['xy_ref']['tool'] == 45
     assert sim.press_error() < 0.03
+
+
+def test_picks_skip_the_homing_when_the_xy_measure_follows(monkeypatch):
+    # the measure re-references the pen: DOCK HOME=0 (~12 s a pick; every second pickup still homes)
+    from plot import xytouch
+    monkeypatch.setattr(xytouch, 'Touch', FakeTouch)
+    monkeypatch.setattr(xytouch, 'measure', fake_measure({45: (60.0, 20.0), 43: (59.8, 20.1)}))
+    picks = []
+    for strip in (object(), None):
+        s = Settings()
+        sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+        Live(sim, s, strip=strip).plot(two_holders([[(26, 95), (66, 95)]]))
+        picks.append([c for c in sim.scripts if re.match(r'T\d\b', c)])
+    assert picks[0] and all(c.endswith(' HOME=0') for c in picks[0])
+    assert picks[1] and not any('HOME' in c for c in picks[1])
 
 
 def test_xy_offset_too_big_stops(monkeypatch):
