@@ -129,6 +129,9 @@ class Limn:
         self.gcode = self.printer.lookup_object('gcode')
 
         lit = config.get('lit_serial', None)
+        # A Klipper start (FIRMWARE_RESTART too) resets LIT first: a LIT left in a bad state can't
+        # shut each start down through the crash watch (2026-11-19)
+        self.lit_reset_on_start = str(config.get('lit_reset_on_start', 'true')).strip().lower() in ('1', 'true', 'yes')
         self.lit = Lit(self.reactor, lit, say=self.gcode.respond_info,
                        log_dir=config.get('lit_log_dir', '~/printer_data/logs/limn-cell')) if lit else None
         serial = config.get('serial', 'lit').strip()
@@ -318,6 +321,8 @@ class Limn:
             ('LRT_DEBUG', self.cmd_DEBUG, "LRT_DEBUG ON=0|1: show sensor data"),
             ('LIT_STATUS', self.cmd_LIT_STATUS, "LIT_STATUS: the head's load cell: force now, its flags"),
             ('LIT_TARE', self.cmd_LIT_TARE, "LIT_TARE: zero the head's load cell here (nothing touching)"),
+            ('LIT_RESET', self.cmd_LIT_RESET, "LIT_RESET: restart LIT (USB back in ~3 s, tared on boot); Klipper's "
+                                               "start does it too"),
             ('LIT_ARM', self.cmd_LIT_ARM, "LIT_ARM: tare, then arm the touch line (before a probe)"),
             ('LIT_THRESHOLD', self.cmd_LIT_THRESHOLD,
              "LIT_THRESHOLD G=3 [RELEASE=]: grams that trigger the touch line, release (default 0.7 G)"),
@@ -439,6 +444,8 @@ class Limn:
         self._find_probe_tips()
         self._restore_meshes()
         if self.lit:
+            if self.lit_reset_on_start and not self.lit.reset():
+                self.gcode.respond_info("[LIT] no samples after its reset: LIT_STATUS, LIT_RESET")
             self.lit.connect()          # first: the holders may be on its Qwiic port
         if self.holder:
             self.holder.start()
@@ -1480,6 +1487,14 @@ class Limn:
             gcmd.respond_info(f"[LIT] tare {lit.tare()}")
         except ROUTINE_ERRORS as e:
             raise gcmd.error(str(e))
+
+    def cmd_LIT_RESET(self, gcmd):
+        if not self.lit:
+            raise gcmd.error("LIT: no lit_serial in [limn]")
+        if self.lit.reset():
+            gcmd.respond_info(f"[LIT] reset: streaming again, {self.lit.grams:.1f} g")
+        else:
+            raise gcmd.error("LIT: no samples within 12 s of its reset")
 
     def cmd_LIT_ARM(self, gcmd):
         lit = self._lit(gcmd)

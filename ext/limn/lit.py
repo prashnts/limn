@@ -24,6 +24,7 @@ STREAM_HZ = 25          # LIT's own default
 LOG_HZ = 100            # while a log runs (one mains period averaged per sample: ~25 Hz of bandwidth)
 RECENT = 2.0            # s of samples kept for the UI and the debug lines
 REPLY_TIMEOUT = 3.0
+RESET_WAIT = 12.0       # s: LIT's reset() -> USB back, booted, tared (~3 s)
 
 
 class Lit:
@@ -52,6 +53,7 @@ class Lit:
         self._i2c_id = 0
         self._i2c_busy = False      # one transaction on the bus at a time
         self.on_sample = None       # callback(grams) on every sample: the host's crash watch
+        self.resetting = False      # reset(): the crash watch skips LIT until it streams again
 
     # -- the stream -------------------------------------------------------
 
@@ -75,7 +77,9 @@ class Lit:
             self.recent.popleft()
         if self.log:
             self._log_sample(now, self.grams, flags)
-        if self.on_sample and not flags & TARING:
+        if self.resetting:
+            self._fresh = self._fresh or not flags & TARING
+        elif self.on_sample and not flags & TARING:
             self.on_sample(self.grams)
 
     def _on_log(self, data):
@@ -161,6 +165,39 @@ class Lit:
     def threshold(self, grams, release=None):
         cmd = f'threshold({grams})' if release is None else f'threshold({grams},{release})'
         return self._wait_log(cmd, 'threshold')
+
+    def reset(self):
+        '''LIT's reset(): the MCU restarts (its USB goes and comes back), reads its saved threshold and
+        calibration, tares on boot. For a LIT in a bad state (2026-11-19: 7539 g stuck after a crash,
+        the crash watch shut each restart down on its first sample). Its samples don't reach the crash
+        watch until one after the boot's tare. -> True once it streams again.'''
+        self.resetting, self._fresh = True, False
+        try:
+            self.link.send('reset()')
+        except ConnectionError:
+            pass                    # not there: maybe it is restarting already
+        self.link.disconnect()
+        now = self.reactor.monotonic()
+        end = now + RESET_WAIT
+        self.reactor.pause(now + 1.0)
+        try:
+            while self.reactor.monotonic() < end:
+                if self.link.connected or self.connect_quiet():
+                    if self._fresh:
+                        return True
+                now = self.reactor.monotonic()
+                self.reactor.pause(now + 0.25)
+            return False
+        finally:
+            self.resetting = False
+
+    def connect_quiet(self):
+        '''connect() without the "Unable to connect" line every try while LIT restarts.'''
+        say, self.link.say = self.link.say, logging.info
+        try:
+            return self.connect()
+        finally:
+            self.link.say = say
 
     def rate(self, hz):
         self.link.send(f'rate({hz})')

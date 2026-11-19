@@ -23,6 +23,40 @@ def connected_lit(replies=None, log_dir=None):
     return reactor, lit, said
 
 
+def test_reset_mutes_the_crash_watch_until_lit_streams_again():
+    # 2026-11-19: after a crash LIT kept sending 7539 g; each Klipper start shut down on its first sample
+    reactor, lit, said = connected_lit()
+    old = lit.link.serial
+    old.incoming = sample(7539).encode()
+    seen = []
+    lit.on_sample = seen.append
+    back = reactor.t + 2.0                      # its USB comes back after ~2 s
+
+    def connect():
+        if lit.link.serial:
+            return True
+        if reactor.monotonic() < back:
+            return False
+        if not lit.link.serial:
+            lit.link.serial = FakeSerial()
+            lit.link.serial.incoming = (sample(3.0, SUM_OK | TARING) + sample(0.1)).encode()
+            lit.link.timer = reactor.register_timer(lit.link._read, reactor.NOW)
+        return True
+    lit.link.connect = connect
+    assert lit.reset()
+    assert 'reset()\r\n' in old.written and 'rate(25)\r\n' in lit.link.serial.written
+    assert seen == [] and not lit.resetting
+    lit.link.serial.incoming = sample(0.2).encode()
+    reactor.pause(reactor.t + 0.05)
+    assert seen == [0.2]
+
+
+def test_reset_gives_up_when_lit_stays_away():
+    reactor, lit, _ = connected_lit()
+    lit.link.connect = lambda: False
+    assert not lit.reset() and not lit.resetting
+
+
 def test_samples_give_the_force_and_flags():
     reactor, lit, _ = connected_lit()
     lit.link.serial.incoming = (sample(2.0) + sample(4.0, SUM_OK | ARMED) + sample(99, SUM_OK | TARING)).encode()
