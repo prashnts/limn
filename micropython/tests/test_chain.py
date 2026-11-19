@@ -491,7 +491,13 @@ def lit():
         check('lit: a device timing out answers ok false', got['id'] == '9' and got['ok'] is False)
         got = board.command('i2c(10,32,w12,r2)', 'i2c')
         check('lit: ...and the bus still works after it', got == {'id': '10', 'ok': True, 'data': ['0f80']})
-        check('lit: i2c_scan()', board.command('i2c_scan(s)', 'i2c').get('scan') == [0x20, 0x24])
+        check('lit: i2c_scan()', board.command('i2c_scan(s)', 'i2c').get('scan') == [0x1e, 0x20, 0x24])
+        board.send('tune(30,50,1000:100:0,1200:100:150,1300:100:300)')
+        check('lit: tune() plays its notes on time',
+              any('tune>>played 3, dropped 0' in t for t in logs_until(board, 'tune>>')))
+        board.send('tune(30,-500,1000:100:0,1200:900:0)')
+        check('lit: a late note is dropped, a long one shortened',
+              any('tune>>played 1, dropped 1' in t for t in logs_until(board, 'tune>>')))
         bed = board.command('read_bed_id()', 'read_bed_id')
         check('lit: read_bed_id', bed[0] == 'BED_4' and bed[2]['placed'] == 1 and bed[2]['powered'])
         (SIM / 'stim_lit_probe').touch()

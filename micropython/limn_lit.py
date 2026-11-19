@@ -27,6 +27,7 @@
 #   tare()  calibrate()  calibrate(<g>)  threshold(<g>)  threshold(<g>, <release g>)
 #   stream(on|off)  rate(<Hz>)  arm(lit)  disarm()  diag()  ping()  reset()
 #   i2c(id,addr,w<hex>|r<n>,..)  i2c_scan(id): the Qwiic port (holders, tag reader, buzzer)
+#   tune(addr,delay,hz:ms:at,..): Modulino notes timed here, `at` ms after `delay` ms from now
 #   flip(): the cell's sign the other way (kept in cal.json); + must be the bed
 #   pushing the pen up, the touch line only fires on +
 #   debug_on()  debug_off()  power_on()  power_off()  read_bed_id()  sw5v(on|off)
@@ -783,9 +784,54 @@ def handle(frame):
         pin_probe([int(a) for a in args])
     elif name == 'px' and args:
         px(args)
+    elif name == 'tune' and len(args) >= 2:
+        tune(args)
     elif name == 'tool':
         val, kind = tool()
         log('tool>>%s (adc %d)' % (kind, val))
+
+
+# The buzzer's notes, timed here (2026-11-19): the host's timers stall behind a dwell longer than
+# Klipper's 1 s buffer, so a tune came out as its last notes. A note written this late is shortened;
+# one with under TUNE_LATE_MS left is dropped. -> a `tune>>` line when the queue runs out.
+TUNE_MAX = 256
+TUNE_LATE_MS = 20
+_notes = []                     # (due ticks, addr, hz, ms), in time order
+_tune_stats = [0, 0, 0]         # played, dropped, latest ms
+
+
+def tune(args):
+    now = _now()
+    base = time.ticks_add(now, int(args[1]))
+    for a in args[2:]:
+        hz, ms, at = (int(x) for x in a.split(':'))
+        _notes.append((time.ticks_add(base, at), int(args[0]), hz, ms))
+    _notes.sort(key=lambda n: time.ticks_diff(n[0], now))
+    del _notes[:-TUNE_MAX]
+
+
+def check_tune():
+    if not _notes or time.ticks_diff(_now(), _notes[0][0]) < 0:
+        return
+    while _notes and time.ticks_diff(_now(), _notes[0][0]) >= 0:
+        due, addr, hz, ms = _notes.pop(0)
+        late = time.ticks_diff(_now(), due)
+        left = ms - late
+        _tune_stats[2] = max(_tune_stats[2], late)
+        if left < TUNE_LATE_MS or qwiic is None:
+            _tune_stats[1] += 1
+            continue
+        if _qwiic_timeout != QWIIC_TIMEOUT:
+            qwiic_open()
+        try:
+            qwiic.writeto(addr, hz.to_bytes(4, 'little') + left.to_bytes(4, 'little'))
+            _tune_stats[0] += 1
+        except OSError:
+            qwiic_recover()
+            _tune_stats[1] += 1
+    if not _notes:
+        log('tune>>played %d, dropped %d, late %d ms' % tuple(_tune_stats))
+        _tune_stats[:] = [0, 0, 0]
 
 
 # Bench command (2026-11-14): servo(<us>,<ms>) one timed pulse train on GP3, then off.
@@ -901,6 +947,7 @@ def step():
     check_bed()
     check_probe()
     check_servo()
+    check_tune()
     t = _mark(4, t)
 
     if _stream and _since(_stream_at) >= stream_ms:

@@ -41,6 +41,7 @@ time.sleep_us = lambda us: None
 time.ticks_ms = lambda: int(time.monotonic() * 1000)
 time.ticks_us = lambda: int(time.monotonic() * 1000000)
 time.ticks_diff = lambda a, b: a - b
+time.ticks_add = lambda a, b: a + b
 sys.print_exception = lambda e: traceback.print_exception(e)
 
 def sim_path(name):
@@ -274,9 +275,19 @@ class TimingOut:
         raise OSError(110)
 
 
+class FakeModulino:
+    '''A Modulino buzzer: takes 8 bytes (Hz, ms).'''
+    def write(self, data):
+        if len(data) != 8:
+            raise OSError(5)
+
+    def read(self, n):
+        return bytes([0x3c] * n)
+
+
 class I2C:
-    '''The Qwiic port: the holders' MCP23017 at 0x20, a PN532 at 0x24 that times out.'''
-    DEVICES = {0x20: FakeMCP23017(), 0x24: TimingOut()}
+    '''The Qwiic port: the holders' MCP23017 at 0x20, a PN532 at 0x24 that times out, a buzzer at 0x1e.'''
+    DEVICES = {0x1e: FakeModulino(), 0x20: FakeMCP23017(), 0x24: TimingOut()}
 
     def __init__(self, id, sda=None, scl=None, freq=100000, **kw):
         pass
