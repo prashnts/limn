@@ -1,6 +1,6 @@
 # Bed load cells: wiring (ADS1220 + RP2040)
 
-2026-10-15. A plan, not built: set aside 2026-10-23 (the cell went to the toolchanger, 2026-10-16). The design: TODO.md, *Paper, pressure and the surface* (feet, the two ADCs, the touch line); the supply: [block-diagrams.md](block-diagrams.md), *Load cell: the ADS1220's supply and inputs*.
+2026-10-15. A plan, not built: set aside 2026-10-23 (the cell went to the toolchanger, 2026-10-16). The design: the old TODO.md (git history), *Paper, pressure and the surface*; the supply: [block-diagrams.md](block-diagrams.md), *Load cell: the ADS1220's supply and inputs*.
 
 ![Bed load-cell schematic](load-cell-wiring.svg)
 

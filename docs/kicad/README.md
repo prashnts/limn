@@ -22,7 +22,7 @@ How to read it:
 - **Set aside** (2026-10-23, not drawn): the bed on three load-cell feet (the old *Plot bed* sheet, refs 90x), the RTP node, a toolhead MCU, the Aux PCB (2026-11-09), the QRE1113 on the toolhead (U954, R961, C957, GP28). Their drawing code is in `kicad_gen/aside.py`, to bring one back as it was.
 - Wires turn at 45°.
 
-Gathered from the code and the docs on 2026-10-16: `notebooks/pinout.md`, `micropython/nodes/*.json`, `klipper/*.cfg`, `projects/limn/content/electronics.md`, `docs/block-diagrams.md`, `docs/load-cell.md`, `TODO.md`.
+Gathered from the code and the docs on 2026-10-16: `notebooks/pinout.md`, `micropython/nodes/*.json`, `klipper/*.cfg`, `projects/limn/content/electronics.md`, `docs/block-diagrams.md`, `docs/load-cell.md` and the old TODO.md.
 
 ## Regenerating
 
