@@ -47,7 +47,10 @@ class Settings:
     step: float = 0.4           # A: a step along the ramp before it is found
     ramp_n: int = 3             # A: points on each ramp (spread over the window)
     drop: float = 0.3           # needle: a touch this deep has dropped off the rim
-    drop_tol: float = 0.004     # needle: bisected to this
+    drop_tol: float = 0.02      # needle: bracketed to this (a rim's noise ~0.01; was 0.004: 11-13 touches a rim)
+    drop_hop: float = 0.3       # needle: tip over the top for moves between its touches (they stay on one rim)
+    drop_start: float = 0.25    # needle: a PROBE starts this far over the top
+    prior_step: float = 0.1     # a rim known from a last measure (prior): first steps this long, doubling
     ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
     ring_n: int = 8
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
@@ -142,9 +145,13 @@ def line_fit(xs, ys):
 class Touch:
     '''Touches on the strip with the carried pen (Moonraker or the sim), logged.'''
 
-    def __init__(self, printer, strip, s=None, log=None, tip=None):
+    def __init__(self, printer, strip, s=None, log=None, tip=None, prior=None):
         self.p, self.strip, self.s, self.log = printer, strip, s or Settings(), log
         self.tip = tip              # a needle tip's radius (given): rims by the drop, no holes
+        # a last measure of this holder's pen, or another pen's (measure's output): its rims
+        # ({lane: {rim: d0}}) and top are where to look first
+        self.prior = prior if prior and (prior.get('tip') is None) == (tip is None) else {}
+        self.pending = []           # G-code sent with the next PROBE: one request (~0.25 s each)
         self.mesh, self.off = printer.mesh(), printer.offset_z()
         self.gz_now = None          # gcode z now (None: unknown, safe_z first)
         self.xy = None
@@ -161,30 +168,32 @@ class Touch:
         return raw - self.off - self.mesh.z(x, y)
 
     def go(self, x, y, up):
-        '''To x, y with the tip at raw `up`: up first, over, then down.'''
+        '''To x, y with the tip at raw `up`: up first, over, then down. Queued for the next PROBE.'''
+        q = self.pending
         if self.gz_now is None:
-            self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
+            q += ['G90', f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}']
             self.gz_now, self.xy = self.s.safe_z, None
         z = self.gz(*(self.xy or (x, y)), up)
         if z > self.gz_now:
-            self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
+            q.append(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
             self.gz_now = z
         if self.xy != (x, y):
-            self.p.run(f'G1 X{x:.3f} Y{y:.3f} F{self.s.feed_travel:.0f}')
+            q.append(f'G1 X{x:.3f} Y{y:.3f} F{self.s.feed_travel:.0f}')
             self.xy = (x, y)
         z = self.gz(x, y, up)
         if z != self.gz_now:
-            self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
+            q.append(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
             self.gz_now = z
 
-    def probe(self, x, y, frm):
-        '''One PROBE from raw `frm`; one that triggers before moving goes again retry_up higher.'''
+    def probe(self, x, y, frm, args=''):
+        '''One PROBE from raw `frm` (args: PROBE's), with the moves queued; one that triggers before
+        moving goes again retry_up higher.'''
         for k in range(3):
             z = self.gz(x, y, frm + k * self.s.retry_up)
-            self.p.run(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
+            pre, self.pending = '\n'.join(self.pending + [f'G1 Z{z:.3f} F{self.s.feed_z:.0f}']), []
             self.gz_now = z
             try:
-                raw = self.p.probe()
+                raw = self.p.probe(pre, args)
                 break
             except PlotError as e:
                 if 'prior to movement' not in str(e) or k == 2:
@@ -210,13 +219,21 @@ class Touch:
     def find_top(self):
         '''This pen's touch on the strip's top (its length).'''
         x, y = self.strip.at(*self.strip.land)
-        if self.strip.top is not None:
+        if self.prior.get('top') is not None:     # this holder's last: the pen's moved a little at most
+            frm = self.prior['top'] + self.s.again + 0.2
+        elif self.strip.top is not None:
             frm = self.strip.top + self.s.length_from
         else:                       # the first pen: from safe_z (the touches walk down)
             frm = self.s.safe_z + self.off + self.mesh.z(x, y)
         self.top = self.touch(x, y, frm, up=frm)
         self.note(kind='top', z=round(self.top, 4))
         return self.top
+
+    def known(self, rim, lane, k):
+        '''The prior's d0 for this rim (square A only; another holder's lane if not this one), or None.'''
+        rims = self.prior.get('rims') or {}
+        got = rims.get(f'{lane:g}') or next(iter(rims.values()), {})
+        return got.get(rim) if k == 0 else None
 
     def rim(self, rim, lane, k=0, c=None):
         '''Square k's `rim` at `lane` (local mm along it), c its centre (machine; default: the strip's
@@ -229,6 +246,8 @@ class Touch:
         _, _, side, floor = self.strip.squares[k]
         h, (lo, hi), s = side / 2, self.s.window, self.s
         seen, good, d_in = [], [], s.first_in
+        if (p := self.known(rim, lane, k)) is not None:
+            d_in = p
         out, past = None, None      # bracket: furthest in still on the top, least in past the ramp
         for _ in range(10):
             u = h - d_in
@@ -269,36 +288,54 @@ class Touch:
 
     def drop(self, rim, lane, k=0, c=None):
         '''A needle tip on square k's `rim` at `lane`: how far inside the rim's nominal line it drops
-        off the top (its radius, for a straight pen), bisected with one touch a point: a dropped
-        touch is far deeper than the first touch's bias. -> (that distance, None, [(inside, depth)])'''
+        off the top (its radius, for a straight pen), one touch a point: a dropped touch is far deeper
+        than the first touch's bias. From the prior's d0 (steps of prior_step, doubling) or first_in
+        (steps of `step`) to a bracket, then halved, or cut where the depth crosses `drop` when both
+        ends are on a ramp (11-19: a Micron 01 goes 0.25 to 0.48 deep over 0.4 mm), to drop_tol.
+        -> (that distance, None, [(inside, depth)])'''
         (nx, ny), (ax, ay) = RIMS[rim]
         cx, cy = c or self.strip.square(k)
         h, s = self.strip.squares[k][2] / 2, self.s
-        seen, on, off, d_in = [], -math.inf, math.inf, s.first_in
+        p = self.known(rim, lane, k)
+        d_in, step = (s.first_in, s.step) if p is None else (p, s.prior_step)
+        seen, on, off = [], (-math.inf, 0.0), (math.inf, 0.0)     # (inside, depth) bracket
         for _ in range(20):
             dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
             x, y = cx + dx, cy + dy
-            self.go(x, y, self.top + s.hop)
-            depth = self.top - self.probe(x, y, self.top + s.start)
+            self.go(x, y, self.top + s.drop_hop)
+            # no dropped first touch after one down in the pocket (~2.4 mm under: limn's probe_drop_first)
+            depth = self.top - self.probe(x, y, self.top + s.drop_start, 'DROP_FIRST=0')
             seen.append((round(d_in, 4), round(depth, 4)))
             if depth > s.drop:
-                off = min(off, d_in)
+                off = min(off, (d_in, depth))
             else:
-                on = max(on, d_in)
-            if off - on <= s.drop_tol:
+                on = max(on, (d_in, depth))
+            if off[0] - on[0] <= s.drop_tol:
                 break
-            d_in = (on + off) / 2 if math.isfinite(on + off) else d_in + (s.step if off == math.inf else -s.step)
+            if not math.isfinite(on[0] + off[0]):     # no bracket yet: on, further in; off, out
+                d_in += step if off[0] == math.inf else -step
+                step *= 2
+                continue
+            w, mid = off[0] - on[0], (on[0] + off[0]) / 2
+            if on[1] > 0.3 * s.drop and off[1] < 3 * s.drop:      # both on the ramp: where it crosses
+                t = (s.drop - on[1]) / (off[1] - on[1])
+                d_in = on[0] + w * min(max(t, 0.25), 0.75)
+            else:
+                d_in = mid
         else:
             raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: no drop in {seen}')
-        if off < on:
+        if off[0] < on[0]:
             raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: on the top past a drop in {seen}')
-        d0 = (on + off) / 2
+        if on[1] > 0.3 * s.drop and off[1] < 3 * s.drop and off[1] > on[1]:
+            d0 = on[0] + (off[0] - on[0]) * (s.drop - on[1]) / (off[1] - on[1])
+        else:
+            d0 = (on[0] + off[0]) / 2
         self.note(kind='drop', square=k, rim=rim, lane=lane, d0=round(d0, 4), seen=seen)
         return d0, None, seen
 
     def centre(self, lane_i, k=0, c=None):
         '''Square k's centre from its 4 rims at one lane, c where to look (default: the strip's idea).
-        -> (x, y), cone radius at depth0, {rim: d0}
+        -> (x, y), cone radius at depth0, {rim: d0}, {rim: raw d0} (the prior for the next)
         The lane corrections are read where the tip really was along each rim: off the survey
         pen's by this pen's offset (the centre found here, less the survey's).'''
         sp, t = self.strip, self.strip.lanes[lane_i]
@@ -311,7 +348,7 @@ class Touch:
                          if r in corr else 0.0) for r, v in raw.items()}
             cu, cv = (d['-x'] - d['+x']) / 2, (d['-y'] - d['+y']) / 2
         dx, dy = sp.vec(cu, cv)
-        return (c[0] + dx, c[1] + dy), st.mean(d.values()), d
+        return (c[0] + dx, c[1] + dy), st.mean(d.values()), d, raw
 
     def hole(self, i, shift=(0.0, 0.0)):
         '''Hole i's centre: the centre and a ring of touches, a V fitted, once more around it if it
@@ -347,7 +384,8 @@ class Touch:
         return out
 
     def leave(self):
-        self.p.run(f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
+        self.p.run('\n'.join(self.pending + [f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}']))
+        self.pending = []
         self.gz_now = self.s.safe_z
 
 
@@ -395,10 +433,11 @@ def measure(t, tool, holes=(), squares=()):
     asked for.'''
     sp, lane = t.strip, t.strip.lane(tool)
     t.find_top()
-    (x, y), cone_r, d = t.centre(lane)
+    (x, y), cone_r, d, raw = t.centre(lane)
     shift = (x - sp.x, y - sp.y) if sp.corr else (0.0, 0.0)
     out = {'tool': tool, 'at': time.strftime('%Y-%m-%d %H:%M'), 'top': round(t.top, 4),
-           'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'tip': t.tip, 'squares': {}, 'holes': {}}
+           'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'tip': t.tip, 'squares': {}, 'holes': {},
+           'rims': {f'{sp.lanes[lane]:g}': {r: round(v, 4) for r, v in raw.items()}}}
     for k in squares:
         if k == 0:
             continue
@@ -501,7 +540,10 @@ def main():
                 st_.drop = a.drop
             if a.window:
                 st_.window = tuple(float(v) for v in a.window.split(','))
-            t = Touch(printer, strip, st_, log=log, tip=a.tip)
+            pens = a.out / 'pens.json'
+            allp = json.loads(pens.read_text()) if pens.exists() else {}
+            last = {k: v for k, v in allp.get(str(tool), {}).items() if k != 'top'}   # rims only: the pen may be another
+            t = Touch(printer, strip, st_, log=log, tip=a.tip, prior=last if a.cmd == 'measure' else None)
             if a.cmd == 'survey':
                 res = survey(t)
                 if not a.sim:           # the sim's strip is fake: keep the real one
@@ -509,8 +551,6 @@ def main():
             else:
                 res = measure(t, tool, [int(i) for i in a.holes.split(',') if i],
                               [int(k) for k in a.squares.split(',') if k])
-                pens = a.out / 'pens.json'
-                allp = json.loads(pens.read_text()) if pens.exists() else {}
                 allp[str(tool)] = res
                 if not a.sim:
                     pens.write_text(json.dumps(allp, indent=1) + '\n')

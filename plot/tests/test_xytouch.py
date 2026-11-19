@@ -130,3 +130,54 @@ def test_tag_is_the_opposite_of_where_the_tip_lands():
     off = {'a': (0.53, -0.08), 's1': (0.45, -0.12), 'dz': 0.9, '0': (9.0, 9.0)}   # holes don't count
     assert mean_offset(off) == (0.49, -0.1)
     assert tag_write(mean_offset(off)) == 'TOOL_TAG_WRITE DX=-0.49 DY=0.10'
+
+
+def needle_pair(prior_shift=0.05):
+    '''A surveyed strip, a Micron-like pen measured once, then again moved by prior_shift.'''
+    strip, _ = surveyed()
+    pen = dict(ox=0.2, oy=-0.1, dz=0.9, needle=0.15)
+    first = measure(Touch(StripSim(Strip(**TRUE), Pen(**pen), wobble=0.015, seed=7), strip, tip=0.15), 42)
+    pen['ox'] += prior_shift
+    return strip, first, pen
+
+
+def test_needle_moves_go_with_the_probe():
+    '''11-19: 5 requests a touch (~0.25 s each); the moves now go with the PROBE: 2.'''
+    strip, first, pen = needle_pair()
+    sim = StripSim(Strip(**TRUE), Pen(**pen), wobble=0.015, seed=3)
+    res = measure(Touch(sim, strip, tip=0.15), 42)
+    assert sim.requests <= 2 * res['touches'] + 2
+    assert min(sim.xy_at) >= sim.top + 0.29       # sideways only over the top
+    assert res['rims']['-1.25'].keys() == {'+x', '-x', '+y', '-y'}
+
+
+@pytest.mark.parametrize('shift', [0.05, 0.4])
+def test_prior_finds_the_rims_sooner(shift):
+    strip, first, pen = needle_pair(shift)
+    runs = {}
+    for name, prior in [('cold', None), ('prior', first)]:
+        sim = StripSim(Strip(**TRUE), Pen(**pen), wobble=0.015, seed=3)
+        runs[name] = measure(Touch(sim, strip, tip=0.15, prior=prior), 42), sim.clock
+    (cold, t_cold), (warm, t_warm) = runs['cold'], runs['prior']
+    assert warm['a'] == pytest.approx(cold['a'], abs=0.01)
+    assert warm['a'][0] - first['a'][0] == pytest.approx(-shift, abs=0.01)   # a tip landing +X finds it at -X
+    assert warm['touches'] < cold['touches'] and t_warm < t_cold
+    if shift < 0.1:
+        assert warm['touches'] <= 24
+
+
+def test_prior_of_another_kind_is_ignored():
+    strip, first, pen = needle_pair()
+    sim = StripSim(Strip(**TRUE), Pen(), wobble=0.015, seed=3)
+    assert Touch(sim, strip, prior=first).prior == {}       # a cone pen: the needle's rims mean nothing
+
+
+def test_needle_on_a_ramp_is_cut_where_it_crosses():
+    '''11-19 red Micron: past its flat end the depth climbs 0.25 -> 0.48 over 0.4 mm: the crossing
+    is interpolated, not bisected to the noise.'''
+    strip, _ = surveyed()
+    ref = measure(Touch(StripSim(Strip(**TRUE), Pen(), wobble=0.015, seed=2), strip), 43)
+    pen = Pen(ox=0.31, oy=-0.17, dz=0.9, needle=0.15, needle_len=0.2, cone=0.5)
+    res = measure(Touch(StripSim(Strip(**TRUE), pen, wobble=0.015, seed=3), strip, tip=0.15), 42)
+    assert offsets(res, ref)['a'] == pytest.approx((0.31, -0.17), abs=0.012)
+    assert res['touches'] <= 34

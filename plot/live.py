@@ -445,10 +445,13 @@ class Live:
         s = xytouch.Settings()
         if step.get('drop') is not None:
             s.drop = step['drop']
-        t = xytouch.Touch(self.p, self.strip, s, log=_Tagged(self.log, 'xy_'), tip=step.get('tip'))
+        t = xytouch.Touch(self.p, self.strip, s, log=_Tagged(self.log, 'xy_'), tip=step.get('tip'),
+                          prior=self.xy_prior(step))
         holes = [int(i) for i in self.s.xy_holes.split(',') if i.strip()]
         squares = [int(k) for k in self.s.xy_squares.split(',') if k.strip()]
         m = xytouch.measure(t, step.get('holder'), holes, squares)
+        m['pen'] = step.get('pen')
+        self.xy_keep(step, m)
         self.touches += t.n
         if self.xy_ref is None:
             self.xy_ref, d = m, (0.0, 0.0)
@@ -461,6 +464,30 @@ class Live:
                             f'{self.s.xy_max} mm, a bad measure?')
         self.dxy = tuple(d)
         self.z, self.xy = None, None
+
+    def xy_pens(self):
+        '''The strip's pens.json (xytouch's last measure per holder) and its path, or ({}, None).'''
+        home = getattr(self.strip, 'home', None)
+        path = home / 'pens.json' if home else None
+        try:
+            return (json.loads(path.read_text()) if path and path.exists() else {}), path
+        except ValueError:
+            return {}, path
+
+    def xy_prior(self, step):
+        '''Where to look first on the strip: this holder's last measure (its top only for the same
+        pen: a longer one would start in the strip), else the sheet's reference pen's rims.'''
+        last = self.xy_pens()[0].get(str(step.get('holder')))
+        if last and step.get('pen') and last.get('pen') == step.get('pen'):
+            return last
+        src = last or self.xy_ref
+        return {k: v for k, v in src.items() if k != 'top'} if src else None
+
+    def xy_keep(self, step, m):
+        allp, path = self.xy_pens()
+        if path:
+            allp[str(step.get('holder'))] = m
+            path.write_text(json.dumps(allp, indent=1) + '\n')
 
     def up_safe(self):
         self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
@@ -696,8 +723,11 @@ class Live:
 
 
 class Moonraker:
+    PROBED = re.compile(r'estimate contact at z=(-?[0-9.]+)')    # Klipper 0.13 PROBE's answer
+
     def __init__(self, url):
         self.url = url.rstrip('/')
+        self.seen = None            # time (Pi's clock) of the newest G-code store line read
 
     def _post(self, path, body, timeout=600):
         req = urllib.request.Request(self.url + path, json.dumps(body).encode(),
@@ -725,8 +755,30 @@ class Moonraker:
                 pass
             raise PlotError(f'{script.splitlines()[0]}: {text[:300]}') from e
 
-    def probe(self):
-        self.run('PROBE')
+    def store(self, count):
+        with urllib.request.urlopen(f'{self.url}/server/gcode_store?count={count}', timeout=10) as r:
+            return json.load(r)['result']['gcode_store']
+
+    def probe(self, pre='', args='', lift=0.0):
+        '''PROBE `args` after `pre` (G-code: the moves to it), up `lift` mm right after it, one
+        request. Its z from PROBE's answer in Moonraker's G-code store (~20 ms; an object query waits
+        for Klipper's 0.25 s status tick), else the query. -> raw z'''
+        if self.seen is None:
+            got = self.store(1)
+            self.seen = got[-1]['time'] if got else 0.0
+        script = '\n'.join(v for v in (pre, f'PROBE {args}'.strip()) if v)
+        if lift:
+            script += f'\nG91\nG1 Z{lift:.3f} F600\nG90'
+        self.run(script)
+        try:
+            for e in reversed(self.store(20)):
+                if e['time'] <= self.seen:
+                    break
+                if e['type'] == 'response' and (m := self.PROBED.search(e['message'])):
+                    self.seen = e['time']
+                    return float(m.group(1))
+        except (OSError, ValueError, KeyError):
+            pass
         return float(self.query('probe')['probe']['last_z_result'])
 
     def occupied(self):
@@ -780,8 +832,10 @@ class DryRun:
                 elif w[0] == 'Y':
                     self.last = (self.last[0], float(w[1:]))
 
-    def probe(self):
-        print('PROBE')
+    def probe(self, pre='', args='', lift=0.0):
+        if pre:
+            self.run(pre)
+        print(f'PROBE {args}'.strip())
         return self.m.z(*self.last)
 
 
@@ -900,6 +954,7 @@ def load_strip(path):
     if not path.exists():
         return None
     strip = Strip.load(path)
+    strip.home = path.parent        # its pens.json: the last measure per holder
     return strip if strip.surveyed and strip.top is not None else None
 
 

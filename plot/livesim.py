@@ -32,12 +32,14 @@ class Sim:
         self.g = [0.0, 0.0, 8.0]    # gcode position
         self.feed = 0.0
         self.probes = 0
+        self.lifts = []             # each touch's lift right after it
         self.moved = True           # XY moved since the last touch: the next one lands high by first_bias
         self.drawn, self.drags = [], []     # (x, y, depth past the surface)
         self.lowest = math.inf      # lowest raw z - mesh while drawing
         self.pens = pens or {}      # tool macro -> its tip's length (touches that much higher)
         self.pen = 0.0
         self.cmds = []              # everything but G1
+        self.scripts = []           # each request's script
 
     # the printer interface plot.live uses
     def mesh(self):
@@ -50,6 +52,7 @@ class Sim:
         return gz + self.off + self.m.z(x, y)
 
     def run(self, script):
+        self.scripts.append(script)
         for line in script.splitlines():
             w = line.split()
             if w and w[0] == 'G1':
@@ -79,7 +82,9 @@ class Sim:
             self.moved = True
         self.g = end
 
-    def probe(self):
+    def probe(self, pre='', args='', lift=0.0):
+        if pre:
+            self.run(pre)
         x, y = self.g[:2]
         top = self.raw(x, y, self.g[2])
         self.probes += 1
@@ -92,7 +97,8 @@ class Sim:
             self.g[2] = self.z_min - self.off - self.m.z(x, y)
             raise PlotError('No trigger on probe after full movement')
         self.moved = False
-        self.g[2] = hit - self.off - self.m.z(x, y)
+        self.g[2] = hit - self.off - self.m.z(x, y) + lift
+        self.lifts.append(lift)
         return hit
 
     # results

@@ -37,8 +37,16 @@ class StripSim:
         self.g = [0.0, 0.0, 8.0]
         self.moved = True
         self.probes = 0
+        self.lifts = []             # each touch's lift right after it
         self.cmds = []
         self.xy_at = []             # raw z of every XY move
+        # a clock: requests, moves and probes at their speed
+        # 11-19: a G-code request ~0.02 s; an object query 0.25 (Klipper's status tick); LIT_ARM tares 0.24
+        self.lat, self.query_lat, self.tare = 0.02, 0.25, 0.3
+        self.probe_speed, self.z_speed, self.xy_speed = 2.0, 5.0, 50.0
+        self.last_hit = None
+        self.store = True           # PROBE's z read from the G-code store (fast), not a query
+        self.requests, self.clock = 0, 0.0
 
     def mesh(self):
         return self.m
@@ -46,11 +54,17 @@ class StripSim:
     def offset_z(self):
         return self.off
 
-    def run(self, script):
+    def run(self, script, counted=True):
+        if counted:
+            self.requests += 1
+            self.clock += self.lat
         for line in script.splitlines():
             w = line.split()
             if w and w[0] == 'G1':
                 a = {t[0]: float(t[1:]) for t in w[1:]}
+                self.clock += (abs(a.get('Z', self.g[2]) - self.g[2]) / self.z_speed
+                               + math.hypot(a.get('X', self.g[0]) - self.g[0], a.get('Y', self.g[1]) - self.g[1])
+                               / self.xy_speed)
                 if ('X' in a and a['X'] != self.g[0]) or ('Y' in a and a['Y'] != self.g[1]):
                     self.moved = True
                     self.xy_at.append(a.get('Z', self.g[2]) + self.off + self.m.z(*self.g[:2]))
@@ -93,7 +107,12 @@ class StripSim:
         on_rim = self.top - lift - d / p.cone if d <= p.r_max else -math.inf
         return max(floor, on_rim)
 
-    def probe(self):
+    def probe(self, pre='', args='', lift=0.0):
+        '''PROBE after `pre`, then the query for its z: two requests.'''
+        if pre:
+            self.run(pre, counted=False)
+        self.requests += 2
+        self.clock += self.lat + (self.lat if self.store else self.query_lat)
         x, y = self.g[:2]
         start = self.g[2] + self.off + self.m.z(x, y)
         self.probes += 1
@@ -104,7 +123,13 @@ class StripSim:
         if hit < self.z_min:
             raise PlotError('No trigger on probe after full movement')
         self.moved = False
-        self.g[2] = hit - self.off - self.m.z(x, y)
+        t = (start - hit) / self.probe_speed + 0.5 / self.z_speed + self.tare   # tare, down, the retract
+        if 'DROP_FIRST=0' not in args and (self.last_hit is None or start - self.last_hit > 1.0):
+            t *= 2                  # limn's probe_drop_first: a touch dropped first
+        self.clock += t
+        self.last_hit = hit
+        self.g[2] = hit - self.off - self.m.z(x, y) + lift
+        self.lifts.append(lift)
         return hit
 
 

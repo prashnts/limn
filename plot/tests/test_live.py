@@ -1,4 +1,5 @@
 # plot.live against plot.livesim: synthetic papers, real failure cases
+import json
 import math
 
 import pytest
@@ -235,8 +236,8 @@ def test_dense_fill_skips_pen_downs_next_to_touches():
 
 class FakeTouch:
     '''xytouch.Touch on no strip: measure() is faked per holder.'''
-    def __init__(self, printer, strip, s=None, log=None, tip=None):
-        self.p, self.n = printer, 12
+    def __init__(self, printer, strip, s=None, log=None, tip=None, prior=None):
+        self.p, self.n, self.prior = printer, 12, prior
 
 
 def fake_measure(at):
@@ -360,3 +361,47 @@ def test_pause_at_the_end_before_the_pen_goes_home():
     live.on_pause = lambda lv, why: waits.append((why, 'UNDOCK' in sim.cmds))
     live.plot(two_pens(big_a(), big_a()), pause_after=('end',))
     assert waits == [('the end, before the pen goes home', False)] and sim.cmds.count('UNDOCK') == 1
+
+
+def test_xy_prior_from_the_holders_last(tmp_path):
+    # pens.json next to strip.json: a holder's last measure is where its pen looks first, its top
+    # only for the same pen; a holder never measured looks where the sheet's reference pen was
+    from plot.xysim import Pen, StripSim
+    from plot.xytouch import Strip, Touch, survey
+    true, strip = Strip(x=111.7, y=96.4, rot=0.6), Strip(x=112.0, y=96.0)
+    survey(Touch(StripSim(true, Pen(), wobble=0.0), strip))
+    strip.home = tmp_path
+    needle = {'tip': 0.15, 'pen': 'mic-01'}
+    live = Live(StripSim(true, Pen(needle=0.15), wobble=0.0), Settings(), strip=strip)
+    assert live.xy_prior({'holder': 45, **needle}) is None
+    live.measure_xy({'tool': 'T4', 'holder': 45, **needle})
+    cold = live.touches
+    allp = json.loads((tmp_path / 'pens.json').read_text())
+    assert allp['45']['pen'] == 'mic-01' and allp['45']['rims']
+    assert live.xy_prior({'holder': 45, **needle})['top'] == allp['45']['top']
+    assert 'top' not in live.xy_prior({'holder': 45, 'tip': 0.15, 'pen': 'mic-005'})
+    assert 'top' not in live.xy_prior({'holder': 43, **needle})       # the sheet's reference
+    again = Live(StripSim(true, Pen(needle=0.15, ox=0.03), wobble=0.0), Settings(), strip=strip)
+    again.measure_xy({'tool': 'T4', 'holder': 45, **needle})
+    assert again.touches < cold
+
+
+def test_moonraker_reads_the_probe_from_the_gcode_store(monkeypatch):
+    from plot.live import Moonraker
+    m = Moonraker('http://x')
+    store = [{'time': 1.0, 'type': 'response', 'message': '// Result: at 1,2 estimate contact at z=0.5'}]
+    sent = []
+    monkeypatch.setattr(m, 'store', lambda n: store[-n:])
+    monkeypatch.setattr(m, 'query', lambda *o: {'probe': {'last_z_result': 9.0}})
+
+    def run(script):
+        sent.append(script)
+        store.append({'time': 2.0 + len(sent), 'type': 'command', 'message': script})
+        if 'PROBE' in script and len(sent) < 3:
+            store.append({'time': 2.5 + len(sent), 'type': 'response',
+                          'message': f'// Result: at 10.000,20.000 estimate contact at z={len(sent)}.250000'})
+    monkeypatch.setattr(m, 'run', run)
+    assert m.probe('G1 X10', lift=0.2) == 1.25                # not the old line at time 1
+    assert sent[0] == 'G1 X10\nPROBE\nG91\nG1 Z0.200 F600\nG90'
+    assert m.probe(args='DROP_FIRST=0') == 2.25 and sent[1] == 'PROBE DROP_FIRST=0'
+    assert m.probe() == 9.0                                  # no answer stored: the query
