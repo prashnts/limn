@@ -10,6 +10,9 @@
 import os
 import fcntl
 import ctypes
+import glob
+import select
+import time
 
 I2C_TIMEOUT = 0x0702    # in 10ms units
 I2C_RDWR = 0x0707
@@ -63,6 +66,106 @@ class Bus:
             bufs.append(buf)
         fcntl.ioctl(self.fd, I2C_RDWR, _RdWr(msgs, len(parts)))
         return [bytes(buf) for buf, part in zip(bufs, parts) if isinstance(part, int)]
+
+
+class Mcp2221:
+    '''A Microchip MCP2221A USB-I2C bridge as a Bus, over its hidraw node: no kernel driver
+    (Raspberry Pi OS has none), only hid-generic and read-write access to /dev/hidraw* for the
+    04d8:00dd device (a udev rule). Each command is a 64-byte HID report and its answer.'''
+    HID_ID = 'HID_ID=0003:000004D8:000000DD'
+    IDLE, ADDRESS_NACK = 0x00, 0x25
+
+    def __init__(self, path=None, khz=100, timeout=0.05):
+        self.path = path
+        self.khz = khz
+        self.timeout = timeout
+        self.fd = None
+
+    @classmethod
+    def find(cls):
+        for uevent in sorted(glob.glob('/sys/class/hidraw/hidraw*/device/uevent')):
+            with open(uevent) as f:
+                if cls.HID_ID in f.read().split():
+                    return '/dev/' + uevent.split('/')[4]
+        raise OSError("MCP2221: not plugged in")
+
+    def open(self):
+        if self.fd is None:
+            self.fd = os.open(self.path or self.find(), os.O_RDWR)
+            self._cancel()                                  # what a crash left half done
+            end = time.monotonic() + self.timeout
+            while self._command(0x10)[8] != self.IDLE and time.monotonic() < end:
+                time.sleep(0.001)
+            self._command(0x10, 0, 0, 0x20, 12000 // self.khz - 2)
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def _command(self, *cmd):
+        try:
+            os.write(self.fd, bytes([0]) + bytes(cmd).ljust(64, b'\0'))
+            if not select.select([self.fd], [], [], 0.5)[0]:
+                raise OSError("MCP2221: no answer")
+            return os.read(self.fd, 64)
+        except OSError:
+            self.close()                # unplugged: open it again next time
+            raise
+
+    def _cancel(self):
+        self._command(0x10, 0, 0x10)
+
+    def _wait_idle(self, addr):
+        end = time.monotonic() + self.timeout
+        while True:
+            state = self._command(0x10)[8]
+            if state == self.IDLE:
+                return
+            if state == self.ADDRESS_NACK or time.monotonic() > end:
+                self._cancel()
+                raise OSError(f"MCP2221 0x{addr:02x}: " + (
+                    "no answer" if state == self.ADDRESS_NACK else f"stuck (state 0x{state:02x})"))
+            time.sleep(0.0005)
+
+    def _write(self, addr, data, stop=True):
+        if len(data) > 60:
+            raise ValueError("MCP2221: 60 bytes a write")
+        r = self._command(0x90 if stop else 0x94, len(data), 0, addr << 1, *data)
+        if r[1]:
+            self._cancel()
+            r = self._command(0x90 if stop else 0x94, len(data), 0, addr << 1, *data)
+            if r[1]:
+                raise OSError(f"MCP2221 0x{addr:02x}: busy")
+        if stop:
+            self._wait_idle(addr)
+
+    def _read(self, addr, n, restart=False):
+        if n > 60:
+            raise ValueError("MCP2221: 60 bytes a read")
+        if self._command(0x93 if restart else 0x91, n, 0, addr << 1 | 1)[1]:
+            self._cancel()
+            raise OSError(f"MCP2221 0x{addr:02x}: busy")
+        end = time.monotonic() + self.timeout
+        while True:
+            r = self._command(0x40)
+            if r[1] == 0 and r[3] <= 60:
+                return bytes(r[4:4 + r[3]])
+            if r[2] == self.ADDRESS_NACK or time.monotonic() > end:
+                self._cancel()
+                raise OSError(f"MCP2221 0x{addr:02x}: no answer")
+            time.sleep(0.0005)
+
+    def transfer(self, addr, *parts):
+        '''As Bus.transfer, up to a write then a read (a repeated start between them).'''
+        self.open()
+        if len(parts) == 1:
+            part = parts[0]
+            return [self._read(addr, part)] if isinstance(part, int) else self._write(addr, part) or []
+        if len(parts) == 2 and not isinstance(parts[0], int) and isinstance(parts[1], int):
+            self._write(addr, parts[0], stop=False)
+            return [self._read(addr, parts[1], restart=True)]
+        raise ValueError("MCP2221: a write, a read, or a write then a read")
 
 
 class MCP23017:

@@ -8,8 +8,9 @@
 #                                           #   or the old Dock's /dev/serial/by-id/usb-MicroPython_...
 #   tool_holder_i2c_bus: lit                # optional: lit = LIT's Qwiic port (since 2026-11-08), or the
 #                                           #   Pi's /dev/i2c-<n>: holders (MCP23017) and tags (PN532)
-#   buzzer_i2c_bus: lit                     # the Modulino buzzers: lit = LIT's Qwiic port (default), or
-#                                           #   the Pi's /dev/i2c-<n>: one write a note, nothing in between
+#   buzzer_i2c_bus: lit                     # the Modulino buzzers: lit = LIT's Qwiic port (default), the
+#                                           #   Pi's /dev/i2c-<n> (one write a note, nothing in between) or
+#                                           #   mcp2221: a USB-I2C bridge (klipper/99-mcp2221.rules)
 #   buzzer_addresses: 0x1e, 0x1f            # voice 1 (LIT_TONE, M300), voice 2... (BUZZ_TUNE); default:
 #   lit_buzzer_address: 0x1e                #   this one alone (the older key)
 #   tool_holder_address: 0x20
@@ -64,7 +65,7 @@ from . import marks
 from .rtp import Rtp
 from .fsr import Fsr, judge_survey, grid
 from . import fsr_map
-from .i2c import Bus
+from .i2c import Bus, Mcp2221
 from .tool_holder import ToolHolder, parse_pins
 from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_PHASES
 from .drying import Drying
@@ -237,7 +238,9 @@ class Limn:
         addresses = [int(a, 0) for a in config.get('buzzer_addresses', '').split(',') if a.strip()] \
             or [self.buzzer_address]
         bus = config.get('buzzer_i2c_bus', 'lit').strip().lower()
-        if bus != 'lit':
+        if bus == 'mcp2221':
+            self.buzzers = Buzzers(self.reactor, Mcp2221(), addresses)
+        elif bus != 'lit':
             self.buzzers = Buzzers(self.reactor, Bus(int(bus)), addresses)
         elif self.lit:
             self.buzzers = Buzzers(self.reactor, LitBus(self.lit), addresses, ready=self.lit.connect)
