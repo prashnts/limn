@@ -1122,14 +1122,26 @@ def test_probe_xy_moves_sideways_until_the_touch():
             pos[1] = 160.83                     # stopped by the touch
             return [100.0, 160.83, 2.5, 0.0]
     printer.objects['homing'] = Homing()
+    sets = []
+    ext.lit = types.SimpleNamespace(thresholds=lambda: (5.0, 3.5), threshold=lambda *g: sets.append(g),
+                                    status=lambda t: {})
     gcode = printer.objects['gcode']
-    gcode.run('PROBE_XY', AXIS='y', DIR=1, DIST=1.5, SPEED=0.5)
+    gcode.run('PROBE_XY', AXIS='y', DIR=1, DIST=1.5)
+    assert sets == [(2.0, 2.0 * 0.7), (5.0, 3.5)]            # 2 g for this move, LIT's own after
     assert 'M400\nLIT_ARM' in gcode.scripts
     (away, speed), = moves
     assert abs(away[1] - 160.63) < 1e-9 and away[0] == 100.0 and speed == 0.5     # backed off BACK
     assert ext.get_status(0)['probe_xy'] == {'axis': 'Y', 'dir': 1, 'x': 100.0, 'y': 160.83, 'z': 2.5, 'travel': 0.83}
     assert resets and any('[PROBE_XY] Y+ contact' in m for m in gcode.said)
     assert es.get_steppers() == [z]                          # off again
+    sets.clear()
+    printer.objects['homing'].probing_move = lambda *a, **k: (_ for _ in ()).throw(GcodeError('No trigger'))
+    try:
+        gcode.run('PROBE_XY', AXIS='X', DIR=-1, G=3)
+        assert False
+    except GcodeError:
+        pass
+    assert sets == [(3.0, 3.0 * 0.7), (5.0, 3.5)] and es.get_steppers() == [z]     # put back on errors too
     for bad in ({'AXIS': 'Z', 'DIR': 1}, {'AXIS': 'X', 'DIR': 0}, {'AXIS': 'X', 'DIR': 1, 'DIST': 'x'}):
         try:
             gcode.run('PROBE_XY', **bad)

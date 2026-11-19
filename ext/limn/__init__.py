@@ -323,8 +323,9 @@ class Limn:
             ('LIT_STATUS', self.cmd_LIT_STATUS, "LIT_STATUS: the head's load cell: force now, its flags"),
             ('LIT_TARE', self.cmd_LIT_TARE, "LIT_TARE: zero the head's load cell here (nothing touching)"),
             ('PROBE_XY', self.cmd_PROBE_XY,
-             "PROBE_XY AXIS=X|Y DIR=1|-1 [DIST=1] [SPEED=1] [BACK=0.2]: the carried pen moves sideways until LIT's "
-             "touch line triggers (at most DIST mm, then an error), backs off BACK; the contact in printer.limn.probe_xy"),
+             "PROBE_XY AXIS=X|Y DIR=1|-1 [DIST=1] [SPEED=0.5] [BACK=0.2] [G=2]: the carried pen moves sideways until "
+             "LIT's touch line triggers at G grams (at most DIST mm, then an error), backs off BACK; the contact in "
+             "printer.limn.probe_xy"),
             ('LIT_RESET', self.cmd_LIT_RESET, "LIT_RESET: restart LIT (USB back in ~3 s, tared on boot); Klipper's "
                                                "start does it too"),
             ('LIT_ARM', self.cmd_LIT_ARM, "LIT_ARM: tare, then arm the touch line (before a probe)"),
@@ -1509,9 +1510,11 @@ class Limn:
     def cmd_PROBE_XY(self, gcmd):
         '''The probe's pin stops the X/Y steppers too for this one move, as it does Z's (added, then
         taken off again: on for good, every Z probe failed "triggered prior to movement", X and Y
-        not moving; 2026-11-19). LIT's cell feels a push from the side (the printed cell twists).'''
-        es = self._probe_endstop()
-        if es is None:
+        not moving; 2026-11-19). LIT's cell feels a push from the side (the printed cell twists): the
+        2026-11-19 bench (Stabilo) read sideways motion alone 0 +- 0.4 g, a contact ~+20 g/mm of push; the
+        plain 5 g took ~0.3-0.5 mm of push (it pulled the tip hard), so the line trips at G for this move,
+        LIT's own threshold put back after.'''
+        if self._probe_endstop() is None:
             raise gcmd.error("PROBE_XY: no probe pin")
         axis = gcmd.get('AXIS').upper()
         if axis not in ('X', 'Y'):
@@ -1520,8 +1523,24 @@ class Limn:
         if sign not in (-1, 1):
             raise gcmd.error("PROBE_XY: DIR=1 or -1")
         dist = gcmd.get_float('DIST', 1.0, above=0., maxval=3.)
-        speed = gcmd.get_float('SPEED', 1.0, above=0., maxval=3.)
+        speed = gcmd.get_float('SPEED', 0.5, above=0., maxval=3.)
         back = gcmd.get_float('BACK', 0.2, minval=0., maxval=1.)
+        grams = gcmd.get_float('G', 2.0, minval=1.0, maxval=20.)
+        old = None
+        if self.lit:
+            try:
+                old = self.lit.thresholds()
+                self.lit.threshold(grams, grams * 0.7)
+            except ROUTINE_ERRORS as e:
+                raise gcmd.error(f"PROBE_XY: LIT's threshold: {e}")
+        try:
+            self._probe_xy(gcmd, axis, sign, dist, speed, back)
+        finally:
+            if old:
+                self.lit.threshold(*old)
+
+    def _probe_xy(self, gcmd, axis, sign, dist, speed, back):
+        es = self._probe_endstop()
         i = 'XY'.index(axis)
         toolhead = self.printer.lookup_object('toolhead')
         self.gcode.run_script_from_command('M400\nLIT_ARM')
