@@ -261,6 +261,19 @@ def test_a_cell_whose_zero_is_near_zero_counts_reads_normally():
     assert not rig.last()[2] & RAIL and abs(rig.last()[3] - 3) < 0.5
 
 
+def test_a_reading_no_force_can_give_is_a_rail():
+    # 2026-11-20 00:25: an open input settled mid-range, -3753 g, in the air at Z8: the crash watch shut down
+    rig = Rig()
+    t = rig.now
+    rig.adc.glitches = [-FULL - 1] * 30 + [350000 + 3753 * 1000] * 60 + [350000] * 40
+    rig.run(250)
+    got = rig.samples(t)
+    assert all(abs(s[3]) < 2 for s in got if not s[2] & RAIL), [s for s in got if abs(s[3]) >= 2][:3]
+    rig.adc.grams = 800             # a hard push, still a force: taken
+    rig.run(100)
+    assert not rig.last()[2] & RAIL and abs(rig.last()[3] - 800) < 5
+
+
 def test_a_real_step_is_taken_after_a_short_hold():
     # a hard hit: hundreds of grams within a sample. Held touched, then believed
     rig = Rig()

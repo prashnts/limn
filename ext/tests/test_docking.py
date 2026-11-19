@@ -60,7 +60,7 @@ class SimHolder(DockIO):
             g = -30.0
             if x > lx - 9:
                 lo, hi = self.zc_ok
-                g += 60 if lo <= z <= hi else (200 if z < lo else -200)
+                g += 60 if lo <= z <= hi else (300 if z < lo else -300)      # off the band: over the guards
             return g
         if x < lx - 8:
             return 0.0

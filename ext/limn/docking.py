@@ -32,7 +32,8 @@ LOCK_PAST = 1.5         #   at most this far past where contact starts
 PICK_GUARD = 90.0       # g: stop going in (empty head); 60 until 2026-11-17: the new big-hole pen holders
                         #   tripped it at -69 (41, uncalibrated), the moves are smooth now
 LOCK_GUARD = 160.0      #   the last step to the lock X (pogos push ~60); 120 until 2026-11-17 (43: -130)
-RETURN_GUARD = 170.0    #   carried: rides +40..+115, closes the switch at up to -160
+RETURN_GUARD = 250.0    #   carried: rides +40..+144, closes the switch at up to -160 (170 until 2026-11-19:
+                        #   a Lumocolor rides +150..+193, every return stopped once: too strict)
 LEAN_G = 45.0           # pogo tool: lean in until the cell reads this, then lock 2
 LEAN_MAX = 0.5          #   mm past the lock X at most
 CARRIED_MIN = 12.0      # g a carried tool weighs at least (the test tool: ~30)
@@ -43,7 +44,7 @@ ANGLES = (-0.02, -0.01, 0.01, 0.02)    # calibration: slot angles tried (mm Y pe
 PICK_TRIES = 2          # a pick that leaves the tool behind (or hanging): back in, and once more
 UNLOCK_DEPTH = 0.0      # mm past where the switch closes (the holder's magnets pull the tool home)
 RETURN_CHECKS = (5.0, 1.5)  # mm before the lock X: one force check each, moving between them
-RETURN_CHECK_G = 150.0  #   off by more than this at a check: out (the ride is up to ~+115)
+RETURN_CHECK_G = 250.0  #   off by more than this at a check: out (rides up to ~+193; 150 until 2026-11-19)
 RETURN_TRIES_UP = (0.2, 0.4)    # a return tripped by + (the nose pushed up: riding low): again this much
 RETURN_TRIES_DOWN = (-0.2,)     #   higher; by -: lower (2026-11-19: a Lumocolor in 45 rode +150..+178 at
                                 #   1.5 mm out, three times the same; the motors went off with it on)

@@ -923,6 +923,8 @@ def test_the_first_touch_after_a_descent_is_dropped():
 
 def test_a_crash_force_shuts_down_with_a_tool_on():
     ext, printer = make()
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
+                                                        get_status=lambda t: {'homed_axes': 'xyz'})   # low
     downs = []
     printer.invoke_shutdown = downs.append
     svv = ext._vars()
@@ -941,6 +943,8 @@ def test_a_crash_force_shuts_down_with_a_tool_on():
 
 def test_a_crash_force_of_either_sign_and_a_long_rail_shut_down():
     ext, printer = make()
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
+                                                        get_status=lambda t: {'homed_axes': 'xyz'})   # low
     downs = []
     printer.invoke_shutdown = downs.append
     ext._vars()['currently_docked_tool'] = 45
@@ -1004,6 +1008,21 @@ def test_a_touch_in_a_rail_is_done_again_then_an_error():
         assert False, 'two railed touches'
     except RuntimeError as e:
         assert 'railed during two touches' in str(e)
+
+
+def test_a_crash_force_in_travel_is_logged_not_a_shutdown():
+    ext, printer = make()
+    downs = []
+    printer.invoke_shutdown = downs.append
+    ext._vars()['currently_docked_tool'] = 41
+    z = [8.0]
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, z[0], 0.0],
+                                                        get_status=lambda t: {'homed_axes': 'xyz'})
+    ext._watch_force(-3753.0)
+    assert downs == []
+    z[0] = 1.0
+    ext._watch_force(-300.0)
+    assert len(downs) == 1
 
 
 def test_a_rail_in_travel_waits_one_low_shuts_down():

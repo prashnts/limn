@@ -79,6 +79,8 @@ STALL_MS = 200          # no samples this long: a fault (flash writes stall ~50 
 RAIL = (1 << 23) - 256  # a reading this near full scale: the input is open or overdriven
 ZERO = 64               # ... or this near 0 counts (2026-11-19: an open input sat at -1/0, steady, settled,
 ZERO_TARE = 65536       #   read -161 g): bad when the cell's own zero (tare) is further than ZERO_TARE from it.
+MAX_G = 1500            # ... or further than this from the tare: no force on the head is (crashes read hundreds;
+                        #   2026-11-20: an open input settled mid-range, -3753 g, in the air at Z8)
                         #   A real force crosses the band (~0.06 g wide) within a sample or two
 RAIL_FAULT_MS = 2000    # railed this long: a fault (setup again every RETRY_MS)
 CLEAN_WAIT_MS = 2000    # a tare window with a railed sample starts again, this long at most
@@ -426,7 +428,8 @@ _avg = array('i', [0] * AVG)
 # 11 bad run (railed or jumped samples in a row)  12 jump counts  13 negative on counts (0: off)
 # 14 negative off counts  15 bad samples (wraps)  16 settling: samples that must still agree
 # 17 the last sample (settling compares each with it)  18 a reading near 0 counts is bad (the tare is far)
-_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0, 0, 0, 0])
+# 19 counts from the tare past which a reading is bad (MAX_G; 0: no tare yet)
+_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0, 0, 0, 0, 0])
 _read = 0               # next ring sample the main loop takes
 _overruns = 0
 
@@ -438,7 +441,8 @@ def _on_sample(pin):
     i = n % RING
     _ring[i] = raw
     v[0] = (n + 1) & WRAP
-    bad = raw >= RAIL or raw <= -RAIL or v[18] and -ZERO < raw < ZERO
+    bad = raw >= RAIL or raw <= -RAIL or v[18] and -ZERO < raw < ZERO \
+        or v[19] and (raw - v[4] > v[19] or v[4] - raw > v[19])
     if bad:
         v[16] = SETTLE if v[11] + 1 >= BAD_HOLD else v[16]
     elif v[16]:
@@ -499,6 +503,7 @@ def sync_irq():
     v[13] = int(neg_threshold_g * CELL.k)
     v[14] = int(neg_threshold_g * 0.7 * CELL.k)
     v[18] = 1 if v[4] > ZERO_TARE or v[4] < -ZERO_TARE else 0
+    v[19] = 0 if CELL.tare_q is None else int(MAX_G * CELL.k)
 
 def drain():
     '''The samples the IRQ left: tare jobs, drift tracking, rails, the stall check.'''

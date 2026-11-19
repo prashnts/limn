@@ -2542,6 +2542,13 @@ class Limn:
             return
         if not (self.pointer or self._carried() or self._key_locked()):
             return
+        toolhead = self.printer.lookup_object('toolhead')
+        st = toolhead.get_status(self.reactor.monotonic()) if hasattr(toolhead, 'get_status') else {'homed_axes': 'xyz'}
+        if st.get('homed_axes') == 'xyz' and toolhead.get_position()[2] >= self.rail_travel_z:
+            # in travel, over everything: logged, no shutdown (2026-11-20: too strict, a dropped-out
+            # reading shut a settle run down at Z8)
+            logging.info("[LIT] %+.0f g in travel (Z%.1f): no shutdown", grams, toolhead.get_position()[2])
+            return
         self._crashed = True
         self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with a tool on (crash_g {self.crash_g:g}): "
                                      f"a crash? Look, then FIRMWARE_RESTART")
