@@ -563,6 +563,8 @@ class Limn:
         def clean_touch(gcmd):
             lit = self.lit
             for attempt in (1, 2):
+                if lit:
+                    toolhead.wait_moves()   # a rail in the travel before it isn't one in the touch
                 rails = lit.rails if lit else 0
                 epos = touch(gcmd)
                 if not lit or not self._railed_since(rails):

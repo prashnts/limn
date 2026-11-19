@@ -963,10 +963,14 @@ def test_a_crash_force_of_either_sign_and_a_long_rail_shut_down():
 def test_a_touch_in_a_rail_is_done_again_then_an_error():
     ext, printer = make()
     pos, said = [0.0, 0.0, -0.5, 0.0], []      # under probe_drop_above over the last touch: no drop
+    lit = types.SimpleNamespace(rails=0, flags=0, at=9e9)
 
     class Head:
         def get_position(self):
             return list(pos)
+
+        def wait_moves(self):
+            lit.rails += 5                      # a rail in the travel before: not the touch's
 
         def manual_move(self, p, speed):
             pos[2] = p[2]
@@ -980,7 +984,6 @@ def test_a_touch_in_a_rail_is_done_again_then_an_error():
         def get_int(self, name, default, minval=None, maxval=None):
             return default
 
-    lit = types.SimpleNamespace(rails=0, flags=0, at=9e9)
     rail_on = iter([True, False, True, True])
 
     def touch(gcmd):
