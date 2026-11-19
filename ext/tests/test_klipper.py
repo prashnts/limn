@@ -1084,22 +1084,29 @@ def test_probe_xy_moves_sideways_until_the_touch():
         def is_active_axis(self, a):
             return a in self.axes
 
-    class Endstop:
-        def __init__(self):
-            self.steppers = [Stepper('stepper_z', 'z')]
-
-        def add_stepper(self, s):
-            self.steppers.append(s)
+    class Trsync:
+        def __init__(self, steppers):
+            self._steppers = steppers
 
         def get_steppers(self):
-            return list(self.steppers)
+            return list(self._steppers)
+
+    class Endstop:                              # Klipper's MCU_endstop, its TriggerDispatch inside
+        def __init__(self):
+            self._dispatch = types.SimpleNamespace(_trsyncs=[Trsync([Stepper('stepper_z', 'z')])])
+
+        def add_stepper(self, s):
+            self._dispatch._trsyncs[0]._steppers.append(s)
+
+        def get_steppers(self):
+            return [s for t in self._dispatch._trsyncs for s in t.get_steppers()]
 
     es = Endstop()
+    z = es.get_steppers()[0]
     kin = printer.objects['toolhead'].kin
-    kin.get_steppers = lambda: [Stepper('stepper_x', 'xy'), Stepper('stepper_y', 'xy'), es.steppers[0]]
+    kin.get_steppers = lambda: [Stepper('stepper_x', 'xy'), Stepper('stepper_y', 'xy'), z]
     printer.objects['probe'] = types.SimpleNamespace(mcu_probe=types.SimpleNamespace(mcu_endstop=es))
-    printer.events['klippy:mcu_identify']()
-    assert [s.name for s in es.get_steppers()] == ['stepper_z', 'stepper_x', 'stepper_y']
+    assert 'klippy:mcu_identify' not in printer.events      # Z probes keep only Z on the pin
 
     pos = [100.0, 160.0, 2.5]
     moves = []
@@ -1109,8 +1116,9 @@ def test_probe_xy_moves_sideways_until_the_touch():
     printer.objects['gcode_move'] = types.SimpleNamespace(reset_last_position=lambda: resets.append(1))
 
     class Homing:
-        def probing_move(self, endstop, target, speed):
-            assert endstop is es and target[:3] == [100.0, 161.5, 2.5] and speed == 0.5
+        def probing_move(self, endstop, target, speed, check_movement=True):
+            assert endstop is es and target[:3] == [100.0, 161.5, 2.5] and speed == 0.5 and not check_movement
+            assert [s.name for s in es.get_steppers()] == ['stepper_z', 'stepper_x', 'stepper_y']
             pos[1] = 160.83                     # stopped by the touch
             return [100.0, 160.83, 2.5, 0.0]
     printer.objects['homing'] = Homing()
@@ -1121,6 +1129,7 @@ def test_probe_xy_moves_sideways_until_the_touch():
     assert abs(away[1] - 160.63) < 1e-9 and away[0] == 100.0 and speed == 0.5     # backed off BACK
     assert ext.get_status(0)['probe_xy'] == {'axis': 'Y', 'dir': 1, 'x': 100.0, 'y': 160.83, 'z': 2.5, 'travel': 0.83}
     assert resets and any('[PROBE_XY] Y+ contact' in m for m in gcode.said)
+    assert es.get_steppers() == [z]                          # off again
     for bad in ({'AXIS': 'Z', 'DIR': 1}, {'AXIS': 'X', 'DIR': 0}, {'AXIS': 'X', 'DIR': 1, 'DIST': 'x'}):
         try:
             gcode.run('PROBE_XY', **bad)

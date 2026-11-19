@@ -229,7 +229,6 @@ class Limn:
         self.probe_drop_first = str(config.get('probe_drop_first', 'true')).strip().lower() in ('1', 'true', 'yes')
         self.probe_drop_above = float(config.get('probe_drop_above', 1.0))
         self._last_touch_z = None
-        self._xy_endstop = None     # the probe's pin, X/Y steppers on it too (PROBE_XY)
         self.probe_xy = None        # PROBE_XY's last contact
         self._probe_tips = {}       # {tip: (x, y, z) offsets}, klippy:connect
         self.probe_tip = None
@@ -390,7 +389,6 @@ class Limn:
             if name in ACTIVITY_OF:
                 handler = self._showing(ACTIVITY_OF[name], handler)
             self.gcode.register_command(name, handler, desc=desc)
-        self.printer.register_event_handler("klippy:mcu_identify", self._xy_on_probe)
         self.printer.register_event_handler("klippy:connect", self._on_connect)
         self.printer.register_event_handler("klippy:ready", self._on_ready)
 
@@ -1494,24 +1492,27 @@ class Limn:
         except ROUTINE_ERRORS as e:
             raise gcmd.error(str(e))
 
-    def _xy_on_probe(self):
-        '''klippy:mcu_identify: the probe's pin stops the X/Y steppers too, as it does Z's: a sideways
-        move can end on a touch (PROBE_XY). LIT's cell feels a push from any side (2026-11-19 bench:
-        the printed cell twists). Z probes are as before: the X/Y steppers stand still then.'''
+    def _probe_endstop(self):
         probe = self.printer.lookup_object('probe', None)
         es = getattr(getattr(probe, 'mcu_probe', None), 'mcu_endstop', None)
-        if es is None or not hasattr(es, 'add_stepper'):
-            return
-        kin = self.printer.lookup_object('toolhead').get_kinematics()
-        have = es.get_steppers()
-        for s in kin.get_steppers():
-            if (s.is_active_axis('x') or s.is_active_axis('y')) and s not in have:
-                es.add_stepper(s)
-        self._xy_endstop = es
+        return es if hasattr(es, 'add_stepper') else None
+
+    @staticmethod
+    def _drop_steppers(es, steppers):
+        '''Klipper has no remove_stepper: its trsyncs keep a plain list, sent at each probing move's
+        start (mcu.MCU_trsync._steppers, Klipper 0.13).'''
+        for trsync in es._dispatch._trsyncs:
+            for s in steppers:
+                if s in trsync._steppers:
+                    trsync._steppers.remove(s)
 
     def cmd_PROBE_XY(self, gcmd):
-        if self._xy_endstop is None:
-            raise gcmd.error("PROBE_XY: no probe pin with the X/Y steppers on it")
+        '''The probe's pin stops the X/Y steppers too for this one move, as it does Z's (added, then
+        taken off again: on for good, every Z probe failed "triggered prior to movement", X and Y
+        not moving; 2026-11-19). LIT's cell feels a push from the side (the printed cell twists).'''
+        es = self._probe_endstop()
+        if es is None:
+            raise gcmd.error("PROBE_XY: no probe pin")
         axis = gcmd.get('AXIS').upper()
         if axis not in ('X', 'Y'):
             raise gcmd.error("PROBE_XY: AXIS=X or Y")
@@ -1527,8 +1528,20 @@ class Limn:
         start = toolhead.get_position()
         target = list(start)
         target[i] += sign * dist
-        epos = self.printer.lookup_object('homing').probing_move(self._xy_endstop, target, speed)
+        kin = toolhead.get_kinematics()
+        have = es.get_steppers()
+        added = [s for s in kin.get_steppers()
+                 if (s.is_active_axis('x') or s.is_active_axis('y')) and s not in have]
+        for s in added:
+            es.add_stepper(s)
+        try:
+            # Klipper's own check would fail on Z, standing still on the same pin: travel checked here
+            epos = self.printer.lookup_object('homing').probing_move(es, target, speed, check_movement=False)
+        finally:
+            self._drop_steppers(es, added)
         contact = list(epos[:3])
+        if abs(contact[i] - start[i]) < 0.005:
+            raise gcmd.error("PROBE_XY: triggered before moving (touching already?)")
         if back:
             away = list(toolhead.get_position())
             away[i] = contact[i] - sign * back
