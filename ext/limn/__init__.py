@@ -8,7 +8,10 @@
 #                                           #   or the old Dock's /dev/serial/by-id/usb-MicroPython_...
 #   tool_holder_i2c_bus: lit                # optional: lit = LIT's Qwiic port (since 2026-11-08), or the
 #                                           #   Pi's /dev/i2c-<n>: holders (MCP23017) and tags (PN532)
-#   lit_buzzer_address: 0x1e                # the Modulino buzzer on LIT's Qwiic port (LIT_TONE, M300)
+#   buzzer_i2c_bus: lit                     # the Modulino buzzers: lit = LIT's Qwiic port (default), or
+#                                           #   the Pi's /dev/i2c-<n>: one write a note, nothing in between
+#   buzzer_addresses: 0x1e, 0x1f            # voice 1 (LIT_TONE, M300), voice 2... (BUZZ_TUNE); default:
+#   lit_buzzer_address: 0x1e                #   this one alone (the older key)
 #   tool_holder_address: 0x20
 #   tool_holder_pins: 15:41, 14:42, 13:45, 12:43, 11:44
 #   tool_holder_tag_address: 0x24
@@ -40,6 +43,7 @@
 # rtp.py       tool alignment on the resistive panel (BED_3)
 # fsr.py       tool alignment on the FSR array (BED_5)
 # i2c.py       the Pi's I2C bus: MCP23017 and PN532
+# buzzer.py    the Modulino buzzers: tones, tunes of a voice per buzzer
 # tool_holder.py  which holders have their tool, and the tools' tags
 # leds.py      what the dock and UI LEDs show
 # drying.py    how long each known pen has been out of its cap
@@ -64,7 +68,8 @@ from .i2c import Bus
 from .tool_holder import ToolHolder, parse_pins
 from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_PHASES
 from .drying import Drying
-from .lit import Lit, LitBus, tone, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD
+from .buzzer import Buzzers, parse_voice
+from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
@@ -229,6 +234,15 @@ class Limn:
         self.strip_len = max((r.stop for r in self.strip_segments.values()), default=0)
         self._strip_sent = None
         self.buzzer_address = int(config.get('lit_buzzer_address', hex(BUZZER_ADDRESS)), 0)
+        addresses = [int(a, 0) for a in config.get('buzzer_addresses', '').split(',') if a.strip()] \
+            or [self.buzzer_address]
+        bus = config.get('buzzer_i2c_bus', 'lit').strip().lower()
+        if bus != 'lit':
+            self.buzzers = Buzzers(self.reactor, Bus(int(bus)), addresses)
+        elif self.lit:
+            self.buzzers = Buzzers(self.reactor, LitBus(self.lit), addresses, ready=self.lit.connect)
+        else:
+            self.buzzers = None
         bus = config.get('tool_holder_i2c_bus', None)
         if bus is not None:
             if bus.strip().lower() == 'lit':
@@ -308,7 +322,11 @@ class Limn:
              "LIT_LOG [START=1|0] [NAME=]: every sample, with where the toolhead was, to "
              "logs/limn-cell/<NAME>.jsonl (100/s while it runs)"),
             ('LIT_TONE', self.cmd_LIT_TONE,
-             "LIT_TONE [F=2000] [MS=100] [GAP=0] [ADDR=0x1e]: the Modulino buzzer on LIT's Qwiic port plays F Hz for MS ms, then GAP ms of silence, timed on the motion queue (M300 uses it)"),
+             "LIT_TONE [F=2000] [MS=100] [GAP=0] [ADDR=0x1e]: a Modulino buzzer (voice 1's unless ADDR) plays F Hz for MS ms, then GAP ms of silence, timed on the motion queue (M300 uses it)"),
+            ('BUZZ_TUNE', self.cmd_BUZZ_TUNE,
+             "BUZZ_TUNE V1=D5:535:65,Cs5:130,.. [V2=..] [OCT1=0] [OCT2=0]: a tune, each voice on its own buzzer "
+             "(buzzer_addresses), NAME:MS[:GAP] notes (A4, Cs5 or Hz; R: a rest), OCTn moves a voice; timed on the "
+             "motion queue like LIT_TONE"),
             ('LIT_BUZZER_ADDRESS', self.cmd_LIT_BUZZER_ADDRESS,
              "LIT_BUZZER_ADDRESS NEW=0x1f [OLD=0x1e]: move a Modulino on LIT's Qwiic port to another I2C address"),
             ('LIT_PX', self.cmd_LIT_PX,
@@ -1501,29 +1519,42 @@ class Limn:
         pos, speed = trapqs['toolhead'].get_trapq_position(mcu.estimated_print_time(eventtime))
         return None if pos is None else (pos[0], pos[1], pos[2], speed)
 
-    def cmd_LIT_TONE(self, gcmd):
-        '''On the motion queue's clock, as the old PWM beeper was: the tone starts when the moves
-        queued before it are done, and its MS + GAP are a dwell in the queue (M300's G4), so a
-        melody's notes follow each other. Never an error: beeps run inside the routines.'''
-        freq = gcmd.get_float('F', 2000., minval=0.)
-        ms = gcmd.get_int('MS', 100, minval=0, maxval=10000)
-        gap = gcmd.get_int('GAP', 0, minval=0, maxval=10000)
-        address = self._i2c_address(gcmd, 'ADDR', self.buzzer_address)
+    def _queue_start(self, seconds):
+        '''On the motion queue's clock, as the old PWM beeper was: -> when the moves queued
+        before are done (reactor time); `seconds` are then a dwell in the queue (M300's G4).'''
         toolhead = self.printer.lookup_object('toolhead')
         mcu = self.printer.lookup_object('mcu')
         now = self.reactor.monotonic()
         start = now + max(0., toolhead.get_last_move_time() - mcu.estimated_print_time(now))
-        toolhead.dwell((ms + gap) / 1000.)
-        if freq > 0 and ms > 0 and self.lit:
+        toolhead.dwell(seconds)
+        return start
+
+    def cmd_LIT_TONE(self, gcmd):
+        '''MS + GAP dwell, so a melody's notes follow each other. Never an error: beeps run
+        inside the routines.'''
+        freq = gcmd.get_float('F', 2000., minval=0.)
+        ms = gcmd.get_int('MS', 100, minval=0, maxval=10000)
+        gap = gcmd.get_int('GAP', 0, minval=0, maxval=10000)
+        address = self._i2c_address(gcmd, 'ADDR', None)
+        start = self._queue_start((ms + gap) / 1000.)
+        if freq > 0 and ms > 0 and self.buzzers:
             self.reactor.register_callback(lambda e: self._play(freq, ms, address), start)
 
-    def _play(self, freq, ms, address=None):
-        if not self.lit.connect():
-            return
+    def cmd_BUZZ_TUNE(self, gcmd):
+        '''Every note written at its own time from the start: none waits on the one before.'''
         try:
-            tone(self.lit, freq, ms, self.buzzer_address if address is None else address)
-        except OSError as e:
-            logging.info("[LIT] buzzer: %s", e)
+            voices = [parse_voice(gcmd.get(f'V{i}'), gcmd.get_int(f'OCT{i}', 0, minval=-3, maxval=3))
+                      for i in (1, 2, 3, 4) if gcmd.get(f'V{i}', None)]
+        except ValueError as e:
+            raise gcmd.error(f"[Buzzer] {e}")
+        length = max((sum(ms + gap for _, ms, gap in v) for v in voices), default=0) / 1000.
+        start = self._queue_start(length)
+        if self.buzzers:
+            self.buzzers.play(voices, start)
+
+    def _play(self, freq, ms, address=None):
+        if self.buzzers:
+            self.buzzers.tone(freq, ms, address)
 
     @staticmethod
     def _i2c_address(gcmd, name, *default):
