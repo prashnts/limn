@@ -2,7 +2,7 @@
 # it is and its colour (TOOL_TAG_SET T=43 PEN=<key> COLOR=rrggbb, or the web UI),
 # and the plot takes the tool from here. The key goes on the tag: up to 8 of
 # a-z 0-9 - _ . (the tags are small), and it shouldn't change once tags carry it.
-# mic: Sakura Pigma Micron, std: Staedtler pigment liner 308, stb: Stabilo point 88.
+# mic: Sakura Pigma Micron, std: Staedtler pigment liner 308 (std-perm: Lumocolor permanent), stb: Stabilo point 88.
 #
 # Any key of tools.toml works here (kind, width, overlap, feed, z_down, hop, ..),
 # `name` is the kind of pen, `short` how tags name it (with the colour, up to 20
@@ -82,6 +82,18 @@ press_max = 0.3
 dry = 240                   # dry-safe ink: Stabilo says it keeps for days uncapped
 colors = { black = "#1e1e1e", blue = "#3a4fb8", red = "#e03030", green = "#2e9a3e", purple = "#7a3aa0", orange = "#f07820", pink = "#e8508c", turquoise = "#10a8b8", "light green" = "#8ccc3c", yellow = "#f0d020", brown = "#7a4a2a", grey = "#8a8a8a" }
 tip = 0.3                   # touch strip: its nib, then a shoulder: rims by the cliff (2026-11-17)
+drop = 0.8
+
+[std-perm]
+short = "Staedtler perm"
+name = "Staedtler Lumocolor permanent S"
+width = 0.4                 # S: 0.4 mm (to measure on paper)
+feed = 3000
+press = 0.15                # a fibre tip in a cone, like the Stabilo
+press_max = 0.3
+dry = 10                    # alcohol ink: short until measured; idle priming takes it with the fineliners
+colors = { black = "#1b1b1b", blue = "#1f4aa8", red = "#c8102e", green = "#1e7b45" }
+tip = 0.3                   # touch strip: as the Stabilo (2026-11-19, assumed)
 drop = 0.8
 
 [ball]
