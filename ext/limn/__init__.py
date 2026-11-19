@@ -229,6 +229,8 @@ class Limn:
         self.probe_drop_first = str(config.get('probe_drop_first', 'true')).strip().lower() in ('1', 'true', 'yes')
         self.probe_drop_above = float(config.get('probe_drop_above', 1.0))
         self._last_touch_z = None
+        self._xy_endstop = None     # the probe's pin, X/Y steppers on it too (PROBE_XY)
+        self.probe_xy = None        # PROBE_XY's last contact
         self._probe_tips = {}       # {tip: (x, y, z) offsets}, klippy:connect
         self.probe_tip = None
         self._dock_busy = False
@@ -321,6 +323,9 @@ class Limn:
             ('LRT_DEBUG', self.cmd_DEBUG, "LRT_DEBUG ON=0|1: show sensor data"),
             ('LIT_STATUS', self.cmd_LIT_STATUS, "LIT_STATUS: the head's load cell: force now, its flags"),
             ('LIT_TARE', self.cmd_LIT_TARE, "LIT_TARE: zero the head's load cell here (nothing touching)"),
+            ('PROBE_XY', self.cmd_PROBE_XY,
+             "PROBE_XY AXIS=X|Y DIR=1|-1 [DIST=1] [SPEED=1] [BACK=0.2]: the carried pen moves sideways until LIT's "
+             "touch line triggers (at most DIST mm, then an error), backs off BACK; the contact in printer.limn.probe_xy"),
             ('LIT_RESET', self.cmd_LIT_RESET, "LIT_RESET: restart LIT (USB back in ~3 s, tared on boot); Klipper's "
                                                "start does it too"),
             ('LIT_ARM', self.cmd_LIT_ARM, "LIT_ARM: tare, then arm the touch line (before a probe)"),
@@ -385,6 +390,7 @@ class Limn:
             if name in ACTIVITY_OF:
                 handler = self._showing(ACTIVITY_OF[name], handler)
             self.gcode.register_command(name, handler, desc=desc)
+        self.printer.register_event_handler("klippy:mcu_identify", self._xy_on_probe)
         self.printer.register_event_handler("klippy:connect", self._on_connect)
         self.printer.register_event_handler("klippy:ready", self._on_ready)
 
@@ -1488,6 +1494,53 @@ class Limn:
         except ROUTINE_ERRORS as e:
             raise gcmd.error(str(e))
 
+    def _xy_on_probe(self):
+        '''klippy:mcu_identify: the probe's pin stops the X/Y steppers too, as it does Z's: a sideways
+        move can end on a touch (PROBE_XY). LIT's cell feels a push from any side (2026-11-19 bench:
+        the printed cell twists). Z probes are as before: the X/Y steppers stand still then.'''
+        probe = self.printer.lookup_object('probe', None)
+        es = getattr(getattr(probe, 'mcu_probe', None), 'mcu_endstop', None)
+        if es is None or not hasattr(es, 'add_stepper'):
+            return
+        kin = self.printer.lookup_object('toolhead').get_kinematics()
+        have = es.get_steppers()
+        for s in kin.get_steppers():
+            if (s.is_active_axis('x') or s.is_active_axis('y')) and s not in have:
+                es.add_stepper(s)
+        self._xy_endstop = es
+
+    def cmd_PROBE_XY(self, gcmd):
+        if self._xy_endstop is None:
+            raise gcmd.error("PROBE_XY: no probe pin with the X/Y steppers on it")
+        axis = gcmd.get('AXIS').upper()
+        if axis not in ('X', 'Y'):
+            raise gcmd.error("PROBE_XY: AXIS=X or Y")
+        sign = gcmd.get_int('DIR')
+        if sign not in (-1, 1):
+            raise gcmd.error("PROBE_XY: DIR=1 or -1")
+        dist = gcmd.get_float('DIST', 1.0, above=0., maxval=3.)
+        speed = gcmd.get_float('SPEED', 1.0, above=0., maxval=3.)
+        back = gcmd.get_float('BACK', 0.2, minval=0., maxval=1.)
+        i = 'XY'.index(axis)
+        toolhead = self.printer.lookup_object('toolhead')
+        self.gcode.run_script_from_command('M400\nLIT_ARM')
+        start = toolhead.get_position()
+        target = list(start)
+        target[i] += sign * dist
+        epos = self.printer.lookup_object('homing').probing_move(self._xy_endstop, target, speed)
+        contact = list(epos[:3])
+        if back:
+            away = list(toolhead.get_position())
+            away[i] = contact[i] - sign * back
+            toolhead.manual_move(away[:3], speed)
+        gm = self.printer.lookup_object('gcode_move', None)
+        if gm is not None:
+            gm.reset_last_position()
+        self.probe_xy = {'axis': axis, 'dir': sign, 'x': round(contact[0], 4), 'y': round(contact[1], 4),
+                         'z': round(contact[2], 4), 'travel': round(sign * (contact[i] - start[i]), 4)}
+        gcmd.respond_info(f"[PROBE_XY] {axis}{'+' if sign > 0 else '-'} contact X{contact[0]:.4f} Y{contact[1]:.4f} "
+                          f"Z{contact[2]:.3f} after {self.probe_xy['travel']:.3f} mm")
+
     def cmd_LIT_RESET(self, gcmd):
         if not self.lit:
             raise gcmd.error("LIT: no lit_serial in [limn]")
@@ -2556,6 +2609,7 @@ class Limn:
             'tag': self.tag,
             'scan': self._scan_status(eventtime),
             'drying': self.drying.status(self.clock()) if self.drying else {},
+            'probe_xy': self.probe_xy,
             'tools': self._tags() if self._holder_tags is not None or self.holder else {},
             'manual': self.manual,      # the tool docked by hand (its tags entry; also tools['90']), None: none
             'swap': self._swap_status(),    # TOOL_SWAP waiting for a pen by hand, None: not
