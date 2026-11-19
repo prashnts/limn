@@ -192,8 +192,24 @@ class Lit:
             raise OSError(f"LIT I2C 0x{addr:02x}: {reply.get('error')}")
         return [bytes.fromhex(h) for h in reply.get('data', [])]
 
+    def i2c_probe(self, skip=()):
+        '''The addresses answering a 1-byte read, `skip` left alone. Unlike i2c_scan (LIT's
+        scan(): zero-length writes, bit-banged on the RP2040), safe near the PN532: one of those
+        probes left it holding SCL low until a power cycle (2026-11-19 10:14, 2026-11-08 too).'''
+        found = []
+        for addr in range(0x08, 0x78):
+            if addr in skip:
+                continue
+            try:
+                self.i2c(addr, 1)
+                found.append(addr)
+            except OSError as e:
+                if 'OSError(110' in str(e) or not self.link.connected:
+                    raise OSError(f"LIT I2C: the bus is stuck at 0x{addr:02x} ({e})")
+        return found
+
     def i2c_scan(self, timeout=REPLY_TIMEOUT):
-        '''The addresses answering on the Qwiic port.'''
+        '''The addresses answering on the Qwiic port (LIT's scan(): it probes every address).'''
         self.i2c_replies.pop('scan', None)
         self.link.send('i2c_scan(scan)')
         end = self.reactor.monotonic() + timeout

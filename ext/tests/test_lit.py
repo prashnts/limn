@@ -98,6 +98,33 @@ def test_i2c_error_and_silence_are_oserrors():
     assert not lit._i2c_busy
 
 
+def probe_replies(answer, stuck_at=None, skip=()):
+    replies, rid = {}, 0
+    for addr in range(0x08, 0x78):
+        if addr in skip:
+            continue
+        rid += 1
+        error = 'OSError(110,)' if addr == stuck_at else None if addr in answer else 'OSError(5,)'
+        replies[f'i2c({rid},{addr},r1)'] = i2c_reply(str(rid), ['01'], error=error)
+    return replies
+
+
+def test_probe_reads_each_address_but_the_tag_reader():
+    reactor, lit, _ = connected_lit(probe_replies({0x1e, 0x20, 0x24, 0x49}, skip=(0x24,)))
+    assert lit.i2c_probe(skip=(0x24,)) == [0x1e, 0x20, 0x49]
+    assert not any(',36,' in w for w in lit.link.serial.written)
+
+
+def test_probe_stops_at_a_stuck_bus():
+    reactor, lit, _ = connected_lit(probe_replies({0x1e}, stuck_at=0x20))
+    try:
+        lit.i2c_probe()
+        assert False
+    except OSError as e:
+        assert 'stuck at 0x20' in str(e)
+    assert not any(',33,' in w for w in lit.link.serial.written)
+
+
 def test_tone_writes_frequency_and_length():
     reactor, lit, _ = connected_lit({'i2c(1,30,wd007000064000000)': i2c_reply('1')})
     tone(lit, 2000, 100)

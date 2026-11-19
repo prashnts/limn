@@ -337,7 +337,7 @@ class Limn:
             ('LIT_SERVO', self.cmd_LIT_SERVO,
              "LIT_SERVO US=1500 MS=500: the beam slide's servo on LIT (continuous: US sets speed and direction), for MS ms, then off"),
             ('LIT_QWIIC_SCAN', self.cmd_LIT_QWIIC_SCAN,
-             "LIT_QWIIC_SCAN: the addresses on LIT's Qwiic port (0x20 holders, 0x24 tag reader, 0x1e buzzer)"),
+             "LIT_QWIIC_SCAN: the addresses on LIT's Qwiic port (0x20 holders, 0x1e buzzer), the 0x24 tag reader not probed"),
             ('TOOL_PICK', self.cmd_TOOL_PICK,
              "TOOL_PICK T=41 [PUSH=0.3] [SECOND=auto|holder|air]: take the tool out of its holder, guarded by "
              "LIT: in along X, the nudge, lock 1 (the grab), lock 2 in the air or, a pogo tool, in the holder. "
@@ -1607,10 +1607,11 @@ class Limn:
             raise gcmd.error(str(e))
 
     def _qwiic_scan(self, lit):
-        '''LIT's scan, never through a tag listen (ToolHolder.without_tags).'''
-        if self.holder is not None:
-            return self.holder.without_tags(lit.i2c_scan)
-        return lit.i2c_scan()
+        '''LIT's Qwiic addresses, a read each, the tag reader never probed and no tag listen
+        on its way (ToolHolder.without_tags).'''
+        if self.holder is None:
+            return lit.i2c_probe()
+        return self.holder.without_tags(lambda: lit.i2c_probe(skip=(self.holder.nfc.address,)))
 
     def cmd_LIT_QWIIC_SCAN(self, gcmd):
         lit = self._lit(gcmd)
@@ -1618,7 +1619,9 @@ class Limn:
             found = self._qwiic_scan(lit)
         except OSError as e:
             raise gcmd.error(f"[LIT] {e}")
-        gcmd.respond_info("[LIT] Qwiic: " + (', '.join(f'0x{a:02x}' for a in found) or 'nothing answers'))
+        tag = '' if self.holder is None else \
+            f" (0x{self.holder.nfc.address:02x} tag reader not probed: {'ready' if self.holder.nfc_ready else 'not answering'})"
+        gcmd.respond_info("[LIT] Qwiic: " + (', '.join(f'0x{a:02x}' for a in found) or 'nothing answers') + tag)
 
     # Docking with LIT (docking.py)
     def _holder_geometry(self, tool):
