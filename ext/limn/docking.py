@@ -88,6 +88,8 @@ class DockIO:
     def tool_kind(self): raise NotImplementedError                  # 'none' | 'passive' | 'id'
     def in_holder(self, tool): raise NotImplementedError            # raw switch read, None: unreadable
     def k_unlocks(self): raise NotImplementedError                  # K_UNLOCKs since the last K_LOCK, None: unknown
+    def k_open(self): return None                                   # K's switch (the unlock end) after the last
+                                                                    #   K_UNLOCK: True open, False not, None: unknown
     def y_limits(self): return (float('-inf'), float('inf'))        # the Y axis' range
     def run(self, script): raise NotImplementedError                # G-code (K_LOCK, G28 X, ..)
     def say(self, msg): raise NotImplementedError
@@ -332,8 +334,7 @@ class Docking:
                 raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} going in carried (Z{h.zc:g}"
                                 f"{', key open' if unlocked else ''}): out, X/Y homed, the tool still on")
             if back == unlock_at and not unlocked:
-                io.run("K_UNLOCK IN_HOLDER=1")
-                io.run("K_UNLOCK IN_HOLDER=1")
+                self._unlock_in_holder(h, x)
                 unlocked = True
             if rows[-1][2]:
                 break
@@ -352,13 +353,29 @@ class Docking:
         if depth > 0 and abs(rows[-1][1]) < RETURN_GUARD - 30:
             self._at(switch_x + depth)
         if not unlocked:
-            io.run("K_UNLOCK IN_HOLDER=1")
-            io.run("K_UNLOCK IN_HOLDER=1")
+            self._unlock_in_holder(h, io.position()[0])
         io.run("TOOL_CHANGE_PHASE PHASE=leave")
         self._x(h.x, LEAVE)
         io.wait()
         return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows),
                 'unlocked_at': h.lock_x - unlock_at if unlocked else switch_x}
+
+    def _unlock_in_holder(self, h, x, tries=3):
+        '''K open (twice) with the tool in its holder at x, checked on K's switch (the unlock end): a key
+        held in the plate's dent (2026-11-19, a Lumocolor in 45: both unlocks left it shut, the head pulled
+        the pen back out) eases off 0.3 mm, comes back to x and goes again. Never leaves with the key shut.'''
+        for i in range(tries):
+            self.io.run("K_UNLOCK IN_HOLDER=1")
+            self.io.run("K_UNLOCK IN_HOLDER=1")
+            if self.io.k_open() is not False:
+                return
+            if i + 1 < tries:
+                # off the dent and back where the holder has the tool (unlocked any further out, it drops)
+                self.io.say(f"[Dock] {h.tool}: the key stayed shut (K switch open): eased off 0.3 mm and back, again")
+                self._at(round(x - 0.3, 3))
+                self._at(x)
+        raise DockError(f"holder {h.tool}: the key won't open (K's switch never triggered): the tool is in its holder, "
+                        f"locked to the head; the head stays (motors on). Open the key by hand (M84 frees K), then home")
 
     def put_back_safe(self, h, depth=UNLOCK_DEPTH, unlock_at=None):
         '''put_back(), recovering: a return tripped at a check goes again a little higher (+ force: the

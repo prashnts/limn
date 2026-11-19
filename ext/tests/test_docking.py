@@ -49,6 +49,8 @@ class SimHolder(DockIO):
         self.ran, self.said = [], []
         self.knock = False
         self.unlocks = None
+        self.jam = 0                    # K_UNLOCKs that leave the key shut (held in the plate's dent)
+        self.k_was_open = None
 
     # the force the cell reads, + = nose pushed up
     def _raw(self):
@@ -117,7 +119,12 @@ class SimHolder(DockIO):
         x, lx = self.pos[0], self.true[2]
         if script == 'K_LOCK' and abs(x - lx) <= 0.6 and abs(self.pos[1] - self.true[0]) <= 0.8:
             self.grabbed = True
-        if script.startswith('K_UNLOCK') and self.on_head and x >= lx - 1.0:
+        if script.startswith('K_UNLOCK'):
+            self.k_was_open = self.jam <= 0
+            if self.jam > 0:
+                self.jam -= 1
+                self.unlocks = 0
+        if script.startswith('K_UNLOCK') and self.k_was_open and self.on_head and x >= lx - 1.0:
             self.on_head, self.grabbed = False, False
         if script in ('G28 X', 'G28 Y'):
             self.pos[0 if script.endswith('X') else 1] = 0.0
@@ -129,6 +136,9 @@ class SimHolder(DockIO):
 
     def k_unlocks(self):
         return self.unlocks
+
+    def k_open(self):
+        return self.k_was_open
 
 
 H42 = Holder(42, 125.0, 56.5, 8.05, 49.0, 8.05)
@@ -258,6 +268,29 @@ def test_a_return_that_keeps_failing_leaves_the_tool_on_out_and_homed():
     except DockError as e:
         assert 'TOOL_HANDOFF' in str(e) and str(e).count('Z7') >= 3
     assert sim.on_head and 'M84' not in sim.ran and sim.ran.count('G28 X') == 3
+
+
+def test_a_key_held_shut_eases_off_and_opens_again():
+    # 2026-11-19: both unlocks left K's switch open, the head pulled the pen back out of 45
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    sim.jam = 2
+    d.put_back(Holder(**{**H42.__dict__}))
+    assert not sim.on_head and any('stayed shut' in m for m in sim.said)
+
+
+def test_a_key_that_stays_shut_never_leaves_with_the_tool():
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    sim.jam = 99
+    try:
+        d.put_back(Holder(**{**H42.__dict__}))
+        assert False
+    except DockError as e:
+        assert "won't open" in str(e)
+    assert sim.on_head and sim.pos[0] > H42.lock_x - 2 and 'TOOL_CHANGE_PHASE PHASE=leave' not in sim.ran[-3:]
 
 
 def test_from_inside_the_dock_out_along_x_before_any_y_move():

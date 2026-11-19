@@ -2891,6 +2891,14 @@ class _KlipperDockIO(DockIO):
             n = -1
         return None if n < 0 else n
 
+    def k_open(self):
+        '''K's switch as K_UNLOCK's own QUERY_ENDSTOPS left it (_K_REPORT): triggered = the unlock end.'''
+        qe = self.limn.printer.lookup_object('query_endstops', None)
+        if qe is None:
+            return None
+        state = qe.get_status(self.reactor.monotonic()).get('last_query', {}).get('manual_stepper axis_k')
+        return None if state is None else bool(state)
+
     def y_limits(self):
         st = self.toolhead.get_status(self.reactor.monotonic())
         return st['axis_minimum'][1], st['axis_maximum'][1]
