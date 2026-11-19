@@ -1,7 +1,7 @@
 # The extension's G-code commands as [gcode_macro]s, so Fluidd (and Mainsail) list them with
 # their parameters: they only list macros, not the commands a Python extra registers.
 #
-#   python ext/limn/fluidd.py > klipper/limn_macros.cfg
+#   python ext/limn/fluidd.py --write      (or > klipper/limn_macros.cfg; >| under zsh's noclobber)
 #
 # Each macro takes its command's name (rename_existing moves the command to _LIMN_<NAME>) and
 # passes on what it was given ({rawparams}). Fluidd finds the parameters in the macro's G-code
@@ -81,5 +81,12 @@ def render(cmds=None):
     return '\n'.join(out)
 
 
+CFG = os.path.join(os.path.dirname(SRC), '..', '..', 'klipper', 'limn_macros.cfg')
+
 if __name__ == '__main__':
-    print(render(), end='')
+    import sys
+    if '--write' in sys.argv[1:]:
+        with open(CFG, 'w') as f:
+            f.write(render())
+    else:
+        print(render(), end='')

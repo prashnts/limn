@@ -9,7 +9,7 @@ CFG = os.path.join(os.path.dirname(__file__), '..', '..', 'klipper', 'limn_macro
 
 
 def test_the_macros_file_is_up_to_date():
-    assert open(CFG).read() == fluidd.render(), 'python ext/limn/fluidd.py > klipper/limn_macros.cfg'
+    assert open(CFG).read() == fluidd.render(), 'python ext/limn/fluidd.py --write'
 
 
 def test_every_command_is_a_macro_that_runs_it():
