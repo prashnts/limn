@@ -381,6 +381,8 @@ def test_xy_prior_from_the_holders_last(tmp_path):
     assert live.xy_prior({'holder': 45, **needle})['top'] == allp['45']['top']
     assert 'top' not in live.xy_prior({'holder': 45, 'tip': 0.15, 'pen': 'mic-005'})
     assert 'top' not in live.xy_prior({'holder': 43, **needle})       # the sheet's reference
+    old = Live(StripSim(true, Pen(), wobble=0.0), Settings(), strip=strip, sheet={'pts': [], 'xy_ref': {'top': 1.0, 'a': [0, 0]}})
+    assert old.xy_prior({'holder': 42, **needle})['rims'] == allp['45']['rims']     # an old reference: no rims
     again = Live(StripSim(true, Pen(needle=0.15, ox=0.03), wobble=0.0), Settings(), strip=strip)
     again.measure_xy({'tool': 'T4', 'holder': 45, **needle})
     assert again.touches < cold

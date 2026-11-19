@@ -480,10 +480,12 @@ class Live:
     def xy_prior(self, step):
         '''Where to look first on the strip: this holder's last measure (its top only for the same
         pen: a longer one would start in the strip), else the sheet's reference pen's rims.'''
-        last = self.xy_pens()[0].get(str(step.get('holder')))
-        if last and step.get('pen') and last.get('pen') == step.get('pen'):
+        allp = self.xy_pens()[0]
+        last = allp.get(str(step.get('holder')))
+        if last and last.get('rims') and step.get('pen') and last.get('pen') == step.get('pen'):
             return last
-        src = last or self.xy_ref
+        # rims from anywhere (measures before 0166f28 have none): an old sheet's reference started cold
+        src = next((v for v in (last, self.xy_ref, *allp.values()) if v and v.get('rims')), None)
         return {k: v for k, v in src.items() if k != 'top'} if src else None
 
     def xy_keep(self, step, m):
