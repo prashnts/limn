@@ -132,6 +132,9 @@ class Limn:
         # A Klipper start (FIRMWARE_RESTART too) resets LIT first: a LIT left in a bad state can't
         # shut each start down through the crash watch (2026-11-19)
         self.lit_reset_on_start = str(config.get('lit_reset_on_start', 'true')).strip().lower() in ('1', 'true', 'yes')
+        # LIT's touch threshold and release, g: its node's (micropython/nodes/lit.json), what a boot or a
+        # reset gives it; LIT_THRESHOLD keeps this in step. PROBE_XY puts it back after its own.
+        self.lit_threshold = tuple(float(v) for v in str(config.get('lit_threshold', '5.0, 3.5')).split(','))
         self.lit = Lit(self.reactor, lit, say=self.gcode.respond_info,
                        log_dir=config.get('lit_log_dir', '~/printer_data/logs/limn-cell')) if lit else None
         serial = config.get('serial', 'lit').strip()
@@ -1513,7 +1516,7 @@ class Limn:
         not moving; 2026-11-19). LIT's cell feels a push from the side (the printed cell twists): the
         2026-11-19 bench (Stabilo) read sideways motion alone 0 +- 0.4 g, a contact ~+20 g/mm of push; the
         plain 5 g took ~0.3-0.5 mm of push (it pulled the tip hard), so the line trips at G for this move,
-        LIT's own threshold put back after.'''
+        LIT's own put back after (the host's copy: LIT's diag() would start a 2 s noise job, no arm then).'''
         if self._probe_endstop() is None:
             raise gcmd.error("PROBE_XY: no probe pin")
         axis = gcmd.get('AXIS').upper()
@@ -1526,18 +1529,16 @@ class Limn:
         speed = gcmd.get_float('SPEED', 0.5, above=0., maxval=3.)
         back = gcmd.get_float('BACK', 0.2, minval=0., maxval=1.)
         grams = gcmd.get_float('G', 2.0, minval=1.0, maxval=20.)
-        old = None
         if self.lit:
             try:
-                old = self.lit.thresholds()
                 self.lit.threshold(grams, grams * 0.7)
             except ROUTINE_ERRORS as e:
                 raise gcmd.error(f"PROBE_XY: LIT's threshold: {e}")
         try:
             self._probe_xy(gcmd, axis, sign, dist, speed, back)
         finally:
-            if old:
-                self.lit.threshold(*old)
+            if self.lit:
+                self.lit.threshold(*self.lit_threshold)
 
     def _probe_xy(self, gcmd, axis, sign, dist, speed, back):
         es = self._probe_endstop()
@@ -1599,6 +1600,7 @@ class Limn:
             gcmd.respond_info(f"[LIT] threshold {lit.threshold(grams, release)}")
         except ROUTINE_ERRORS as e:
             raise gcmd.error(str(e))
+        self.lit_threshold = (grams, grams * 0.7 if release is None else release)
 
     def cmd_LIT_DEBUG(self, gcmd):
         lit = self._lit(gcmd)

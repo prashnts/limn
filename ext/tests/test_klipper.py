@@ -1123,7 +1123,7 @@ def test_probe_xy_moves_sideways_until_the_touch():
             return [100.0, 160.83, 2.5, 0.0]
     printer.objects['homing'] = Homing()
     sets = []
-    ext.lit = types.SimpleNamespace(thresholds=lambda: (5.0, 3.5), threshold=lambda *g: sets.append(g),
+    ext.lit = types.SimpleNamespace(threshold=lambda *g: sets.append(g),
                                     status=lambda t: {})
     gcode = printer.objects['gcode']
     gcode.run('PROBE_XY', AXIS='y', DIR=1, DIST=1.5)

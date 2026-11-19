@@ -162,22 +162,6 @@ class Lit:
         direction), then PWM off. LIT clamps us to 500-2500 and ms to 3000.'''
         return self._wait_log(f'servo({int(us)},{int(ms)})', 'servo')
 
-    def thresholds(self, timeout=REPLY_TIMEOUT):
-        '''(trigger g, release g) now, from LIT's diag (threshold() isn't saved: a boot reads its node's).'''
-        n0 = self.nlogs
-        self.link.send('diag()')
-        end = self.reactor.monotonic() + timeout
-        while True:
-            new = min(self.nlogs - n0, len(self.logs))
-            for text in list(self.logs)[len(self.logs) - new:]:
-                m = re.match(r'diag>>threshold ([0-9.]+) g, release ([0-9.]+) g', text)
-                if m:
-                    return float(m.group(1)), float(m.group(2))
-            now = self.reactor.monotonic()
-            if now >= end:
-                raise TimeoutError("LIT: no threshold in its diag")
-            self.reactor.pause(now + READ_INTERVAL)
-
     def threshold(self, grams, release=None):
         cmd = f'threshold({grams})' if release is None else f'threshold({grams},{release})'
         return self._wait_log(cmd, 'threshold')

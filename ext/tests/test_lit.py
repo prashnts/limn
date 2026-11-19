@@ -215,8 +215,3 @@ def test_debug_lines():
 if __name__ == '__main__':
     run_tests(globals())
 
-
-def test_thresholds_from_the_diag():
-    reactor, lit, _ = connected_lit({'diag()': '!LRT>>log>>{"text": "diag>>adc: ok"}>>\n'
-                                               '!LRT>>log>>{"text": "diag>>threshold 5.00 g, release 3.50 g, armed False"}>>\n'})
-    assert lit.thresholds() == (5.0, 3.5)
