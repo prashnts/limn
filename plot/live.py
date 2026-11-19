@@ -726,10 +726,8 @@ class Live:
             self.note(kind='error', error=str(e), done=self.done)
             try:
                 self.up_safe()
-                if isinstance(e, Stopped) and self.picked:
-                    self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
-                elif not isinstance(e, Stopped):
-                    self.p.run('M84')          # free to clear by hand; a restart homes again
+                if self.picked:     # home, guarded (a failed return stays homed, motors on); no M84 with a pen
+                    self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')     # on (2026-11-19: it hung there, unhomed)
             except Exception:
                 pass
             raise

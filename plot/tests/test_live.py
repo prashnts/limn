@@ -327,7 +327,7 @@ def test_resume_skips_the_drawn_strokes():
     steps = two_pens(big_a(), place(big_a(), (28, 62)))
     with pytest.raises(PlotError):
         first.plot(steps)
-    assert sim.cmds[-1] == 'M84'                    # an error: pen up, motors off to clear by hand
+    assert sim.cmds[-2:] == ['UNDOCK', 'LRT_PROBE_TIP TIP=probe'] and 'M84' not in sim.cmds   # an error: the pen home
     assert first.dump()['done'] == 3
     sim2 = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
     again = Live(sim2, s, sheet=first.dump())

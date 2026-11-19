@@ -215,6 +215,26 @@ def test_side_mode_a_fat_pen_after_a_needle(same):
     assert math.dist(res['a'], first['a']) > 0.9               # not the Micron's echoed
 
 
+def test_side_mode_a_thin_pen_after_a_fat_one():
+    # 2026-11-19: a Lumocolor after a Stabilo's rims found no wall in 1.9 mm (another pen: off either way)
+    strip, first, pen = needle_pair(0.0)
+    fat = measure(Touch(StripSim(Strip(**TRUE), Pen(**dict(pen, needle=0.95)), wobble=0.015, seed=5), strip,
+                        Settings(mode='side'), tip=0.3), 42)
+    prior = {k: v for k, v in fat.items() if k != 'top'}
+    res = measure(Touch(StripSim(Strip(**TRUE), Pen(**dict(pen, needle=0.1)), wobble=0.015, seed=3), strip,
+                        Settings(mode='side'), tip=0.3, prior=prior), 42)
+    assert res['a'] == pytest.approx(fat['a'], abs=0.05)
+
+
+def test_a_drop_search_stays_on_the_square():
+    # 2026-11-19: a fat pen never dropped past `drop` and walked off the strip (X99 -> X147)
+    strip, first, pen = needle_pair(0.0)
+    sim = StripSim(Strip(**TRUE), Pen(**dict(pen, needle=0.0, cone=0.3, r_max=4.0)), wobble=0.0, seed=3)
+    t = Touch(sim, strip, Settings(drop=5.0), tip=0.3)
+    with pytest.raises(PlotError, match='no drop within the square'):
+        measure(t, 42)
+
+
 def test_side_mode_by_probe_xy():
     # 2026-11-19: PROBE_XY's sideways touch for the rims, against the drops, same pen
     strip, first, pen = needle_pair(0.0)

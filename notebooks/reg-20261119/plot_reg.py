@@ -99,14 +99,14 @@ def sheet():
     return p
 
 
-def build():
+def build_job(sheet_fn, pens, origin, order, name):
     d = json.loads((DATA / 'job.json').read_text())
     d['pens'] = {t: {**d['pens'].get('T5', {}), 'pen': pen, 'color': col, 'holder': None, 'use': use}
-                 for t, (pen, col, use) in PENS.items()}
-    reg = Obj(id='reg', svg=str(sheet()), placement=Placement(x=ORIGIN[0], y=ORIGIN[1]), groups={
-        f'stroke {RED}': {'tool': 'T5'}, f'stroke {BLACK}': {'tool': 'T6'}, f'stroke {BLUE}': {'tool': 'T7'}})
-    d.update(objects=[reg.model_dump()], program=[], tool_order=['T6', 'T5', 'T7'],
-             draw={**d['draw'], 'link': 0.3, 'small': 'draw'})
+                 for t, (pen, col, use) in pens.items()}
+    groups = {f'stroke {col}': {'tool': t} for t, (_, col, _) in pens.items()}
+    reg = Obj(id=name, svg=str(sheet_fn(HERE / f'{name}.svg')), placement=Placement(x=origin[0], y=origin[1]),
+              groups=groups)
+    d.update(objects=[reg.model_dump()], program=[], tool_order=order, draw={**d['draw'], 'link': 0.3, 'small': 'draw'})
     j = Job(**d)
     j._root = HERE
     st = requests.get(f'{URL}/printer/objects/query', params={'limn': 'tools,tool_holder'}, timeout=5).json()['result']['status']['limn']
@@ -117,15 +117,15 @@ def build():
     return lv.job_steps(r), r.problems
 
 
-def main():
-    steps, problems = build()
-    print('problems', [p for p in problems if not p.startswith('ink:')][:6])
+def go(sheet_fn, pens, origin, order, name, run):
+    steps, problems = build_job(sheet_fn, pens, origin, order, name)
+    print('problems', [p for p in problems if not p.startswith('ink:') and 'go over' not in p][:6])
     for s in steps:
         pts = [q for p in s['paths'] for q in p]
         if pts:
             print(s['call'], s['holder'], s['name'], len(s['paths']), 'strokes', 'X %.1f-%.1f Y %.1f-%.1f' % (
                 min(q[0] for q in pts), max(q[0] for q in pts), min(q[1] for q in pts), max(q[1] for q in pts)))
-    if '--go' not in sys.argv:
+    if not run:
         return
     t0 = time.monotonic()
     strip = lv.load_strip(DATA / 'xy' / 'strip.json')
@@ -139,4 +139,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    go(lambda path: sheet(), PENS, ORIGIN, ['T6', 'T5', 'T7'], 'reg', '--go' in sys.argv)

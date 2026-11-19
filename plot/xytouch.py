@@ -51,6 +51,9 @@ class Settings:
     drop_hop: float = 0.3       # needle: tip over the top for moves between its touches (they stay on one rim)
     drop_start: float = 0.25    # needle: a PROBE starts this far over the top
     prior_step: float = 0.1     # a rim known from a last measure (prior): first steps this long, doubling
+    drop_out: float = 2.0       # drop: never further out than this past a rim's nominal line, nor in
+                                #   past drop_in short of the centre (2026-11-19: a fat pen never dropped and
+    drop_in: float = 0.5        #   walked off the strip, X99 -> X147, into the move guard)
     mode: str = 'drop'          # 'side': rims by PROBE_XY (the touch stops a sideways move; 2026-11-19)
     side_depth: float = 0.4     # side: the tip this far under the top (one depth per pen: the contact moves
                                 #   ~0.1 with depth, the nib's profile); 0.4 triggered 3/3 for a Stabilo
@@ -311,11 +314,13 @@ class Touch:
         p = self.known(rim, lane, k)
         same = bool(self.prior) and self.prior.get('top') is not None     # its own rims (live's xy_prior)
         d_in = (p if p is not None else (self.tip or 0.5)) + s.side_clear + s.side_depth
-        d_in += 0.0 if same and p is not None else s.side_unknown
+        unknown = not (same and p is not None)
+        d_in += s.side_unknown if unknown else 0.0
         ox, oy = self.strip.vec(nx, ny)
         axis, i = ('X', 0) if abs(ox) > abs(oy) else ('Y', 1)
         sign = 1 if (ox, oy)[i] > 0 else -1
-        extra = d_in - (p if p is not None else (self.tip or 0.5)) - s.side_clear - s.side_depth
+        # another pen's rims: off either way (a thin Lumocolor after a Stabilo found no wall in 1.9 mm, 2026-11-19)
+        extra = (2 * s.side_unknown) if unknown else 0.0
         for attempt in range(3):
             dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
             x, y = cx + dx, cy + dy
@@ -362,6 +367,9 @@ class Touch:
         d_in, step = (s.first_in, s.step) if p is None else (p, s.prior_step)
         seen, on, off = [], (-math.inf, 0.0), (math.inf, 0.0)     # (inside, depth) bracket
         for _ in range(20):
+            if not -s.drop_out <= d_in <= h - s.drop_in:
+                raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: no drop within the square in {seen} '
+                                f'(a cone too fat for drop {s.drop:g}?)')
             dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
             x, y = cx + dx, cy + dy
             self.go(x, y, self.top + s.drop_hop)
