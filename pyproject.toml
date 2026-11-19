@@ -46,4 +46,4 @@ ui = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["plot/tests", "limn_cam/tests"]
+testpaths = ["plot/tests", "limn_cam/tests", "ext/tests", "micropython/tests"]
