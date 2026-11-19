@@ -234,6 +234,33 @@ def test_a_flapping_wire_never_gets_a_partial_reading_through():
     assert not rig.touched and abs(rig.last()[3]) < 1
 
 
+def test_an_open_input_reading_zero_is_a_rail_too():
+    # 2026-11-19 23:17: an 846 ms rail, raw -1..8388607: the open input sat at 0 counts, steady, so it
+    # settled and read as -161 g: the |g| crash watch shut down. This cell's zero is ~350000 counts
+    rig = Rig()
+    rig.cmd('arm(lit)', 400)
+    t = rig.now
+    flap = []
+    for i in range(10):
+        flap += [-FULL - 1] * 20 + [(-1, 0)[i % 2]] * 40 + [FULL] * 5
+    rig.adc.glitches = flap
+    rig.run(len(flap) * 1000 // 600 + 5)
+    rig.run(100)
+    got = rig.samples(t)
+    assert all(abs(s[3]) < 2 for s in got if not s[2] & RAIL), [s for s in got if abs(s[3]) >= 2][:3]
+    assert not rig.touched and abs(rig.last()[3]) < 1
+
+
+def test_a_cell_whose_zero_is_near_zero_counts_reads_normally():
+    rig = Rig(boot=False)
+    rig.adc.zero = 200
+    rig.fw.on_boot()
+    rig.run(1500)
+    rig.adc.grams = 3
+    rig.run(100)
+    assert not rig.last()[2] & RAIL and abs(rig.last()[3] - 3) < 0.5
+
+
 def test_a_real_step_is_taken_after_a_short_hold():
     # a hard hit: hundreds of grams within a sample. Held touched, then believed
     rig = Rig()
@@ -252,7 +279,7 @@ def test_fast_real_forces_are_not_jumps():
     for i in range(60):
         rig.adc.grams = 10 * i
         rig.run(1.7)
-    assert not rig.logs('rail', t)
+    assert not [r for r in rig.logs('rail', t) if not r.startswith('0 ')]     # 350 g crosses 0 counts: a sample
     assert rig.touched and 520 < grams(rig) < 590    # the 12 sample average trails a ramp ~6 samples
 
 

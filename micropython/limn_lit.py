@@ -77,6 +77,9 @@ NOISE_MS = 2000
 RETRY_MS = 3000         # setup again of a chip that is missing or stalled
 STALL_MS = 200          # no samples this long: a fault (flash writes stall ~50 ms)
 RAIL = (1 << 23) - 256  # a reading this near full scale: the input is open or overdriven
+ZERO = 64               # ... or this near 0 counts (2026-11-19: an open input sat at -1/0, steady, settled,
+ZERO_TARE = 65536       #   read -161 g): bad when the cell's own zero (tare) is further than ZERO_TARE from it.
+                        #   A real force crosses the band (~0.06 g wide) within a sample or two
 RAIL_FAULT_MS = 2000    # railed this long: a fault (setup again every RETRY_MS)
 CLEAN_WAIT_MS = 2000    # a tare window with a railed sample starts again, this long at most
 REG_CHECK_MS = 1000     # the ADC's registers read back this often
@@ -422,8 +425,8 @@ _avg = array('i', [0] * AVG)
 # 7 off counts  8 hold (line touched whatever the force)  9 touching  10 edge
 # 11 bad run (railed or jumped samples in a row)  12 jump counts  13 negative on counts (0: off)
 # 14 negative off counts  15 bad samples (wraps)  16 settling: samples that must still agree
-# 17 the last sample (settling compares each with it)
-_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0, 0, 0])
+# 17 the last sample (settling compares each with it)  18 a reading near 0 counts is bad (the tare is far)
+_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0, 0, 0, 0])
 _read = 0               # next ring sample the main loop takes
 _overruns = 0
 
@@ -435,7 +438,7 @@ def _on_sample(pin):
     i = n % RING
     _ring[i] = raw
     v[0] = (n + 1) & WRAP
-    bad = raw >= RAIL or raw <= -RAIL
+    bad = raw >= RAIL or raw <= -RAIL or v[18] and -ZERO < raw < ZERO
     if bad:
         v[16] = SETTLE if v[11] + 1 >= BAD_HOLD else v[16]
     elif v[16]:
@@ -495,6 +498,7 @@ def sync_irq():
     v[12] = int(JUMP_G * CELL.k)
     v[13] = int(neg_threshold_g * CELL.k)
     v[14] = int(neg_threshold_g * 0.7 * CELL.k)
+    v[18] = 1 if v[4] > ZERO_TARE or v[4] < -ZERO_TARE else 0
 
 def drain():
     '''The samples the IRQ left: tare jobs, drift tracking, rails, the stall check.'''
@@ -542,12 +546,14 @@ def rail_sample(raw):
     CELL.at = _now()
     r = _rail
     if r is None:
-        r = _rail = [_now(), 0, raw, raw, 0, 0]
+        r = _rail = [_now(), 0, raw, raw, 0, 0, 0]
     r[1] += 1
     if raw >= RAIL:
         r[4] += 1
     elif raw <= -RAIL:
         r[5] += 1
+    elif -ZERO < raw < ZERO:
+        r[6] += 1
     if raw < r[2]:
         r[2] = raw
     if raw > r[3]:
@@ -557,12 +563,12 @@ def rail_sample(raw):
         log('adc>>railed for %d ms (raw %d..%d): the cell\'s wires?' % (_since(r[0]), r[2], r[3]))
 
 def rail_end():
-    '''-> `rail>>+|-|+-|jump <ms> ms, <n> samples, raw <lo>..<hi>`: at full scale + / - / both; jump: none
-    was, a glitch. The samples include the ones that settled it.'''
+    '''-> `rail>>+|-|0|.. <ms> ms, <n> samples, raw <lo>..<hi>`: at full scale + / -, near 0 counts 0;
+    jump: none of those, a glitch. The samples include the ones that settled it.'''
     global _rail, _rails, _fault
     r, _rail = _rail, None
     _rails += 1
-    kind = ('+' if r[4] else '') + ('-' if r[5] else '') or 'jump'
+    kind = ('+' if r[4] else '') + ('-' if r[5] else '') + ('0' if r[6] else '') or 'jump'
     log('rail>>%s %d ms, %d samples, raw %d..%d' % (kind, _since(r[0]), r[1], r[2], r[3]))
     if _fault == 'railed':
         _fault = ''
