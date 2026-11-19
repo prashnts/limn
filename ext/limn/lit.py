@@ -10,6 +10,7 @@
 # force log (each sample with where the toolhead was, from Klipper's trapq).
 import collections
 import json
+import logging
 import os
 import re
 import time
@@ -79,6 +80,8 @@ class Lit:
 
     def _on_log(self, data):
         text = data.get('text', '') if isinstance(data, dict) else str(data)
+        if text.startswith('tune>>'):
+            logging.info("[Buzzer] LIT %s", text[6:])
         self.logs.append(text)
         self.nlogs += 1
 
@@ -125,6 +128,20 @@ class Lit:
                 raise TimeoutError("LIT: no armed reply")
             self.reactor.pause(now + READ_INTERVAL)
         return self.armed_reply
+
+    def tune(self, address, delay, notes):
+        '''Notes LIT plays on its own clock (its tune()): [(Hz, ms, at ms)] from `delay` s from
+        now. In lines under LIT's 1024 bytes, each with its own delay.'''
+        if not self.link.connected:
+            raise OSError("LIT: not connected")
+        start = self.reactor.monotonic() + delay
+        items = [f'{round(hz)}:{int(ms)}:{int(at)}' for hz, ms, at in notes]
+        while items:
+            head = f'tune({address},{round((start - self.reactor.monotonic()) * 1000)}'
+            line = []
+            while items and len(head) + sum(len(i) + 1 for i in line) + len(items[0]) < 900:
+                line.append(items.pop(0))
+            self.link.send(head + ''.join(',' + i for i in line) + ')')
 
     def px(self, first=0, colors=None):
         '''The indockator strip behind LIT's status pixel: colors (hex RRGGBB) from strip pixel

@@ -73,5 +73,19 @@ def test_a_late_note_plays_what_is_left_or_nothing():
     assert len(wire.sent) == 2                  # B4 is on time again
 
 
+def test_with_a_player_a_tune_is_one_call_a_voice_with_offsets():
+    reactor = FakeReactor()
+    calls = []
+    buzzers = Buzzers(reactor, Wire(reactor), [0x1E], player=lambda *a: calls.append(a))
+    reactor.t = 1.0
+    buzzers.play([parse_voice('A4:100:50,R:200,B4:60'), parse_voice('A3:100')], 1.25)
+    assert len(calls) == 1                      # the second voice has no buzzer
+    address, delay, notes = calls[0]
+    assert address == 0x1E and abs(delay - 0.25) < 1e-9
+    assert [(round(hz), ms, at) for hz, ms, at in notes] == [(440, 100, 0), (494, 60, 350)]
+    buzzers.note(880, 70, 1.5)
+    assert calls[1][0] == 0x1E and calls[1][2] == [(880, 70, 0)]
+
+
 if __name__ == '__main__':
     run_tests(globals())

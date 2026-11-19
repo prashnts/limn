@@ -244,7 +244,8 @@ class Limn:
         elif bus != 'lit':
             self.buzzers = Buzzers(self.reactor, Bus(int(bus)), addresses)
         elif self.lit:
-            self.buzzers = Buzzers(self.reactor, LitBus(self.lit), addresses, ready=self.lit.connect)
+            self.buzzers = Buzzers(self.reactor, LitBus(self.lit), addresses, ready=self.lit.connect,
+                                   player=self.lit.tune)
         else:
             self.buzzers = None
         bus = config.get('tool_holder_i2c_bus', None)
@@ -1543,7 +1544,7 @@ class Limn:
         address = self._i2c_address(gcmd, 'ADDR', None)
         start = self._queue_start((ms + gap) / 1000.)
         if freq > 0 and ms > 0 and self.buzzers:
-            self.reactor.register_callback(lambda e: self._play(freq, ms, address), start)
+            self.buzzers.note(freq, ms, start, address)
 
     def cmd_BUZZ_TUNE(self, gcmd):
         '''Every note written at its own time from the start: none waits on the one before.'''

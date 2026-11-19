@@ -8,7 +8,9 @@
 # buzzer and writes every note at its own time from the start, so a late note never pushes the
 # ones after it. The bus is the Pi's /dev/i2c-<n> (i2c.Bus: one ioctl a note, nothing else on
 # it) or LIT's Qwiic port (lit.LitBus: a USB round trip a note, in turn with the holders and
-# the tag reader).
+# the tag reader). With a `player` (LIT's tune()), the whole tune goes in one line and LIT times
+# the notes: the host's timers stall while a G-code dwells past Klipper's 1 s buffer (2026-11-19:
+# Family Mart, 8 s, came out as its last notes).
 import logging
 import re
 
@@ -61,11 +63,28 @@ def move_bytes(new):
 
 class Buzzers:
 
-    def __init__(self, reactor, bus, addresses=(BUZZER_ADDRESS,), ready=lambda: True):
+    def __init__(self, reactor, bus, addresses=(BUZZER_ADDRESS,), ready=lambda: True, player=None):
         self.reactor = reactor
         self.bus = bus
         self.addresses = list(addresses)    # voice 1 first
         self.ready = ready                  # LIT: connected (or connects)
+        self.player = player                # player(address, delay s, [(Hz, ms, at ms)]) or None
+
+    def note(self, freq, ms, start, address=None):
+        '''One tone at `start` (reactor time).'''
+        address = self.addresses[0] if address is None else address
+        if self.player:
+            self._send(address, start, [(freq, ms, 0)])
+        else:
+            self.reactor.register_callback(lambda e: self.tone(freq, ms, address), start)
+
+    def _send(self, address, start, notes):
+        if not self.ready():
+            return
+        try:
+            self.player(address, max(0., start - self.reactor.monotonic()), notes)
+        except OSError as e:
+            logging.info("[Buzzer] 0x%02x: %s", address, e)
 
     def tone(self, freq, ms, address=None):
         '''Never raises: beeps run inside the routines.'''
@@ -88,7 +107,9 @@ class Buzzers:
                     plan.append((at, hz, ms))
                 at += (ms + gap) / 1000.
             length = max(length, at - start)
-            if plan:
+            if plan and self.player:
+                self._send(address, start, [(hz, ms, round((t - start) * 1000.)) for t, hz, ms in plan])
+            elif plan:
                 self._schedule(plan, address)
         return length
 
