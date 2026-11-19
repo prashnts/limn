@@ -1303,7 +1303,7 @@ def test_probe_xy_moves_sideways_until_the_touch():
                                     status=lambda t: {})
     gcode = printer.objects['gcode']
     gcode.run('PROBE_XY', AXIS='y', DIR=1, DIST=1.5)
-    assert sets == [(2.0, 2.0 * 0.7, 2.0), (5.0, 3.5)]       # 2 g either sign for this move, LIT's own after
+    assert sets == [(2.0, 2.0 * 0.7), (5.0, 3.5)]            # 2 g (+ only) for this move, LIT's own after
     assert 'M400\nLIT_ARM' in gcode.scripts
     (away, speed), = moves
     assert abs(away[1] - 160.63) < 1e-9 and away[0] == 100.0 and speed == 0.5     # backed off BACK
@@ -1317,7 +1317,7 @@ def test_probe_xy_moves_sideways_until_the_touch():
         assert False
     except GcodeError:
         pass
-    assert sets == [(3.0, 3.0 * 0.7, 3.0), (5.0, 3.5)] and es.get_steppers() == [z]     # put back on errors too
+    assert sets == [(3.0, 3.0 * 0.7), (5.0, 3.5)] and es.get_steppers() == [z]     # put back on errors too
     for bad in ({'AXIS': 'Z', 'DIR': 1}, {'AXIS': 'X', 'DIR': 0}, {'AXIS': 'X', 'DIR': 1, 'DIST': 'x'}):
         try:
             gcode.run('PROBE_XY', **bad)

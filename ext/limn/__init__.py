@@ -1587,7 +1587,9 @@ class Limn:
         grams = gcmd.get_float('G', 2.0, minval=1.0, maxval=20.)
         if self.lit:
             try:
-                self.lit.threshold(grams, grams * 0.7, grams)      # either sign: a side contact can read -
+                # + only: at -2 g the noise (sd 0.9 g, dips to -3.5) tripped 83 of 242 bench probes early
+                # (2026-11-19 eve); NEG= on LIT_THRESHOLD stays for a hand-set larger pull
+                self.lit.threshold(grams, grams * 0.7)
             except ROUTINE_ERRORS as e:
                 raise gcmd.error(f"PROBE_XY: LIT's threshold: {e}")
         try:
