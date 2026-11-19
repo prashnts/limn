@@ -38,14 +38,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ## [Unreleased]
 
 ### Added
-- **Touch strip** for pen-to-pen XY: the pen's cone on a sharp rim turns XY into touch depth (~5 µm a touch). Two squares and a row of holes in the A5 frame's corner; `plot.xytouch` surveys it once, then measures each pen in its holder's lane. Needle tips (Microns, fineliners) are read by where they drop off a rim. Opt-in in live plots (*XY on the strip*). Sim only so far ([`325f806`](https://github.com/prashnts/limn/commit/325f806), [`578149f`](https://github.com/prashnts/limn/commit/578149f), [`5c8de04`](https://github.com/prashnts/limn/commit/5c8de04), [`6cb2b9c`](https://github.com/prashnts/limn/commit/6cb2b9c)).
+- **Touch strip** for pen-to-pen XY: the pen's cone on a sharp rim turns XY into touch depth (~5 µm a touch). Two squares and a row of holes in the A5 frame's corner; `plot.xytouch` surveys it once, then measures each pen in its holder's lane. Needle tips (Microns, fineliners) are read by where they drop off a rim. Opt-in in live plots (*XY on the strip*). On the plotter since 2026-11-17: two Microns registered to ~0.1-0.2 mm on the 11-18 and 11-19 sheets ([`325f806`](https://github.com/prashnts/limn/commit/325f806), [`578149f`](https://github.com/prashnts/limn/commit/578149f), [`5c8de04`](https://github.com/prashnts/limn/commit/5c8de04), [`6cb2b9c`](https://github.com/prashnts/limn/commit/6cb2b9c), [`cb10ef4`](https://github.com/prashnts/limn/commit/cb10ef4), [`4d60254`](https://github.com/prashnts/limn/commit/4d60254)).
+- 🔧 **BED_A5**, the A5 frame with the strip, is the default bed ([`f9871ce`](https://github.com/prashnts/limn/commit/f9871ce), [`d6947c3`](https://github.com/prashnts/limn/commit/d6947c3)).
+- **Runs**: programs (passes, pauses, early swaps), pens said by hand in a rack, hand swaps mid-plot, saved runs that resume from the last stroke, trouble handlers ([`0baf148`](https://github.com/prashnts/limn/commit/0baf148), [`99876f9`](https://github.com/prashnts/limn/commit/99876f9), [`3a0ec91`](https://github.com/prashnts/limn/commit/3a0ec91), [`3441d2a`](https://github.com/prashnts/limn/commit/3441d2a)).
+- **Plot UI** reworked for the plotter's touch screen: ribbon pages, pen strip and rack, run card with recovery, Machine page with a console, Settings ([`2c09655`](https://github.com/prashnts/limn/commit/2c09655), [`ab67b95`](https://github.com/prashnts/limn/commit/ab67b95), [`e495796`](https://github.com/prashnts/limn/commit/e495796)).
+- 🔧 **Two buzzers** (Modulino): `BUZZ_TUNE` plays a voice on each, timed on LIT's clock; on LIT's Qwiic, the Pi's I2C or an MCP2221A ([`6bed43b`](https://github.com/prashnts/limn/commit/6bed43b), [`3236c92`](https://github.com/prashnts/limn/commit/3236c92), [`e882b4b`](https://github.com/prashnts/limn/commit/e882b4b), [`3911b02`](https://github.com/prashnts/limn/commit/3911b02)).
+- `PROBE DROP_FIRST=0` skips the dropped first touch ([`ad38968`](https://github.com/prashnts/limn/commit/ad38968)).
 
 ### Changed
 - 🔧 Dock pick guards widened for the new big-hole pen holders (60 → 90 g in, 120 → 160 g at the lock); a trip reports its last readings ([`4eee35c`](https://github.com/prashnts/limn/commit/4eee35c)).
+- 🔧 Each holder's angle is calibrated, and picks and returns follow it; no edge lock ([`2fa0863`](https://github.com/prashnts/limn/commit/2fa0863), [`e3bd4fd`](https://github.com/prashnts/limn/commit/e3bd4fd)).
+- **XY on the strip ~5× faster** (sim: ~25 s a pen, was ~2 min): needle drops stop at 0.02 mm and interpolate on a ramp, start where the holder's last measure was, hop 0.3 mm, and skip the dropped first touch ([`0166f28`](https://github.com/prashnts/limn/commit/0166f28)).
+- **Live touches**: a touch and its moves are one request, its z read from Moonraker's G-code store (an object query waits for Klipper's 0.25 s tick); a scout touch lifts straight away, and a pen-down's stroke starts from its touch (fewer, smaller dots) ([`106ff92`](https://github.com/prashnts/limn/commit/106ff92)).
+- Tags format 3 ([`330b3a3`](https://github.com/prashnts/limn/commit/330b3a3)).
+- `pytest` runs every suite (ext/ and micropython/ too), with the shell's locale and venv kept out ([`42b2566`](https://github.com/prashnts/limn/commit/42b2566)).
+
+### Fixed
+- `G28` recursed through `homing_override` ([`cf4e0f0`](https://github.com/prashnts/limn/commit/cf4e0f0)).
+- A failed `G91` jog left Klipper relative: jogs are absolute, runs start in `G90` ([`8ec5cfc`](https://github.com/prashnts/limn/commit/8ec5cfc)).
+- The PN532 held the Qwiic bus low after a scan probed it mid-listen; tag polls held tunes back ([`01fad31`](https://github.com/prashnts/limn/commit/01fad31), [`df3d62e`](https://github.com/prashnts/limn/commit/df3d62e), [`cc41454`](https://github.com/prashnts/limn/commit/cc41454)).
+- A tag read halfway dropped the reader for 10 s ([`72b9167`](https://github.com/prashnts/limn/commit/72b9167)).
 
 ### Known issues
-- Holders 41–44 still use their default positions: the new holders trip the pick guard there until `DOCK_CALIBRATE`d.
-- Microns clamp a few degrees tilted in the new holders (mostly X): a line may sit up to a tip radius off where the strip measures it.
+- Microns clamp a few degrees tilted in the new holders (mostly X): a line may sit up to a tip radius off where the strip measures it. On the 11-19 sheet, the gaps between fills and outlines vary by ~0.1-0.2 mm.
+- The slicer leaves out shapes it judges too small for a pen's width (12 on the 11-19 board, 0.25 mm Micron), which the pen could draw.
+- The 11-19 changes to touches (XY speed, request batching, dab lift) are tested in the sim only so far.
 
 ## [2026.11.17] - The pen is the probe: load-cell head, docking by force, live plots
 
