@@ -133,8 +133,9 @@ def go(sheet_fn, pens, origin, order, name, run):
     def progress(live):
         if live.done % 20 == 0:
             print(f'{round(time.monotonic() - t0)} s: {live.done}/{live.total} {live.touches}', flush=True)
-    live, log = lv.plot_job(lv.Moonraker(URL), steps, lv.Settings(xy_side=True), HERE, new=True, strip=strip,
-                            progress=progress)
+    resume = '--resume' in sys.argv         # after a stop: on from the strokes done (sheet.json)
+    live, log = lv.plot_job(lv.Moonraker(URL), steps, lv.Settings(xy_side=True), HERE, new=not resume, strip=strip,
+                            progress=progress, resume=resume)
     print('done', round(time.monotonic() - t0), live.touches, live.lengths, log)
 
 

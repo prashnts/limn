@@ -235,6 +235,38 @@ def test_a_drop_search_stays_on_the_square():
         measure(t, 42)
 
 
+@pytest.mark.parametrize('ox, oy', [(1.0, -0.6), (0.6, 0.5)])
+def test_side_mode_a_cone_nib_lowered_near_a_wall(ox, oy):
+    # 2026-11-19: the Stabilo's X rims read a 1.09 mm nib, its Y ones 0.53, and it drew 0.5 mm off: lowered
+    # onto a rim's edge, its drag tripped the probe early. A cone, off a Micron's prior: landing and
+    # round-nib checks; it must land where its own drops put it
+    strip, first, pen = needle_pair(0.0)
+    prior = {k: v for k, v in first.items() if k != 'top'}
+    cone = dict(pen, needle=0.0, cone=3.0, r_max=1.8, ox=pen['ox'] + ox, oy=pen['oy'] + oy)     # it lands on rims
+    ref = measure(Touch(StripSim(Strip(**TRUE), Pen(**cone), wobble=0.015, seed=5), strip, Settings(mode='drop', drop=0.8),
+                        tip=0.3), 42)
+    sim = StripSim(Strip(**TRUE), Pen(**cone), wobble=0.015, seed=3)
+    res = measure(Touch(sim, strip, Settings(mode='side'), tip=0.3, prior=prior), 42)
+    assert res['a'] == pytest.approx(ref['a'], abs=0.05)
+
+
+def test_round_nib_check_redoes_the_axis_with_the_bigger_radius():
+    # the Stabilo's rims on 2026-11-19 (d0, mm): X read a 1.09 mm nib, Y 0.53. The X pair again, further in
+    strip, first, pen = needle_pair(0.0)
+    t = Touch(StripSim(Strip(**TRUE), Pen(**pen)), strip, Settings(mode='side'), tip=0.3)
+    first_pass = {'+x': 1.8233, '-x': 0.3567, '+y': 0.537, '-y': 0.533}
+    again = {'+x': 1.21, '-x': -0.15}
+    calls = []
+
+    def side(rim, lane, k=0, c=None, more=0.0):
+        calls.append((rim, more))
+        return (again[rim] if more else first_pass[rim]), None, []
+    t.side = side
+    (x, y), r, d, raw = t.centre(strip.lane(42))
+    assert [c for c in calls if c[1]] == [('+x', 0.6), ('-x', 0.6)]
+    assert raw['+x'] == 1.21 and raw['-x'] == -0.15 and raw['+y'] == 0.537
+
+
 def test_side_mode_by_probe_xy():
     # 2026-11-19: PROBE_XY's sideways touch for the rims, against the drops, same pen
     strip, first, pen = needle_pair(0.0)

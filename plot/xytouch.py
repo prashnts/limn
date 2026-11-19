@@ -66,6 +66,9 @@ class Settings:
                                 #   started on the wall from a Micron's, 2026-11-19: contacts after 0.07-0.4 mm)
     side_min: float = 0.25      # side: a contact this soon after the start started on the wall: again, side_back in
     side_back: float = 0.6
+    side_land_g: float = 5.0    # side: more force than this after going down: landed on a rim's edge, again in
+                                #   (2026-11-19: a Stabilo's X rims read a 1.09 mm nib, its Y 0.53: 0.5 mm off)
+    side_r_tol: float = 0.25    # side: X and Y radii further apart than this: the bigger axis again, further in
     ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
     ring_n: int = 8
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
@@ -303,7 +306,15 @@ class Touch:
         self.note(kind='rim', square=k, rim=rim, lane=lane, d0=round(d0, 4), k=round(g, 3), seen=seen)
         return d0, g, seen
 
-    def side(self, rim, lane, k=0, c=None):
+    def lit_g(self):
+        '''LIT's force now (the moves done), None: no LIT.'''
+        self.p.run('M400')
+        try:
+            return (self.p.query('limn=lit')['limn'].get('lit') or {}).get('grams')
+        except (PlotError, KeyError, TypeError):
+            return None
+
+    def side(self, rim, lane, k=0, c=None, more=0.0):
         '''Square k's `rim` at `lane` by PROBE_XY: in the pocket side_depth under the top, out onto the
         rim until the touch. A contact within side_min of the start started on the wall (a fat cone):
         again from side_back further in, twice. No trigger: that rim by the drop. -> (how far inside the
@@ -315,19 +326,33 @@ class Touch:
         same = bool(self.prior) and self.prior.get('top') is not None     # its own rims (live's xy_prior)
         d_in = (p if p is not None else (self.tip or 0.5)) + s.side_clear + s.side_depth
         unknown = not (same and p is not None)
-        d_in += s.side_unknown if unknown else 0.0
+        d_in += (s.side_unknown if unknown else 0.0) + more
         ox, oy = self.strip.vec(nx, ny)
         axis, i = ('X', 0) if abs(ox) > abs(oy) else ('Y', 1)
         sign = 1 if (ox, oy)[i] > 0 else -1
         # another pen's rims: off either way (a thin Lumocolor after a Stabilo found no wall in 1.9 mm, 2026-11-19)
-        extra = (2 * s.side_unknown) if unknown else 0.0
+        extra = (2 * s.side_unknown if unknown else 0.0) + more
         for attempt in range(3):
             dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
             x, y = cx + dx, cy + dy
             self.go(x, y, self.top + self.s.drop_hop)
+            self.p.run('\n'.join(['G90', *self.pending]))
+            self.pending = []
+            g0 = self.lit_g() if s.side_land_g else None
             self.go(x, y, self.top - s.side_depth)
             self.p.run('\n'.join(['G90', *self.pending]))
             self.pending = []
+            if g0 is not None and attempt < 2:
+                g1 = self.lit_g()
+                if g1 is not None and abs(g1 - g0) > s.side_land_g:
+                    # lowered onto a rim's edge: not in the pocket. Up, further in, again
+                    self.note(kind='side_landed', square=k, rim=rim, lane=lane, g=round(g1 - g0, 1), d_in=round(d_in, 4))
+                    up = self.gz(x, y, self.top + self.s.drop_hop)
+                    self.p.run(f'G90\nG1 Z{up:.3f} F{s.feed_z:.0f}')
+                    self.gz_now, self.xy = up, None
+                    d_in += s.side_back
+                    extra += s.side_back
+                    continue
             try:
                 self.p.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={min(3.0, s.side_clear + s.side_depth + s.side_over + extra):.3f} '
                            f'BACK=0.3 G={s.side_g:g} SPEED={s.side_speed:g}')
@@ -411,6 +436,15 @@ class Touch:
         sp, t = self.strip, self.strip.lanes[lane_i]
         c = c or sp.square(k)
         raw = {r: self.rim(r, t, k, c)[0] for r in RIMS}
+        if self.s.mode == 'side':
+            # a round nib: the same radius across X and Y. A contact can only come early (on something
+            # before the wall): the axis with the bigger radius has one. Once more, further in
+            rx, ry = (raw['+x'] + raw['-x']) / 2, (raw['+y'] + raw['-y']) / 2
+            if abs(rx - ry) > self.s.side_r_tol:
+                axis = 'x' if rx > ry else 'y'
+                self.note(kind='side_round', square=k, rx=round(rx, 4), ry=round(ry, 4), again=axis)
+                for r in ('+' + axis, '-' + axis):
+                    raw[r] = self.side(r, t, k, c, more=self.s.side_back)[0]
         corr = sp.corr.get(str(k), {})
         cu = cv = 0.0
         for _ in range(3):
