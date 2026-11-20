@@ -1,5 +1,6 @@
 # Runs: programs, swaps while another pen draws, trouble, restarts (plot/run.py, plot/live.py)
 import json
+import math
 import threading
 import time
 import urllib.error
@@ -179,6 +180,40 @@ def test_the_touch_preview_counts_each_place_once():
     one = touch_preview(steps()[:1], Settings())['touches']
     again = touch_preview([steps()[0], steps()[0]], Settings())
     assert again['touches'] < 2 * one + 8                    # the second pass finds known ground
+
+
+def live_touches(steps_, sheet=None):
+    import io
+    m, s = sim()
+    log = io.StringIO()
+    live = Live(m, s, log=log, sheet=sheet)
+    live.on_pause = lambda lv, why: None
+    live.plot(steps_)
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    return [(n['x'], n['y']) for n in notes if n['kind'] == 'touch'], live, s
+
+
+@pytest.mark.parametrize('program', [[], [P(tool='T1'), P(kind='pause', note='tape'), P(tool='T2'), P(tool='T1')]])
+def test_the_touch_preview_is_the_runs_touches(program):
+    from plot.live import touch_preview
+    st_ = program_steps(steps()[:2], program) if program else steps()[:2]
+    got, live, s = live_touches(st_)
+    pre = touch_preview(st_, s)
+    want = []
+    for x in pre['steps']:
+        want += [tuple(x['length'])] * 2 if x['length'] else []
+        want += [tuple(p) for p in x['pts']]
+    assert pre['touches'] == len(got) == live.touches
+    assert sorted(want) == sorted((round(x, 2), round(y, 2)) for x, y in got)
+    again, _, _ = live_touches(st_, sheet=live.dump())         # the same sheet: its touches known
+    assert touch_preview(st_, s, sheet=live.dump())['touches'] == len(again) < len(got)
+
+
+def test_a_closed_stroke_is_touched_once_at_its_start():
+    from plot.live import Model, scout_points
+    box = [(0, 0), (30, 0), (30, 20), (0, 20), (0, 0)]
+    pts = scout_points(box, Model(), 10, 2.5)
+    assert pts[-1] == (0, 0) and all(math.dist(p, (0, 0)) > 5 for p in pts[:-1])
 
 
 def test_a_program_line_takes_its_pen_from_a_holder():

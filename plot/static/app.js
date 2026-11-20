@@ -52,6 +52,7 @@ function setLayerHidden(to, hide) {
   store.set('hiddenLayers', [...hiddenLayers]);
   renderObjects(); renderLayers(); renderObjectPanel();
   if (preview) scrubTo(+$('#scrubber').value);
+  loadTouches();          // the Live button leaves hidden pens out
 }
 
 // --- server ---------------------------------------------------------------

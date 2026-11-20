@@ -52,14 +52,19 @@ $('#run-stop').addEventListener('click', (e) => {
 });
 
 // Before it goes: where the pens will touch, and the way to the strip
-let touchData = null, touchesFor = null;
+let touchData = null, touchesFor = null, touchesQ = null;
 $('#show-touches').checked = UI.touches;
 $('#show-touches').addEventListener('change', (e) => { setUi('touches', e.target.checked); drawTouches(); });
 $('#live-xy').addEventListener('change', () => drawTouches());
+$('#live-same').addEventListener('change', () => loadTouches());
+// As the Live button would go: on the same sheet or not, the hidden pens left out
 async function loadTouches() {
-  if (curPage !== 'plot' || !preview || !preview.stats || touchesFor === preview) return;
+  const skip = [...hiddenLayers].filter((t) => /^T\d+$/.test(t)).join(',');
+  const q = `same=${$('#live-same').checked}&skip=${encodeURIComponent(skip)}`;
+  if (curPage !== 'plot' || !preview || !preview.stats || (touchesFor === preview && touchesQ === q)) return;
   touchesFor = preview;
-  try { touchData = await (await fetch('/api/live/preview')).json(); } catch { touchData = null; }
+  touchesQ = q;
+  try { touchData = await (await fetch(`/api/live/preview?${q}`)).json(); } catch { touchData = null; }
   drawTouches();
   renderLive();
 }
@@ -71,6 +76,7 @@ function drawTouches() {
   let out = '';
   for (const st of touchData.steps) {
     out += `<path class="touch-dot" style="stroke:${esc(st.color || '#888')}" d="${st.pts.map((p) => `M${p[0]} ${p[1]}h.001`).join('')}"/>`;
+    if (st.length) out += `<circle class="touch-len" style="stroke:${esc(st.color || '#888')}" cx="${st.length[0]}" cy="${st.length[1]}" r="1.2"><title>${esc(st.name || st.tool)}: its length, two touches</title></circle>`;
     if (xy) {
       const a = touchData.strip.squares[0];
       out += `<line class="touch-way" style="stroke:${esc(st.color || '#888')}" x1="${a[0]}" y1="${a[1]}" x2="${st.start[0]}" y2="${st.start[1]}"/>`;

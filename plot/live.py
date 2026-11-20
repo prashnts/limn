@@ -37,7 +37,7 @@ class Settings:
     first_from: float = 2.0     # the sheet's first touch starts at this z over the prior (raw touches -0.6..+0.6)
     length_from: float = 1.5    # a pen's first touch after its pick: this far over the surface (any pen length)
     retry_up: float = 1.0       # a touch that triggers before moving (started in the paper): this much up, twice
-    skip_near: float = 1.0      # a pen-down this close to a touch comes down to the model, untouched
+    skip_near: float = 2.5      # a pen-down this close to a touch comes down to the model, untouched
     verify_unknown: bool = False  # a second touch on unknown ground
     samples: int = 1            # touches per scout point, the last one counts (2: to see the first's bias)
     xy_side: bool = False       # the strip's rims by PROBE_XY (the touch stops a sideways move), not drops
@@ -232,14 +232,15 @@ def along(pts, ds):
 def scout_points(stroke, model, spacing, skip_near=0.0):
     '''Points along the stroke needing a touch, equally spaced (<= spacing), from its end back to its
     start (the pen-down: touched unless a touch is within skip_near). Points with a touch within
-    spacing / 2 are known ground.'''
+    spacing / 2 are known ground, and so are those that close to a touched pen-down (a closed
+    stroke's end is its start).'''
     pts = [tuple(p[:2]) for p in stroke]
     length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
     n = math.ceil(length / spacing - 0.5)       # strokes under spacing / 2: the start is enough
     marks = along(pts, [length * k / n for k in range(1, n + 1)]) if n > 0 and len(pts) > 1 else []
     keep = [p for p in marks if model.predict(*p)[1] > spacing / 2]
     if not skip_near or model.predict(*pts[0])[1] > skip_near:
-        keep = [pts[0]] + keep
+        keep = [pts[0]] + [p for p in keep if math.dist(p, pts[0]) > spacing / 2]
     return keep[::-1]
 
 
@@ -1100,34 +1101,77 @@ def start_script(prior=''):
 
 
 class _Known:
-    '''Where touches will have been, on a grid: enough for a preview.'''
+    '''Where the touches are, as Model keeps them (a newer touch replaces those within spacing / 3),
+    without the surface: the distance to the nearest is all scout_points and nearest_known ask.'''
 
-    def __init__(self, cell):
-        self.cell, self.seen = cell, set()
+    def __init__(self, spacing, pts=()):
+        self.cell, self.near, self.grid = spacing / 2, spacing / 3, {}
+        for p in pts:
+            self.add(p[0], p[1])
+
+    @property
+    def pts(self):
+        return [p for cell in self.grid.values() for p in cell]
 
     def key(self, x, y):
-        return round(x / self.cell), round(y / self.cell)
+        return math.floor(x / self.cell), math.floor(y / self.cell)
+
+    def ring(self, x, y, k):
+        cx, cy = self.key(x, y)
+        for i in range(cx - k, cx + k + 1):
+            for j in range(cy - k, cy + k + 1):
+                if max(abs(i - cx), abs(j - cy)) == k:
+                    yield from self.grid.get((i, j), ())
+
+    def add(self, x, y, s=0.0):
+        for k in (0, 1):            # near < cell: the next ring holds every touch within near
+            for p in list(self.ring(x, y, k)):
+                if math.dist(p, (x, y)) <= self.near:
+                    self.grid[self.key(*p)].remove(p)
+        self.grid.setdefault(self.key(x, y), []).append((x, y))
 
     def predict(self, x, y):
-        return 0.0, 0.0 if self.key(x, y) in self.seen else math.inf
+        best = math.inf
+        for k in range(5):          # a touch past ring k is over k cells away
+            best = min([best] + [math.dist(p, (x, y)) for p in self.ring(x, y, k)])
+            if best <= k * self.cell:
+                return 0.0, best
+        return 0.0, min((math.dist(p, (x, y)) for p in self.pts), default=math.inf)
 
 
-def touch_preview(steps, s=None, strip=None, most=1500):
-    '''Where a run will touch, about (the real one also touches again what looks wrong), and the
-    strip each pen goes to for its XY. -> {touches, steps: [{tool, color, start, n, pts}], strip}'''
+def touch_preview(steps, s=None, strip=None, sheet=None, most=1500):
+    '''Where a run will touch, as Live.plot goes (it also touches again what looks wrong, and the
+    strip each pen goes to for its XY): each pick's length touches (two) where its paths come nearest
+    known ground, then each stroke's scout points. sheet: an earlier run's touches (same sheet).
+    -> {touches, steps: [{tool, color, start, n, pts, length}], strip}'''
     s = s or Settings()
-    known, out, total = _Known(s.spacing / 2), [], 0
+    known = _Known(s.spacing, (sheet or {}).get('pts', ()))
+    out, total, call, holder, length = [], 0, None, None, False
     for st_ in steps:
+        if st_.get('pause') is not None:        # away(): the pen goes home, picked again after
+            call = holder = None
         if not st_.get('paths'):
             continue
+        if st_.get('swap') and st_['swap'] == holder:      # its own holder's pen out for the swap
+            call = None
+        if st_.get('call') and st_['call'] != call:         # a pick: its length is touched again
+            call, holder, length = st_['call'], st_.get('holder'), False
+        n, at = 0, None
+        if not length:
+            at = nearest_known(st_['paths'], known)
+            if not known.pts:                   # the sheet's first touch: its zero
+                known.add(*at)
+            n, length = 2, True
         pts = []
         for stroke in st_['paths']:
             for p in scout_points(stroke, known, s.spacing, s.skip_near):
-                known.seen.add(known.key(*p))
+                known.add(*p)
                 pts.append([round(p[0], 2), round(p[1], 2)])
-        total += len(pts)
-        out.append({'tool': st_.get('tool'), 'color': st_.get('color'), 'name': st_.get('name'), 'n': len(pts),
-                    'start': [round(v, 2) for v in st_['paths'][0][0][:2]], 'pts': pts[::len(pts) // most + 1]})
+        n += len(pts)
+        total += n
+        out.append({'tool': st_.get('tool'), 'color': st_.get('color'), 'name': st_.get('name'), 'n': n,
+                    'start': [round(v, 2) for v in st_['paths'][0][0][:2]], 'pts': pts[::len(pts) // most + 1],
+                    'length': at and [round(v, 2) for v in at]})
     marks = None
     if strip:
         marks = {'squares': [[round(v, 2) for v in strip.square(k)] + [q[2]] for k, q in enumerate(strip.squares)]}

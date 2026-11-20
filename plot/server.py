@@ -1849,17 +1849,19 @@ def create_app(data=None):
         return {'at': to}
 
     @app.get('/api/live/preview')
-    def live_preview():
-        '''Where the run would touch, and the strip: to see before it goes.'''
+    def live_preview(same: bool = False, skip: str = ''):
+        '''Where the run would touch, and the strip: to see before it goes. same: on the last run's
+        sheet (its touches known), skip: tools left out (comma separated), as the Live button.'''
         from . import live as lv
         ws.sliced()
         with ws.lock:
             result, program = ws.result, ws.job.program
         try:
-            steps = lv.job_steps(result, program=program)
+            steps = lv.job_steps(result, skip=set(filter(None, skip.split(','))), program=program)
         except lv.PlotError:
             return {'touches': 0, 'steps': [], 'strip': None}
-        return lv.touch_preview(steps, live_settings(), lv.load_strip(ws.data / 'xy' / 'strip.json'))
+        return lv.touch_preview(steps, live_settings(), lv.load_strip(ws.data / 'xy' / 'strip.json'),
+                                sheet=live_sheet() if same else None)
 
     @app.get('/api/printer/console')
     def console(count: int = 200):

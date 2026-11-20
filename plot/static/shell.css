@@ -208,6 +208,7 @@ body[data-page=settings] .side, body[data-page=settings] #stage { display: none;
 .settings input[type=number] { width: 100%; min-width: 0; }
 /* the touches a run will make */
 .touch-dot { fill: none; stroke-width: 4px; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .75; }
+.touch-len { fill: none; stroke-width: 1.5px; vector-effect: non-scaling-stroke; opacity: .85; }
 .touch-way { stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: .55; }
 .touch-strip { fill: none; stroke: var(--warn); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 body:not([data-page=plot]) #touch-layer { display: none; }
