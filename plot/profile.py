@@ -351,6 +351,8 @@ def with_tags(tools, pens, tags, holders) -> dict[str, Tool]:
             spec.update({k: tag[k] for k in ('pump', 'pumps', 'pump_every') if tag.get(k)})
             kind = spec.pop('kind', 'pen')
             keep = {k: getattr(base, k) for k in ('macro', 'begin', 'end')} if base else {}
+            if base is not None and base.kind == kind:      # the holder's own: a knife's dx, dy (tools.toml)
+                keep.update({k: getattr(base, k) for k in ('dx', 'dy') if k in type(base).model_fields})
             colors = list((pen.get('colors') or {}).values())
             out[tid] = resolve(kind)(id=tid, kind=kind, **keep, **spec, name=tag.get('name') or pen.get('name', ''),
                                      color=tag.get('color') or (colors[0] if colors else '#000000'),

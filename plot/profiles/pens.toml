@@ -119,6 +119,30 @@ press = 0.35                # a ballpoint has to press to roll its ball and lay 
 press_max = 0.6
 colors = { black = "#1e1e1e", blue = "#1f3fa8", red = "#c8202e" }
 
+# Drag knives (plot/knife.py): Roland-type blades, 2 mm shank, in the bearing holder (Plot-Cutter-Tool v3,
+# 2026-11-20). No spring nor foot: the carriage is the spring (~250 g/mm of press), so depth is mm past the
+# touch, in passes; exposure (screwing the holder) only stops a deep cut. Cut on a mat with a sheet under the
+# paper. d: how far the tip trails the axis, measure per blade. dx, dy: in tools.toml for the holder (a
+# coupling screw moves them), from the vernier (python -m plot.knife vernier).
+
+[knife-45]
+short = "Knife 45"
+name = "Drag knife 45° (red cap)"
+kind = "knife"
+d = 0.25
+depth = 0.2                 # first tests: 80 gsm on a backing sheet, 0.1 - 0.3 in 2 - 3 passes
+passes = 2
+feed = 600
+
+[knife-30]
+short = "Knife 30"
+name = "Drag knife 30° (yellow cap)"
+kind = "knife"
+d = 0.25                    # a guess: measure
+depth = 0.15
+passes = 2
+feed = 600
+
 # Not pens: tools of the library that don't draw. The tag names them the same way.
 
 [cam-u20]

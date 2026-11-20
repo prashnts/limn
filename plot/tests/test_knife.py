@@ -127,3 +127,21 @@ def test_emit_cuts_outline_after_the_pens(write_svg, job_of, tmp_path):
     assert len(black) >= 5 and np.ptp(black[:, 0]) == pytest.approx(20, abs=0.5)    # the black whole
     assert not [q for q in r.problems if 'ink' in q or 'UNSAFE' in q]
     assert r.gcode.index('pass 1') < r.gcode.index('pass 2')
+
+
+def test_vernier_slices_into_ticks_and_slits(job_of, tmp_path):
+    from plot.emit import plot
+    from plot.job import Group
+    (tmp_path / 'tk.toml').write_text(KNIFE_TOOLS.replace('dx = 0.5', ''))
+    p = tmp_path / 'v.svg'
+    p.write_text(knife.vernier_svg())
+    job = job_of(p, groups={f'stroke {knife.PEN}': Group(tool='T0'), f'stroke {knife.CUT}': Group(tool='T1')})
+    job.tools = 'tk.toml'
+    r, _ = plot(job)
+    pen, cut = r.steps[0], r.steps[1]
+    assert len(pen['paths']) == 62 and len(cut['paths']) == 62
+    # every slit 4 mm or more, the blade d ahead of it: one cut along it, a swivel at its start
+    for c in cut['paths']:
+        c = np.asarray(c)
+        assert np.linalg.norm(c[-1, :2] - c[0, :2]) >= 4
+    assert not [q for q in r.problems if 'UNSAFE' in q or 'small' in q]

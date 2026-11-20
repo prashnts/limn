@@ -191,3 +191,55 @@ def plan(paths, tool, start=(0.0, 0.0), heading=None):
             done.append((axis, (1 - depth(at, ramp)) * press))
         out.append((press, done))
     return out
+
+
+# The vernier: where the knife cuts against the pens, to 0.1 mm. The pen draws ticks 1 mm apart,
+# the knife cuts slits 0.9 mm apart that go on from them; where slit k meets tick j the knife
+# cuts j - 0.9 k mm off (+: right, up on the bed). Tick 0 and slit 0 are long, every 5th longer.
+# One scale reads x (slits cut along y), one reads y (slits cut along x): the blade's d doesn't
+# come into the reading. Set the holder's dx, dy (tools.toml) to that.
+PEN, CUT = '#000000', '#ff0000'
+
+
+def vernier_svg(n=15, gap=12.0):
+    lines = []
+
+    def tick(a, b, colour, w):
+        lines.append(f'<path d="M{a[0]:.3f} {a[1]:.3f} L{b[0]:.3f} {b[1]:.3f}" stroke="{colour}" '
+                     f'stroke-width="{w}" fill="none"/>')
+
+    def scale(at, horizontal):
+        x0, y0 = at
+        for k in range(-n, n + 1):
+            big = 3.0 if k == 0 else 1.5 if k % 5 == 0 else 0.0
+            for pitch, colour, w, a0, a1 in ((1.0, PEN, 0.3, -4 - big, 0.0), (0.9, CUT, 0.1, 0.0, 4 + big)):
+                u = k * pitch
+                if horizontal:          # reads x: ticks along y, the paper's y down in the SVG
+                    tick((x0 + u, y0 - a0), (x0 + u, y0 - a1), colour, w)
+                else:                   # reads y
+                    tick((x0 + a0, y0 - u), (x0 + a1, y0 - u), colour, w)
+
+    w = 2 * n + 2 * gap
+    scale((n + 2, 10), True)
+    scale((n + 2 + gap + 8, 10 + gap + n), False)
+    h = 10 + 2 * gap + 2 * n
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w + 12:.0f}mm" height="{h:.0f}mm" '
+            f'viewBox="0 0 {w + 12:.0f} {h:.0f}">' + ''.join(lines) + '</svg>\n')
+
+
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(prog='python -m plot.knife', description='knife test drawings')
+    ap.add_argument('what', choices=['vernier'])
+    ap.add_argument('-o', '--out', default='-')
+    a = ap.parse_args(argv)
+    text = vernier_svg()
+    if a.out == '-':
+        print(text, end='')
+    else:
+        open(a.out, 'w').write(text)
+        print(f'{a.out}: black {PEN} on a pen, red {CUT} on the knife; slit k meets tick j: offset j - 0.9 k')
+
+
+if __name__ == '__main__':
+    main()
