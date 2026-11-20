@@ -51,6 +51,7 @@ class Settings:
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
     feed_travel: float = 6000
     feed_z: float = 300         # max_z_velocity 5
+    prime: bool = True          # each pen primed after its pick (PRIME_PEN: a zigzag above the strip's notch)
 
 
 class PlotError(Exception):
@@ -628,6 +629,9 @@ class Live:
                 raise
             self.note(kind='tag', error=str(e)[:200])
         self.send('LRT_PROBE_TIP TIP=pen')
+        if self.s.prime:                # a dry pen skips: ink first (PRIME_PEN clears the mesh, loaded after)
+            self.send('PRIME_PEN')
+            self.note(kind='prime', holder=step.get('holder'))
         if self.prior:
             self.send(f'BED_MESH_PROFILE LOAD={self.prior}')
         self.picked = True
