@@ -139,6 +139,7 @@ class Tool(BaseModel):
 
     touches: ClassVar[bool] = True      # a laser doesn't: the play never comes into it
     draws: ClassVar[bool] = True        # a camera doesn't: nothing is painted with it
+    inks: ClassVar[bool] = True         # a knife doesn't: nothing hides it, it hides nothing, no ink checks
 
     @property
     def pressed(self):
@@ -263,6 +264,34 @@ class Brush(Pen):
                 a = mid
             super().draw(ctx, [a, b])
             load['load'] -= math.dist(a[:2], b[:2])
+
+
+@kind('knife')
+class Knife(Pen):
+    '''A drag knife (knife.py): cuts the outlines of what it is given, never fills. The axis runs
+    `d` ahead of the blade, round the corners; `passes` down to `depth` (mm past its touch, as a
+    pen's press: the carriage is the spring, ~250 g/mm).'''
+    kind: str = 'knife'
+    width: float = 0.1
+    feed: float = 600
+    plunge_feed: float = 120
+    d: float = 0.25             # mm the tip trails the axis (45° blade ~0.25, 60° ~0.5): measure it
+    swivel: float = 15.0        # degrees: a sharper turn circles the corner, a softer one just goes on
+    depth: float = 0.2          # mm past the touch, the last pass (the crash watch's 150 g: ~0.6)
+    passes: int = 2             # each this much deeper: depth / passes
+    ramp: float = 2.0           # mm a closed cut takes to go down; run again at full depth at its end
+    overcut: float = 1.0        # mm past the ramp, so the piece comes free
+    press_max: float | None = 0.45
+    dx: float = 0.0             # mm the tip cuts off where the pens draw (the vernier, knife.py):
+    dy: float = 0.0             # a coupling screw moves it
+
+    inks: ClassVar[bool] = False
+
+    def model_post_init(self, _):
+        # Outlines on their line, whatever a job's `draw` says for the pens
+        for k, v in (('fill', 'none'), ('stroke', 'centerline'), ('small', 'draw'), ('overdraw', 'draw'),
+                     ('bleed', 0.0), ('layers', False), ('dense', 'exact'), ('tone', 'solid')):
+            object.__setattr__(self, k, v)
 
 
 @kind('laser')

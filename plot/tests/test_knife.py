@@ -1,0 +1,85 @@
+import math
+
+import numpy as np
+import pytest
+
+from plot import knife
+from plot.tools import Knife
+
+
+def square(x0, y0, s):
+    return np.array([(x0, y0, 0), (x0 + s, y0, 0), (x0 + s, y0 + s, 0), (x0, y0 + s, 0), (x0, y0, 0)], float)
+
+
+def test_straight_line_runs_d_ahead():
+    axis, at, h = knife.compensate(np.array([(0, 0, 0), (10, 0, 0)], float), 0.25)
+    assert np.allclose(axis[:, :2], [(0.25, 0), (10.25, 0)])
+    assert np.allclose(at, [0, 10]) and np.allclose(h, (1, 0))
+
+
+def test_corner_circles_the_corner_point():
+    pts = np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)
+    axis, at, h = knife.compensate(pts, 0.25)
+    corner = axis[(at == 10)]
+    # every axis point at the corner is d from it: the tip stays on the corner
+    assert np.allclose(np.linalg.norm(corner[:, :2] - (10, 0), axis=1), 0.25)
+    assert len(corner) >= 9                     # 90 degrees in 10 degree steps
+    assert np.allclose(axis[-1, :2], (10, 10.25)) and np.allclose(h, (0, 1))
+
+
+def test_soft_turn_no_arc():
+    a = math.radians(10)
+    pts = np.array([(0, 0, 0), (10, 0, 0), (10 + 10 * math.cos(a), 10 * math.sin(a), 0)], float)
+    axis, at, _ = knife.compensate(pts, 0.25, swivel=15)
+    assert len(axis) == 4
+
+
+def test_heading_swivels_at_the_start():
+    pts = np.array([(0, 0, 0), (0, 10, 0)], float)
+    axis, at, _ = knife.compensate(pts, 0.25, heading=(1, 0))
+    assert np.allclose(axis[0, :2], (0.25, 0))  # tip on the start, blade still pointing +x
+    assert np.allclose(np.linalg.norm(axis[at == 0][:, :2], axis=1), 0.25)
+    assert np.allclose(axis[-1, :2], (0, 10.25))
+
+
+def test_closed_starts_on_longest_straight_and_overcuts():
+    pts = np.array([(0, 0, 0), (30, 0, 0), (30, 5, 0), (0, 5, 0), (0, 0, 0)], float)
+    out, ramp = knife.prepare(pts, ramp=2, overcut=1)
+    assert ramp == 2
+    assert np.allclose(out[0, :2], (15, 0)) or np.allclose(out[0, :2], (15, 5))
+    run = np.linalg.norm(np.diff(out[:, :2], axis=0), axis=1).sum()
+    assert run == pytest.approx(70 + 3)
+
+
+def test_open_path_no_ramp():
+    out, ramp = knife.prepare(np.array([(0, 0, 0), (5, 0, 0)], float), ramp=2, overcut=1)
+    assert ramp == 0 and len(out) == 2
+
+
+def test_order_inside_out():
+    outer, hole, other = square(0, 0, 20), square(5, 5, 5), square(40, 0, 5)
+    got = knife.order([outer, other, hole], start=(0, 0))
+    at = {k: next(i for i, g in enumerate(got) if np.allclose(g, p)) for k, p in
+          (('outer', outer), ('hole', hole), ('other', other))}
+    assert at['hole'] < at['outer']             # the outer after its hole: it comes loose
+
+
+def test_open_line_from_nearer_end():
+    line = np.array([(10, 0, 0), (0, 0, 0)], float)
+    got = knife.order([line], start=(-1, 0))
+    assert np.allclose(got[0][0, :2], (0, 0))
+
+
+def test_plan_passes_and_ramp_lift():
+    t = Knife(id='T9', d=0.25, depth=0.3, passes=3, ramp=2, overcut=1)
+    plan = knife.plan([square(0, 0, 10)], t)
+    assert [p for p, _ in plan] == [0.1, 0.2, 0.3]
+    press, (cut,) = plan[-1]
+    assert cut[0, 2] == pytest.approx(press)    # the ramp starts at the touch
+    assert cut[-1, 2] == pytest.approx(0)       # full depth at the end
+    assert (cut[:, 2] >= -1e-9).all() and (cut[:, 2] <= press + 1e-9).all()
+
+
+def test_knife_ignores_fill_settings():
+    t = Knife(id='T9', fill='hatch', small='skip', bleed=0.5)
+    assert (t.fill, t.small, t.bleed, t.inks) == ('none', 'draw', 0.0, False)

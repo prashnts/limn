@@ -1,0 +1,194 @@
+# Limn plot - drag knife: the path the holder's axis takes so the blade's tip cuts the line
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# The blade swivels freely in its bearing and trails the axis by its offset d: drawn
+# along a line, the tip is d behind the axis. So the axis runs d ahead of the line,
+# and where the line turns more than `swivel` degrees it circles the corner point at
+# radius d, the tip staying on the corner while the blade turns round. The heading
+# (where the blade points) carries from one cut to the next: a cut starts by swivelling
+# from the last heading, the tip on its first point.
+#
+# Depth: no spring nor foot on the holder, the carriage is the spring (~250 g/mm of
+# press, Load cell), so a cut is shallow passes, each a little deeper. A closed cut
+# ramps in over `ramp` mm (the blade finds its heading before it goes deep), runs past
+# its start by the ramp and `overcut`, and starts on its longest straight. The ramp
+# is a lift over the surface: z + (1 - fraction) * press, so it rides along as z.
+#
+# Order: inside out (a hole before the piece round it, which comes loose last), the
+# nearest next within a level; every cut's first pass before any second (pass-major).
+import math
+
+import numpy as np
+from shapely import STRtree
+from shapely.geometry import Point, Polygon
+
+CLOSED = 1e-6       # a path whose ends are this close is closed
+ARC_STEP = 10.0     # degrees per segment of a swivel arc
+
+
+def _clean(pts):
+    '''Without repeated points.'''
+    pts = np.asarray(pts, float)
+    if len(pts) < 2:
+        return pts
+    keep = np.r_[True, np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1) > 1e-9]
+    return pts[keep]
+
+
+def closed(pts):
+    return len(pts) > 2 and math.dist(pts[0][:2], pts[-1][:2]) < CLOSED
+
+
+def _unit(v):
+    n = math.hypot(*v)
+    return (v[0] / n, v[1] / n) if n else (1.0, 0.0)
+
+
+def _angle(a, b):
+    '''Signed degrees from heading a to heading b (-180..180).'''
+    return math.degrees(math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]))
+
+
+def start_on_straight(pts):
+    '''A closed path (last == first) started in the middle of its longest segment.'''
+    ring = pts[:-1]
+    seg = np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1)
+    i = int(np.argmax(seg))
+    mid = (pts[i] + pts[i + 1]) / 2
+    out = np.vstack([mid, ring[i + 1:], ring[:i + 1], mid])
+    return _clean(out)
+
+
+def extend(pts, length):
+    '''A closed path (last == first) running on past its start for `length` mm.'''
+    out, run = [pts], 0.0
+    for a, b in zip(pts[:-1], pts[1:]):
+        d = math.dist(a[:2], b[:2])
+        if run + d >= length:
+            out.append([a + (b - a) * ((length - run) / d)])
+            break
+        out.append([b])
+        run += d
+    return _clean(np.vstack(out))
+
+
+def compensate(pts, d, swivel=15.0, heading=None):
+    '''The axis's path for the tip to cut pts ((n, 3): x, y, z), d the blade's offset.
+    heading: where the blade points before it (None: as the first segment goes).
+    -> ((m, 3) axis points, (m,) mm of the cut the tip is at, its heading after).'''
+    pts = _clean(pts)
+    if len(pts) < 2 or d <= 0:
+        return pts.copy(), np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1))], heading
+    dirs = [_unit(b[:2] - a[:2]) for a, b in zip(pts[:-1], pts[1:])]
+    cum = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1))]
+    out, at = [], []
+
+    def put(p, h, s):
+        out.append((p[0] + d * h[0], p[1] + d * h[1], p[2]))
+        at.append(s)
+
+    def turn(p, h0, h1, s):
+        '''The axis round p from heading h0 to h1, the tip on p.'''
+        a = _angle(h0, h1)
+        if abs(a) <= swivel:
+            return
+        n = max(1, math.ceil(abs(a) / ARC_STEP))
+        a0 = math.atan2(h0[1], h0[0])
+        for k in range(1, n):
+            t = a0 + math.radians(a) * k / n
+            put(p, (math.cos(t), math.sin(t)), s)
+
+    h = dirs[0] if heading is None else _unit(heading)
+    put(pts[0], h, 0.0)
+    turn(pts[0], h, dirs[0], 0.0)
+    put(pts[0], dirs[0], 0.0)
+    for i in range(1, len(pts) - 1):
+        put(pts[i], dirs[i - 1], cum[i])
+        turn(pts[i], dirs[i - 1], dirs[i], cum[i])
+        put(pts[i], dirs[i], cum[i])
+    put(pts[-1], dirs[-1], cum[-1])
+    out = np.asarray(out, float)
+    keep = np.r_[True, np.linalg.norm(np.diff(out[:, :2], axis=0), axis=1) > 1e-9]
+    return out[keep], np.asarray(at)[keep], dirs[-1]
+
+
+def prepare(pts, ramp=0.0, overcut=0.0):
+    '''A cut as the tip goes: a closed one from its longest straight, on past its start
+    by the ramp and the overcut. -> (pts, ramp length used).'''
+    pts = _clean(pts)
+    if not closed(pts):
+        return pts, 0.0
+    pts = start_on_straight(pts)
+    return extend(pts, ramp + overcut), ramp
+
+
+def depth(at, ramp):
+    '''The fraction of the pass's press at each point (mm along the cut `at`): 0 to 1 over the ramp.'''
+    if ramp <= 0:
+        return np.ones(len(at))
+    return np.clip(np.asarray(at) / ramp, 0.0, 1.0)
+
+
+def levels(paths):
+    '''How many closed paths each path lies inside (its first point).'''
+    rings = [(i, Polygon(p[:, :2])) for i, p in enumerate(paths) if closed(p) and len(p) > 3]
+    rings = [(i, g if g.is_valid else g.buffer(0)) for i, g in rings]
+    rings = [(i, g) for i, g in rings if not g.is_empty and g.area > 0]
+    out = [0] * len(paths)
+    if not rings:
+        return out
+    tree = STRtree([g for _, g in rings])
+    for k, p in enumerate(paths):
+        q, mine = Point(p[0][:2]), 0.0
+        if closed(p) and len(p) > 3:        # a point inside it (a ring's centroid may be outside)
+            g = Polygon(p[:, :2])
+            g = g if g.is_valid else g.buffer(0)
+            q, mine = g.representative_point(), g.area
+        out[k] = sum(1 for j in tree.query(q, predicate='within')
+                     if rings[j][0] != k and rings[j][1].area > mine)
+    return out
+
+
+def order(paths, start=(0.0, 0.0)):
+    '''Inside out (deepest first), the nearest next within a level: a closed path may
+    start anywhere (prepare() picks), an open one is cut from its nearer end.'''
+    paths = [_clean(p) for p in paths if len(p) > 1]
+    lv = levels(paths)
+    out, at = [], np.asarray(start[:2], float)
+    for level in sorted(set(lv), reverse=True):
+        left = [p for p, v in zip(paths, lv) if v == level]
+        while left:
+            def dist(p):
+                if closed(p):
+                    return float(np.min(np.linalg.norm(p[:, :2] - at, axis=1)))
+                return min(math.dist(p[0][:2], at), math.dist(p[-1][:2], at))
+            k = min(range(len(left)), key=lambda i: dist(left[i]))
+            p = left.pop(k)
+            if not closed(p) and math.dist(p[-1][:2], at) < math.dist(p[0][:2], at):
+                p = p[::-1]
+            out.append(p)
+            at = p[-1][:2]
+    return out
+
+
+def passes(depth_mm, n):
+    '''The press of each pass: equal steps down to depth_mm.'''
+    n = max(1, int(n))
+    return [round(depth_mm * (k + 1) / n, 4) for k in range(n)]
+
+
+def plan(paths, tool, start=(0.0, 0.0), heading=None):
+    '''Every pass of every cut, in order: [(press, [(m, 3) axis points, z lifted by the ramp])].
+    tool: a Knife (d, swivel, ramp, overcut, depth, passes).'''
+    cuts = [prepare(p, tool.ramp, tool.overcut) for p in order(paths, start)]
+    out = []
+    for press in passes(tool.depth, tool.passes):
+        done = []
+        for pts, ramp in cuts:
+            axis, at, heading = compensate(pts, tool.d, tool.swivel, heading)
+            lift = (1 - depth(at, ramp)) * press
+            done.append(np.column_stack([axis[:, :2], axis[:, 2] + lift]))
+        out.append((press, done))
+    return out
