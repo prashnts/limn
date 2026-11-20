@@ -260,7 +260,7 @@ def avoiding(pts, avoid=(0.0,), cone=30.0, lead=1.5, join=0.3, merge=1.0):
     if len(runs) == 1:
         if not runs[0][2]:
             return None
-        return [(pts[::-1], 0.0)] if not loop else [(prepare(pts[::-1], lead, 1.0)[0], lead)]
+        return [prepare(pts[::-1], 0.0, 0.0, lead)] if not loop else [(prepare(pts[::-1], lead, 1.0)[0], lead)]
     cum = np.r_[0.0, np.cumsum(seg)]
     total = cum[-1]
     if loop:            # three times round: a run may start before 0 or go on past the end

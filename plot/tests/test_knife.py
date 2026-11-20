@@ -212,3 +212,8 @@ def test_plan_never_cuts_plus_x():
             long = np.linalg.norm(step, axis=1) > 0.2      # not the swivel arcs' steps (the blade turning on the spot)
             h = np.degrees(np.arctan2(step[long, 1], step[long, 0]))
             assert not (np.abs(h) <= 25).any()
+
+
+def test_a_line_cut_backwards_still_goes_in_over_a_lead():
+    (pts, ramp), = knife.avoiding(np.array([(0, 0, 0), (5, 0, 0)], float), [0.0], 30, lead=1.5)
+    assert ramp == 1.5 and np.allclose(pts[0, :2], (6.5, 0)) and np.allclose(pts[-1, :2], (0, 0))

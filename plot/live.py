@@ -56,6 +56,8 @@ class Settings:
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
     park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
+    keep_tool: bool = False     # the tool stays on at the end, a stop and pauses (one seated by hand: its holder
+                                # can't take it, 2026-11-20 the knife came back out with the head)
     pump_g: float = 100.0       # a valve pen's first push stops at this force (crash_g 150: a dried blob under it
                                 # took 0.9 mm to 139 g, 2026-11-20); the other pumps go as deep as it got
 
@@ -353,6 +355,8 @@ class Live:
     def away(self):
         '''The pen back in its holder, the head off the paper and out of the way of a hand.'''
         self.up_safe()
+        if self.s.keep_tool:
+            return
         if self.picked:
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
         self.picked, self.call, self.holder = False, None, None
@@ -878,7 +882,7 @@ class Live:
             self.note(kind='error', error=str(e), done=self.done)
             try:
                 self.up_safe()
-                if self.picked:     # home, guarded (a failed return stays homed, motors on); no M84 with a pen
+                if self.picked and not self.s.keep_tool:   # home, guarded (a failed return stays homed, motors on)
                     self.ui('home')
                     self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')     # on (2026-11-19: it hung there, unhomed)
             except Exception:
@@ -887,7 +891,7 @@ class Live:
             self.save_ink()
             raise
         self.up_safe()
-        if self.picked:
+        if self.picked and not self.s.keep_tool:
             self.ui('home')
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
         park = self.s.park_end or ((0.0, 0.0) if self.s.demo else None)

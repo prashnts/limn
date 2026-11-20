@@ -566,3 +566,10 @@ def test_a_knife_longer_than_the_pens_starts_its_touch_over_the_paper():
         Live(sim, s, log=log).plot([{'tool': 'T4', 'call': 'T4', 'press': 0.15, 'paths': [[(26, 95), (66, 95)]]}, knife])
         notes = [json.loads(x) for x in log.getvalue().splitlines()]
         assert any(n['kind'] == 'early' and n['tool'] == 'T2' for n in notes) is early
+
+
+def test_keep_tool_leaves_it_on():
+    s = Settings(keep_tool=True)
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    Live(sim, s).plot([{'tool': 'T4', 'call': 'T4', 'press': 0.15, 'paths': [[(26, 95), (66, 95)]]}])
+    assert 'UNDOCK' not in sim.cmds
