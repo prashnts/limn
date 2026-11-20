@@ -427,9 +427,9 @@ def cut_passes(e, tool, step, steps, blocks, start):
     paths as [x, y, lift]: the ramp over the pass's press), the G-code the same.'''
     g = e.g
     for k, (press, cuts) in enumerate(knife.plan([p for b in blocks for p in b], tool, start)):
-        t = tool.model_copy(update={'press': press})
+        t = tool.model_copy(update={'press': press, 'feed': knife.feed(tool, k)})
         g.comment(f'pass {k + 1}: press {num(press)}')
-        st = {**step, 'press': press, 'pass': k + 1, 'paths': [], 'dxy': (tool.dx, tool.dy), 'inks': False,
+        st = {**step, 'press': press, 'feed': t.feed, 'pass': k + 1, 'paths': [], 'dxy': (tool.dx, tool.dy), 'inks': False,
               'length_from': tool.reach}
         steps.append(st)
         for axis, lift in cuts:

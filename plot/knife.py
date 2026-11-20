@@ -186,6 +186,11 @@ def order(paths, start=(0.0, 0.0)):
     return out
 
 
+def feed(tool, k):
+    '''The feed of pass k (plan's order): the scoring pass its own.'''
+    return tool.score_feed if k == 0 and tool.score and tool.score < passes(tool.depth, tool.passes)[0] else tool.feed
+
+
 def passes(depth_mm, n):
     '''The press of each pass: equal steps down to depth_mm.'''
     n = max(1, int(n))
@@ -199,7 +204,10 @@ def plan(paths, tool, start=(0.0, 0.0), heading=None):
     cuts = [prepare(p, tool.ramp, tool.overcut, tool.lead) for p in order(paths, start)]
     out = []
     deepest = tool.depth if tool.press_max is None else min(tool.depth, tool.press_max)
-    for press in passes(deepest, tool.passes):
+    presses = passes(deepest, tool.passes)
+    if tool.score and tool.score < presses[0]:     # a light, fast scoring pass first: the groove guides the rest
+        presses = [tool.score] + presses
+    for press in presses:
         done = []
         for pts, ramp in cuts:
             axis, at, arc, heading = compensate(pts, tool.d, tool.swivel, heading)

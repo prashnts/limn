@@ -281,6 +281,8 @@ class Knife(Pen):
                                 # turns free; 2026-11-20 it ploughed a corner at press 0.05: 156 g), 0: no lift
     depth: float = 0.2          # mm past the touch, the last pass (the crash watch's 150 g: ~0.6)
     passes: int = 2             # each this much deeper: depth / passes
+    score: float = 0.02         # mm: a first pass this light, fast (score_feed): the blade still turns round,
+    score_feed: float = 1500    # then the groove guides the deeper passes (user, 2026-11-20); 0: none
     ramp: float = 2.0           # mm a closed cut takes to go down; run again at full depth at its end
     overcut: float = 1.0        # mm past the ramp, so the piece comes free
     lead: float = 1.5           # mm an open cut starts before its start, going in: the blade lines up first

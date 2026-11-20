@@ -57,7 +57,7 @@ def test_open_path_no_ramp():
 
 
 def test_open_path_goes_in_over_a_lead():
-    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, lead=1.5)
+    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, lead=1.5, score=0)
     (press, ((axis, lift),)), = knife.plan([np.array([(0, 0, 0), (5, 0, 0)], float)], t)
     assert np.allclose(axis[0, :2], (-1.5 + 0.25, 0)) and lift[0] == pytest.approx(press)
     assert lift[1] == pytest.approx(0) and np.allclose(axis[1, :2], (0.25, 0))    # full depth at its start
@@ -80,7 +80,8 @@ def test_open_line_from_nearer_end():
 def test_plan_passes_and_ramp_lift():
     t = Knife(id='T9', d=0.25, depth=0.3, passes=3, ramp=2, overcut=1)
     plan = knife.plan([square(0, 0, 10)], t)
-    assert [p for p, _ in plan] == [0.1, 0.2, 0.3]
+    assert [p for p, _ in plan] == [0.02, 0.1, 0.2, 0.3]        # the light scoring pass first
+    assert [knife.feed(t, k) for k in range(4)] == [1500, 600, 600, 600]
     press, ((cut, lift),) = plan[-1]
     assert len(cut) == len(lift) and (cut[:, 2] == 0).all()
     assert lift[0] == pytest.approx(press)      # the ramp starts at the touch
@@ -89,7 +90,7 @@ def test_plan_passes_and_ramp_lift():
 
 
 def test_never_past_press_max():
-    t = Knife(id='T9', depth=0.8, passes=2, press_max=0.45)
+    t = Knife(id='T9', depth=0.8, passes=2, press_max=0.45, score=0)
     assert [p for p, _ in knife.plan([square(0, 0, 10)], t)] == [0.225, 0.45]
 
 
@@ -127,9 +128,10 @@ def test_emit_cuts_outline_after_the_pens(write_svg, job_of, tmp_path):
     job = job_of(p, groups={'stroke #000000': Group(tool='T0'), 'fill #ff0000': Group(tool='T1')})
     job.tools = 'tk.toml'
     r, _ = plot(job)
-    assert [s['tool'] for s in r.steps] == ['T0', 'T1', 'T1']
-    a, b = r.steps[1:]
-    assert (a['press'], b['press'], a['pass'], b['pass']) == (0.1, 0.2, 1, 2)
+    assert [s['tool'] for s in r.steps] == ['T0', 'T1', 'T1', 'T1']
+    sc, a, b = r.steps[1:]
+    assert (sc['press'], sc['feed'], a['feed']) == (0.02, 1500, 600)
+    assert (a['press'], b['press'], a['pass'], b['pass']) == (0.1, 0.2, 2, 3)
     assert a['inks'] is False and a['dxy'] == (0.5, 0.0) and a['length_from'] == 4.0
     assert len(a['paths']) == 1 and len(a['paths'][0][0]) == 3     # x, y, lift
     cut = np.asarray(a['paths'][0])
@@ -160,7 +162,7 @@ def test_vernier_slices_into_ticks_and_slits(job_of, tmp_path):
 
 
 def test_swivel_arcs_lifted_to_the_touch():
-    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, ramp=0, overcut=0, lead=0)
+    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, ramp=0, overcut=0, lead=0, score=0)
     (press, ((axis, lift),)), = knife.plan([np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)], t)
     arc = np.isclose(np.linalg.norm(axis[:, :2] - (10, 0), axis=1), 0.25) & (lift > 0)
     assert arc.sum() == 8 and np.allclose(lift[arc], press)     # the 9 steps of 90 degrees, ends at depth
