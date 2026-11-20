@@ -394,7 +394,7 @@ class Limn:
              "then into its holder by hand: when a return fails"),
             ('TOOL_TAG_READ', self.cmd_TOOL_TAG_READ, "Read the carried tool's tag [MOVE=0]"),
             ('TOOL_TAG_WRITE', self.cmd_TOOL_TAG_WRITE,
-             "TOOL_TAG_WRITE [DX= DY= DZ= NAME= REFERENCE=0|1 PEN= COLOR=rrggbb] [MOVE=0]: write these to the "
+             "TOOL_TAG_WRITE [DX= DY= DZ= NAME= REFERENCE=0|1 PEN= COLOR=rrggbb PUMP=mm PUMPS= PUMP_EVERY=mm] [MOVE=0]: write these to the "
              "carried tool's tag"),
             ('TOOL_TAGS', self.cmd_TOOL_TAGS, "The last tag read of each holder's tool (TOOL_SCAN reads them all)"),
             ('TOOL_CHANGE_PHASE', self.cmd_TOOL_CHANGE_PHASE,
@@ -2229,6 +2229,7 @@ class Limn:
         '''A holder's entry in `tool_tags`; by: dock (read on the carriage) or hand (scanned).'''
         return {'uid': tag.uid, 'name': tag.name, 'pen': tag.pen, 'color': tag.color,
                 'dx': tag.dx, 'dy': tag.dy, 'dz': tag.dz, 'reference': tag.reference,
+                'pump': tag.pump, 'pumps': tag.pumps, 'pump_every': tag.pump_every, 'format': tag.format,
                 'at': round(time.time()), 'stale': False, 'by': by}
 
     def _apply_tag(self, tag, tries):
@@ -2360,15 +2361,18 @@ class Limn:
             color = '' if color.strip().lower() in ('', 'none') else '#' + color.strip().lstrip('#')
         fields = {'dx': gcmd.get_float('DX', None), 'dy': gcmd.get_float('DY', None),
                   'dz': gcmd.get_float('DZ', None), 'name': gcmd.get('NAME', None),
-                  'reference': gcmd.get_int('REFERENCE', None), 'pen': gcmd.get('PEN', None), 'color': color}
+                  'reference': gcmd.get_int('REFERENCE', None), 'pen': gcmd.get('PEN', None), 'color': color,
+                  'pump': gcmd.get_float('PUMP', None), 'pumps': gcmd.get_int('PUMPS', None),
+                  'pump_every': gcmd.get_float('PUMP_EVERY', None)}
         if all(v is None for v in fields.values()):
-            raise gcmd.error("[Tag] nothing to write, give DX, DY, DZ, NAME, REFERENCE, PEN or COLOR")
+            raise gcmd.error("[Tag] nothing to write, give DX, DY, DZ, NAME, REFERENCE, PEN, COLOR, PUMP, PUMPS or PUMP_EVERY")
         try:
-            from .tool_holder import encode_color, encode_pen
+            from .tool_holder import encode_color, encode_flags, encode_pen
             if fields['pen'] is not None:
                 encode_pen(fields['pen'])
             if color is not None:
                 encode_color(color)
+            encode_flags(False, fields['pump'], fields['pumps'], fields['pump_every'])
         except ValueError as e:
             raise gcmd.error(f"[Tag] {e}")
         tag, tries, error = self._at_reader(gcmd, lambda: self.holder.write_tag(**fields), 'writing')

@@ -11,9 +11,9 @@ def wait(reactor, seconds):
 PINS = parse_pins('15:41, 14:42, 13:45, 12:43, 11:44')
 
 
-def tag_pages(dx=1.25, dy=-0.5, dz=0.05, name='Fineliner', mark=0xC1):
-    '''A tag's pages; mark: page 10's last byte (0xC1 format 3, 0xC0 / 0xC2 format 2, None: format 1).'''
-    pages = {6: encode_num(dx), 7: encode_num(dy), 8: encode_num(dz)}
+def tag_pages(dx=1.25, dy=-0.5, dz=0.05, name='Fineliner', mark=0xC5):
+    '''A tag's pages; mark: page 10's last byte (0xC5 format 4, 0xC1 format 3, 0xC0 / 0xC2 format 2, None: format 1).'''
+    pages = {6: encode_num(dx), 7: encode_num(dy), 8: encode_num(dz), 9: bytes(4)}
     if mark is not None:
         pages[10] = bytes([0, 0, 0, mark])
     data = encode_name(name)
@@ -22,11 +22,11 @@ def tag_pages(dx=1.25, dy=-0.5, dz=0.05, name='Fineliner', mark=0xC1):
     return pages
 
 
-def make(low=(15, 14, 13, 12, 11), pages=None):
+def make(low=(15, 14, 13, 12, 11), pages=None, upgrade=True):
     reactor = FakeReactor()
     mcp, nfc = FakeMCP23017(low), FakePN532(pages)
     said = []
-    holder = ToolHolder(reactor, FakeBus(mcp, nfc), PINS, say=said.append)
+    holder = ToolHolder(reactor, FakeBus(mcp, nfc), PINS, say=said.append, upgrade=upgrade)
     events = []
     holder.on('ready', lambda occupied: events.append(('ready', occupied)))
     holder.on('change', lambda *args: events.append(('change',) + args))
@@ -131,24 +131,58 @@ def test_partial_write():
     assert nfc.writes == [8, 11, 12, 13, 14, 15] and tag.name == 'Brush pen'
 
 def test_reference_flag():
-    _, holder, _, nfc, _, _ = make(pages=tag_pages())
-    assert holder.read_tag().reference is False
+    _, holder, _, nfc, _, _ = make(pages=tag_pages(mark=0xC1), upgrade=False)
     nfc.pages[9] = b'\xff\x00\x12\x34'                    # whatever an old tag has there
+    assert holder.read_tag().reference is False
+    _, holder, _, nfc, _, _ = make(pages=tag_pages())
     assert holder.read_tag().reference is False
     tag = holder.write_tag(reference=True)
     assert tag.reference and nfc.writes == [9] and (tag.dx, tag.name) == (1.25, 'Fineliner')
     assert holder.write_tag(dz=0.9).reference                # other fields leave it
     assert holder.write_tag(reference=False).reference is False
 
+
+def test_format_4_upgrade_on_read():
+    '''2026-11-20: a format 3 tag read is rewritten as format 4 at once: its reference from 'LREF' into page
+    9's first byte, everything else kept, page 10 last. Half way (page 9 done, 10 not): still the reference.'''
+    pages = tag_pages(mark=0xC3)
+    pages[9], pages[10] = b'LREF', bytes.fromhex('1f8a8ac3')
+    pages[4], pages[5] = b'pc-1', b'mr\x00\x00'
+    _, holder, _, nfc, _, said = make(pages=pages)
+    tag = holder.read_tag()
+    assert (tag.format, tag.reference, tag.pen, tag.color, tag.dx, tag.name) == (4, True, 'pc-1mr', '#1f8a8a', 1.25, 'Fineliner')
+    assert nfc.writes[-1] == 10 and 9 in nfc.writes and nfc.pages[9] == bytes([1, 0, 0, 0])
+    assert said[-1] == '[Tag] Fineliner: format 3 -> 4'
+    nfc.writes.clear()
+    assert holder.read_tag().format == 4 and nfc.writes == [], 'format 4: read only'
+    nfc.pages[10] = bytes.fromhex('1f8a8ac3')               # page 9 written, page 10 not: a half upgrade
+    _, again, _, _, _, _ = make(pages=nfc.pages, upgrade=False)
+    assert again.read_tag().reference is True
+
+
+def test_pumping_on_the_tag():
+    _, holder, _, nfc, _, _ = make(pages=tag_pages())
+    tag = holder.write_tag(pump=0.8, pumps=4, pump_every=350)
+    assert (tag.pump, tag.pumps, tag.pump_every) == (0.8, 4, 350) and nfc.writes == [9]
+    tag = holder.write_tag(reference=True)
+    assert tag.reference and (tag.pump, tag.pumps, tag.pump_every) == (0.8, 4, 350)
+    tag = holder.write_tag(pump=0)
+    assert tag.pump is None and tag.pumps == 4
+    try:
+        holder.write_tag(pump=3.0)
+        assert False, 'over 2.55 mm'
+    except ValueError:
+        pass
+
 def test_format_3_bump():
     '''A format 2 tag keeps its pen and colour but its offsets read 0; writing dx alone
     writes dy and dz 0 too (not the old ones) and makes it format 3.'''
-    _, holder, _, nfc, _, _ = make(pages=tag_pages(dx=-3.84, dy=0.4, dz=0.7, mark=0xC2))
+    _, holder, _, nfc, _, _ = make(pages=tag_pages(dx=-3.84, dy=0.4, dz=0.7, mark=0xC2), upgrade=False)
     nfc.pages[10] = bytes.fromhex('1e7b45c2')
     tag = holder.read_tag()
     assert (tag.format, tag.dx, tag.dy, tag.dz, tag.color) == (2, 0.0, 0.0, 0.0, '#1e7b45')
     tag = holder.write_tag(dx=0.25)
-    assert (tag.format, tag.dx, tag.dy, tag.dz, tag.color) == (3, 0.25, 0.0, 0.0, '#1e7b45')
+    assert (tag.format, tag.dx, tag.dy, tag.dz, tag.color) == (4, 0.25, 0.0, 0.0, '#1e7b45')
     assert nfc.writes[-1] == 10
     nfc.writes.clear()
     assert holder.write_tag(dz=0.5).dx == 0.25 and nfc.writes == [8], 'format 3: only what is given'
@@ -157,15 +191,15 @@ def test_format_3_bump():
 def test_format_2_pen_and_colour():
     '''A format 1 tag (offsets, name) reads with no pen and no colour; writing either
     makes it format 3 and keeps the name and the reference flag; its old offsets read and write 0.'''
-    _, holder, _, nfc, _, _ = make(pages=tag_pages(name='Micron 01 Blue'))
+    _, holder, _, nfc, _, _ = make(pages=tag_pages(name='Micron 01 Blue'), upgrade=False)
     nfc.pages[10] = b'\x00\x11\x22\x33'                   # an old tag's leftovers: not format 2
     tag = holder.read_tag()
     assert (tag.pen, tag.color, tag.format, tag.dx) == (None, None, 1, 0.0)
     tag = holder.write_tag(pen='mic-01', color='#1F4AA8')
     assert (tag.pen, tag.color, tag.name, tag.dx, tag.reference, tag.format) == \
-        ('mic-01', '#1f4aa8', 'Micron 01 Blue', 0.0, False, 3)
-    assert nfc.writes[-1] == 10, 'the colour page marks format 3: last, a half written tag stays old'
-    assert set(nfc.writes) == {4, 5, 6, 7, 8, 10} and max(nfc.pages) <= 15, 'the smallest tags end at page 15'
+        ('mic-01', '#1f4aa8', 'Micron 01 Blue', 0.0, False, 4)
+    assert nfc.writes[-1] == 10, 'the colour page marks format 4: last, a half written tag stays old'
+    assert set(nfc.writes) == {4, 5, 6, 7, 8, 9, 10} and max(nfc.pages) <= 15, 'the smallest tags end at page 15'
     tag = holder.write_tag(color='#c8102e')                  # the pen stays
     assert (tag.pen, tag.color) == ('mic-01', '#c8102e')
     tag = holder.write_tag(pen='stb-88')                 # the colour stays

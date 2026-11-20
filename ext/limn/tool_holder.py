@@ -36,7 +36,14 @@ FORMAT_2, FORMAT_2_NO_COLOR = 0xC2, 0xC0
 # Format 3 (2026-11-17, new A5 bed): the same pages; only its offsets count. Older tags read
 # with offsets 0 (their dx/dy/dz were for the old bed and holders); any write makes it format 3.
 FORMAT_3, FORMAT_3_NO_COLOR = 0xC3, 0xC1
-COLORED, PEN_FORMATS = (FORMAT_2, FORMAT_3), (FORMAT_2, FORMAT_2_NO_COLOR, FORMAT_3, FORMAT_3_NO_COLOR)
+# Format 4 (2026-11-20): page 9 packs the flags into its first byte (bit 0: the reference; format 3 spent
+# the page on 'LREF') and the pen's own pumping (a valve pen, Posca) into the rest: depth in hundredths of
+# a mm, pumps, mm drawn between pumps in tens; 0: the pen library's. A tag read in an older format is
+# rewritten as format 4 right after the read (ToolHolder.upgrade); page 10's mark still goes last.
+FORMAT_4, FORMAT_4_NO_COLOR = 0xC4, 0xC5
+FORMATS_34 = (FORMAT_3, FORMAT_3_NO_COLOR, FORMAT_4, FORMAT_4_NO_COLOR)
+COLORED = (FORMAT_2, FORMAT_3, FORMAT_4)
+PEN_FORMATS = (FORMAT_2, FORMAT_2_NO_COLOR, FORMAT_3, FORMAT_3_NO_COLOR, FORMAT_4, FORMAT_4_NO_COLOR)
 PEN_LEN = 8
 PEN_CHARS = set('abcdefghijklmnopqrstuvwxyz0123456789-_.')
 
@@ -75,9 +82,9 @@ def decode_name(b):
 
 
 def encode_color(color):
-    '''"#rrggbb" -> page 10, None / "" -> none (still format 3).'''
+    '''"#rrggbb" -> page 10, None / "" -> none (still format 4).'''
     if not color:
-        return bytes([0, 0, 0, FORMAT_3_NO_COLOR])
+        return bytes([0, 0, 0, FORMAT_4_NO_COLOR])
     c = color.lstrip('#')
     try:
         rgb = bytes.fromhex(c)
@@ -85,7 +92,24 @@ def encode_color(color):
         rgb = b''
     if len(rgb) != 3:
         raise ValueError(f"colour {color!r}: give it as #rrggbb")
-    return rgb + bytes([FORMAT_3])
+    return rgb + bytes([FORMAT_4])
+
+
+def encode_flags(reference=False, pump=None, pumps=None, pump_every=None):
+    '''-> page 9 of format 4. pump: mm (0.01-2.55), pumps (1-255), pump_every: mm (10-2550); None: the library's.'''
+    vals = [round((pump or 0) * 100), int(pumps or 0), round((pump_every or 0) / 10)]
+    if any(not 0 <= v <= 255 for v in vals):
+        raise ValueError(f"pump {pump} / pumps {pumps} / every {pump_every}: up to 2.55 mm, 255, 2550 mm")
+    return bytes([1 if reference else 0, *vals])
+
+
+def decode_flags(b, fmt):
+    '''page 9 -> (reference, pump, pumps, pump_every). Before format 4: 'LREF', or a page half way to
+    format 4 (its first byte 1: the upgrade wrote page 9, not page 10 yet).'''
+    b = bytes(b)
+    if fmt < 4:
+        return b == REFERENCE or b[0] == 1, None, None, None
+    return bool(b[0] & 1), (b[1] / 100 or None), (b[2] or None), (b[3] * 10 or None)
 
 
 def decode_color(b):
@@ -113,13 +137,17 @@ class Tag:
     reference: bool = False
     pen: str | None = None      # format 2: the pen library's key
     color: str | None = None    # format 2: #rrggbb
-    format: int = 3             # older: offsets read 0
+    format: int = 4             # 1-2: offsets read 0; before 4: no pumping on page 9
+    pump: float | None = None   # format 4: a valve pen's pumping (None: the pen library's)
+    pumps: int | None = None
+    pump_every: float | None = None
 
 
 class ToolHolder:
 
     def __init__(self, reactor, bus, pins, address=0x20, tag_address=0x24, say=None,
-                 interval=INTERVAL, settle=SETTLE):
+                 interval=INTERVAL, settle=SETTLE, upgrade=True):
+        self.upgrade = upgrade      # a tag read in an older format is rewritten as format 4
         self.reactor = reactor
         self.pins = pins
         self.mcp = MCP23017(bus, address)
@@ -311,7 +339,20 @@ class ToolHolder:
 
     def read_tag(self, timeout=0.5):
         '''The tag of the tool over the reader, None when there is none.'''
-        return self._tag_io(lambda: self._read_tag(timeout))
+        return self._tag_io(lambda: self._upgraded(self._read_tag(timeout), timeout))
+
+    def _upgraded(self, tag, timeout):
+        '''A tag read in an older format, rewritten as format 4 while it's on the reader (its fields
+        kept; format 1-2 offsets as 0). Best effort: a failed write leaves the tag as it reads.'''
+        if tag is None or tag.format >= 4 or not self.upgrade:
+            return tag
+        try:
+            new = self._write_tag(None, None, None, None, None, None, None, None, None, None, timeout)
+            self.say(f"[Tag] {tag.name}: format {tag.format} -> 4")
+            return new
+        except Exception as e:
+            self.say(f"[Tag] {tag.name}: format {tag.format}, not upgraded ({e})")
+            return tag
 
     def _read_tag(self, timeout):
         uid = self.nfc.read_uid(timeout)
@@ -325,21 +366,26 @@ class ToolHolder:
         if mark in PEN_FORMATS:
             pen = decode_pen(page(PAGE_PEN, 2))
             color = decode_color(page(PAGE_COLOR))
-        fmt = 3 if mark in (FORMAT_3, FORMAT_3_NO_COLOR) else 2 if pen is not None or mark in PEN_FORMATS else 1
-        dxyz = [decode_num(nums[i:i + 4]) if fmt == 3 else 0.0 for i in (0, 4, 8)]
-        return Tag(uid.hex(), *dxyz, decode_name(page(PAGE_NAME, 5)), bytes(nums[12:16]) == REFERENCE,
-                   pen, color, fmt)
+        fmt = 4 if mark in (FORMAT_4, FORMAT_4_NO_COLOR) else 3 if mark in FORMATS_34 \
+            else 2 if pen is not None or mark in PEN_FORMATS else 1
+        dxyz = [decode_num(nums[i:i + 4]) if fmt >= 3 else 0.0 for i in (0, 4, 8)]
+        reference, pump, pumps, every = decode_flags(nums[12:16], fmt)
+        return Tag(uid.hex(), *dxyz, decode_name(page(PAGE_NAME, 5)), reference, pen, color, fmt,
+                   pump, pumps, every)
 
     def write_tag(self, dx=None, dy=None, dz=None, name=None, reference=None, pen=None, color=None,
-                  timeout=0.5):
-        '''Writes the given fields only, reads the tag back -> Tag. pen / color: "" clears.'''
+                  pump=None, pumps=None, pump_every=None, timeout=0.5):
+        '''Writes the given fields only, reads the tag back -> Tag. pen / color: "" clears; pump,
+        pumps, pump_every: 0 clears (the pen library's).'''
         if pen is not None:
             encode_pen(pen)
         if color is not None:
             encode_color(color)
-        return self._tag_io(lambda: self._write_tag(dx, dy, dz, name, reference, pen, color, timeout))
+        encode_flags(False, pump, pumps, pump_every)
+        return self._tag_io(lambda: self._write_tag(dx, dy, dz, name, reference, pen, color,
+                                                    pump, pumps, pump_every, timeout))
 
-    def _write_tag(self, dx, dy, dz, name, reference, pen, color, timeout):
+    def _write_tag(self, dx, dy, dz, name, reference, pen, color, pump, pumps, pump_every, timeout):
         if self.nfc.read_uid(timeout) is None:
             raise RuntimeError("no tag on the reader")
         old = self._read_tag(timeout)
@@ -355,10 +401,14 @@ class ToolHolder:
             data = encode_name(name)
             for i in range(0, NAME_LEN, 4):
                 self.nfc.ntag_write(PAGE_NAME + i // 4, data[i:i + 4])
-        if reference is not None:
-            self.nfc.ntag_write(PAGE_FLAGS, REFERENCE if reference else NOT_REFERENCE)
-        if pen is not None or color is not None or old.format < 3:
-            # Format 3 from here: the mark on page 10 goes last (a tag written halfway stays old)
+        pumping = (pump, pumps, pump_every)
+        if reference is not None or any(v is not None for v in pumping) or old.format < 4:
+            keep = lambda v, was: was if v is None else (v or None)
+            flags = encode_flags(old.reference if reference is None else reference, keep(pump, old.pump),
+                                 keep(pumps, old.pumps), keep(pump_every, old.pump_every))
+            self.nfc.ntag_write(PAGE_FLAGS, flags)
+        if pen is not None or color is not None or old.format < 4:
+            # Format 4 from here: the mark on page 10 goes last (a tag written halfway stays old)
             pen = (old.pen or '') if pen is None else pen
             color = (old.color or '') if color is None else color
             data = encode_pen(pen)
@@ -371,6 +421,9 @@ class ToolHolder:
                 or (name is not None and tag.name != decode_name(encode_name(name))) \
                 or (reference is not None and tag.reference != bool(reference)) \
                 or (pen is not None and (tag.pen or '') != pen.strip().lower()) \
-                or (color is not None and (tag.color or '') != (color.lower() if color else '')):
+                or (color is not None and (tag.color or '') != (color.lower() if color else '')) \
+                or (pump is not None and (tag.pump or 0) != round(pump, 2)) \
+                or (pumps is not None and (tag.pumps or 0) != pumps) \
+                or (pump_every is not None and (tag.pump_every or 0) != round(pump_every / 10) * 10):
             raise RuntimeError(f"the tag reads back differently: {tag}")
         return tag

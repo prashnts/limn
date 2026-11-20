@@ -512,3 +512,15 @@ def test_a_moved_pen_is_found_where_it_is():
     tags = {'41': {**pen, 'here': False}, '43': {**pen, 'stale': True, 'here': True}}
     tools = with_tags(load_tools('tools-loadcell'), pens, tags, machine.holders)
     assert matching(PlanPen(pen='mic-005', color='#1b1b1b'), tools, machine.holders) == 'T2'
+
+
+def test_a_tag_pumping_beats_the_library():
+    # 2026-11-20: tag format 4 carries a valve pen's own pumping; 0 / missing: the library's (pens.toml pc-1mr)
+    from plot.profile import load_machine, load_pens, load_tools, with_tags
+    m, pens = load_machine('limn-loadcell'), load_pens()
+    base = {'pen': 'pc-1mr', 'color': '#1f8a8a', 'name': 'Posca teal'}
+    lib = with_tags(load_tools('tools-loadcell'), pens, {'45': base}, m.holders)['T4']
+    own = with_tags(load_tools('tools-loadcell'), pens, {'45': {**base, 'pump': 0.6, 'pumps': 3, 'pump_every': None}},
+                    m.holders)['T4']
+    assert (lib.pump, lib.pumps, lib.pump_every) == (0.9, 5, 400)
+    assert (own.pump, own.pumps, own.pump_every) == (0.6, 3, 400)

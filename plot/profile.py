@@ -347,6 +347,8 @@ def with_tags(tools, pens, tags, holders) -> dict[str, Tool]:
         pen = pens.get(tag.get('pen') or '')
         if pen:
             spec = {k: v for k, v in pen.items() if k not in ('name', 'short', 'colors', 'dry')}
+            # this pen's own pumping (tag format 4) over the library's: a Posca nearly empty pumps more
+            spec.update({k: tag[k] for k in ('pump', 'pumps', 'pump_every') if tag.get(k)})
             kind = spec.pop('kind', 'pen')
             keep = {k: getattr(base, k) for k in ('macro', 'begin', 'end')} if base else {}
             colors = list((pen.get('colors') or {}).values())
