@@ -283,6 +283,7 @@ class Knife(Pen):
     passes: int = 2             # each this much deeper: depth / passes
     ramp: float = 2.0           # mm a closed cut takes to go down; run again at full depth at its end
     overcut: float = 1.0        # mm past the ramp, so the piece comes free
+    lead: float = 1.5           # mm an open cut starts before its start, going in: the blade lines up first
     press_max: float | None = 0.45
     reach: float = 4.0          # mm over the paper its first touch starts: the blade sits lower than a pen
                                 # (~2.5 under a Stabilo's tip, as screwed out): from 1.5 it would go in

@@ -10,6 +10,10 @@
 # (where the blade points) carries from one cut to the next: a cut starts by swivelling
 # from the last heading, the tip on its first point.
 #
+# A blade only turns round by being drawn: pushed the wrong way in the card it jams (2026-11-20: a
+# line plunged at its start went 10 -> 160 g in 1.7 mm). So every cut goes in moving: a closed one
+# over its ramp, an open one over a `lead` before its start; and corners lift (swivel_lift).
+#
 # Depth: no spring nor foot on the holder, the carriage is the spring (~250 g/mm of
 # press, Load cell), so a cut is shallow passes, each a little deeper. A closed cut
 # ramps in over `ramp` mm (the blade finds its heading before it goes deep), runs past
@@ -117,12 +121,18 @@ def compensate(pts, d, swivel=15.0, heading=None):
     return out[keep], np.asarray(at)[keep], np.asarray(arc)[keep], dirs[-1]
 
 
-def prepare(pts, ramp=0.0, overcut=0.0):
+def prepare(pts, ramp=0.0, overcut=0.0, lead=0.0):
     '''A cut as the tip goes: a closed one from its longest straight, on past its start
-    by the ramp and the overcut. -> (pts, ramp length used).'''
+    by the ramp and the overcut; an open one from `lead` mm before its start, along its first
+    segment, going in over it (full depth at the start). -> (pts, ramp length used).'''
     pts = _clean(pts)
     if not closed(pts):
-        return pts, 0.0
+        if lead <= 0 or len(pts) < 2:
+            return pts, 0.0
+        u = _unit(pts[1][:2] - pts[0][:2])
+        first = pts[0].copy()
+        first[:2] -= np.asarray(u) * lead
+        return np.vstack([first, pts]), lead
     pts = start_on_straight(pts)
     return extend(pts, ramp + overcut), ramp
 
@@ -186,7 +196,7 @@ def plan(paths, tool, start=(0.0, 0.0), heading=None):
     '''Every pass of every cut, in order: [(press, [((m, 3) axis points, (m,) lift over z: the ramp,
     and in a swivel arc `swivel_lift` of the press: the blade turns near the top, then goes back in)])].
     tool: a Knife (d, swivel, swivel_lift, ramp, overcut, depth, passes).'''
-    cuts = [prepare(p, tool.ramp, tool.overcut) for p in order(paths, start)]
+    cuts = [prepare(p, tool.ramp, tool.overcut, tool.lead) for p in order(paths, start)]
     out = []
     deepest = tool.depth if tool.press_max is None else min(tool.depth, tool.press_max)
     for press in passes(deepest, tool.passes):

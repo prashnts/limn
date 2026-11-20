@@ -56,6 +56,13 @@ def test_open_path_no_ramp():
     assert ramp == 0 and len(out) == 2
 
 
+def test_open_path_goes_in_over_a_lead():
+    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, lead=1.5)
+    (press, ((axis, lift),)), = knife.plan([np.array([(0, 0, 0), (5, 0, 0)], float)], t)
+    assert np.allclose(axis[0, :2], (-1.5 + 0.25, 0)) and lift[0] == pytest.approx(press)
+    assert lift[1] == pytest.approx(0) and np.allclose(axis[1, :2], (0.25, 0))    # full depth at its start
+
+
 def test_order_inside_out():
     outer, hole, other = square(0, 0, 20), square(5, 5, 5), square(40, 0, 5)
     got = knife.order([outer, other, hole], start=(0, 0))
@@ -153,7 +160,7 @@ def test_vernier_slices_into_ticks_and_slits(job_of, tmp_path):
 
 
 def test_swivel_arcs_lifted_to_the_touch():
-    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, ramp=0, overcut=0)
+    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, ramp=0, overcut=0, lead=0)
     (press, ((axis, lift),)), = knife.plan([np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)], t)
     arc = np.isclose(np.linalg.norm(axis[:, :2] - (10, 0), axis=1), 0.25) & (lift > 0)
     assert arc.sum() == 8 and np.allclose(lift[arc], press)     # the 9 steps of 90 degrees, ends at depth
