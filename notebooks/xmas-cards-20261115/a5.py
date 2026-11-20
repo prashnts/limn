@@ -24,6 +24,7 @@ BLEED, SAFE, RADIUS = 1.5, 4.0, 4.0
 REG = (6.0, 152.0, 76.0, 166.0)         # the free band over the card, left of the notch
 BLACK, RED = '#1b1b1b', '#c8102e'       # job pens T6 mic-005 (holder 42), T7 mic-01 (holder 41)
 TEAL = '#1f8a8a'                        # Posca PC-1MR metallic teal (holder 45, 2026-11-20)
+GREEN = '#1e7b45'                       # Staedtler Lumocolor permanent (std-perm; its tag's colour)
 PENS = [('T1', 'Micron 005 black (42)', BLACK), ('T0', 'Micron 01 red (41)', RED)]
 GUIDE = 'stroke:#00a0ff;stroke-width:0.15;fill:none'
 NS = ('xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
@@ -245,10 +246,21 @@ def teal(seed, clear=1.2):
     return layer(f'teal accents seed {seed}', ''.join(poly(s, TEAL, 0.7) for s in out)), len(out)
 
 
+def locate_test():
+    '''2026-11-20: the strip's locate on the plotter, off the card: a teal ring concentric with the black
+    registration ring (its gap shows the Posca's offset), the Staedtler continuing the black crop tick at
+    the trim's left edge (a step shows its X offset).'''
+    (rx, ry), x = (REG[0] + 4, REG[1] + 4), TRIM[0]
+    ring = poly(circle(rx, ry, 2.8, 48), TEAL, 0.7, f=sv)
+    tick = poly([(x, TRIM[3] + BLEED + 3.2), (x, TRIM[3] + BLEED + 4.6)], GREEN, 0.4, f=sv)
+    return layer('locate test', ring + tick)
+
+
 if __name__ == '__main__':
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     (HERE / 'card-a5.svg').write_text(page())
     (HERE / 'card-a5-test.svg').write_text(page(art(seed)))
     t, n = teal(seed)
     (HERE / 'card-a5-teal.svg').write_text(page(t, marks=False))
+    (HERE / 'locate-test.svg').write_text(page(locate_test(), marks=False))
     print(f'wrote card-a5.svg card-a5-test.svg card-a5-teal.svg ({n} teal strokes)')

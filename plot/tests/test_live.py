@@ -497,3 +497,20 @@ def test_a_valve_pen_pumps_again_by_ink_use(tmp_path):
     ink = json.loads((tmp_path / 'ink.json').read_text())['45:pc-1mr']
     assert ink['pumps'] == 3 and ink['mm'] == pytest.approx(drawn, abs=0.5) and ink['since'] < drawn / 2.5
     assert sim.press_error() < 0.03
+
+
+def test_a_pump_stops_at_its_force(monkeypatch):
+    # 2026-11-20: 0.9 mm on a dried blob took 139 g and the crash watch (150) shut Klipper down: the first
+    # push goes in 0.1 steps until pump_g, the others go as deep as it got
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    steps = two_pens(big_a(), place(big_a(), (28, 62)))
+    steps[1].update(pump=0.9, pumps=3, holder=45)
+    forces = iter([50.0, 80.0, 130.0])
+    monkeypatch.setattr(Live, 'grams', lambda self: next(forces))
+    seen = []
+    monkeypatch.setattr(Live, 'note', lambda self, **kw: seen.append(kw))
+    Live(sim, s).plot(steps)
+    pump = next(n for n in seen if n.get('kind') == 'pump')
+    assert pump['depth'] == pytest.approx(0.3) and pump['g'] == 130.0
+    assert sim.cmds.count('G4 P300') == 3

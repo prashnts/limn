@@ -24,7 +24,7 @@ DATA = HERE.parents[1] / '.plot-data'
 URL = 'https://limn.nb.malow.im'
 SHOTS = Path.home() / 'limn-shot' / 'xmas-20261120'
 OUT = HERE / 'run-20261120'
-GROUPS = {f'{p} {c}': {'tool': t} for c, t in ((a5.BLACK, 'T6'), (a5.RED, 'T7'), (a5.TEAL, 'T9'))
+GROUPS = {f'{p} {c}': {'tool': t} for c, t in ((a5.BLACK, 'T6'), (a5.RED, 'T7'), (a5.TEAL, 'T9'), (a5.GREEN, 'T5'))
           for p in ('fill', 'stroke')}
 TEAL_PEN = {'pen': 'pc-1mr', 'color': a5.TEAL, 'name': '', 'width': None, 'use': None, 'holder': None, 'calibrate': False}
 SETUP = 350                     # s: picks, strip, primes, undock (the 11-18/19 runs)
@@ -39,7 +39,7 @@ def tags():
 def build(svg, shift=(0.0, 0.0)):
     base = json.loads((DATA / 'job.json').read_text())
     obj = Obj(id=svg.stem, svg=str(svg), groups=GROUPS, placement=Placement(x=a5.SHEET[0] + shift[0], y=a5.SHEET[1] + shift[1]))
-    d = {**base, 'objects': [obj.model_dump()], 'program': [], 'tool_order': ['T6', 'T7', 'T9'],
+    d = {**base, 'objects': [obj.model_dump()], 'program': [], 'tool_order': ['T6', 'T7', 'T9', 'T5'],
          'pens': {**base.get('pens', {}), 'T9': TEAL_PEN},
          'tool_overrides': {k: v for k, v in base.get('tool_overrides', {}).items() if k != 'T4'}}   # the UI's Lumocolor width
     job = Job(**d)

@@ -54,6 +54,8 @@ class Settings:
     feed_z: float = 300         # max_z_velocity 5
     prime: bool = True          # each pen primed after its pick (PRIME_PEN: a zigzag above the strip's notch)
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
+    pump_g: float = 100.0       # a valve pen's first push stops at this force (crash_g 150: a dried blob under it
+                                # took 0.9 mm to 139 g, 2026-11-20); the other pumps go as deep as it got
 
 
 class PlotError(Exception):
@@ -696,20 +698,36 @@ class Live:
         watch is 150), `pumps` times, at the start of its holder's second PRIME_PEN row (klipper/prime.cfg:
         x0 79.5, band 13.5, y0 153, row 8.5), where its primes go anyway.'''
         h = step.get('holder') or 41
-        x, y = 79.5 - 13.5 * (h - 41) - 2.0, 153.0 + 8.5 + 3.75
+        ink = self.ink.get(self.ink_key) if self.ink_key else None
+        k = (ink or {}).get('pumps', 0) % 5         # a fresh spot each time: dried paint piles up (a blob)
+        x, y = 79.5 - 13.5 * (h - 41) - 2.0 - 1.2 * k, 153.0 + 8.5 + 3.75
         depth, n = min(1.0, float(step['pump'])), int(step.get('pumps') or 5)
         fz = f'F{self.s.feed_z:.0f}'
         z = self.p.probe(pre=f'G90\nG1 Z{self.s.safe_z:.3f} {fz}\nG1 X{x:.2f} Y{y:.2f} F{self.s.feed_travel:.0f}\n'
                              f'G1 Z{self.s.safe_z - 2:.3f} {fz}')
         self.touches += 1
-        down = '\n'.join(f'G1 Z{z - depth:.3f} F120\nG4 P300\nG1 Z{z + 0.5:.3f} {fz}' for _ in range(n))
-        self.p.run(f'{down}\nG1 Z{self.s.safe_z:.3f} {fz}\nM400')
+        d, g = 0.0, None
+        while d < depth - 1e-6:         # the first push in steps, reading the force
+            d = round(min(depth, d + 0.1), 3)
+            self.p.run(f'G1 Z{z - d:.3f} F120\nM400')
+            g = self.grams()
+            if g is not None and g > self.s.pump_g:
+                break
+        down = '\n'.join(f'G1 Z{z + 0.5:.3f} {fz}\nG1 Z{z - d:.3f} F120\nG4 P300' for _ in range(n - 1))
+        self.p.run(f'G4 P300\n{down}\nG1 Z{z + 0.5:.3f} {fz}\nG1 Z{self.s.safe_z:.3f} {fz}\nM400')
         self.z, self.xy = self.s.safe_z, None
         ink = self.ink.get(self.ink_key) if self.ink_key else None
         if ink is not None:
             ink['since'], ink['pumps'] = 0.0, ink.get('pumps', 0) + 1
             self.save_ink()
-        self.note(kind='pump', holder=h, x=x, y=y, z=z, depth=depth, pumps=n, ink=self.ink_key)
+        self.note(kind='pump', holder=h, x=x, y=y, z=z, depth=d, g=g, pumps=n, ink=self.ink_key)
+
+    def grams(self):
+        '''LIT's force now (from its tare at the last touch), None: not known (no LIT, the sim).'''
+        try:
+            return (self.p.query('limn')['limn'].get('lit') or {}).get('grams')
+        except Exception:
+            return None
 
     def ink_of(self, step):
         '''The carried pen's key in ink.json: its tag's uid (the physical pen), else holder and pen.'''
