@@ -57,7 +57,7 @@ def test_open_path_no_ramp():
 
 
 def test_open_path_goes_in_over_a_lead():
-    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, lead=1.5, score=0)
+    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, lead=1.5, score=0, avoid=[])
     (press, ((axis, lift),)), = knife.plan([np.array([(0, 0, 0), (5, 0, 0)], float)], t)
     assert np.allclose(axis[0, :2], (-1.5 + 0.25, 0)) and lift[0] == pytest.approx(press)
     assert lift[1] == pytest.approx(0) and np.allclose(axis[1, :2], (0.25, 0))    # full depth at its start
@@ -78,7 +78,7 @@ def test_open_line_from_nearer_end():
 
 
 def test_plan_passes_and_ramp_lift():
-    t = Knife(id='T9', d=0.25, depth=0.3, passes=3, ramp=2, overcut=1)
+    t = Knife(id='T9', d=0.25, depth=0.3, passes=3, ramp=2, overcut=1, avoid=[])
     plan = knife.plan([square(0, 0, 10)], t)
     assert [p for p, _ in plan] == [0.02, 0.1, 0.2, 0.3]        # the light scoring pass first
     assert [knife.feed(t, k) for k in range(4)] == [1500, 600, 600, 600]
@@ -114,6 +114,7 @@ color = "#ff00ff"
 depth = 0.2
 passes = 2
 dx = 0.5
+avoid = []
 '''
 
 
@@ -162,7 +163,7 @@ def test_vernier_slices_into_ticks_and_slits(job_of, tmp_path):
 
 
 def test_swivel_arcs_lifted_to_the_touch():
-    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, ramp=0, overcut=0, lead=0, score=0)
+    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, ramp=0, overcut=0, lead=0, score=0, avoid=[])
     (press, ((axis, lift),)), = knife.plan([np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)], t)
     arc = np.isclose(np.linalg.norm(axis[:, :2] - (10, 0), axis=1), 0.25) & (lift > 0)
     assert arc.sum() == 8 and np.allclose(lift[arc], press)     # the 9 steps of 90 degrees, ends at depth
@@ -173,3 +174,41 @@ def test_swivel_arcs_lifted_to_the_touch():
     assert np.allclose(l2[arc2], 0.2 - 0.02)                   # a score pass: corners at its depth
     t0 = t.model_copy(update={'swivel_lift': 0.0})
     assert (knife.plan([np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)], t0)[0][1][0][1] == 0).all()
+
+
+def _headings(p):
+    d = np.diff(np.asarray(p)[:, :2], axis=0)
+    d = d[np.linalg.norm(d, axis=1) > 1e-6]
+    return np.degrees(np.arctan2(d[:, 1], d[:, 0]))
+
+
+def test_avoids_plus_x_square_cut_back():
+    runs = knife.avoiding(square(0, 0, 10), avoid=[0.0], cone=30)
+    assert runs is not None and len(runs) == 2
+    for pts, _ in runs:
+        assert not (np.abs(_headings(pts)) <= 30).any()
+    rev = next(p for p, _ in runs if np.allclose(_headings(p)[_headings(p) != 0][:1], 180) or (_headings(p) == 180).any())
+    assert rev[:, 0].max() >= 10 and rev[:, 0].min() <= 0.3 - 1e-9    # the bottom edge, whole, and past its end
+    total = sum(np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1).sum() for p, _ in runs)
+    assert total >= 40 + 0.3 - 1e-6                         # all four sides, the joins where they may go
+
+
+def test_avoids_on_a_circle_and_none_on_a_diamond():
+    a = np.linspace(0, 2 * np.pi, 73)
+    circle = np.column_stack([5 * np.cos(a), 5 * np.sin(a), np.zeros(len(a))])
+    runs = knife.avoiding(circle, avoid=[0.0], cone=30)
+    for pts, _ in runs:
+        assert not (np.abs(_headings(pts)) <= 30 - 1e-6).any()
+    h = 3
+    diamond = np.array([(0, -h, 0), (h, 0, 0), (0, h, 0), (-h, 0, 0), (0, -h, 0)], float)
+    assert knife.avoiding(diamond, avoid=[0.0], cone=30) is None
+
+
+def test_plan_never_cuts_plus_x():
+    t = Knife(id='T9', d=0.5, depth=0.1, passes=2)
+    for press, cuts in knife.plan([square(0, 0, 6)], t):
+        for axis, lift in cuts:
+            step = np.diff(axis[:, :2], axis=0)
+            long = np.linalg.norm(step, axis=1) > 0.2      # not the swivel arcs' steps (the blade turning on the spot)
+            h = np.degrees(np.arctan2(step[long, 1], step[long, 0]))
+            assert not (np.abs(h) <= 25).any()

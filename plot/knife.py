@@ -197,11 +197,121 @@ def passes(depth_mm, n):
     return [round(depth_mm * (k + 1) / n, 4) for k in range(n)]
 
 
+def _bad(v, avoid, cone):
+    '''Whether heading v (a direction) is within `cone` degrees of one of `avoid` (degrees, 0 = +X).'''
+    a = math.degrees(math.atan2(v[1], v[0]))
+    return any(abs((a - b + 180) % 360 - 180) <= cone for b in avoid)
+
+
+def _at(pts, cum, s):
+    '''The point at arc length s along pts (cum: its arc lengths), z interpolated.'''
+    i = min(max(int(np.searchsorted(cum, s, side='right')) - 1, 0), len(pts) - 2)
+    d = cum[i + 1] - cum[i]
+    return pts[i] + (pts[i + 1] - pts[i]) * ((s - cum[i]) / d if d > 0 else 0.0)
+
+
+def _span(pts, cum, a, b):
+    '''The path from arc length a to b, either way round (b < a: backwards).'''
+    lo, hi = min(a, b), max(a, b)
+    inner = pts[(cum > lo + 1e-9) & (cum < hi - 1e-9)]
+    out = np.vstack([_at(pts, cum, lo), inner, _at(pts, cum, hi)])
+    return out if b >= a else out[::-1]
+
+
+def avoiding(pts, avoid=(0.0,), cone=30.0, lead=1.5, join=0.3, merge=1.0):
+    '''A cut split so that no part of it goes within `cone` of an `avoid` heading: such runs are cut
+    backwards (2026-11-20: the head dug in going +X, every time; a diamond and the other edges ran
+    clean). Each run goes in over up to `lead` mm of the path before it (its neighbour's line, only
+    where that way isn't to be avoided either) and ends `join` mm past its end, so the runs meet.
+    Runs under `merge` mm go with their neighbours. -> [(pts, ramp)], or None: nothing to avoid.'''
+    pts = _clean(pts)
+    if len(pts) < 2 or not avoid:
+        return None
+    loop = closed(pts)
+    seg = np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1)
+    bad = [_bad(b[:2] - a[:2], avoid, cone) for a, b in zip(pts[:-1], pts[1:])]
+    if not any(bad):
+        return None
+    # runs of one kind: [start index, end index (exclusive), bad], short ones merged into what is round them
+    runs = []
+    for i, b in enumerate(bad):
+        if runs and runs[-1][2] == b:
+            runs[-1][1] = i + 1
+        else:
+            runs.append([i, i + 1, b])
+    changed = True
+    while changed and len(runs) > 1:
+        changed = False
+        for k, (i0, i1, b) in enumerate(runs):
+            if seg[i0:i1].sum() < merge:
+                runs[k][2] = not b
+                changed = True
+                break
+        merged = []
+        for r in runs:
+            if merged and merged[-1][2] == r[2]:
+                merged[-1][1] = r[1]
+            else:
+                merged.append(list(r))
+        if loop and len(merged) > 1 and merged[0][2] == merged[-1][2]:
+            merged[0][0] = merged[-1][0] - len(bad)
+            merged.pop()
+        runs = merged
+    if len(runs) == 1:
+        if not runs[0][2]:
+            return None
+        return [(pts[::-1], 0.0)] if not loop else [(prepare(pts[::-1], lead, 1.0)[0], lead)]
+    cum = np.r_[0.0, np.cumsum(seg)]
+    total = cum[-1]
+    if loop:            # three times round: a run may start before 0 or go on past the end
+        pts3 = np.vstack([pts[:-1], pts[:-1], pts])
+        cum3 = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts3[:, :2], axis=0), axis=1))]
+        bad3 = bad * 3
+    out = []
+    for i0, i1, b in runs:
+        s0, s1 = cum[i0] if i0 >= 0 else cum[i0 % len(bad)] - total, cum[i1 % len(bad)] if i1 % len(bad) else total
+        if s1 <= s0:
+            s1 += total
+        if loop:
+            P, C, B, off = pts3, cum3, bad3, total
+        else:
+            P, C, B, off = pts, cum, bad, 0.0
+        a, z = (s0, s1) if not b else (s1, s0)          # the way it is cut
+        sign = 1 if not b else -1
+
+        def ok(s):
+            '''Going this run's way over the segment at arc length s is fine.'''
+            j = min(max(int(np.searchsorted(C, s + off, side='right')) - 1, 0), len(B) - 1)
+            return (not B[j]) if sign > 0 else not _bad(P[j][:2] - P[j + 1][:2], avoid, cone)
+
+        back = 0.0                                       # the lead: back over the path, where fine
+        while back < lead - 1e-9:
+            s = a - sign * (back + 0.05)
+            if (not loop and not 0.0 <= s <= total) or not ok(s):
+                break
+            back = min(lead, back + 0.1)
+        on = 0.0                                         # the join: on past its end, where fine
+        while on < join - 1e-9:
+            s = z + sign * (on + 0.05)
+            if (not loop and not 0.0 <= s <= total) or not ok(s):
+                break
+            on = min(join, on + 0.1)
+        start = a - sign * back
+        end = z + sign * on
+        if not loop:
+            start, end = min(max(start, 0.0), total), min(max(end, 0.0), total)
+        out.append((_span(P, C, start + off, end + off), back))
+    return out
+
+
 def plan(paths, tool, start=(0.0, 0.0), heading=None):
     '''Every pass of every cut, in order: [(press, [((m, 3) axis points, (m,) lift over z: the ramp,
     and in a swivel arc `swivel_lift` of the press: the blade turns near the top, then goes back in)])].
     tool: a Knife (d, swivel, swivel_lift, ramp, overcut, depth, passes).'''
-    cuts = [prepare(p, tool.ramp, tool.overcut, tool.lead) for p in order(paths, start)]
+    cuts = []
+    for p in order(paths, start):
+        runs = avoiding(p, tool.avoid, tool.avoid_cone, tool.lead, tool.join)
+        cuts += runs if runs is not None else [prepare(p, tool.ramp, tool.overcut, tool.lead)]
     out = []
     deepest = tool.depth if tool.press_max is None else min(tool.depth, tool.press_max)
     presses = passes(deepest, tool.passes)

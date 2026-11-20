@@ -286,6 +286,9 @@ class Knife(Pen):
     ramp: float = 2.0           # mm a closed cut takes to go down; run again at full depth at its end
     overcut: float = 1.0        # mm past the ramp, so the piece comes free
     lead: float = 1.5           # mm an open cut starts before its start, going in: the blade lines up first
+    avoid: list[float] = [0.0]  # headings (degrees, 0 = +X) never cut along: such stretches are cut backwards
+    avoid_cone: float = 30.0    #   within this many degrees (2026-11-20: going +X the head digs in, every time)
+    join: float = 0.3           # mm a split cut's run goes past its end, so the runs meet
     press_max: float | None = 0.45
     reach: float = 4.0          # mm over the paper its first touch starts: the blade sits lower than a pen
                                 # (~2.5 under a Stabilo's tip, as screwed out): from 1.5 it would go in
