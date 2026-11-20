@@ -514,3 +514,16 @@ def test_a_pump_stops_at_its_force(monkeypatch):
     pump = next(n for n in seen if n.get('kind') == 'pump')
     assert pump['depth'] == pytest.approx(0.3) and pump['g'] == 130.0
     assert sim.cmds.count('G4 P300') == 3
+
+
+def test_a_demo_plays_the_phases_and_parks_for_the_reveal():
+    # 2026-11-20: for a camera: the buzzer's tunes at the phases, the empty head to 0, 0 at the end
+    s = Settings(demo=True)
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    Live(sim, s).plot(two_pens(big_a(), place(big_a(), (28, 62))))
+    tunes = [c for c in sim.cmds if c.startswith('_BUZZ')]
+    assert tunes[0] == '_BUZZ_711' and tunes[-1] == '_BUZZ_FMART' and tunes.count('_BUZZ_DROP') == 2
+    assert sim.g[:2] == [0.0, 0.0] and sim.cmds.index('UNDOCK') < sim.cmds.index('_BUZZ_FMART')
+    quiet = Sim(bowl, grid_mesh(lambda x, y: 0.0), Settings(), pens={'T4': 0.0, 'T2': 0.9})
+    Live(quiet, Settings()).plot(two_pens(big_a(), place(big_a(), (28, 62))))
+    assert not [c for c in quiet.cmds if c.startswith('_BUZZ')]

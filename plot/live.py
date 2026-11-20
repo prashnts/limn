@@ -54,8 +54,16 @@ class Settings:
     feed_z: float = 300         # max_z_velocity 5
     prime: bool = True          # each pen primed after its pick (PRIME_PEN: a zigzag above the strip's notch)
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
+    demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
+    park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
     pump_g: float = 100.0       # a valve pen's first push stops at this force (crash_g 150: a dried blob under it
                                 # took 0.9 mm to 139 g, 2026-11-20); the other pumps go as deep as it got
+
+
+# The buzzer's own tunes (klipper/buzzer.cfg) at a demo's phases; the end's is DEMO_END
+DEMO_TUNES = {'start': '_BUZZ_711', 'pick': '_BUZZ_DOOP', 'xy': '_BUZZ_TOUCH', 'prime': '_BUZZ_ACT',
+              'draw': '_BUZZ_DROP', 'home': '_BUZZ_DOOP'}
+DEMO_END = '_BUZZ_FMART'
 
 
 class PlotError(Exception):
@@ -515,7 +523,12 @@ class Live:
         '''The plot's phase on the UI matrix (start, pick, prime, xy, draw, pause, swap, home; '' none):
         leds.cfg's _UI live and live_p, which dipanel shows. Best effort: a refused set (an older
         leds.cfg) turns it off, the plot goes on.'''
-        if not self.s.ui or phase == self.phase:
+        if phase == self.phase:
+            return
+        if self.s.demo and phase in DEMO_TUNES:
+            self.ui_run(DEMO_TUNES[phase])
+        if not self.s.ui:
+            self.phase = phase
             return
         self.phase = phase
         p = self.done / max(1, getattr(self, 'total', 0)) if phase else -1.0
@@ -868,6 +881,11 @@ class Live:
         if self.picked:
             self.ui('home')
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
+        park = self.s.park_end or ((0.0, 0.0) if self.s.demo else None)
+        if park:                        # the empty head off the sheet: the reveal
+            self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}\nG1 X{park[0]:.2f} Y{park[1]:.2f} F{self.s.feed_travel:.0f}')
+        if self.s.demo:
+            self.ui_run(f'M400\nG4 P800\n{DEMO_END}')
         self.ui_end('plot done')
         self.save_ink()
         self.note(kind='end', touches=self.touches, lengths=self.lengths)
