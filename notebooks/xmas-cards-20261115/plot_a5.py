@@ -1,5 +1,7 @@
 # 2026-11-20: first test card, black (42) + red (41), live with XY on the strip, on the used A5 sheet.
-# PYTHONPATH=. .venv/bin/python notebooks/xmas-cards-20261115/plot_a5.py [card.svg] [--go [--resume]]
+# PYTHONPATH=. .venv/bin/python notebooks/xmas-cards-20261115/plot_a5.py [card.svg] [--go [--resume | --same]]
+# --same: on the sheet of the last run (its touches, its XY reference pen): e.g. card-a5-teal.svg over the card.
+# --shift dx,dy --no-xy: a pen the strip can't measure (the Posca 4.3 mm off: posca_scan.py), shifted by hand.
 # Without --go: slices, checks the reach, writes the preview PNG (~/limn-shot/xmas-20261120) and the estimate.
 import json
 import math
@@ -22,7 +24,9 @@ DATA = HERE.parents[1] / '.plot-data'
 URL = 'https://limn.nb.malow.im'
 SHOTS = Path.home() / 'limn-shot' / 'xmas-20261120'
 OUT = HERE / 'run-20261120'
-GROUPS = {f'{p} {c}': {'tool': t} for c, t in ((a5.BLACK, 'T6'), (a5.RED, 'T7')) for p in ('fill', 'stroke')}
+GROUPS = {f'{p} {c}': {'tool': t} for c, t in ((a5.BLACK, 'T6'), (a5.RED, 'T7'), (a5.TEAL, 'T9'))
+          for p in ('fill', 'stroke')}
+TEAL_PEN = {'pen': 'pc-1mr', 'color': a5.TEAL, 'name': '', 'width': None, 'use': None, 'holder': None, 'calibrate': False}
 SETUP = 350                     # s: picks, strip, primes, undock (the 11-18/19 runs)
 
 
@@ -32,10 +36,12 @@ def tags():
     return {h: {**t, 'here': int(h) in here} for h, t in st['tools'].items()}
 
 
-def build(svg):
+def build(svg, shift=(0.0, 0.0)):
     base = json.loads((DATA / 'job.json').read_text())
-    obj = Obj(id=svg.stem, svg=str(svg), groups=GROUPS, placement=Placement(x=a5.SHEET[0], y=a5.SHEET[1]))
-    d = {**base, 'objects': [obj.model_dump()], 'program': [], 'tool_order': ['T6', 'T7']}
+    obj = Obj(id=svg.stem, svg=str(svg), groups=GROUPS, placement=Placement(x=a5.SHEET[0] + shift[0], y=a5.SHEET[1] + shift[1]))
+    d = {**base, 'objects': [obj.model_dump()], 'program': [], 'tool_order': ['T6', 'T7', 'T9'],
+         'pens': {**base.get('pens', {}), 'T9': TEAL_PEN},
+         'tool_overrides': {k: v for k, v in base.get('tool_overrides', {}).items() if k != 'T4'}}   # the UI's Lumocolor width
     job = Job(**d)
     job._root = HERE
     r, _ = plot(job, tags=tags())
@@ -59,17 +65,19 @@ def seconds(steps):
     return SETUP * len(steps) / 2 + 1.5 * n + 1.85 * lv.touch_preview(steps)['touches'] + mm, n
 
 
-def preview(steps, path, k=8):
-    '''as the user faces the plotter: up +Y'''
+def preview(steps, path, k=8, under=()):
+    '''as the user faces the plotter: up +Y; `under`: steps already on the sheet, pale'''
     x0, y0, x1, y1 = a5.SHEET
     im = Image.new('RGB', (round((x1 - x0) * k), round((y1 - y0) * k)), 'white')
     d = ImageDraw.Draw(im)
     at = lambda x, y: ((x - x0) * k, (y1 - y) * k)
     for b, col in ((a5.WINDOW, '#bbbbbb'), (a5.NOTCH, '#888888'), (a5.TRIM, '#00a0ff')):
         d.rectangle([at(b[0], b[3]), at(b[2], b[1])], outline=col)
-    for s in steps:
-        col = a5.RED if str(s.get('color', '')).lower() == a5.RED else '#111111'
-        w = max(1, round(s.get('width', 0.2) * k))
+    pale = {a5.RED: '#f0b8c0', a5.TEAL: '#a8d8d8'}
+    for s, faint in [(s, True) for s in under] + [(s, False) for s in steps]:
+        c = str(s.get('color', '')).lower()
+        col = pale.get(c, '#c8c8c8') if faint else (c if c in (a5.RED, a5.TEAL) else '#111111')
+        w = max(1, round((0.7 if c == a5.TEAL else 0.2) * k))
         for p in s['paths']:
             d.line([at(*q) for q in p], fill=col, width=w)
     im.save(path)
@@ -77,10 +85,12 @@ def preview(steps, path, k=8):
 
 def main():
     svg = next((Path(a).resolve() for a in sys.argv[1:] if a.endswith('.svg')), HERE / 'card-a5-test.svg')
-    steps, problems = build(svg)
+    shift = tuple(float(v) for v in sys.argv[sys.argv.index('--shift') + 1].split(',')) if '--shift' in sys.argv else (0.0, 0.0)
+    steps, problems = build(svg, shift)
     check(steps)
     SHOTS.mkdir(parents=True, exist_ok=True)
-    preview(steps, SHOTS / f'{svg.stem}-preview.png')
+    under = build(HERE / 'card-a5-test.svg')[0] if '--same' in sys.argv or 'teal' in svg.stem else ()
+    preview(steps, SHOTS / f'{svg.stem}-preview.png', under=under)
     est, n = seconds(steps)
     print('problems', [p for p in problems if not p.startswith('ink:')][:8])
     for s in steps:
@@ -93,9 +103,10 @@ def main():
     def progress(l):
         if l.done % 20 == 0:
             print(f'{round(time.monotonic() - t0)} s: {l.done}/{l.total} {l.touches}', flush=True)
-    strip = lv.load_strip(DATA / 'xy' / 'strip.json')
+    strip = None if '--no-xy' in sys.argv else lv.load_strip(DATA / 'xy' / 'strip.json')
     OUT.mkdir(exist_ok=True)
-    live, log = lv.plot_job(lv.Moonraker(URL), steps, lv.Settings(xy_side=True), OUT, new='--resume' not in sys.argv, strip=strip,
+    same = '--resume' in sys.argv or '--same' in sys.argv
+    live, log = lv.plot_job(lv.Moonraker(URL), steps, lv.Settings(xy_side=True), OUT, new=not same, strip=strip,
                             resume='--resume' in sys.argv, progress=progress)
     print('done', round(time.monotonic() - t0), live.touches, live.lengths, log)
 

@@ -23,6 +23,7 @@ TRIM = (6.5, 6.5, 106.5, 146.5)
 BLEED, SAFE, RADIUS = 1.5, 4.0, 4.0
 REG = (6.0, 152.0, 76.0, 166.0)         # the free band over the card, left of the notch
 BLACK, RED = '#1b1b1b', '#c8102e'       # job pens T6 mic-005 (holder 42), T7 mic-01 (holder 41)
+TEAL = '#1f8a8a'                        # Posca PC-1MR metallic teal (holder 45, 2026-11-20)
 PENS = [('T1', 'Micron 005 black (42)', BLACK), ('T0', 'Micron 01 red (41)', RED)]
 GUIDE = 'stroke:#00a0ff;stroke-width:0.15;fill:none'
 NS = ('xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
@@ -110,12 +111,12 @@ def registration():
     return ''.join(out)
 
 
-def page(art=''):
+def page(art='', marks=True):
     pens = ''.join(layer(f'{t} {name} {c}', '') for t, name, c in PENS)
+    m = layer('marks (plotted: crop ticks, registration)', ticks() + registration(), locked=True) if marks else ''
     return (f'<svg {NS} width="{W:g}mm" height="{H:g}mm" viewBox="0 0 {W:g} {H:g}">\n'
             + layer('guides (hidden, not plotted)', guides(), hidden=True, locked=True)
-            + layer('marks (plotted: crop ticks, registration)', ticks() + registration(), locked=True)
-            + pens + art + '</svg>\n')
+            + m + pens + art + '</svg>\n')
 
 
 # ---- test art (card mm, y up) ----
@@ -169,6 +170,15 @@ def hershey(font, s, cap, x, y, center=True):
 
 
 def art(seed):
+    black, red, fills = geometry(seed)
+    b = ''.join(poly(s, BLACK) for s in black)
+    rd = ''.join(poly(s, RED, 0.25) for s in red)
+    rf = ''.join(poly(s, 'none', 0, closed=True, fill=RED) for s in fills)
+    return layer(f'test art seed {seed}', b + rd + rf)
+
+
+def geometry(seed):
+    '''-> black strokes, red strokes, red fills (card mm)'''
     rng = random.Random(seed)
     cx, cy, r = CW / 2, CH * 0.62, 24
     black, fills = snowflake(rng, cx, cy, r)
@@ -201,14 +211,44 @@ def art(seed):
     for (u, v), (su, sv_) in (((SAFE, SAFE), (1, 1)), ((CW - SAFE, SAFE), (-1, 1)),
                               ((SAFE, CH - SAFE), (1, -1)), ((CW - SAFE, CH - SAFE), (-1, -1))):
         red.append([(u + 6 * su, v), (u, v), (u, v + 6 * sv_)])
-    b = ''.join(poly(s, BLACK) for s in black)
-    rd = ''.join(poly(s, RED, 0.25) for s in red)
-    rf = ''.join(poly(s, 'none', 0, closed=True, fill=RED) for s in fills)
-    return layer(f'test art seed {seed}', b + rd + rf)
+    return black, red, fills
+
+
+def teal(seed, clear=1.2):
+    '''Teal accents over the seed's card, each kept `clear` mm (plus half the 0.7 line) off its ink:
+    dots ringing the snowflake between its arms, sparkles in the sky, a ribbon under the garland.'''
+    black, red, fills = geometry(seed)
+    ink = []
+    for s in black + red + fills:
+        for a, b in zip(s, s[1:] + s[:1] if s in fills else s[1:]):
+            n = max(1, int(math.dist(a, b) / 0.3))
+            ink += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
+    free = lambda q, r=0.0: all(math.dist(q, i) > clear + 0.35 + r for i in ink)
+    out = []
+    cx, cy = CW / 2, CH * 0.62
+    for k in range(12):                 # between the arms (at 90 + 60k) and on them past the red tips
+        a = math.radians(90 + 30 * k)
+        q = (cx + 29.0 * math.cos(a), cy + 29.0 * math.sin(a)) if k % 2 else (cx + 31.5 * math.cos(a), cy + 31.5 * math.sin(a))
+        if free(q, 0.5):                # a dab: the 0.7 pin makes it a dot (a ring this small is left out)
+            out.append([(q[0] - 0.2, q[1]), (q[0] + 0.2, q[1])])
+    rng, n = random.Random(seed * 7 + 1), 0
+    for _ in range(3000):               # 4-point sparkles in the sky
+        q = (rng.uniform(SAFE + 4, CW - SAFE - 4), rng.uniform(48, CH - SAFE - 4))
+        if n < 6 and math.dist(q, (cx, cy)) > 34 and free(q, 2.2) and all(math.dist(q, o[0]) > 12 for o in out[12:] if o):
+            r = rng.uniform(1.6, 2.2)
+            out.append([(q[0] - r, q[1]), (q[0] + r, q[1])])
+            out.append([(q[0], q[1] - r), (q[0], q[1] + r)])
+            n += 1
+    rib = [(32 + i * 0.5, 23.2 + 0.7 * math.sin(i * 0.5 * 2 * math.pi / 9)) for i in range(int(38 / 0.5) + 1)]
+    if all(free(q) for q in rib):
+        out.append(rib)
+    return layer(f'teal accents seed {seed}', ''.join(poly(s, TEAL, 0.7) for s in out)), len(out)
 
 
 if __name__ == '__main__':
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     (HERE / 'card-a5.svg').write_text(page())
     (HERE / 'card-a5-test.svg').write_text(page(art(seed)))
-    print('wrote card-a5.svg card-a5-test.svg')
+    t, n = teal(seed)
+    (HERE / 'card-a5-teal.svg').write_text(page(t, marks=False))
+    print(f'wrote card-a5.svg card-a5-test.svg card-a5-teal.svg ({n} teal strokes)')
