@@ -38,7 +38,8 @@ class Sim:
         self.lowest = math.inf      # lowest raw z - mesh while drawing
         self.pens = pens or {}      # tool macro -> its tip's length (touches that much higher)
         self.pen = 0.0
-        self.cmds = []              # everything but G1
+        self.cmds = []              # everything but G1 and the UI's (ui: the phases, M117)
+        self.ui = []
         self.scripts = []           # each request's script
 
     # the printer interface plot.live uses
@@ -57,6 +58,8 @@ class Sim:
             w = line.split()
             if w and w[0] == 'G1':
                 self.move({t[0]: float(t[1:]) for t in w[1:]})
+            elif w and (w[0] == 'M117' or line.startswith('SET_GCODE_VARIABLE MACRO=_UI ')):
+                self.ui.append(line)
             elif w:
                 self.cmds.append(line)
                 if w[0] in self.pens:

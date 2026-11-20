@@ -52,6 +52,7 @@ class Settings:
     feed_travel: float = 6000
     feed_z: float = 300         # max_z_velocity 5
     prime: bool = True          # each pen primed after its pick (PRIME_PEN: a zigzag above the strip's notch)
+    ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
 
 
 class PlotError(Exception):
@@ -260,6 +261,7 @@ class Live:
         self.press, self.feed = self.s.press, self.s.feed
         self.tool, self.call, self.picked = None, None, False
         self.holder = None          # the carried pen's holder, None: not known
+        self.phase, self.ui_q = None, None     # what the UI matrix was told: phase, progress in 64ths
         self.z = None               # gcode z now (None: unknown, go to safe_z first)
         self.xy = None              # where the tip is (drawing mm: the pen's XY offset taken out)
         self.dxy = (0.0, 0.0)       # the carried pen's tip against the reference pen's: commands go to X - dx
@@ -299,6 +301,8 @@ class Live:
             if not soft:
                 raise
         self.paused = why
+        was = self.phase
+        self.ui('swap' if why.startswith('put ') else 'pause')
         self.note(kind='pause', why=why, done=self.done)
         if self.on_wait:
             self.on_wait(self, why)
@@ -314,6 +318,7 @@ class Live:
         finally:
             self._go.clear()
             self.paused = None
+        self.ui(was)
         self.note(kind='resume', done=self.done)
 
     def resume(self, action=None):
@@ -500,6 +505,34 @@ class Live:
             allp[str(step.get('holder'))] = m
             path.write_text(json.dumps(allp, indent=1) + '\n')
 
+    def ui(self, phase):
+        '''The plot's phase on the UI matrix (start, pick, prime, xy, draw, pause, swap, home; '' none):
+        leds.cfg's _UI live and live_p, which dipanel shows. Best effort: a refused set (an older
+        leds.cfg) turns it off, the plot goes on.'''
+        if not self.s.ui or phase == self.phase:
+            return
+        self.phase = phase
+        p = self.done / max(1, getattr(self, 'total', 0)) if phase else -1.0
+        self.ui_q = round(64 * p) if phase else None
+        self.ui_run(f"SET_GCODE_VARIABLE MACRO=_UI VARIABLE=live VALUE='\"{phase}\"'\n"
+                    f'SET_GCODE_VARIABLE MACRO=_UI VARIABLE=live_p VALUE={p:.3f}')
+
+    def ui_progress(self):
+        '''The progress in 64ths, queued: it goes with the next move's request, no request of its own.'''
+        q = round(64 * self.done / max(1, self.total))
+        if self.s.ui and self.phase and q != self.ui_q:
+            self.ui_q = q
+            self.pending.append(f'SET_GCODE_VARIABLE MACRO=_UI VARIABLE=live_p VALUE={q / 64:.3f}')
+
+    def ui_run(self, script):
+        try:
+            self.p.run(script)
+        except Stopped:
+            raise
+        except Exception as e:
+            self.s.ui = False
+            self.note(kind='ui', error=str(e)[:200])
+
     def send(self, script):
         '''G-code after the moves queued (go, lift), one request.'''
         self.p.run('\n'.join(['G90', *self.pending, script]) if self.pending else script)
@@ -624,6 +657,7 @@ class Live:
         '''A tool change: up to safe_z, the tool's macro (T4: DOCK T=45), the pen as the probe, the
         prior mesh again (DOCK clears it); the pen's length is touched before it draws.'''
         self.up_safe()
+        self.ui('pick')
         try:
             # the XY measure after the pickup re-references the pen: no homing after it (DOCK HOME=0;
             # every second pickup still homes, the dock's own rule). Saves ~12 s a pick (2026-11-19)
@@ -634,6 +668,7 @@ class Live:
             self.note(kind='tag', error=str(e)[:200])
         self.send('LRT_PROBE_TIP TIP=pen')
         if self.s.prime:                # a dry pen skips: ink first (PRIME_PEN clears the mesh, loaded after)
+            self.ui('prime')
             self.send('PRIME_PEN')
             self.note(kind='prime', holder=step.get('holder'))
         if self.prior:
@@ -645,6 +680,7 @@ class Live:
         self.sense()
         self.note(kind='pick', call=step['call'], holder=step.get('holder'))
         if self.strip:
+            self.ui('xy')
             self.measure_xy(step)
 
     def get_pen(self, i, step, first):
@@ -675,6 +711,7 @@ class Live:
         self.get_pen(i, step, self.done == starts[i])
         self.press = self.s.press if step.get('press') is None else step['press']
         self.feed = step.get('feed') or self.s.feed
+        self.ui('draw')
         if self.length is None:
             self.find_length(paths)
         for n, pts in enumerate(paths):
@@ -688,6 +725,7 @@ class Live:
                     self.find_length(paths[n:])
             self.stroke(pts)
             self.done += 1
+            self.ui_progress()
             self.update_swaps()
             if self.on_progress:
                 self.on_progress(self)
@@ -712,6 +750,9 @@ class Live:
         pauses = {pause_after} if isinstance(pause_after, str) else set(pause_after or ())
         self.note(kind='start', settings=asdict(self.s), off=self.off, prior=self.prior, sheet=len(self.model.pts),
                   skip=self.done, op=start, steps=[{k: v for k, v in st_.items() if k != 'paths'} for st_ in steps])
+        if self.s.ui:
+            self.ui_run('M117')         # cleared: 'plot done' at the end is news again
+        self.ui('start')
         try:
             while self.op < len(steps):
                 try:
@@ -735,14 +776,27 @@ class Live:
             try:
                 self.up_safe()
                 if self.picked:     # home, guarded (a failed return stays homed, motors on); no M84 with a pen
+                    self.ui('home')
                     self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')     # on (2026-11-19: it hung there, unhomed)
             except Exception:
                 pass
+            self.ui_end('plot stopped' if isinstance(e, Stopped) else 'plot failed')
             raise
         self.up_safe()
         if self.picked:
+            self.ui('home')
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
+        self.ui_end('plot done')
         self.note(kind='end', touches=self.touches, lengths=self.lengths)
+
+    def ui_end(self, words):
+        '''The phase cleared and the news on the matrix's ticker (M117): never raises.'''
+        try:
+            if self.s.ui:
+                self.ui('')
+                self.ui_run(f'M117 {words}')
+        except Exception:
+            pass
 
     def run(self, strokes):
         '''Strokes with the pen carried now.'''

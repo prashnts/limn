@@ -409,7 +409,7 @@ def test_one_request_a_touch_and_one_tap_at_the_pen_down():
     # 11-19: a touch was up to 4 requests and sat on the paper ~0.3 s for its result: a dot. The
     # moves go with the PROBE; a scout touch lifts in its own script; a pen-down's stroke goes on
     # from its touch
-    sim, live = run(bowl, strokes=[[(20, 60), (60, 60)], [(20, 80), (24, 80)]])
+    sim, live = run(bowl, s=Settings(ui=False), strokes=[[(20, 60), (60, 60)], [(20, 80), (24, 80)]])
     assert len(sim.scripts) <= live.touches + 2 + 2          # + the strokes, + the end
     # the first stroke's pen-down is the length's touch (dabbed); the second's is touched, not lifted
     assert sim.lifts[-1] == 0.0 and sim.lifts[:-1] == [Settings().dab_lift] * (len(sim.lifts) - 1)
@@ -435,3 +435,15 @@ def test_moonraker_reads_the_probe_from_the_gcode_store(monkeypatch):
     assert sent[0] == 'G1 X10\nPROBE\nG91\nG1 Z0.200 F600\nG90'
     assert m.probe(args='DROP_FIRST=0') == 2.25 and sent[1] == 'PROBE DROP_FIRST=0'
     assert m.probe() == 9.0                                  # no answer stored: the query
+
+
+def test_the_ui_hears_the_phases_and_progress():
+    # 2026-11-20: the matrix shows a live plot's phase (leds.cfg _UI live) and progress (live_p, with the moves)
+    sim, live = run(bowl, strokes=[[(20, 60), (60, 60)], [(20, 80), (24, 80)], [(30, 90), (40, 90)]])
+    phases = [re.search(r"VALUE='\"(.*)\"'", c).group(1) for c in sim.ui if 'VARIABLE=live ' in c]
+    assert phases[0] == 'start' and 'draw' in phases and phases[-1] == ''
+    p = [float(c.split('VALUE=')[1]) for c in sim.ui if 'VARIABLE=live_p' in c]
+    assert p[:-1] == sorted(p[:-1]) and p[-2] > 0.6 and p[-1] == -1.0     # rising, then cleared
+    assert sim.ui[-1] == 'M117 plot done'
+    quiet, _ = run(bowl, s=Settings(ui=False), strokes=[[(20, 60), (60, 60)]])
+    assert not quiet.ui
