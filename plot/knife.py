@@ -212,7 +212,9 @@ def plan(paths, tool, start=(0.0, 0.0), heading=None):
         for pts, ramp in cuts:
             axis, at, arc, heading = compensate(pts, tool.d, tool.swivel, heading)
             lift = (1 - depth(at, ramp)) * press
-            done.append((axis, np.where(arc, np.maximum(lift, tool.swivel_lift * press), lift)))
+            # a corner: at the score's depth (the blade still grips and turns, in its groove), else lifted
+            turn = press - min(press, tool.score) if tool.score else tool.swivel_lift * press
+            done.append((axis, np.where(arc, np.maximum(lift, turn), lift)))
         out.append((press, done))
     return out
 

@@ -167,5 +167,9 @@ def test_swivel_arcs_lifted_to_the_touch():
     arc = np.isclose(np.linalg.norm(axis[:, :2] - (10, 0), axis=1), 0.25) & (lift > 0)
     assert arc.sum() == 8 and np.allclose(lift[arc], press)     # the 9 steps of 90 degrees, ends at depth
     assert lift[0] == 0 and lift[-1] == 0
+    ts = t.model_copy(update={'score': 0.02})
+    (_, ((a2, l2),)), = knife.plan([np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)], ts)[-1:]
+    arc2 = np.isclose(np.linalg.norm(a2[:, :2] - (10, 0), axis=1), 0.25) & (l2 > 0)
+    assert np.allclose(l2[arc2], 0.2 - 0.02)                   # a score pass: corners at its depth
     t0 = t.model_copy(update={'swivel_lift': 0.0})
     assert (knife.plan([np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)], t0)[0][1][0][1] == 0).all()
