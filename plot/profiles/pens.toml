@@ -129,6 +129,7 @@ colors = { black = "#1e1e1e", blue = "#1f3fa8", red = "#c8202e" }
 short = "Knife 45"
 name = "Drag knife 45° (red cap)"
 kind = "knife"
+width = 0.1                 # the slit
 d = 0.25
 depth = 0.2                 # first tests: 80 gsm on a backing sheet, 0.1 - 0.3 in 2 - 3 passes
 passes = 2
@@ -138,6 +139,7 @@ feed = 600
 short = "Knife 30"
 name = "Drag knife 30° (yellow cap)"
 kind = "knife"
+width = 0.1                 # the slit
 d = 0.25                    # a guess: measure
 depth = 0.15
 passes = 2
