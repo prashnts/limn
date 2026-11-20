@@ -486,8 +486,12 @@ class Live:
         last = allp.get(str(step.get('holder')))
         if last and last.get('rims') and step.get('pen') and last.get('pen') == step.get('pen'):
             return last
-        # rims from anywhere (measures before 0166f28 have none): an old sheet's reference started cold
-        src = next((v for v in (last, self.xy_ref, *allp.values()) if v and v.get('rims')), None)
+        # Another pen's rims: the same pen in another holder, else one with the same tip (a Micron after a
+        # Micron). Not the holder's last pen as such: a Micron started from a Stabilo's rims (+-0.34
+        # vs +-1.3) found no -y rim (2026-11-20). Measures before 0166f28 have no rims.
+        cands = [v for v in (last, self.xy_ref, *allp.values()) if v and v.get('rims')]
+        src = (next((v for v in cands if step.get('pen') and v.get('pen') == step.get('pen')), None)
+               or next((v for v in cands if v.get('tip') == step.get('tip')), None))
         return {k: v for k, v in src.items() if k != 'top'} if src else None
 
     def xy_keep(self, step, m):
