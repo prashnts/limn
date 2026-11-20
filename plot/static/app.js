@@ -2444,7 +2444,35 @@ $('#machine').addEventListener('click', async (e) => {
   if (k) setState(await api('PATCH', '/api/job', { machine_overrides: { [k]: null } }));
 });
 
-const TOOL_FIELDS = ['width', 'press', 'overlap', 'feed', 'z_down', 'hop', 'link', 'plunge_feed', 'wear', 'focus', 'power', 'reload_every', 'well_z', 'z_min', 'z_max', 'angle', 'bleed'];
+const TOOL_FIELDS = ['width', 'press', 'overlap', 'feed', 'z_down', 'hop', 'link', 'plunge_feed', 'wear', 'focus', 'power', 'reload_every', 'well_z', 'z_min', 'z_max', 'angle', 'bleed',
+  'd', 'depth', 'passes', 'score', 'score_feed', 'avoid_cone', 'lead', 'ramp', 'overcut', 'swivel', 'dx', 'dy'];   // the last: a knife's
+const KNIFE_FIELDS = ['depth', 'passes', 'score', 'feed', 'score_feed', 'd', 'swivel', 'avoid_cone', 'lead', 'ramp', 'overcut',
+  'dx', 'dy', 'width', 'z_min', 'z_max'];
+// A drag knife's tip from the side, cutting to the right: the shank (2 mm) on the axis, the tip d behind it,
+// the edge rising at the blade's angle to the paper, the cut `depth` into it
+function bladeSvg(angle, d, depth) {
+  const s = 16, w = 3.6, h = 4.2, x0 = w / 2, y0 = 0.9;           // mm; the paper's top at y0 + depth over the tip
+  const X = (x) => ((x + x0) * s).toFixed(1), Y = (y) => ((h - y) * s).toFixed(1);
+  const tan = Math.tan(angle * Math.PI / 180), front = Math.min(h - y0 - 0.2, (1 + d) * tan);
+  const tip = [-d, y0], edge = [Math.min(1, -d + front / tan), y0 + front], back = [-1, y0 + 0.35];
+  const paper = y0 + Math.max(depth || 0, 0.05);
+  return `<svg viewBox="0 0 ${w * s} ${h * s}" width="${w * s}" height="${h * s}" aria-hidden="true">
+    <rect x="0" y="${Y(paper)}" width="${w * s}" height="${(paper) * s}" class="paper"/>
+    <path d="M${X(-1)} ${Y(h)} L${X(-1)} ${Y(back[1])} L${X(tip[0])} ${Y(tip[1])} L${X(edge[0])} ${Y(edge[1])} L${X(1)} ${Y(edge[1])} L${X(1)} ${Y(h)} Z" class="steel"/>
+    <path d="M${X(tip[0])} ${Y(tip[1])} L${X(edge[0])} ${Y(edge[1])}" class="edge"/>
+    <path d="M${X(0)} ${Y(h)} L${X(0)} ${Y(0.1)}" class="axis"/>
+    <path d="M${X(-d)} ${Y(0.35)} L${X(0)} ${Y(0.35)}" class="dim"/>
+    <text x="${X(0.08)}" y="${Y(0.12)}">→</text></svg>`;
+}
+function bladesHtml(t, tool, d) {
+  const knives = Object.entries(S.pens).filter(([, p]) => p.kind === 'knife');
+  if (tool.kind !== 'knife' && (S.pens[d.pen] || {}).kind !== 'knife') return '';
+  return `<h4>Blade <span class="note">by the cap's colour; the tag says which</span></h4><div class="blades">${knives.map(([k, p]) => {
+    const on = k === d.pen, a = p.blade || 45, dd = p.d || 0.25;
+    return `<button class="blade${on ? ' on' : ''}" data-blade="${esc(k)}" title="${esc(p.name)}: edge at ${a}° to the paper, the tip ${num(dd, 2)} mm behind the axis${on ? ' (chosen: write it to the tag)' : ''}">
+      ${bladeSvg(a, dd, on ? tool.depth : p.depth)}<span>${a}° · d ${num(dd, 2)}</span></button>`;
+  }).join('')}</div>`;
+}
 // How it draws, whatever the pen (tools.DRAW): for every tool in the Drawing panel, one
 // tool's own in its tuning. Number fields, then choices.
 const PEN_OWN = new Set(['feed', 'plunge_feed', 'overlap', 'link']);     // empty: each pen's own
@@ -2504,8 +2532,10 @@ function suggestName(pen, hex) {
 function draftOf(t, tag, tool) {
   const base = JSON.stringify(tag || null);
   if (!drafts[t] || drafts[t].base !== base) {
+    // a name of its own (not what suggestName makes of its pen and colour) stays when the pen changes
+    const own = !!(tag && tag.name && tag.name !== suggestName(tag.pen || '', tag.color || ''));
     drafts[t] = { base, pen: (tag && tag.pen) || '', color: (tag && tag.color) || tool.color || '#000000',
-                  name: (tag && tag.name) || '', named: false };
+                  name: (tag && tag.name) || '', named: own };
   }
   return drafts[t];
 }
@@ -2525,9 +2555,10 @@ function tile(t, { swatch, pills, name, setup, attrs = '', cls = '' }) {
 function tuneHtml(t, tool) {
   const o = S.job.tool_overrides[t] || {};
   // with a press, z_down and hop don't count: pen-down is z_touch less it, the lift comes from it and the play
-  const fields = TOOL_FIELDS.filter((k) => k in tool && !(tool.press != null && (k === 'z_down' || k === 'hop'))).map((k) =>
+  const knife = tool.kind === 'knife';         // its own numbers only: a pen's press, fills and hops mean nothing to it
+  const fields = (knife ? KNIFE_FIELDS : TOOL_FIELDS).filter((k) => k in tool && !(tool.press != null && (k === 'z_down' || k === 'hop'))).map((k) =>
     `<label>${k.replace('_', ' ')}<input type="number" step="any" data-k="${k}" value="${tool[k] === null ? '' : num(tool[k], 3)}"${k === 'link' && tool[k] === null ? ` placeholder="${num(tool.width / 2, 3)}"` : ''}${k in o ? ' class="changed"' : ''}></label>`).join('');
-  const sels = Object.keys(DRAW_CHOICES).map((k) => `<label>${CHOICE_LABELS[k] || k}${choices(k, k in o ? tool[k] : null,
+  const sels = knife ? '' : Object.keys(DRAW_CHOICES).map((k) => `<label>${CHOICE_LABELS[k] || k}${choices(k, k in o ? tool[k] : null,
     k in S.job.draw ? S.job.draw[k] : S.draw[k], `data-k="${k}" data-sel="1"${k in o ? ' class="changed"' : ''}`)}</label>`).join('');
   const tuned = Object.keys(o).length;
   return `<h4>Tuning <span class="note">${esc(tool.kind || 'pen')} ${num(tool.width)} mm${tuned ? ` · ${tuned} changed here` : ''}</span></h4>
@@ -2577,7 +2608,7 @@ function renderTools() {
         <div class="sws">${sws}<input type="color" data-d="color" value="${esc(d.color)}" title="Any colour"></div>
         <input data-d="name" maxlength="20" value="${esc(d.name)}" placeholder="${esc(suggestName(d.pen, d.color) || 'name')}" title="The tag's name, up to 20">
         <button data-act="write" class="${changed ? 'primary' : ''}"${busy || !changed ? ' disabled' : ''} title="Dock ${esc(t)}, write this onto its tag, put it back">Write to tag</button>
-      </div>${tuneHtml(t, tool)}` });
+      </div>${bladesHtml(t, tool, d)}${tuneHtml(t, tool)}` });
   }).join('');
   fill($('#tools'), `${head}<div class="tiles">${cards}</div>${planPensHtml()}`);
 }
@@ -2698,6 +2729,8 @@ $('#tools').addEventListener('click', async (e) => {
   const card = el.closest('.tool'); if (!card) return;
   const t = card.dataset.t;
   if (el.dataset.color) return redraft(t, { color: el.dataset.color });
+  const bl = el.closest('[data-blade]');
+  if (bl) return redraft(t, { pen: bl.dataset.blade });
   if (el.dataset.act === 'write') {
     const d = drafts[t], holder = card.dataset.holder;
     const what = [d.pen && penName(d.pen), colourName(d.pen, d.color) || d.color, d.name && `"${d.name}"`].filter(Boolean).join(', ');

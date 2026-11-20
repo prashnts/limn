@@ -780,3 +780,14 @@ fieldset.plain:disabled { opacity: .55; }
 
 .kicad-ask .row.wrap { gap: 4px 12px; margin-bottom: 8px; }
 .kicad-ask h3 { margin: 10px 0 6px; }
+
+/* A knife's blades, drawn from the side (bladeSvg) */
+.blades { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+.blade { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); font-size: 11px; }
+.blade.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.blade svg .paper { fill: var(--line); }
+.blade svg .steel { fill: color-mix(in srgb, var(--muted) 35%, transparent); stroke: var(--muted); stroke-width: 1; }
+.blade svg .edge { stroke: var(--accent); stroke-width: 2; fill: none; }
+.blade svg .axis { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 2; }
+.blade svg .dim { stroke: var(--bad, #c33); stroke-width: 1.5; }
+.blade svg text { fill: var(--muted); font-size: 10px; }

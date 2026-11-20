@@ -1054,3 +1054,28 @@ def quick_failures(request):
         page.set_default_timeout(4000)
         page.add_init_script("""if (!localStorage.getItem('limn-plot:ui'))
             localStorage.setItem('limn-plot:ui', JSON.stringify({rotate: false, font: 'system', twoPress: true, bedArt: true}))""")
+
+
+def test_a_knifes_blades_drawn_and_chosen(page, served, tmp_path):
+    # Sir Cuts-a-Lot in holder 44 (T3), its tag a 45° knife: the blades of the library drawn, its own picked;
+    # picking the 60° makes it the tag's pen to write
+    url, app = served
+    app.state.ws.tags = {'44': {'pen': 'knife-45', 'name': 'Sir Cuts-a-Lot', 'color': '#ff0000', 'dx': 0, 'dy': 0, 'dz': 0}}
+    try:
+        page.goto(url + '/')
+        dock_tab(page, 'right', 'tools')
+        page.click('#tools .tile[data-t="T3"] > .head .tname')
+        page.wait_for_selector('#tools .tile[data-t="T3"] .blades .blade svg .edge')
+        blades = page.locator('#tools .tile[data-t="T3"] .blade')
+        assert blades.count() >= 3
+        assert page.get_attribute('#tools .tile[data-t="T3"] .blade.on', 'data-blade') == 'knife-45'
+        assert page.locator('#tools .tile[data-t="T3"] [data-k="depth"]').count() == 1      # a knife's tuning
+        page.click('#tools .tile[data-t="T3"] .blade[data-blade="knife-60"]')
+        page.wait_for_selector('#tools .tile[data-t="T3"] .blade.on[data-blade="knife-60"]')
+        assert 'primary' in page.get_attribute('#tools .tile[data-t="T3"] [data-act="write"]', 'class')
+        assert page.input_value('#tools .tile[data-t="T3"] [data-d="name"]') == 'Sir Cuts-a-Lot'     # its own name stays
+        shot = Path.home() / 'limn-shot' / 'knife-20261120'
+        if shot.exists():
+            page.locator('#tools .tile[data-t="T3"]').screenshot(path=str(shot / 'ui-blades.png'))
+    finally:
+        app.state.ws.tags = {}

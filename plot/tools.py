@@ -275,6 +275,7 @@ class Knife(Pen):
     width: float = 0.1
     feed: float = 600
     plunge_feed: float = 120
+    blade: float = 45.0         # degrees, its edge to the paper (30, 45, 60: the cap's colour); the UI draws it
     d: float = 0.25             # mm the tip trails the axis (45° blade ~0.25, 60° ~0.5): measure it
     swivel: float = 15.0        # degrees: a sharper turn circles the corner, a softer one just goes on
     swivel_lift: float = 1.0    # without a score pass: of the press lifted while it circles a corner (1: at the
