@@ -46,6 +46,7 @@ class Settings:
     seg: float = 2.0            # mm, strokes split so the correction follows
     safe_z: float = 6.0         # over the mesh, first, last and for tool changes (the move guard's carried_safe_z)
     xy_max: float = 3.0         # mm: a pen's XY offset on the touch strip over this stops the plot (a bad measure)
+    xy_far: float = 6.0         # the same for a pen the strip had to locate first (its rims far off: a Posca 4.34)
     xy_squares: str = ''        # touch strip squares besides A, e.g. "1" (B): the offset is their mean with A's
     xy_holes: str = ''          # touch strip holes measured too (logged; the offset is the squares'), e.g. "0"
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
@@ -262,6 +263,8 @@ class Live:
         self.tool, self.call, self.picked = None, None, False
         self.holder = None          # the carried pen's holder, None: not known
         self.phase, self.ui_q = None, None     # what the UI matrix was told: phase, progress in 64ths
+        self.ink_path = None        # ink.json: mm drawn per pen (its tag's uid) since its last pump, and in all
+        self.ink, self.ink_key = {}, None
         self.z = None               # gcode z now (None: unknown, go to safe_z first)
         self.xy = None              # where the tip is (drawing mm: the pen's XY offset taken out)
         self.dxy = (0.0, 0.0)       # the carried pen's tip against the reference pen's: commands go to X - dx
@@ -469,9 +472,10 @@ class Live:
             d = xytouch.mean_offset(xytouch.offsets(m, self.xy_ref))
         self.note(kind='xy', holder=step.get('holder'), a=m['a'], top=m['top'], cone_r=m['cone_r'], d=d,
                   ref=self.xy_ref.get('tool'), touches=t.n)
-        if math.hypot(*d) > self.s.xy_max:
+        most = self.s.xy_far if m.get('located') else self.s.xy_max
+        if math.hypot(*d) > most:
             raise PlotError(f"{step.get('tool')}: XY offset {d[0]:+.3f}, {d[1]:+.3f} on the touch strip: over "
-                            f'{self.s.xy_max} mm, a bad measure?')
+                            f'{most} mm, a bad measure?')
         self.dxy = tuple(d)
         self.z, self.xy = None, None
 
@@ -667,6 +671,7 @@ class Live:
                 raise
             self.note(kind='tag', error=str(e)[:200])
         self.send('LRT_PROBE_TIP TIP=pen')
+        self.ink_key = self.ink_of(step) if step.get('pump') else None
         if step.get('pump'):            # a valve pen (Posca): paint down to the tip first
             self.ui('prime')
             self.pump(step)
@@ -700,7 +705,44 @@ class Live:
         down = '\n'.join(f'G1 Z{z - depth:.3f} F120\nG4 P300\nG1 Z{z + 0.5:.3f} {fz}' for _ in range(n))
         self.p.run(f'{down}\nG1 Z{self.s.safe_z:.3f} {fz}\nM400')
         self.z, self.xy = self.s.safe_z, None
-        self.note(kind='pump', holder=h, x=x, y=y, z=z, depth=depth, pumps=n)
+        ink = self.ink.get(self.ink_key) if self.ink_key else None
+        if ink is not None:
+            ink['since'], ink['pumps'] = 0.0, ink.get('pumps', 0) + 1
+            self.save_ink()
+        self.note(kind='pump', holder=h, x=x, y=y, z=z, depth=depth, pumps=n, ink=self.ink_key)
+
+    def ink_of(self, step):
+        '''The carried pen's key in ink.json: its tag's uid (the physical pen), else holder and pen.'''
+        uid = None
+        try:
+            uid = (self.p.query('limn')['limn'].get('tools') or {}).get(str(step.get('holder')), {}).get('uid')
+        except Exception:
+            pass
+        key = uid or f"{step.get('holder')}:{step.get('pen')}"
+        if self.ink_path and not self.ink and self.ink_path.exists():
+            try:
+                self.ink = json.loads(self.ink_path.read_text())
+            except ValueError:
+                self.ink = {}
+        self.ink.setdefault(key, {'pen': step.get('pen'), 'since': 0.0, 'mm': 0.0, 'pumps': 0})
+        return key
+
+    def drew(self, step, mm):
+        '''A stroke of `mm` drawn: ink used; a valve pen pumped again after `pump_every` mm.'''
+        ink = self.ink.get(self.ink_key) if self.ink_key else None
+        if ink is None:
+            return
+        ink['since'] += mm
+        ink['mm'] += mm
+        if step.get('pump_every') and ink['since'] >= step['pump_every']:
+            self.ui('prime')
+            self.pump(step)
+            self.ui('draw')
+
+    def save_ink(self):
+        if self.ink_path and self.ink:
+            self.ink_path.write_text(json.dumps({k: {**v, 'since': round(v['since'], 1), 'mm': round(v['mm'], 1)}
+                                                 for k, v in self.ink.items()}, indent=1) + '\n')
 
     def get_pen(self, i, step, first):
         '''The step's pen on the head; first: nothing of the step is drawn yet. The holder can be
@@ -742,8 +784,10 @@ class Live:
                 self.get_pen(i, step, False)
                 if self.length is None:
                     self.find_length(paths[n:])
+            mm = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))     # before: stroke() takes points off
             self.stroke(pts)
             self.done += 1
+            self.drew(step, mm)
             self.ui_progress()
             self.update_swaps()
             if self.on_progress:
@@ -800,12 +844,14 @@ class Live:
             except Exception:
                 pass
             self.ui_end('plot stopped' if isinstance(e, Stopped) else 'plot failed')
+            self.save_ink()
             raise
         self.up_safe()
         if self.picked:
             self.ui('home')
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
         self.ui_end('plot done')
+        self.save_ink()
         self.note(kind='end', touches=self.touches, lengths=self.lengths)
 
     def ui_end(self, words):
@@ -1077,9 +1123,11 @@ def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progre
         printer.run(f'LIT_LOG START=1 NAME=live-{name}')
         live = Live(printer, s, log, old, strip)
         live.on_pause = on_pause
+        live.ink_path = (strip.home if strip is not None and getattr(strip, 'home', None) else out) / 'ink.json'
 
         def save():
             path.write_text(json.dumps(live.dump()) + '\n')
+            live.save_ink()
 
         def step(lv):
             if lv.done % 10 == 0:

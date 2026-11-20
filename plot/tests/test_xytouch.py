@@ -274,3 +274,22 @@ def test_side_mode_by_probe_xy():
     res = measure(Touch(sim, strip, Settings(mode='side'), tip=0.15, prior=first), 42)
     assert res['a'] == pytest.approx(first['a'], abs=0.02)
     assert res['touches'] <= 8                                  # top + 4 sideways
+
+
+@pytest.mark.parametrize('ox, oy', [(-4.34, -0.2), (3.6, 2.1), (0.4, -3.2)])
+def test_a_far_off_pen_is_located_first(ox, oy):
+    # 2026-11-20: a Posca in an old holder landed 4.34 mm off in X: no rim near where it should be. The
+    # square is found by lines of drop touches (B and the holes read deeper), then measured from there
+    strip, _ = surveyed()
+    ref = measure(Touch(StripSim(Strip(**TRUE), Pen(needle=0.25), wobble=0.015, seed=2), strip, tip=0.25), 42)
+    far = Touch(StripSim(Strip(**TRUE), Pen(ox=ox, oy=oy, dz=0.4, needle=0.35), wobble=0.015, seed=4), strip, tip=0.35)
+    res = measure(far, 45)
+    assert res.get('located')
+    assert offsets(res, ref)['a'] == pytest.approx((ox, oy), abs=0.01)
+
+
+def test_a_pen_found_nowhere_is_an_error():
+    sim = StripSim(Strip(**TRUE), Pen(ox=9.0, needle=0.35), wobble=0.015)
+    strip, _ = surveyed()
+    with pytest.raises(PlotError):
+        measure(Touch(sim, strip, tip=0.35), 45)

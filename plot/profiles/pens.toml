@@ -107,6 +107,7 @@ dry = 30                    # water-based paint: a guess until measured
 tip = 0.35                  # a metal pin ~0.7 across: a needle on the touch strip, like the Microns
 pump = 0.9                  # valve nib: pushed in 0.9 past its touch x5 after its pick (2026-11-20: 1.0 = 120 g)
 pumps = 5
+pump_every = 400            # mm drawn, then pumped again mid-plot (a guess: watch the line fade)
 colors = { "metallic teal" = "#1f8a8a", gold = "#c9a227", silver = "#a8a9ad", white = "#fefefe" }
 
 [ball]

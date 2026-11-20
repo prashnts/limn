@@ -459,3 +459,41 @@ def test_a_valve_pen_is_pumped_after_its_pick():
     live.plot(steps)
     assert sim.cmds.count('G4 P300') == 3                    # T2 only, three times
     assert sim.press_error() < 0.03
+
+
+def test_a_far_off_pen_is_located_and_allowed(tmp_path):
+    # 2026-11-20: a Posca 4.34 mm off: located on the strip, its offset allowed up to xy_far (not xy_max 3);
+    # the next pick starts where it located A (pens.json): no scan again
+    from plot.xysim import Pen, StripSim
+    from plot.xytouch import Strip, Touch, survey
+    true, strip, s = Strip(x=111.7, y=96.4, rot=0.6), Strip(x=112.0, y=96.0), Settings()
+    survey(Touch(StripSim(true, Pen(), wobble=0.0), strip))
+    strip.home = tmp_path
+    needle = {'tip': 0.35, 'pen': 'pc-1mr'}
+    ref = Live(StripSim(true, Pen(needle=0.35), wobble=0.0), s, strip=strip)
+    ref.measure_xy({'tool': 'T1', 'holder': 42, 'tip': 0.35, 'pen': 'mic-005'})
+    far = lambda: Live(StripSim(true, Pen(ox=-4.34, oy=-0.2, needle=0.35), wobble=0.0), s, strip=strip,
+                       sheet={'pts': [], 'xy_ref': ref.xy_ref})
+    first = far()
+    first.measure_xy({'tool': 'T4', 'holder': 45, **needle})
+    assert first.dxy == pytest.approx((-4.34, -0.2), abs=0.01)
+    again = far()
+    again.measure_xy({'tool': 'T4', 'holder': 45, **needle})
+    assert again.dxy == pytest.approx((-4.34, -0.2), abs=0.01)
+    assert again.touches < first.touches / 3
+
+
+def test_a_valve_pen_pumps_again_by_ink_use(tmp_path):
+    # 2026-11-20: a Posca pumps at its pick, then every pump_every mm drawn; the ink kept per pen (ink.json)
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    steps = two_pens(big_a(), place(big_a(), (28, 62)))
+    drawn = sum(math.dist(a, b) for p in steps[1]['paths'] for a, b in zip(p, p[1:]))
+    steps[1].update(pump=0.9, pumps=2, pump_every=drawn / 2.5, holder=45, pen='pc-1mr')
+    live = Live(sim, s)
+    live.ink_path = tmp_path / 'ink.json'
+    live.plot(steps)
+    assert sim.cmds.count('G4 P300') == 2 * 3                # at the pick, then twice by ink
+    ink = json.loads((tmp_path / 'ink.json').read_text())['45:pc-1mr']
+    assert ink['pumps'] == 3 and ink['mm'] == pytest.approx(drawn, abs=0.5) and ink['since'] < drawn / 2.5
+    assert sim.press_error() < 0.03

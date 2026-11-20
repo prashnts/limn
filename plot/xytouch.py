@@ -74,6 +74,14 @@ class Settings:
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
     feed_travel: float = 3000
     feed_z: float = 300
+    # A pen whose rims aren't where they should be (a Posca in an old holder landed 4.34 mm off, 2026-11-20):
+    # `locate` finds the square by lines of drop touches, widening, then the rims are measured from there
+    locate_step: float = 0.5    # mm between its touches
+    locate_pad: float = 2.5     # first line: the square's half side + this either way, then + locate_grow
+    locate_grow: float = 2.5
+    locate_max: tuple = (6.0, 3.5)  # never past the half side + this along local x, y (A's y +-7.5: Y 167.6, the
+                                    #   move guard's low area ends at 168; x reaches B and the holes: told by their depth)
+    locate_agree: float = 0.6   # the rims' centre this close to the located one, or it's an error
 
 
 # rim -> (outward normal, along the rim), local axes
@@ -428,6 +436,64 @@ class Touch:
         self.note(kind='drop', square=k, rim=rim, lane=lane, d0=round(d0, 4), seen=seen)
         return d0, None, seen
 
+    def locate(self, k=0, c=None):
+        '''Where this pen sees square k when its rims weren't found: lines of drop touches across it
+        (every locate_step) along local x, y, then x again at the y found, each widened by locate_grow
+        until the square's run of touches has the top at both ends. Only the square's own depth counts:
+        B and the holes go through (3.0 under the top, A 2.03), the paper past the frame too.
+        -> (x, y) machine, to a step'''
+        sq = self.strip.squares[k]
+        side, depth = sq[2], sq[3]
+        c = c or self.strip.square(k)
+        cu = cv = 0.0
+        for axis in ('x', 'y', 'x'):
+            cu, cv = self._locate_line(k, axis, cu, cv, c, side, depth)
+        dx, dy = self.strip.vec(cu, cv)
+        out = (c[0] + dx, c[1] + dy)
+        self.note(kind='located', square=k, at=[round(v, 4) for v in out], off=[round(cu, 3), round(cv, 3)])
+        return out
+
+    def _locate_line(self, k, axis, cu, cv, c, side, depth):
+        s, seen = self.s, {}
+        r = side / 2 + s.locate_pad
+        while True:
+            n = int(round(r / s.locate_step))
+            for i in range(-n, n + 1):
+                u = round(i * s.locate_step, 4)
+                if u in seen:
+                    continue
+                lu, lv = (cu + u, cv) if axis == 'x' else (cu, cv + u)
+                dx, dy = self.strip.vec(lu, lv)
+                x, y = c[0] + dx, c[1] + dy
+                self.go(x, y, self.top + s.drop_hop)
+                seen[u] = self.top - self.probe(x, y, self.top + s.drop_start, 'DROP_FIRST=0')
+            us = sorted(seen)
+            # in the square: past half its depth; deeper than it: B, a hole, the paper; shallower (a rim's ramp too): top
+            cls = ['other' if seen[u] >= depth + 0.25 else 'in' if seen[u] > depth / 2 else 'top' for u in us]
+            best = None
+            i = 0
+            while i < len(us):          # runs of 'in': bounded by 'top' both sides, about the square wide
+                if cls[i] != 'in':
+                    i += 1
+                    continue
+                j = i
+                while j + 1 < len(us) and cls[j + 1] == 'in':
+                    j += 1
+                if 0 < i and j < len(us) - 1 and cls[i - 1] == 'top' and cls[j + 1] == 'top':
+                    lo, hi = (us[i - 1] + us[i]) / 2, (us[j] + us[j + 1]) / 2
+                    if side - 2.5 <= hi - lo <= side + 0.5 and (best is None or abs(lo + hi) < abs(sum(best))):
+                        best = (lo, hi)
+                i = j + 1
+            self.note(kind='locate_line', square=k, axis=axis, r=r, depths=[[u, round(seen[u], 3)] for u in us], run=best)
+            if best is not None:
+                mid = (best[0] + best[1]) / 2
+                return (cu + mid, cv) if axis == 'x' else (cu, cv + mid)
+            most = side / 2 + s.locate_max[0 if axis == 'x' else 1]
+            if r >= most:
+                raise PlotError(f'square {k}: not found along {axis} within {r:g} mm '
+                                f'({" ".join(f"{u:g}:{seen[u]:.1f}" for u in us)})')
+            r = min(r + s.locate_grow, most)
+
     def centre(self, lane_i, k=0, c=None):
         '''Square k's centre from its 4 rims at one lane, c where to look (default: the strip's idea).
         -> (x, y), cone radius at depth0, {rim: d0}, {rim: raw d0} (the prior for the next)
@@ -537,11 +603,24 @@ def measure(t, tool, holes=(), squares=()):
     asked for.'''
     sp, lane = t.strip, t.strip.lane(tool)
     t.find_top(sp.lanes[lane])
-    (x, y), cone_r, d, raw = t.centre(lane)
+    located = t.prior.get('located')    # this pen's last measure had to locate A: its rims are around that
+    located = tuple(located) if located and t.prior.get('top') is not None else None
+    try:
+        (x, y), cone_r, d, raw = t.centre(lane, 0, located)
+    except PlotError as e:          # its rims weren't near where they should be: find the square first
+        t.note(kind='lost', error=str(e)[:300])
+        located = t.locate(0)
+        t.prior = {}                # rims of another place: from scratch around the located centre
+        (x, y), cone_r, d, raw = t.centre(lane, 0, located)
+        if math.dist((x, y), located) > t.s.locate_agree:
+            raise PlotError(f'square A: the rims put its centre {math.dist((x, y), located):.2f} mm from where '
+                            f'the scan found it ({located[0]:.2f}, {located[1]:.2f})')
     shift = (x - sp.x, y - sp.y) if sp.corr else (0.0, 0.0)
     out = {'tool': tool, 'at': time.strftime('%Y-%m-%d %H:%M'), 'top': round(t.top, 4),
            'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'tip': t.tip, 'squares': {}, 'holes': {},
            'rims': {f'{sp.lanes[lane]:g}': {r: round(v, 4) for r, v in raw.items()}}}
+    if located:
+        out['located'] = [round(v, 4) for v in located]
     for k in squares:
         if k == 0:
             continue
