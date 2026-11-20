@@ -1809,7 +1809,7 @@ function pcbHtml(o) {
   const seg = (k, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l, tt]) =>
     `<button data-pcb="${k}" data-v="${v}" class="${v === cur ? 'on' : ''}"${tt ? ` title="${esc(tt)}"` : ''}>${l}</button>`).join('')}</div>`;
   return `<details class="pcb"${P ? ' open' : ''}><summary>PCB</summary><div class="form">
-    <label></label><label class="check" title="Shift+B"><input type="checkbox" id="f-pcb"${P ? ' checked' : ''}> copper: each pen's paint one area, filled to its edge, nothing left out</label>
+    <label></label><label class="check" title="Each pen's paint one area, filled to its edge, nothing too small left out; the holes bare (Shift+B)"><input type="checkbox" id="f-pcb"${P ? ' checked' : ''}> as copper</label>
     ${P ? `<label>Coats</label>${seg('coats', P.coats, [[1, '1'], [2, '2'], [3, '3']])}
     <label>Fill</label>${seg('fill', P.fill, PCB_FILLS)}
     <label for="f-spread" title="How far the ink runs past the line on copper: the line kept that far in">Spread mm</label><input id="f-spread" type="number" min="0" max="0.5" step="0.05" value="${num(P.spread, 2)}">
