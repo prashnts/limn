@@ -56,6 +56,9 @@ class Settings:
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
     park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
+    jam_max: int = 3            # a knife's jams (LIT past knife_crash_g: Klipper shuts down) recovered in a run;
+                                # one more stops it. A jammed stroke is left for this pass, the next goes on
+    keep_knife: bool = True     # a knife stays on at the end, a stop and pauses (docked by hand, 2026-11-20)
     keep_tool: bool = False     # the tool stays on at the end, a stop and pauses (one seated by hand: its holder
                                 # can't take it, 2026-11-20 the knife came back out with the head)
     pump_g: float = 100.0       # a valve pen's first push stops at this force (crash_g 150: a dried blob under it
@@ -273,6 +276,9 @@ class Live:
         self.pending = []           # moves sent with the next PROBE or stroke: one request
         self.length = None          # the carried pen's length over the sheet's surface (None: not touched)
         self.lengths = []           # (tool, length) per pick
+        self.jams = 0               # a knife's, recovered (cut())
+        self.knife = False          # the tool on is a knife (its step's inks False)
+        self.lit_log = None         # LIT's log name (plot_job): started again after a jam's restart
         self.press, self.feed = self.s.press, self.s.feed
         self.length_from = None     # the step's own first-touch height (a knife), else s.length_from
         self.tool, self.call, self.picked = None, None, False
@@ -355,7 +361,7 @@ class Live:
     def away(self):
         '''The pen back in its holder, the head off the paper and out of the way of a hand.'''
         self.up_safe()
-        if self.s.keep_tool:
+        if self.keeps():
             return
         if self.picked:
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
@@ -681,6 +687,45 @@ class Live:
         self.z, self.xy = up, (ex, ey)
         self.note(kind='stroke', pts=[[round(a, 3) for a in p[:2]] for p in pts], z=zs)
 
+    def keeps(self):
+        '''The tool stays on (keep_tool; a knife with keep_knife).'''
+        return self.s.keep_tool or (self.s.keep_knife and self.knife)
+
+    def cut(self, pts):
+        '''A knife's stroke. A jam (Klipper shut down by LIT past knife_crash_g) is recovered (recover()) and
+        the stroke left for this pass (its path is the axis's for its way round: it can't simply be cut
+        backwards); the next passes cut it again. More than jam_max jams in a run: PlotError.'''
+        try:
+            self.stroke(pts)
+        except PlotError as e:
+            why = self.jammed(e)
+            if why is None:
+                raise
+            self.jams += 1
+            self.note(kind='jam', n=self.jams, at=[round(v, 3) for v in pts[0][:2]], why=why[:200])
+            if self.jams > self.s.jam_max:
+                raise PlotError(f'{self.jams} jams (jam_max {self.s.jam_max}): stopped, the knife still on. {why}') from e
+            self.recover()
+
+    def jammed(self, e):
+        '''Why Klipper shut down if a knife jam did it (LIT's crash watch), else None.'''
+        reason = self.p.shutdown_reason() if hasattr(self.p, 'shutdown_reason') else None
+        return reason if reason and reason.startswith('LIT:') else None
+
+    def recover(self):
+        '''After a jam: Klipper restarted, the blade lifted out (Z homes up first), LIT tared in the air (it
+        tared under the jam's load at the restart: the first full homing would trip again), homed, the pen
+        tip as the probe again. The knife stays on; the sheet's model holds (nothing on the bed moved).'''
+        self.ui('home')
+        self.p.firmware_restart()
+        for script in ('G28 Z', 'LIT_TARE', 'G28', 'LIT_TARE', start_script(self.prior), 'LRT_PROBE_TIP TIP=pen'):
+            self.send(script)
+        if self.lit_log:
+            self.send(f'LIT_LOG START=1 NAME={self.lit_log}-r{self.jams}')
+        self.z, self.xy = None, None
+        self.note(kind='recovered', n=self.jams)
+        self.ui('draw')
+
     def pick(self, step):
         '''A tool change: up to safe_z, the tool's macro (T4: DOCK T=45), the pen as the probe, the
         prior mesh again (DOCK clears it); the pen's length is touched before it draws.'''
@@ -813,6 +858,7 @@ class Live:
             return
         self.tool = step.get('tool')
         self.get_pen(i, step, self.done == starts[i])
+        self.knife = step.get('inks', True) is False
         self.press = self.s.press if step.get('press') is None else step['press']
         self.length_from = step.get('length_from')
         self.feed = step.get('feed') or self.s.feed
@@ -829,7 +875,10 @@ class Live:
                 if self.length is None:
                     self.find_length(paths[n:])
             mm = sum(math.dist(a[:2], b[:2]) for a, b in zip(pts, pts[1:]))     # before: stroke() takes points off
-            self.stroke(pts)
+            if step.get('inks', True) is False:
+                self.cut(pts)
+            else:
+                self.stroke(pts)
             self.done += 1
             self.drew(step, mm)
             self.ui_progress()
@@ -882,7 +931,7 @@ class Live:
             self.note(kind='error', error=str(e), done=self.done)
             try:
                 self.up_safe()
-                if self.picked and not self.s.keep_tool:   # home, guarded (a failed return stays homed, motors on)
+                if self.picked and not self.keeps():   # home, guarded (a failed return stays homed, motors on)
                     self.ui('home')
                     self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')     # on (2026-11-19: it hung there, unhomed)
             except Exception:
@@ -891,7 +940,7 @@ class Live:
             self.save_ink()
             raise
         self.up_safe()
-        if self.picked and not self.s.keep_tool:
+        if self.picked and not self.keeps():
             self.ui('home')
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
         park = self.s.park_end or ((0.0, 0.0) if self.s.demo else None)
@@ -983,6 +1032,28 @@ class Moonraker:
     def carried(self):
         v = self.query('save_variables')['save_variables']['variables']
         return int(v.get('currently_docked_tool') or 0) or None
+
+    def shutdown_reason(self):
+        '''Klipper's shutdown message when it is shut down, else None.'''
+        try:
+            with urllib.request.urlopen(f'{self.url}/printer/info', timeout=5) as r:
+                info = json.load(r)['result']
+        except Exception:
+            return None
+        return info.get('state_message', '') if info.get('state') == 'shutdown' else None
+
+    def firmware_restart(self, wait=90.0):
+        '''FIRMWARE_RESTART, then wait until Klipper is ready.'''
+        try:
+            self._post('/printer/firmware_restart', {}, timeout=30)
+        except urllib.error.HTTPError:
+            pass                    # it answers while going down
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            time.sleep(1.0)
+            if self.klippy() == 'ready':
+                return
+        raise PlotError(f'FIRMWARE_RESTART: Klipper not ready after {wait:.0f} s')
 
     def klippy(self):
         '''ready, shutdown, error, startup; None: Moonraker can't be reached.'''
@@ -1214,6 +1285,7 @@ def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progre
     with open(logp, 'w') as log:
         printer.run(f'LIT_LOG START=1 NAME=live-{name}')
         live = Live(printer, s, log, old, strip)
+        live.lit_log = f'live-{name}'
         live.on_pause = on_pause
         live.ink_path = (strip.home if strip is not None and getattr(strip, 'home', None) else out) / 'ink.json'
 

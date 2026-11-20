@@ -198,7 +198,7 @@ class Limn:
         self.dry_pens = PENS_FILE
         self.fsr_map_dir = os.path.expanduser("~/printer_data/logs/fsr-maps")   # LRT_FSR_MAP writes there (fsr_map_dir)
         # (mtime, {pen key: dry minutes}, keys with no ink, {pen key: press}) of the pen library
-        self._pens = (None, {}, set(), {})
+        self._pens = (None, {}, set(), {}, {})
         self.manual = None          # the tool docked by hand: its tool_tags entry, None: none
         self.swap = None            # TOOL_SWAP waiting: {holder, pen, color, name, calibrate, since}
         self._calibrate_next = set()    # holders whose pen is probed once picked up (TOOL_PREPARE)
@@ -222,6 +222,10 @@ class Limn:
         # More than crash_g on the head while a tool may be on, outside a tool change: shut down
         # (drawing <= ~40 g, a probe <= ~20 g, docking up to ~140 g; a pen 1 mm into the bed: 200+)
         self.crash_g = float(config.get('crash_g', 150.0))
+        # A knife on (its tag's pen a `knife` of the library): it cuts at 5-25 g and a jam runs away (15 -> 150+ g
+        # within 1-4 mm, 2026-11-20), so it stops sooner; the plot (plot/live.py) recovers and goes on
+        self.knife_crash_g = float(config.get('knife_crash_g', 80.0))
+        self._knife_seen = (-1.0, None, False)      # (when, carried, a knife): looked up once a second
         # Either sign: a side push can read - (-72 g by hand); outside docking real pulls stay above
         # -50 g (2026-11-19 logs). Railed samples (full scale, an open wire: 0.05-1 s in fast travel)
         # say nothing about the force: past rail_shutdown_s of them with a tool on, LIT is blind: shut down
@@ -2071,6 +2075,22 @@ class Limn:
         gcmd.respond_info("[LEDs] " + ", ".join(f"{k}={v}" for k, v in states.items() if v))
 
     # LEDs: ToolLeds says what, the led_effect sections of leds.cfg how
+    def _knife_on(self):
+        '''Whether the carried tool is a knife (its tag's pen's kind in the library); looked up at most once
+        a second (every LIT sample asks).'''
+        now = self.reactor.monotonic()
+        carried = self._carried()
+        when, was, knife = self._knife_seen
+        if now - when < 1.0 and was == carried:
+            return knife
+        knife = False
+        if carried:
+            self._pen_dry()
+            tag = self._tags().get(str(carried)) or {}
+            knife = self._pens[4].get(tag.get('pen') or '') == 'knife'
+        self._knife_seen = (now, carried, knife)
+        return knife
+
     def _carried(self):
         try:
             return int(self._vars().get('currently_docked_tool', 0) or 0)
@@ -2542,7 +2562,11 @@ class Limn:
         '''Every LIT sample: past crash_g with a tool on, outside a tool change -> Klipper shuts
         down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
         self._rail_said = False
-        if not self.crash_g or self._crashed or self._dock_busy or abs(grams) < self.crash_g:
+        if not self.crash_g or self._crashed or self._dock_busy:
+            return
+        knife = self._knife_on()
+        limit = min(self.crash_g, self.knife_crash_g) if knife else self.crash_g
+        if abs(grams) < limit:
             return
         if not (self.pointer or self._carried() or self._key_locked()):
             return
@@ -2554,8 +2578,8 @@ class Limn:
             logging.info("[LIT] %+.0f g in travel (Z%.1f): no shutdown", grams, toolhead.get_position()[2])
             return
         self._crashed = True
-        self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with a tool on (crash_g {self.crash_g:g}): "
-                                     f"a crash? Look, then FIRMWARE_RESTART")
+        what = f"a knife on (knife_crash_g {limit:g}): a jam?" if knife else f"a tool on (crash_g {limit:g}): a crash?"
+        self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with {what} Look, then FIRMWARE_RESTART")
 
     def _watch_rail(self, seconds):
         '''Every railed LIT sample: LIT can't read the force (an open wire to the cell). Past
@@ -2681,11 +2705,12 @@ class Limn:
                 lib = {k: v for k, v in lib.items() if isinstance(v, dict)}
                 self._pens = (mtime, {k: float(v['dry']) for k, v in lib.items() if v.get('dry')},
                               {k for k, v in lib.items() if v.get('kind', 'pen') not in INKY},
-                              {k: float(v['press_max']) for k, v in lib.items() if v.get('press_max')})
+                              {k: float(v['press_max']) for k, v in lib.items() if v.get('press_max')},
+                              {k: v.get('kind', 'pen') for k, v in lib.items()})
         except (OSError, ImportError, ValueError) as e:
             if self._pens[0] != 'missing':
                 logging.info("[Tool holder] no pen library for drying times (%s): %s", self.dry_pens, e)
-            self._pens = ('missing', {}, set(), {})
+            self._pens = ('missing', {}, set(), {}, {})
         return self._pens[1]
 
     def _plot_progress(self):

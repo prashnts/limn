@@ -941,6 +941,38 @@ def test_a_crash_force_shuts_down_with_a_tool_on():
     assert len(downs) == 1 and '260 g' in downs[0]
 
 
+def test_a_knife_stops_sooner(tmp_path):
+    # a knife's tag (its pen a `knife` of the library): knife_crash_g (80), a pen's: crash_g (150)
+    lib = tmp_path / 'pens.toml'
+    lib.write_text('[knife-60]\nkind = "knife"\n\n[stb-88]\npress_max = 0.4\n')
+    ext, printer = make()
+    ext.dry_pens = str(lib)
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
+                                                        get_status=lambda t: {'homed_axes': 'xyz'})   # low
+    downs = []
+    printer.invoke_shutdown = downs.append
+    svv = ext._vars()
+    svv['currently_docked_tool'] = 44
+    svv['tool_tags'] = {'44': {'pen': 'knife-60', 'name': 'Sir Cuts-a-Lot'}, '45': {'pen': 'stb-88'}}
+    ext._holder_tags = None
+    ext._watch_force(70.0)                      # cutting hard, not a jam yet
+    assert downs == []
+    ext._watch_force(85.0)
+    assert len(downs) == 1 and 'knife' in downs[0] and '85 g' in downs[0]
+    ext, printer = make()
+    ext.dry_pens = str(lib)
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
+                                                        get_status=lambda t: {'homed_axes': 'xyz'})
+    downs = []
+    printer.invoke_shutdown = downs.append
+    svv = ext._vars()
+    svv['currently_docked_tool'] = 45
+    svv['tool_tags'] = {'45': {'pen': 'stb-88'}}
+    ext._holder_tags = None
+    ext._watch_force(120.0)                     # a pen: still crash_g
+    assert downs == []
+
+
 def test_a_crash_force_of_either_sign_and_a_long_rail_shut_down():
     ext, printer = make()
     printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],

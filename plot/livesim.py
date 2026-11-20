@@ -23,7 +23,7 @@ def grid_mesh(f, lo=(5, 35), hi=(88, 155), count=(4, 6)):
 
 class Sim:
     def __init__(self, surface, mesh, s=None, noise=0.0, first_bias=0.0, false_every=0,
-                 z_min=-3.0, off=0.0, seed=1, pens=None):
+                 z_min=-3.0, off=0.0, seed=1, pens=None, jam_at=()):
         self.f = surface            # f(x, y) -> raw z of the paper; may change as the plot goes (self.probes)
         self.m, self.s = mesh, s or Settings()
         self.noise, self.first_bias, self.false_every = noise, first_bias, false_every
@@ -41,6 +41,10 @@ class Sim:
         self.cmds = []              # everything but G1 and the UI's (ui: the phases, M117)
         self.ui = []
         self.scripts = []           # each request's script
+        self.jam_at = set(jam_at)   # these strokes (1 = the first script that draws) jam a knife: Klipper shuts down
+        self.strokes = 0
+        self.shut = None            # the shutdown message, while shut down
+        self.restarts = 0
 
     # the printer interface plot.live uses
     def mesh(self):
@@ -52,8 +56,23 @@ class Sim:
     def raw(self, x, y, gz):
         return gz + self.off + self.m.z(x, y)
 
+    def shutdown_reason(self):
+        return self.shut
+
+    def firmware_restart(self):
+        self.shut, self.restarts = None, self.restarts + 1
+        self.cmds.append('FIRMWARE_RESTART')
+
     def run(self, script):
+        if self.shut:
+            raise PlotError(f'{script.splitlines()[0]}: Unknown')
         self.scripts.append(script)
+        draws = any(line.startswith('G1 X') and f' F{self.s.feed_travel:.0f}' not in line for line in script.splitlines())
+        if draws:
+            self.strokes += 1
+            if self.strokes in self.jam_at:
+                self.shut = 'LIT: +92 g on the head with a knife on (knife_crash_g 80): a jam? Look, then FIRMWARE_RESTART'
+                raise PlotError(f'{script.splitlines()[0]}: Unknown')
         for line in script.splitlines():
             w = line.split()
             if w and w[0] == 'G1':

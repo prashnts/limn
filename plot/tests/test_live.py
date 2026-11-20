@@ -573,3 +573,44 @@ def test_keep_tool_leaves_it_on():
     sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
     Live(sim, s).plot([{'tool': 'T4', 'call': 'T4', 'press': 0.15, 'paths': [[(26, 95), (66, 95)]]}])
     assert 'UNDOCK' not in sim.cmds
+
+
+def knife_steps(n=4):
+    paths = [[(30 + 8 * k, 90, 0.0), (36 + 8 * k, 90, 0.0)] for k in range(n)]
+    return [{'tool': 'T2', 'call': 'T2', 'press': 0.1, 'paths': paths, 'inks': False, 'length_from': 4.0, 'kind': 'knife'}]
+
+
+def test_a_knife_jam_is_recovered_and_the_cut_goes_on():
+    import io
+    s, log = Settings(keep_tool=True), io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, jam_at={2})
+    live = Live(sim, s, log=log)
+    live.lit_log = 'live-test'
+    live.plot(knife_steps())
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    assert live.jams == 1 and sim.restarts == 1 and live.done == 4
+    jam = next(n for n in notes if n['kind'] == 'jam')
+    assert jam['at'] == [38.0, 90.0] and jam['why'].startswith('LIT:')
+    after = [c for c in sim.cmds[sim.cmds.index('FIRMWARE_RESTART') + 1:] if c != 'G90']
+    assert after[:4] == ['G28 Z', 'LIT_TARE', 'G28', 'LIT_TARE']      # the blade out before the full homing
+    assert 'LIT_LOG START=1 NAME=live-test-r1' in sim.cmds
+    assert sim.strokes == 4 and 'UNDOCK' not in sim.cmds          # the others cut; the knife stays on
+
+
+def test_too_many_knife_jams_stop_with_the_knife_on():
+    s = Settings(jam_max=1)                                       # keep_knife: no keep_tool needed
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, jam_at={1, 3})
+    live = Live(sim, s)
+    with pytest.raises(PlotError, match='2 jams'):
+        live.plot(knife_steps())
+    assert sim.restarts == 1 and 'UNDOCK' not in sim.cmds
+
+
+def test_a_pen_error_is_not_a_jam():
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, jam_at={1})
+    sim.shut = None
+    steps = [{'tool': 'T4', 'call': 'T4', 'press': 0.15, 'paths': [[(26, 95), (66, 95)]]}]
+    with pytest.raises(PlotError):
+        Live(sim, s).plot(steps)
+    assert sim.restarts == 0                                      # a pen's trouble isn't recovered as a jam
