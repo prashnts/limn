@@ -135,6 +135,16 @@ depth = 0.2                 # first tests: 80 gsm on a backing sheet, 0.1 - 0.3 
 passes = 2
 feed = 600
 
+[knife-60]
+short = "Knife 60"
+name = "Drag knife 60° (blue cap)"
+kind = "knife"
+width = 0.1                 # the slit
+d = 0.5                     # 60°: trails further (measure on a square's corners)
+depth = 0.3                 # 300 gsm card: score 0.02 then 0.02 steps (2026-11-20), the 45° stopped half way
+passes = 15
+feed = 1500
+
 [knife-30]
 short = "Knife 30"
 name = "Drag knife 30° (yellow cap)"
