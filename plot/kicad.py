@@ -95,14 +95,16 @@ def to_svgs(src: Path, out: Path, layers=None, mirror=False, frame=False) -> lis
 
 def groups(src_kind, d) -> dict[str, Group]:
     '''Its colours' first say: a schematic's pale fills (the symbols' bodies) not drawn; a
-    board's white (the drill holes, through the copper) a mask, so the copper's fill leaves them.'''
+    board's white (the drill holes and slots, through the copper) a mask, so the copper's fill leaves them.'''
     out = {}
     for k in d.groups():
         part, colour = k.split(' ')
-        if part != 'fill':
-            continue
         r, g, b = (int(colour[i:i + 2], 16) for i in (1, 3, 5))
         light = (r + g + b) / 3 > 215
+        if part != 'fill':
+            if src_kind == 'board' and light:       # an oval drill (a slot) is a white stroke
+                out[k] = Group(mask=True)
+            continue
         if src_kind == 'board' and light:
             out[k] = Group(mask=True)
         elif src_kind == 'schematic' and light:

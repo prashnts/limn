@@ -224,3 +224,32 @@ def _fill(area, width, spacing, pattern, angle, border):
         start = lines[0][0] if lines else (0, 0)
         out += link(order(lines, start), rest, spacing * 2.5)
     return out
+
+
+def resist(area, width, spacing, pattern='concentric', angle=45, corner=None):
+    '''Paths that leave no part of `area` bare (PCB resist): rings from its edge in (or a hatch
+    inside a ring), then what is still bare drawn on its centre line, a dot when it is small.
+    The ink stays inside but where the copper is thinner than the line. A corner the round
+    nib can't reach (less than `corner` mm², default a tenth of the nib's area) stays bare.'''
+    if area.is_empty:
+        return []
+    corner = width * width * 0.08 if corner is None else corner
+    core = inset(area, width / 2)
+    if pattern == 'concentric':
+        out = concentric(core, spacing) if not core.is_empty else []
+    else:
+        out = lines_of(core) + fill(inset(core, spacing), width, spacing, pattern, angle, border=False) \
+            if not core.is_empty else []
+    for _ in range(3):              # the centre lines leave less each time
+        ink = shapely.union_all([shapely.buffer(shapely.LineString(p) if len(p) > 1 and np.ptp(p, axis=0).any()
+                                                else shapely.Point(p[0]), width / 2, quad_segs=6) for p in out]) \
+            if out else Polygon()
+        left = [q for q in shapely.get_parts(area.difference(ink)) if q.area > corner]
+        if not left:
+            break
+        for q in left:
+            if q.area < width * width / 2 or max(q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]) < width:
+                out += lines_of(q.representative_point())
+            else:
+                out += centerline(q, width / 8) or lines_of(q.representative_point())
+    return out

@@ -114,6 +114,15 @@ class Placement(BaseModel):
         return pts
 
 
+class Pcb(BaseModel):
+    '''A drawing as copper (slicer.slice_pcb): each pen's paint one area, its holes (masks) left
+    bare, filled to the edge; what is thinner than the pen on its centre line. Marker resist.'''
+    model_config = ConfigDict(extra='forbid')
+    coats: int = Field(1, ge=1, le=4)   # times over the copper; each coat after the first runs backwards
+    spread: float = Field(0.0, ge=0, le=0.5)    # mm the ink runs past the line on this copper: kept in by it
+    fill: Literal['concentric', 'hatch', 'crosshatch'] = 'concentric'
+
+
 class Obj(BaseModel):
     model_config = ConfigDict(extra='forbid')
     id: str
@@ -135,6 +144,7 @@ class Obj(BaseModel):
     # polygons in the drawing's mm at scale 1, y up, like its shapes before the scale
     masks: list[list[tuple[float, float]]] = []
     locked: bool = False            # where it is and its size stay: nothing moves or scales it until unlocked
+    pcb: Pcb | None = None          # copper: filled as one area per pen, nothing too small (slicer.slice_pcb)
 
 
 class Poster(BaseModel):

@@ -279,6 +279,8 @@ def text_shapes(d, obj, fonts, problems, tools=None):
 
 def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> Sliced:
     d = drawing or svg.load_cached(root / obj.svg, obj.tolerance)
+    if obj.pcb is not None:
+        return slice_pcb(obj, d, tools, root)
     groups = groups_for(obj, d, tools)
     height, s = d.size[1], obj.scale
     problems = []
@@ -534,6 +536,95 @@ def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> S
         bounds = (*a[:, :2].min(axis=0), *a[:, :2].max(axis=0))
     return Sliced(draped, surface, bounds, len(d.texts), problems, cover,
                   sorted(set().union(*small.values())) if small else [], sorted(dense))
+
+
+def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
+    '''A drawing as copper (obj.pcb): each pen's fills and strokes (a stroke as its width) one area,
+    less what is masked (the holes: drill guides); filled to its edge, what the pen is too wide for
+    on its centre line. Shapes don't hide each other (a trace over a pad is the same copper) and
+    none is too small. Told: where the pen's line joins copper that isn't joined (a short).'''
+    from .geometry import resist, thin
+    spec = obj.pcb
+    groups = groups_for(obj, d, tools)
+    height, s = d.size[1], obj.scale
+    problems = []
+    sets = sets_of(obj)
+
+    def local(p):
+        return np.column_stack([p[:, 0] * s, (height - p[:, 1]) * s])
+
+    areas, holes = {}, []
+    for sh in d.shapes:
+        if sh.raster:
+            continue
+        paths = [local(p) for p in sh.paths]
+        clip = None if sh.clip is None else affinity.affine_transform(sh.clip, [s, 0, 0, -s, 0, height * s])
+        for part in ('fill', 'stroke'):
+            g = part_group(obj, sh, part, groups, sets)
+            if g is None or (g.tool is None and not g.mask):
+                continue
+            if part == 'fill' and not sh.line:
+                rings = [p if c else np.vstack([p, p[:1]]) for p, c in zip(paths, sh.closed)]
+                a = region(rings, sh.rule)
+            else:
+                w = max(sh.width * s, 0.01) if part == 'stroke' else 0.01
+                a = stroke_area(paths, sh.closed, w, sh.cap or 'round', sh.join or 'round')
+            if clip is not None:
+                a = a.intersection(clip)
+            if a.is_empty:
+                continue
+            if g.mask:
+                holes.append(a)
+            elif g.tool not in tools:
+                problems.append(f'no tool {g.tool} (for {obj.id})')
+            else:
+                areas.setdefault(g.tool, []).append(a)
+    hole = unary_union(holes) if holes else None
+    masked = mask_area(obj)
+    out = {}
+    for tid, parts in sorted(areas.items()):
+        t = tools[tid]
+        cu = unary_union(parts).buffer(0)
+        if hole is not None:
+            cu = cu.difference(hole)
+        if masked is not None:
+            cu = cu.difference(masked)
+        if spec.spread > 0:         # the ink runs: the line kept that much further in, a thin part kept
+            cu = unary_union([q if (r := q.buffer(-spec.spread, join_style='mitre')).is_empty else r
+                              for q in shapely.get_parts(cu)])
+        paths = resist(cu, t.width, t.spacing, spec.fill, t.angle)
+        # Shorts: the ink of one piece of copper reaching another
+        pieces = [q for q in shapely.get_parts(cu) if q.area > 1e-4]
+        if paths and len(pieces) > 1:
+            ink = unary_union([shapely.LineString(p).buffer(t.width / 2) if len(p) > 1 else
+                               shapely.Point(p[0]).buffer(t.width / 2) for p in paths])
+            tree = shapely.STRtree(pieces)
+            shorts = []
+            for blob in shapely.get_parts(ink):
+                hit = tree.query(blob, predicate='intersects')
+                if len(hit) > 1:
+                    shorts.append(blob.intersection(pieces[hit[0]]).centroid)
+            if shorts:
+                at = ', '.join(f'{c.x:.1f} {c.y:.1f}' for c in shorts[:4])
+                problems.append(f'{obj.id}: {len(shorts)} place{"s" if len(shorts) > 1 else ""} where {tid}\'s '
+                                f'{t.width:g} mm line joins copper that isn\'t joined (a short): at {at} '
+                                f'(drawing mm){"…" if len(shorts) > 4 else ""}: a finer pen, or more clearance')
+        coats = [paths] + [[p[::-1] for p in paths[::-1]] for _ in range(spec.coats - 1)]
+        out[tid] = [np.asarray(p, dtype=float) for c in coats for p in c]
+        thin_mm = sum(shapely.LineString(p).length for p in thin(cu, cu.buffer(-t.width / 2, join_style='mitre'),
+                                                                     t.width) if len(p) > 1)
+        if thin_mm > 0.5:
+            problems.append(f'{obj.id}: {thin_mm:.0f} mm of {tid}\'s copper is thinner than its '
+                            f'{t.width:g} mm line: drawn on its centre line (it comes out {t.width:g} wide)')
+    surface = make(obj.surface, root)
+    draped = {t: [surface.drape(p) for p in ps] for t, ps in out.items() if ps}
+    pts = [p for ps in draped.values() for p in ps]
+    bounds = None
+    if pts:
+        a = np.vstack(pts)
+        bounds = (*a[:, :2].min(axis=0), *a[:, :2].max(axis=0))
+    cover = {tid: unary_union(ps) for tid, ps in areas.items()} if obj.occlude else {}
+    return Sliced(draped, surface, bounds, len(d.texts), problems, cover)
 
 
 class Cache:
