@@ -24,6 +24,8 @@ limn-backups/
 _autosave-*.kicad_sch
 *.kicad_*.lck
 
+cad/*/out
+cad/*/print
 # Notebook run data stays out of git (notebooks/README.md)
 notebooks/**/*.jsonl
 notebooks/**/*.txt
@@ -47,3 +49,4 @@ docs/kicad/svg/
 
 # Host-specific; limn_plot_pc.conf.example is the template
 limn_plot_pc.conf
+docs/kicad/*-backups/
