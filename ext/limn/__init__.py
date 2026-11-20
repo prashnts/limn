@@ -224,7 +224,7 @@ class Limn:
         self.crash_g = float(config.get('crash_g', 150.0))
         # A knife on (its tag's pen a `knife` of the library): it cuts at 5-25 g and a jam runs away (15 -> 150+ g
         # within 1-4 mm, 2026-11-20), so it stops sooner; the plot (plot/live.py) recovers and goes on
-        self.knife_crash_g = float(config.get('knife_crash_g', 80.0))
+        self.knife_crash_g = float(config.get("knife_crash_g", 110.0))   # card 001 to 0.33 peaked 86 g, clean
         self._knife_seen = (-1.0, None, False)      # (when, carried, a knife): looked up once a second
         # Either sign: a side push can read - (-72 g by hand); outside docking real pulls stay above
         # -50 g (2026-11-19 logs). Railed samples (full scale, an open wire: 0.05-1 s in fast travel)

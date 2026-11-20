@@ -942,7 +942,7 @@ def test_a_crash_force_shuts_down_with_a_tool_on():
 
 
 def test_a_knife_stops_sooner(tmp_path):
-    # a knife's tag (its pen a `knife` of the library): knife_crash_g (80), a pen's: crash_g (150)
+    # a knife's tag (its pen a `knife` of the library): knife_crash_g (110), a pen's: crash_g (150)
     lib = tmp_path / 'pens.toml'
     lib.write_text('[knife-60]\nkind = "knife"\n\n[stb-88]\npress_max = 0.4\n')
     ext, printer = make()
@@ -955,10 +955,10 @@ def test_a_knife_stops_sooner(tmp_path):
     svv['currently_docked_tool'] = 44
     svv['tool_tags'] = {'44': {'pen': 'knife-60', 'name': 'Sir Cuts-a-Lot'}, '45': {'pen': 'stb-88'}}
     ext._holder_tags = None
-    ext._watch_force(70.0)                      # cutting hard, not a jam yet
+    ext._watch_force(90.0)                      # cutting deep (card 001 at 0.33: 86), not a jam yet
     assert downs == []
-    ext._watch_force(85.0)
-    assert len(downs) == 1 and 'knife' in downs[0] and '85 g' in downs[0]
+    ext._watch_force(115.0)
+    assert len(downs) == 1 and 'knife' in downs[0] and '115 g' in downs[0]
     ext, printer = make()
     ext.dry_pens = str(lib)
     printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],

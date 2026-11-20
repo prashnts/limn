@@ -56,7 +56,7 @@ class Settings:
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
     park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
-    jam_max: int = 3            # a knife's jams (LIT past knife_crash_g: Klipper shuts down) recovered in a run;
+    jam_max: int = 3            # a knife's jams (LIT past knife_crash_g, 110 g: Klipper shuts down) recovered in a run;
                                 # one more stops it. A jammed stroke is left for this pass, the next goes on
     keep_knife: bool = True     # a knife stays on at the end, a stop and pauses (docked by hand, 2026-11-20)
     keep_tool: bool = False     # the tool stays on at the end, a stop and pauses (one seated by hand: its holder

@@ -71,7 +71,7 @@ class Sim:
         if draws:
             self.strokes += 1
             if self.strokes in self.jam_at:
-                self.shut = 'LIT: +92 g on the head with a knife on (knife_crash_g 80): a jam? Look, then FIRMWARE_RESTART'
+                self.shut = 'LIT: +120 g on the head with a knife on (knife_crash_g 110): a jam? Look, then FIRMWARE_RESTART'
                 raise PlotError(f'{script.splitlines()[0]}: Unknown')
         for line in script.splitlines():
             w = line.split()
