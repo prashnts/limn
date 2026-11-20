@@ -184,7 +184,8 @@ def plan(paths, tool, start=(0.0, 0.0), heading=None):
     tool: a Knife (d, swivel, ramp, overcut, depth, passes).'''
     cuts = [prepare(p, tool.ramp, tool.overcut) for p in order(paths, start)]
     out = []
-    for press in passes(tool.depth, tool.passes):
+    deepest = tool.depth if tool.press_max is None else min(tool.depth, tool.press_max)
+    for press in passes(deepest, tool.passes):
         done = []
         for pts, ramp in cuts:
             axis, at, heading = compensate(pts, tool.d, tool.swivel, heading)

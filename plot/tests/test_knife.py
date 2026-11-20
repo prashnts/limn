@@ -81,6 +81,11 @@ def test_plan_passes_and_ramp_lift():
     assert (lift >= -1e-9).all() and (lift <= press + 1e-9).all()
 
 
+def test_never_past_press_max():
+    t = Knife(id='T9', depth=0.8, passes=2, press_max=0.45)
+    assert [p for p, _ in knife.plan([square(0, 0, 10)], t)] == [0.225, 0.45]
+
+
 def test_knife_ignores_fill_settings():
     t = Knife(id='T9', fill='hatch', small='skip', bleed=0.5)
     assert (t.fill, t.small, t.bleed, t.inks) == ('none', 'draw', 0.0, False)

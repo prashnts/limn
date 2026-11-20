@@ -384,6 +384,10 @@ def test_fineliners_are_never_driven_hard(write_svg, job_of):
     for key, pen in load_pens().items():
         if pen.get('kind', 'pen') == 'camera':
             continue
+        if pen.get('kind') == 'knife':          # its passes go down to depth, never past press_max
+            from plot.tools import Knife
+            assert pen['depth'] <= Knife(id='k', **{k: v for k, v in pen.items() if k not in ('short', 'name', 'kind')}).press_max, key
+            continue
         assert pen['press'] <= pen['press_max'], key
         if key.startswith(('mic', 'std')):
             assert pen['press_max'] <= 0.25, key
