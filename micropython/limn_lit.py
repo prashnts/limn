@@ -429,9 +429,26 @@ _avg = array('i', [0] * AVG)
 # 14 negative off counts  15 bad samples (wraps)  16 settling: samples that must still agree
 # 17 the last sample (settling compares each with it)  18 a reading near 0 counts is bad (the tare is far)
 # 19 counts from the tare past which a reading is bad (MAX_G; 0: no tare yet)
-_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0, 0, 0, 0, 0])
+# Trip modes (trip(), the knife, 2026-11-20): 20 mode (0 the threshold, 1 band, 2 pierce)
+# 21 band lo / pierce min  22 band hi / pierce drop  23 pierce flat samples (0: no plateau trip)
+# 24 lo / min reached  25 pierce rise reference  26 samples since the last rise  27 tripped (latched)
+# 28 pierce rise counts  29 pierce max so far  30 pierce hard max (0: none)
+_iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0, 0, 0, 0, 0,
+                  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+TRIP_MODES = ('off', 'band', 'pierce')
+LOAD_TRIP = 0x80        # flags: the trip latched (link.py's LOAD_* end at 0x40)
 _read = 0               # next ring sample the main loop takes
 _overruns = 0
+# raw(on): each good sample's grams (mg from the tare, not averaged) with its number, sent with the next
+# stream frame as its `feet` pairs [mg, n], the newest RAW_KEEP: the host filters and times them (2026-11-20)
+RAW_KEEP = 16
+_raw_on = False
+_raw_mg = array('i', [0] * RAW_KEEP)
+_raw_n = array('i', [0] * RAW_KEEP)
+_raw_at = 0             # next slot
+_raw_len = 0
+_raw_kmg = 0            # mg per count << 10, for CELL.k = _raw_k
+_raw_k = None
 
 def _on_sample(pin):
     '''Hard IRQ, DRDY fell: read, check, average, decide, set the line.'''
@@ -482,7 +499,43 @@ def _on_sample(pin):
         return
     f = (total // AVG - v[4]) * v[5]
     was = v[9]
-    if was:
+    if v[20]:
+        # a trip mode instead of the threshold, latched until trip(off) or an arm
+        if v[27]:
+            now = 1
+        elif v[20] == 1:
+            # band: over hi; under lo once lo was reached (lo 0: no low side)
+            if f > v[22]:
+                now = 1
+            elif v[24]:
+                now = 1 if f < v[21] else 0
+            else:
+                if v[21] and f >= v[21]:
+                    v[24] = 1
+                now = 0
+        else:
+            # pierce: from min on, a drop from the highest, or no rise of v[28] for v[23] samples; over max
+            now = 0
+            if v[30] and f > v[30]:
+                now = 1
+            elif v[24]:
+                if f > v[29]:
+                    v[29] = f
+                if f >= v[25] + v[28]:
+                    v[25] = f
+                    v[26] = 0
+                else:
+                    v[26] += 1
+                if v[29] - f >= v[22] or v[23] and v[26] >= v[23]:
+                    now = 1
+            elif f >= v[21]:
+                v[24] = 1
+                v[25] = f
+                v[29] = f
+                v[26] = 0
+        if now:
+            v[27] = 1
+    elif was:
         now = 1 if f > v[7] or v[14] and f < -v[14] else 0
     else:
         now = 1 if f > v[6] or v[13] and f < -v[13] else 0
@@ -523,6 +576,7 @@ def drain():
     while _read != n:
         i = _read % RING
         raw = _ring[i]
+        num = _read
         _read = (_read + 1) & WRAP
         if _bad[i]:
             rail_sample(raw)
@@ -533,6 +587,8 @@ def drain():
         if _rail:
             rail_end()
         CELL.sample(raw)
+        if _raw_on:
+            raw_keep(num, raw)
         if job:
             job.add(raw)
         if track:
@@ -544,6 +600,26 @@ def drain():
         _iv[10] = 0
         send_sample()       # the edge right away, not at the next stream tick
 
+
+def raw_keep(num, raw):
+    '''One good sample for raw(on): mg from the IRQ's tare, its number.'''
+    global _raw_at, _raw_len, _raw_kmg, _raw_k
+    if _raw_k is not CELL.k:
+        _raw_k = CELL.k
+        _raw_kmg = int(1024000 / CELL.k)
+    _raw_mg[_raw_at] = ((raw - _iv[4]) * _iv[5] * _raw_kmg) >> 10
+    _raw_n[_raw_at] = num
+    _raw_at = (_raw_at + 1) % RAW_KEEP
+    if _raw_len < RAW_KEEP:
+        _raw_len += 1
+
+def raw_take():
+    '''The kept samples, oldest first, as [mg, n] pairs; empties the keep.'''
+    global _raw_len
+    out = [(_raw_mg[(_raw_at - _raw_len + j) % RAW_KEEP], _raw_n[(_raw_at - _raw_len + j) % RAW_KEEP])
+           for j in range(_raw_len)]
+    _raw_len = 0
+    return out
 
 def rail_sample(raw):
     '''A railed or jumped sample: the ADC still delivers; a run of them past RAIL_FAULT_MS is a fault.'''
@@ -621,13 +697,15 @@ def flags():
         f |= LOAD_TARING
     if _iv[11] >= BAD_HOLD or _fault == 'railed':
         f |= LOAD_RAIL
+    if _iv[27]:
+        f |= LOAD_TRIP
     return f
 
 def send_sample(state=S_SAMPLE):
     global _stream_at
     _stream_at = _now()
     raw = average()
-    link.send(T_DATA, pack_load(state, flags(), int(CELL.grams(raw) * 1000), raw, []))
+    link.send(T_DATA, pack_load(state, flags(), int(CELL.grams(raw) * 1000), raw, raw_take() if _raw_on else []))
 
 
 # Jobs: tare, calibrate, the noise check. One at a time, the loop keeps going.
@@ -871,8 +949,44 @@ def i2c_scan(rid):
         host('i2c', {'id': rid, 'ok': False, 'error': repr(e), 'scan': []})
 
 
+def trip_set(mode, a=0, b=0, flat=0, rise=0, top=0):
+    '''The IRQ's trip mode and its state, all at once.'''
+    v = _iv
+    state = disable_irq()
+    v[21], v[22], v[23], v[28], v[30] = a, b, flat, rise, top
+    v[24] = v[25] = v[26] = v[27] = v[29] = 0
+    v[20] = mode
+    enable_irq(state)
+
+def trip(args):
+    '''trip(off) | trip(band,<lo g>,<hi g>) | trip(pierce,<min g>,<drop g>,<flat ms>[,<rise g>[,<max g>]]):
+    the touch line's rule instead of the threshold (the knife, 2026-11-20), latched once it trips, until
+    trip(off) or an arm. band, a cut's guard: touched over hi, and under lo once lo was reached (lo 0: no
+    low side). pierce, a dig: from min on, touched on a drop of `drop` from the highest, or when the force
+    has not risen by `rise` (drop / 2) for `flat` ms (0: no plateau trip), or over max (0: none).'''
+    k = CELL.k
+    try:
+        a = [float(x) for x in args[1:]]
+    except ValueError:
+        a = None
+    mode = args[0]
+    if mode == 'off' and not a:
+        trip_set(0)
+        log('trip>>off')
+    elif mode == 'band' and a is not None and len(a) == 2 and 0 <= a[0] < a[1]:
+        trip_set(1, int(a[0] * k), int(a[1] * k))
+        log('trip>>band %.2f..%.2f g' % (a[0], a[1]))
+    elif mode == 'pierce' and a is not None and 3 <= len(a) <= 5 and a[0] > 0 and a[1] > 0 and a[2] >= 0 \
+            and (len(a) < 4 or a[3] >= 0) and (len(a) < 5 or a[4] == 0 or a[4] > a[0]):
+        rise = a[3] if len(a) > 3 else a[1] / 2
+        top = a[4] if len(a) > 4 else 0.0
+        trip_set(2, int(a[0] * k), int(a[1] * k), int(a[2] * adc.sps / 1000), int(rise * k), int(top * k))
+        log('trip>>pierce from %.2f g, drop %.2f g, flat %d ms, rise %.2f g, max %.2f g' % (a[0], a[1], a[2], rise, top))
+    else:
+        log('trip>>refused: %s' % ', '.join(args))
+
 def handle(frame):
-    global _debug, _stream, stream_ms, threshold_g, release_g, neg_threshold_g, armed
+    global _debug, _stream, stream_ms, threshold_g, release_g, neg_threshold_g, armed, _raw_on, _raw_len
     if frame.type != T_CMD:
         return
     name, args = parse(frame.payload)
@@ -906,11 +1020,20 @@ def handle(frame):
         log('flip>>sign %d' % CELL.sign)
     elif name == 'stream' and args:
         _stream = args[0] == 'on'
+    elif name == 'trip' and args:
+        trip(args)
+    elif name == 'raw' and args:
+        _raw_on = args[0] == 'on'
+        _raw_len = 0
+        log('raw>>' + ('on' if _raw_on else 'off'))
     elif name == 'rate' and args:
         stream_ms = max(10, int(1000 / float(args[0])))
     elif name == 'arm' and args:
         if args[0] in (ROLE, 'all') and job_name != 'tare_arm':     # one arming: one reply
             armed = False
+            if _iv[20]:
+                trip_set(0)             # a probe's arm: the threshold's rule again
+                log('trip>>off (arm)')
             if job_name == 'noise':     # diag()'s 2 s check gives way (it held arms off: no reply)
                 stop_job()
                 log('diag>>noise check stopped by arm')

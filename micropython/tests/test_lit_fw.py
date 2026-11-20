@@ -595,3 +595,110 @@ def test_flip_turns_the_sign_and_keeps_it():
     rig2.fw.CAL_FILE = rig.fw.CAL_FILE
     rig2.fw.load_cal()
     assert rig2.fw.CELL.sign == 1
+
+
+# -- trip modes and raw samples (the knife, 2026-11-20) ----------------------
+
+def ramp(rig, g0, g1, ms, step_ms=10):
+    '''The force from g0 to g1 over ms, in steps.'''
+    n = max(1, ms // step_ms)
+    for i in range(1, n + 1):
+        rig.adc.grams = g0 + (g1 - g0) * i / n
+        rig.run(step_ms)
+
+
+def test_band_trips_over_hi_and_under_lo_only_once_lo_was_reached():
+    rig = Rig()
+    rig.cmd('trip(band,6,25)', 20)
+    assert rig.logs('trip')[-1] == 'band 6.00..25.00 g'
+    rig.adc.grams = 5.5                         # over the plain 5 g threshold, under lo: not reached yet
+    rig.run(60)
+    assert not rig.touched
+    ramp(rig, 5.5, 20, 200)
+    assert not rig.touched
+    ramp(rig, 20, 4, 200)                       # rode out: under lo after reaching it
+    assert rig.touched
+    assert rig.last()[2] & 0x80                 # LOAD_TRIP
+    rig.adc.grams = 12
+    rig.run(60)
+    assert rig.touched                          # latched
+    rig.cmd('trip(off)', 30)
+    assert rig.touched and not rig.last()[2] & 0x80     # off: the 5 g threshold's rule, 12 g is over it
+    rig.adc.grams = 1
+    rig.run(60)
+    assert not rig.touched
+    rig.cmd('trip(band,0,25)', 20)              # lo 0: no low side
+    rig.adc.grams = 0
+    rig.run(60)
+    assert not rig.touched
+    rig.adc.grams = 26
+    rig.run(60)
+    assert rig.touched
+
+
+def test_pierce_trips_on_a_plateau_or_a_drop_from_min_on_and_over_max():
+    rig = Rig()
+    rig.cmd('trip(pierce,5,1.5,300,0.5,60)', 20)
+    assert rig.logs('trip')[-1] == 'pierce from 5.00 g, drop 1.50 g, flat 300 ms, rise 0.50 g, max 60.00 g'
+    rig.adc.grams = 3
+    rig.run(500)                                # flat under min: nothing
+    assert not rig.touched
+    ramp(rig, 3, 12, 1000)                      # 9 g/s: a rise of 0.5 every ~55 ms
+    assert not rig.touched
+    rig.adc.grams = 12                          # the plateau: through
+    rig.run(250)
+    assert not rig.touched
+    rig.run(120)
+    assert rig.touched
+    rig.cmd('trip(off)', 20)
+    rig.cmd('trip(pierce,5,1.5,0)', 20)         # no plateau trip: a drop only
+    rig.adc.grams = 12
+    rig.run(1000)
+    assert not rig.touched
+    ramp(rig, 12, 10, 100)
+    assert rig.touched
+    rig.cmd('trip(pierce,5,1.5,0,0.5,30)', 20)
+    ramp(rig, 10, 31, 300)                      # over max
+    assert rig.touched
+
+
+def test_an_arm_puts_the_threshold_back():
+    rig = Rig()
+    rig.cmd('trip(band,0,50)', 20)
+    rig.adc.grams = 10
+    rig.run(60)
+    assert not rig.touched                      # 10 g under hi
+    rig.adc.grams = 0
+    assert rig.arm() is True
+    assert rig.logs('trip')[-1] == 'off (arm)'
+    rig.adc.grams = 10
+    rig.run(60)
+    assert rig.touched                          # the 5 g threshold again
+
+
+@pytest.mark.parametrize('args', ['band,5', 'band,25,6', 'band,-1,5', 'pierce,0,1,100', 'pierce,5,0,100',
+                                  'pierce,5,1,-1', 'pierce,5,1,100,0.5,4', 'what', 'band,a,b', 'off,1'])
+def test_trip_refuses_nonsense(args):
+    rig = Rig()
+    rig.cmd(f'trip({args})', 10)
+    assert rig.logs('trip')[-1].startswith('refused')
+    assert rig.fw._iv[20] == 0
+
+
+def test_raw_sends_each_sample_with_its_number():
+    rig = Rig()
+    rig.cmd('rate(100)', 10)
+    rig.cmd('raw(on)', 20)
+    rig.adc.grams = 7.0
+    t = rig.now
+    rig.run(300)
+    feet = [rig.link.unpack_data(p)[2][3] for tt, kind, p in rig.frames if kind == rig.link.T_DATA and tt >= t]
+    pairs = [q for f in feet for q in f]
+    n = [q[1] for q in pairs]
+    assert len(pairs) >= 150                    # 600/s for 0.3 s, most of them
+    assert all(b == a + 1 for a, b in zip(n, n[1:]) if b > a)      # consecutive, oldest first
+    assert abs(pairs[-1][0] / 1000.0 - 7.0) < 1.5                  # one sample: noisier than the mean
+    rig.cmd('raw(off)', 30)
+    t = rig.now
+    rig.run(100)
+    assert all(not rig.link.unpack_data(p)[2][3] for tt, kind, p in rig.frames if kind == rig.link.T_DATA and tt >= t)
