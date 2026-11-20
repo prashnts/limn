@@ -150,7 +150,7 @@ def colour_distance(a, b):
 
 
 def nearest_tool(colour, tools):
-    tools = {k: t for k, t in (tools or {}).items() if t.draws and not t.of}     # not a camera, nor a press
+    tools = {k: t for k, t in (tools or {}).items() if t.draws and t.inks and not t.of}  # not a camera, a knife, a press
     tools = {k: t for k, t in tools.items() if t.source == 'plan'} or tools      # a plan: only its pens
     if not tools:
         return None
@@ -335,6 +335,7 @@ def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> S
         return t.small == 'skip'
 
     items = []      # (shape, paths, stroke group, fill group, fill area, stroke area, wide, stroke covers, covers)
+    cuts = {}       # a knife's paths: no ink, no guard
     sets = sets_of(obj)
     for sh in shapes:
         paths = [local(p) for p in sh.paths]
@@ -349,6 +350,20 @@ def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> S
         clip = clip_of(sh)
         if clip is not None and clip.is_empty:
             continue                # its clip-path or mask hides all of it
+        # A knife (no ink) cuts the outline of its part, on its line: a fill along the shape's
+        # edge, closed; nothing hides a cut and it hides nothing
+        for part in ('fill', 'stroke'):
+            g = fg if part == 'fill' else sg
+            t = tool_of(g)
+            if t is None or t.inks or sh.raster:
+                continue
+            rings = paths if part == 'stroke' or sh.line else [
+                p if c or len(p) < 3 else np.vstack([p, p[:1]]) for p, c in zip(paths, sh.closed)]
+            cuts.setdefault(t.id, []).extend(lines_of(within(centerlines(rings, sh.closed), clip)))
+            if part == 'fill':
+                fg = None
+            else:
+                sg = None
         if sh.line:
             if too_small(sh, tool_of(fg), paths, None):
                 fg = None
@@ -426,7 +441,7 @@ def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> S
 
     pens = {}                       # what a mix draws with: each ink once (two black pens: the first)
     for k, t in sorted(tools.items()):
-        if t.draws and not t.alias and t.kind != 'laser' and t.color.lower() not in {p.color.lower() for p in pens.values()}:
+        if t.draws and t.inks and not t.alias and t.kind != 'laser' and t.color.lower() not in {p.color.lower() for p in pens.values()}:
             pens[k] = t
     mixes = {}                      # colour -> (shares, the paper's, error): told once
 
@@ -509,6 +524,8 @@ def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> S
     out: dict[str, list[np.ndarray]] = {}
     for u in units:
         out.setdefault(u.tool, []).extend(u.paths)
+    for t, ps in cuts.items():
+        out.setdefault(t, []).extend(ps)
 
     for t, idx in small.items():
         how = 'left out' if tools[t].small == 'skip' else 'drawn anyway'

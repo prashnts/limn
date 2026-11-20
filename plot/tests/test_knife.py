@@ -74,12 +74,56 @@ def test_plan_passes_and_ramp_lift():
     t = Knife(id='T9', d=0.25, depth=0.3, passes=3, ramp=2, overcut=1)
     plan = knife.plan([square(0, 0, 10)], t)
     assert [p for p, _ in plan] == [0.1, 0.2, 0.3]
-    press, (cut,) = plan[-1]
-    assert cut[0, 2] == pytest.approx(press)    # the ramp starts at the touch
-    assert cut[-1, 2] == pytest.approx(0)       # full depth at the end
-    assert (cut[:, 2] >= -1e-9).all() and (cut[:, 2] <= press + 1e-9).all()
+    press, ((cut, lift),) = plan[-1]
+    assert len(cut) == len(lift) and (cut[:, 2] == 0).all()
+    assert lift[0] == pytest.approx(press)      # the ramp starts at the touch
+    assert lift[-1] == pytest.approx(0)         # full depth at the end
+    assert (lift >= -1e-9).all() and (lift <= press + 1e-9).all()
 
 
 def test_knife_ignores_fill_settings():
     t = Knife(id='T9', fill='hatch', small='skip', bleed=0.5)
     assert (t.fill, t.small, t.bleed, t.inks) == ('none', 'draw', 0.0, False)
+
+
+KNIFE_TOOLS = '''
+[T0]
+kind = "pen"
+name = "Black"
+color = "#000000"
+width = 0.4
+press = 0.1
+
+[T1]
+kind = "knife"
+name = "Knife 45"
+color = "#ff00ff"
+depth = 0.2
+passes = 2
+dx = 0.5
+'''
+
+
+def test_emit_cuts_outline_after_the_pens(write_svg, job_of, tmp_path):
+    from plot.emit import plot
+    from plot.job import Group
+    (tmp_path / 'tk.toml').write_text(KNIFE_TOOLS)
+    # a black square drawn, a filled red square over it cut (its outline, not hatched, not hiding the black)
+    p = write_svg('''
+        <rect x="10" y="10" width="20" height="20" fill="none" stroke="#000000" stroke-width="0.4"/>
+        <rect x="15" y="15" width="20" height="20" fill="#ff0000"/>''')
+    job = job_of(p, groups={'stroke #000000': Group(tool='T0'), 'fill #ff0000': Group(tool='T1')})
+    job.tools = 'tk.toml'
+    r, _ = plot(job)
+    assert [s['tool'] for s in r.steps] == ['T0', 'T1', 'T1']
+    a, b = r.steps[1:]
+    assert (a['press'], b['press'], a['pass'], b['pass']) == (0.1, 0.2, 1, 2)
+    assert a['inks'] is False and a['dxy'] == (0.5, 0.0)
+    assert len(a['paths']) == 1 and len(a['paths'][0][0]) == 3     # x, y, lift
+    cut = np.asarray(a['paths'][0])
+    lo, hi = cut[:, :2].min(axis=0), cut[:, :2].max(axis=0)
+    assert np.allclose(hi - lo, 20 + 2 * 0.25)                      # the outline, the arcs d past its corners
+    black = np.asarray(r.steps[0]['paths'][0])
+    assert len(black) >= 5 and np.ptp(black[:, 0]) == pytest.approx(20, abs=0.5)    # the black whole
+    assert not [q for q in r.problems if 'ink' in q or 'UNSAFE' in q]
+    assert r.gcode.index('pass 1') < r.gcode.index('pass 2')

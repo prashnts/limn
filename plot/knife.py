@@ -180,7 +180,7 @@ def passes(depth_mm, n):
 
 
 def plan(paths, tool, start=(0.0, 0.0), heading=None):
-    '''Every pass of every cut, in order: [(press, [(m, 3) axis points, z lifted by the ramp])].
+    '''Every pass of every cut, in order: [(press, [((m, 3) axis points, (m,) lift over z: the ramp)])].
     tool: a Knife (d, swivel, ramp, overcut, depth, passes).'''
     cuts = [prepare(p, tool.ramp, tool.overcut) for p in order(paths, start)]
     out = []
@@ -188,7 +188,6 @@ def plan(paths, tool, start=(0.0, 0.0), heading=None):
         done = []
         for pts, ramp in cuts:
             axis, at, heading = compensate(pts, tool.d, tool.swivel, heading)
-            lift = (1 - depth(at, ramp)) * press
-            done.append(np.column_stack([axis[:, :2], axis[:, 2] + lift]))
+            done.append((axis, (1 - depth(at, ramp)) * press))
         out.append((press, done))
     return out

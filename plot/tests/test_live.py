@@ -527,3 +527,28 @@ def test_a_demo_plays_the_phases_and_parks_for_the_reveal():
     quiet = Sim(bowl, grid_mesh(lambda x, y: 0.0), Settings(), pens={'T4': 0.0, 'T2': 0.9})
     Live(quiet, Settings()).plot(two_pens(big_a(), place(big_a(), (28, 62))))
     assert not [c for c in quiet.cmds if c.startswith('_BUZZ')]
+
+
+def test_knife_step_no_prime_no_strip_its_offset_and_ramp(monkeypatch):
+    # a knife after a pen: no PRIME_PEN, never on the strip, moved by its own dxy; its ramp (the
+    # third value) goes down from the touch to the pass's press
+    from plot import xytouch
+    monkeypatch.setattr(xytouch, 'Touch', FakeTouch)
+    monkeypatch.setattr(xytouch, 'measure', fake_measure({45: (60.0, 20.0)}))
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 2.5})
+    live = Live(sim, s, strip=object())
+    cut = [(40, 90, 0.2), (42, 90, 0.0), (60, 90, 0.0)]
+    steps = [{'tool': 'T4', 'call': 'T4', 'holder': 45, 'press': 0.15, 'paths': [[(26, 95), (66, 95)]]},
+             {'tool': 'T2', 'call': 'T2', 'holder': 43, 'press': 0.2, 'paths': [cut], 'inks': False,
+              'dxy': (0.3, -0.2), 'kind': 'knife'}]
+    marks = []
+    live.on_progress = lambda lv: marks.append(len(sim.drawn))
+    live.plot(steps)
+    assert sum(c.startswith('PRIME_PEN') for c in sim.cmds) == 1
+    k = sim.drawn[marks[0]:]
+    assert min(p[0] for p in k) == pytest.approx(40 - 0.3, abs=0.3) and k[-1][0] == pytest.approx(60 - 0.3, abs=1e-3)
+    assert all(p[1] == pytest.approx(90.2, abs=1e-3) for p in k)
+    flat = [d for x, _, d in k if x > 42 - 0.3 + 0.3]
+    assert max(abs(d - 0.2) for d in flat) < 0.03
+    assert min(d for *_, d in k) < 0.1                 # the ramp starts near the touch

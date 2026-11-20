@@ -207,10 +207,11 @@ def _solve3(m, v):
 
 
 def densify(pts, step):
+    '''Points no further apart than step (xy); any more values (a knife's lift) follow along.'''
     out = [tuple(pts[0])]
     for a, b in zip(pts, pts[1:]):
-        n = max(1, math.ceil(math.dist(a, b) / step))
-        out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1)]
+        n = max(1, math.ceil(math.dist(a[:2], b[:2]) / step))
+        out += [tuple(u + (v - u) * k / n for u, v in zip(a, b)) for k in range(1, n + 1)]
     return out
 
 
@@ -645,32 +646,33 @@ class Live:
         return r
 
     def stroke(self, pts):
+        '''A stroke: [x, y] points, or [x, y, lift] (a knife's ramp: that much less deep).'''
         s = self.s
-        pts = [tuple(p[:2]) for p in pts]
+        pts = [(p[0], p[1], p[2] if len(p) > 2 else 0.0) for p in pts]
         targets = scout_points(pts, self.model, s.spacing, s.skip_near)
         for i, (x, y) in enumerate(targets):
             up = self.r(x, y) + s.hop
             if i == 0 or math.dist(targets[i - 1], (x, y)) > 2 * s.spacing:
                 up = max(up, self.model.high() + self.length + s.hop + 0.2)     # long travels: over the highest
             self.go(x, y, self.gz(up))
-            self.scout(x, y, down=i == len(targets) - 1 and (x, y) == pts[0])
-        x0, y0 = pts[0]
+            self.scout(x, y, down=i == len(targets) - 1 and (x, y) == pts[0][:2])
+        x0, y0 = pts[0][:2]
         if self.xy is None or math.dist(self.xy, (x0, y0)) > 1e-3:      # the pen-down untouched
             up = self.r(x0, y0) + s.hop
             if self.xy is None or math.dist(self.xy, (x0, y0)) > 2 * s.spacing:
                 up = max(up, self.model.high() + self.length + s.hop + 0.2)
             self.go(x0, y0, self.gz(up))
         lines, zs = [], []
-        for k, (x, y) in enumerate(densify(pts, s.seg)):
-            z = self.gz(self.r(x, y) - self.press)
+        for k, (x, y, lift) in enumerate(densify(pts, s.seg)):
+            z = self.gz(self.r(x, y) - self.press + lift)
             zs.append(round(z, 4))
             lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 {self.at(x, y)} Z{z:.3f} F{self.feed:.0f}')
-        ex, ey = pts[-1]
+        ex, ey = pts[-1][:2]
         up = self.gz(self.r(ex, ey) + s.hop)
         lines.append(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
         self.send('\n'.join(lines))        # down, draw, up: one script (a lost link leaves the pen up)
         self.z, self.xy = up, (ex, ey)
-        self.note(kind='stroke', pts=[[round(a, 3) for a in p] for p in pts], z=zs)
+        self.note(kind='stroke', pts=[[round(a, 3) for a in p[:2]] for p in pts], z=zs)
 
     def pick(self, step):
         '''A tool change: up to safe_z, the tool's macro (T4: DOCK T=45), the pen as the probe, the
@@ -690,7 +692,7 @@ class Live:
         if step.get('pump'):            # a valve pen (Posca): paint down to the tip first
             self.ui('prime')
             self.pump(step)
-        if self.s.prime:                # a dry pen skips: ink first (PRIME_PEN clears the mesh, loaded after)
+        if self.s.prime and step.get('inks', True):     # a knife: no ink (PRIME_PEN clears the mesh, loaded after)
             self.ui('prime')
             self.send('PRIME_PEN')
             self.note(kind='prime', holder=step.get('holder'))
@@ -702,7 +704,10 @@ class Live:
         self.dxy = (0.0, 0.0)
         self.sense()
         self.note(kind='pick', call=step['call'], holder=step.get('holder'))
-        if self.strip:
+        if step.get('inks', True) is False:     # a knife: where it cuts against the pens, as measured
+            self.dxy = tuple(step.get('dxy') or (0.0, 0.0))  # (the vernier, knife.py): the strip would dull it
+            self.note(kind='xy', holder=step.get('holder'), d=self.dxy, given=True)
+        elif self.strip:
             self.ui('xy')
             self.measure_xy(step)
 
@@ -815,7 +820,7 @@ class Live:
                 self.get_pen(i, step, False)
                 if self.length is None:
                     self.find_length(paths[n:])
-            mm = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))     # before: stroke() takes points off
+            mm = sum(math.dist(a[:2], b[:2]) for a, b in zip(pts, pts[1:]))     # before: stroke() takes points off
             self.stroke(pts)
             self.done += 1
             self.drew(step, mm)

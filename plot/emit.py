@@ -32,7 +32,7 @@ from shapely.ops import unary_union
 
 from .gcode import Writer, num
 from .order import improve, join, order
-from . import ink, poster, svg
+from . import ink, knife, poster, svg
 from .preview import parse, stats
 from .profile import clear_area, holder_tools, load_machine, load_pens, load_tools, plan_pens, press_variants, reach, with_tags
 from .slicer import Cache, cut, goes_under, lightness, slice_object
@@ -229,7 +229,7 @@ def _fields(machine, tool, tools):
     digits = ''.join(c for c in (tool.call if tool.swap else tool.id) if c.isdigit())
     # {prepare}: once the tool is picked up, before its offsets are applied: probed on the bed's
     # sensor when its tag has no offsets (or it was swapped in to be), primed in the wipe area
-    prepare = 'TOOL_PREPARE CALIBRATE=' + ('1' if tool.calibrate else 'auto') + f' PRIME={int(machine.prime)}'
+    prepare = 'TOOL_PREPARE CALIBRATE=' + ('1' if tool.calibrate else 'auto') + f' PRIME={int(machine.prime and tool.inks)}'
     return {'tool': tool, 'machine': machine, 'index': digits or '0',
             'mesh': f' MESH={machine.mesh}' if machine.mesh else '', 'prepare': prepare if tool.touches else ''}
 
@@ -361,6 +361,8 @@ def hidden(job, tools, sliced):
         hide = {}
         for tid in s.paths:
             tool = tools.get(tid)
+            if tool is not None and not tool.inks:
+                continue                        # a cut goes through what is drawn over it
             bleed = tool.bleed if tool is not None else 0
             gs = [g.buffer(bleed) if bleed > 0 and t != tid else g for t, g in tops
                   if not goes_under(tool, tools.get(t))]
@@ -418,6 +420,22 @@ def chain(blocks, start):
         out += b
         pos = b[-1][-1, :2]
     return out
+
+
+def cut_passes(e, tool, step, steps, blocks, start):
+    '''A knife's cuts (knife.py), pass by pass: a step each (live: no tool change between them,
+    paths as [x, y, lift]: the ramp over the pass's press), the G-code the same.'''
+    g = e.g
+    for k, (press, cuts) in enumerate(knife.plan([p for b in blocks for p in b], tool, start)):
+        t = tool.model_copy(update={'press': press})
+        g.comment(f'pass {k + 1}: press {num(press)}')
+        st = {**step, 'press': press, 'pass': k + 1, 'paths': [], 'dxy': (tool.dx, tool.dy), 'inks': False}
+        steps.append(st)
+        for axis, lift in cuts:
+            p = np.column_stack([axis[:, :2] - (tool.dx, tool.dy), axis[:, 2] + lift])     # live: Live.at
+            e.stroke(t, p)
+            st['paths'].append(np.round(np.column_stack([axis[:, :2], lift]), 4).tolist())
+            st['z'] = max(st['z'], float(np.abs(axis[:, 2]).max()))
 
 
 def mesh_box(machine, by_tool, margin=3.0, pitch=15.0, least=10.0):
@@ -490,6 +508,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
     bases = list(dict.fromkeys(tools[t].of or t for t in used))
     used = [t for b in bases for t in sorted((u for u in used if (tools[u].of or u) == b),
                                              key=lambda u: (tools[u].of is not None, tools[u].pressed or 0))]
+    used = [t for t in used if tools[t].inks] + [t for t in used if not tools[t].inks]     # the knife after every pen
     tools, used = swaps(machine, tools, used, problems)
     e = Emitter(machine, Planner(machine, obstacles))
     g = e.g
@@ -535,7 +554,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
             g.comment(f'--- {tid} {tool.name}')
             plan.append({'kind': 'tool', 'tool': tid, 'holder': pick.holder, 'line': len(g.lines) + 1,
                          'aliases': [p for p, t in tools.items() if t.alias == b],
-                         'prime': machine.prime and '{prepare}' in (pick.begin or machine.tool_begin)})
+                         'prime': machine.prime and pick.inks and '{prepare}' in (pick.begin or machine.tool_begin)})
             g.raw((pick.begin or machine.tool_begin).format(**_fields(machine, pick, tools)))
         g.comment(f'tool {tid}')                # the preview: drawn by this tool, whatever macro picked it up
         if not same:
@@ -545,12 +564,15 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
         step = {'tool': tid, 'call': pick.call, 'holder': pick.swap or home.get(b) or pick.holder, 'press': tool.pressed, 'feed': getattr(tool, 'feed', None),
                 'tip': tool.tip, 'drop': tool.drop, 'pump': tool.pump, 'pumps': tool.pumps, 'pump_every': tool.pump_every, 'swap': pick.swap, 'name': pick.name, 'kind': tool.kind, 'z': 0.0, 'paths': [],
                 'base': b, 'aliases': [p for p, t in tools.items() if t.alias == b], 'pen': pick.pen, 'color': pick.color}
-        steps.append(step)
-        for p in join(chain(by_tool[tid], start), link=tool.link_gap):
-            e.stroke(tool, p)
-            drawn.append((tid, p))
-            step['paths'].append(np.round(p[:, :2], 4).tolist())
-            step['z'] = max(step['z'], float(np.abs(p[:, 2]).max()))
+        if not tool.inks:
+            cut_passes(e, tool, step, steps, by_tool[tid], start)
+        else:
+            steps.append(step)
+            for p in join(chain(by_tool[tid], start), link=tool.link_gap):
+                e.stroke(tool, p)
+                drawn.append((tid, p))
+                step['paths'].append(np.round(p[:, :2], 4).tolist())
+                step['z'] = max(step['z'], float(np.abs(p[:, 2]).max()))
         if i + 1 < len(used) and (tools[used[i + 1]].of or used[i + 1]) == b:
             continue                            # its next press: no tool change
         g.rapid(z=e.clamp(tool, max(g.z, min(machine.z_travel, machine.z_max))), f=machine.feed_z)
@@ -573,7 +595,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
         problems.append(f'UNSAFE, not for the plotter: {bad[0]}' + (f' (and {len(bad) - 1} more)' if len(bad) > 1 else ''))
     st = stats(sim, machine, tools)
     # The ink as it goes on the paper: too much of it in one spot, or two inks meeting (ink.py)
-    ink_problems, st['ink'] = ink.check(drawn, {k: v for k, v in tools.items() if v.draws}, goes_under)
+    ink_problems, st['ink'] = ink.check(drawn, {k: v for k, v in tools.items() if v.draws and v.inks}, goes_under)
     problems += ink_problems
     for step in plan:
         if step['kind'] == 'tool':
