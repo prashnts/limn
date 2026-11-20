@@ -256,6 +256,54 @@ def locate_test():
     return layer('locate test', ring + tick)
 
 
+# ---- the back: the sheet turned head over heels (about a line along X): X stays, Y = FLIP - Y ----
+FLIP = SHEET[1] + SHEET[3]                      # 187.24
+BACK_TRIM = (TRIM[0], FLIP - TRIM[3], TRIM[2], FLIP - TRIM[1])    # machine: X 6.5-106.5, Y 40.74-180.74
+
+
+def back(u, v):
+    '''the back as you read it (the card turned over like a book: its top still up), mm from the trim's
+    bottom left, y up -> svg mm. Its top lies at low Y on the bed, its left at high X.'''
+    return sv(BACK_TRIM[2] - u, BACK_TRIM[1] + (CH - v))
+
+
+def back_guides():
+    '''the back's trim and what the pen can't reach on it: its bottom ~13 mm (Y over the reach) and the
+    bottom left corner (the strip's notch), in the reader's terms'''
+    keep = (NOTCH[0] - EDGE, NOTCH[1] - EDGE, REACH[2], REACH[3])
+    off = 'fill:#ff4040;fill-opacity:0.12;stroke:none'
+    g = [rect(SHEET, GUIDE), rect(WINDOW, 'stroke:#404040;stroke-width:0.3;fill:none'),
+         rect((SHEET[0], REACH[3], SHEET[2], SHEET[3]), off), rect(keep, off),
+         rect((REACH[2], REACH[1], SHEET[2], REACH[3]), off), rect((SHEET[0], SHEET[1], SHEET[2], REACH[1]), off),
+         rect(NOTCH, 'fill:#404040;fill-opacity:0.3;stroke:none'),
+         rect(BACK_TRIM, GUIDE, f' rx="{RADIUS}"'),
+         text(BACK_TRIM[0], BACK_TRIM[1] - 2, f'BACK (sheet turned head over heels): card top here, at low Y; '
+              f'its left at high X', 2)]
+    return ''.join(g)
+
+
+def back_example(seed):
+    '''a small snowflake at the top, a colophon in the reach above the bottom band; the rest for the message'''
+    black, _, fills = geometry(seed)
+    cx, cy = CW / 2, CH * 0.62
+    k, tx, ty = 0.5, CW / 2, CH - 26          # the front's snowflake, half the size (a third: too small for the 005), near the top
+    small = lambda s: [((x - cx) * k + tx, (y - cy) * k + ty) for x, y in s]
+    flake = [small(s) for s in black if all(math.dist(q, (cx, cy)) < 30 for q in s)]
+    out = ''.join(f'<polyline points="{" ".join("{:.3f},{:.3f}".format(*back(*q)) for q in s)}" '
+                  f'stroke="{BLACK}" stroke-width="0.1" fill="none"/>' for s in flake)
+    words, _, _ = hershey('futural', f'limn 2.4  -  2026  -  no {seed:03d}', 2.0, CW / 2, 36)
+    out += ''.join(f'<polyline points="{" ".join("{:.3f},{:.3f}".format(*back(*q)) for q in s)}" '
+                   f'stroke="{BLACK}" stroke-width="0.1" fill="none"/>' for s in words)
+    return layer(f'back example seed {seed}', out)
+
+
+def back_page(art=''):
+    pens = ''.join(layer(f'{t} {name} {c}', '') for t, name, c in PENS)
+    return (f'<svg {NS} width="{W:g}mm" height="{H:g}mm" viewBox="0 0 {W:g} {H:g}">\n'
+            + layer('guides (hidden, not plotted)', back_guides(), hidden=True, locked=True)
+            + pens + art + '</svg>\n')
+
+
 if __name__ == '__main__':
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     (HERE / 'card-a5.svg').write_text(page())
@@ -263,4 +311,6 @@ if __name__ == '__main__':
     t, n = teal(seed)
     (HERE / 'card-a5-teal.svg').write_text(page(t, marks=False))
     (HERE / 'locate-test.svg').write_text(page(locate_test(), marks=False))
+    (HERE / 'card-a5-back.svg').write_text(back_page())
+    (HERE / 'card-a5-back-test.svg').write_text(back_page(back_example(seed)))
     print(f'wrote card-a5.svg card-a5-test.svg card-a5-teal.svg ({n} teal strokes)')

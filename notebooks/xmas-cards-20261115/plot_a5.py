@@ -2,6 +2,8 @@
 # PYTHONPATH=. .venv/bin/python notebooks/xmas-cards-20261115/plot_a5.py [card.svg] [--go [--resume | --same]]
 # --same: on the sheet of the last run (its touches, its XY reference pen): e.g. card-a5-teal.svg over the card.
 # --shift dx,dy --no-xy: a pen the strip can't measure (the Posca 4.3 mm off: posca_scan.py), shifted by hand.
+# --demo: the buzzer's tunes at the phases, the empty head to 0, 0 at the end (for a video).
+# card-a5-back*.svg: the back, the sheet turned head over heels (a5.py back()).
 # Without --go: slices, checks the reach, writes the preview PNG (~/limn-shot/xmas-20261120) and the estimate.
 import json
 import math
@@ -65,13 +67,13 @@ def seconds(steps):
     return SETUP * len(steps) / 2 + 1.5 * n + 1.85 * lv.touch_preview(steps)['touches'] + mm, n
 
 
-def preview(steps, path, k=8, under=()):
+def preview(steps, path, k=8, under=(), trim=a5.TRIM):
     '''as the user faces the plotter: up +Y; `under`: steps already on the sheet, pale'''
     x0, y0, x1, y1 = a5.SHEET
     im = Image.new('RGB', (round((x1 - x0) * k), round((y1 - y0) * k)), 'white')
     d = ImageDraw.Draw(im)
     at = lambda x, y: ((x - x0) * k, (y1 - y) * k)
-    for b, col in ((a5.WINDOW, '#bbbbbb'), (a5.NOTCH, '#888888'), (a5.TRIM, '#00a0ff')):
+    for b, col in ((a5.WINDOW, '#bbbbbb'), (a5.NOTCH, '#888888'), (trim, '#00a0ff')):
         d.rectangle([at(b[0], b[3]), at(b[2], b[1])], outline=col)
     pale = {a5.RED: '#f0b8c0', a5.TEAL: '#a8d8d8'}
     for s, faint in [(s, True) for s in under] + [(s, False) for s in steps]:
@@ -90,7 +92,7 @@ def main():
     check(steps)
     SHOTS.mkdir(parents=True, exist_ok=True)
     under = build(HERE / 'card-a5-test.svg')[0] if '--same' in sys.argv or 'teal' in svg.stem else ()
-    preview(steps, SHOTS / f'{svg.stem}-preview.png', under=under)
+    preview(steps, SHOTS / f'{svg.stem}-preview.png', under=under, trim=a5.BACK_TRIM if 'back' in svg.stem else a5.TRIM)
     est, n = seconds(steps)
     print('problems', [p for p in problems if not p.startswith('ink:')][:8])
     for s in steps:
@@ -106,7 +108,7 @@ def main():
     strip = None if '--no-xy' in sys.argv else lv.load_strip(DATA / 'xy' / 'strip.json')
     OUT.mkdir(exist_ok=True)
     same = '--resume' in sys.argv or '--same' in sys.argv
-    live, log = lv.plot_job(lv.Moonraker(URL), steps, lv.Settings(xy_side=True), OUT, new=not same, strip=strip,
+    live, log = lv.plot_job(lv.Moonraker(URL), steps, lv.Settings(xy_side=True, demo='--demo' in sys.argv), OUT, new=not same, strip=strip,
                             resume='--resume' in sys.argv, progress=progress)
     print('done', round(time.monotonic() - t0), live.touches, live.lengths, log)
 
