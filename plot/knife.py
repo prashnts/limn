@@ -77,17 +77,20 @@ def extend(pts, length):
 def compensate(pts, d, swivel=15.0, heading=None):
     '''The axis's path for the tip to cut pts ((n, 3): x, y, z), d the blade's offset.
     heading: where the blade points before it (None: as the first segment goes).
-    -> ((m, 3) axis points, (m,) mm of the cut the tip is at, its heading after).'''
+    -> ((m, 3) axis points, (m,) mm of the cut the tip is at, (m,) True inside a swivel arc,
+    its heading after).'''
     pts = _clean(pts)
     if len(pts) < 2 or d <= 0:
-        return pts.copy(), np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1))], heading
+        at = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1))]
+        return pts.copy(), at, np.zeros(len(pts), bool), heading
     dirs = [_unit(b[:2] - a[:2]) for a, b in zip(pts[:-1], pts[1:])]
     cum = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1))]
-    out, at = [], []
+    out, at, arc = [], [], []
 
-    def put(p, h, s):
+    def put(p, h, s, turning=False):
         out.append((p[0] + d * h[0], p[1] + d * h[1], p[2]))
         at.append(s)
+        arc.append(turning)
 
     def turn(p, h0, h1, s):
         '''The axis round p from heading h0 to h1, the tip on p.'''
@@ -98,7 +101,7 @@ def compensate(pts, d, swivel=15.0, heading=None):
         a0 = math.atan2(h0[1], h0[0])
         for k in range(1, n):
             t = a0 + math.radians(a) * k / n
-            put(p, (math.cos(t), math.sin(t)), s)
+            put(p, (math.cos(t), math.sin(t)), s, True)
 
     h = dirs[0] if heading is None else _unit(heading)
     put(pts[0], h, 0.0)
@@ -111,7 +114,7 @@ def compensate(pts, d, swivel=15.0, heading=None):
     put(pts[-1], dirs[-1], cum[-1])
     out = np.asarray(out, float)
     keep = np.r_[True, np.linalg.norm(np.diff(out[:, :2], axis=0), axis=1) > 1e-9]
-    return out[keep], np.asarray(at)[keep], dirs[-1]
+    return out[keep], np.asarray(at)[keep], np.asarray(arc)[keep], dirs[-1]
 
 
 def prepare(pts, ramp=0.0, overcut=0.0):
@@ -180,16 +183,18 @@ def passes(depth_mm, n):
 
 
 def plan(paths, tool, start=(0.0, 0.0), heading=None):
-    '''Every pass of every cut, in order: [(press, [((m, 3) axis points, (m,) lift over z: the ramp)])].
-    tool: a Knife (d, swivel, ramp, overcut, depth, passes).'''
+    '''Every pass of every cut, in order: [(press, [((m, 3) axis points, (m,) lift over z: the ramp,
+    and in a swivel arc `swivel_lift` of the press: the blade turns near the top, then goes back in)])].
+    tool: a Knife (d, swivel, swivel_lift, ramp, overcut, depth, passes).'''
     cuts = [prepare(p, tool.ramp, tool.overcut) for p in order(paths, start)]
     out = []
     deepest = tool.depth if tool.press_max is None else min(tool.depth, tool.press_max)
     for press in passes(deepest, tool.passes):
         done = []
         for pts, ramp in cuts:
-            axis, at, heading = compensate(pts, tool.d, tool.swivel, heading)
-            done.append((axis, (1 - depth(at, ramp)) * press))
+            axis, at, arc, heading = compensate(pts, tool.d, tool.swivel, heading)
+            lift = (1 - depth(at, ramp)) * press
+            done.append((axis, np.where(arc, np.maximum(lift, tool.swivel_lift * press), lift)))
         out.append((press, done))
     return out
 

@@ -277,6 +277,8 @@ class Knife(Pen):
     plunge_feed: float = 120
     d: float = 0.25             # mm the tip trails the axis (45° blade ~0.25, 60° ~0.5): measure it
     swivel: float = 15.0        # degrees: a sharper turn circles the corner, a softer one just goes on
+    swivel_lift: float = 1.0    # of the press, lifted while it circles a corner (1: at the touch, the blade
+                                # turns free; 2026-11-20 it ploughed a corner at press 0.05: 156 g), 0: no lift
     depth: float = 0.2          # mm past the touch, the last pass (the crash watch's 150 g: ~0.6)
     passes: int = 2             # each this much deeper: depth / passes
     ramp: float = 2.0           # mm a closed cut takes to go down; run again at full depth at its end

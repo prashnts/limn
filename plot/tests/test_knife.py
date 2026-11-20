@@ -12,14 +12,14 @@ def square(x0, y0, s):
 
 
 def test_straight_line_runs_d_ahead():
-    axis, at, h = knife.compensate(np.array([(0, 0, 0), (10, 0, 0)], float), 0.25)
+    axis, at, _, h = knife.compensate(np.array([(0, 0, 0), (10, 0, 0)], float), 0.25)
     assert np.allclose(axis[:, :2], [(0.25, 0), (10.25, 0)])
     assert np.allclose(at, [0, 10]) and np.allclose(h, (1, 0))
 
 
 def test_corner_circles_the_corner_point():
     pts = np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)
-    axis, at, h = knife.compensate(pts, 0.25)
+    axis, at, _, h = knife.compensate(pts, 0.25)
     corner = axis[(at == 10)]
     # every axis point at the corner is d from it: the tip stays on the corner
     assert np.allclose(np.linalg.norm(corner[:, :2] - (10, 0), axis=1), 0.25)
@@ -30,13 +30,13 @@ def test_corner_circles_the_corner_point():
 def test_soft_turn_no_arc():
     a = math.radians(10)
     pts = np.array([(0, 0, 0), (10, 0, 0), (10 + 10 * math.cos(a), 10 * math.sin(a), 0)], float)
-    axis, at, _ = knife.compensate(pts, 0.25, swivel=15)
+    axis, at, _, _ = knife.compensate(pts, 0.25, swivel=15)
     assert len(axis) == 4
 
 
 def test_heading_swivels_at_the_start():
     pts = np.array([(0, 0, 0), (0, 10, 0)], float)
-    axis, at, _ = knife.compensate(pts, 0.25, heading=(1, 0))
+    axis, at, _, _ = knife.compensate(pts, 0.25, heading=(1, 0))
     assert np.allclose(axis[0, :2], (0.25, 0))  # tip on the start, blade still pointing +x
     assert np.allclose(np.linalg.norm(axis[at == 0][:, :2], axis=1), 0.25)
     assert np.allclose(axis[-1, :2], (0, 10.25))
@@ -150,3 +150,13 @@ def test_vernier_slices_into_ticks_and_slits(job_of, tmp_path):
         c = np.asarray(c)
         assert np.linalg.norm(c[-1, :2] - c[0, :2]) >= 4
     assert not [q for q in r.problems if 'UNSAFE' in q or 'small' in q]
+
+
+def test_swivel_arcs_lifted_to_the_touch():
+    t = Knife(id='T9', d=0.25, depth=0.2, passes=1, ramp=0, overcut=0)
+    (press, ((axis, lift),)), = knife.plan([np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)], t)
+    arc = np.isclose(np.linalg.norm(axis[:, :2] - (10, 0), axis=1), 0.25) & (lift > 0)
+    assert arc.sum() == 8 and np.allclose(lift[arc], press)     # the 9 steps of 90 degrees, ends at depth
+    assert lift[0] == 0 and lift[-1] == 0
+    t0 = t.model_copy(update={'swivel_lift': 0.0})
+    assert (knife.plan([np.array([(0, 0, 0), (10, 0, 0), (10, 10, 0)], float)], t0)[0][1][0][1] == 0).all()
