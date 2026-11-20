@@ -272,6 +272,7 @@ class Live:
         self.length = None          # the carried pen's length over the sheet's surface (None: not touched)
         self.lengths = []           # (tool, length) per pick
         self.press, self.feed = self.s.press, self.s.feed
+        self.length_from = None     # the step's own first-touch height (a knife), else s.length_from
         self.tool, self.call, self.picked = None, None, False
         self.holder = None          # the carried pen's holder, None: not known
         self.phase, self.ui_q = None, None     # what the UI matrix was told: phase, progress in 64ths
@@ -612,8 +613,9 @@ class Live:
         twice (the first after a travel lands high). The sheet's first touch is its zero.'''
         x, y = nearest_known(paths, self.model)
         known = bool(self.model.pts)
-        frm = self.model.predict(x, y)[0] + self.s.length_from if known else self.s.first_from + self.off
-        self.go(x, y, self.gz(max(frm, self.model.high() + self.s.length_from if known else frm)))
+        above = self.length_from or self.s.length_from      # a knife's own: its blade sits lower
+        frm = self.model.predict(x, y)[0] + above if known else self.s.first_from + above - self.s.length_from + self.off
+        self.go(x, y, self.gz(max(frm, self.model.high() + above if known else frm)))
         r1 = self.touch(x, y, frm)
         r = self.touch(x, y, r1 + self.s.approach)
         if abs(r - r1) > 2 * self.s.reject:
@@ -808,6 +810,7 @@ class Live:
         self.tool = step.get('tool')
         self.get_pen(i, step, self.done == starts[i])
         self.press = self.s.press if step.get('press') is None else step['press']
+        self.length_from = step.get('length_from')
         self.feed = step.get('feed') or self.s.feed
         self.ui('draw')
         if self.length is None:

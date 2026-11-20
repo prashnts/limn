@@ -429,7 +429,8 @@ def cut_passes(e, tool, step, steps, blocks, start):
     for k, (press, cuts) in enumerate(knife.plan([p for b in blocks for p in b], tool, start)):
         t = tool.model_copy(update={'press': press})
         g.comment(f'pass {k + 1}: press {num(press)}')
-        st = {**step, 'press': press, 'pass': k + 1, 'paths': [], 'dxy': (tool.dx, tool.dy), 'inks': False}
+        st = {**step, 'press': press, 'pass': k + 1, 'paths': [], 'dxy': (tool.dx, tool.dy), 'inks': False,
+              'length_from': tool.reach}
         steps.append(st)
         for axis, lift in cuts:
             p = np.column_stack([axis[:, :2] - (tool.dx, tool.dy), axis[:, 2] + lift])     # live: Live.at

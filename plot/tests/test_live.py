@@ -552,3 +552,17 @@ def test_knife_step_no_prime_no_strip_its_offset_and_ramp(monkeypatch):
     flat = [d for x, _, d in k if x > 42 - 0.3 + 0.3]
     assert max(abs(d - 0.2) for d in flat) < 0.03
     assert min(d for *_, d in k) < 0.1                 # the ramp starts near the touch
+
+
+def test_a_knife_longer_than_the_pens_starts_its_touch_over_the_paper():
+    # its blade 2.5 under the sheet's pen: from length_from (1.5) it would start in the paper
+    # (on the plotter: ~250 g/mm, the crash watch); from its reach it starts above
+    import io
+    for reach, early in ((None, True), (4.0, False)):
+        s, log = Settings(), io.StringIO()
+        sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 2.5})
+        knife = {'tool': 'T2', 'call': 'T2', 'press': 0.1, 'paths': [[(40, 90, 0.0), (60, 90, 0.0)]],
+                 'inks': False, 'length_from': reach}
+        Live(sim, s, log=log).plot([{'tool': 'T4', 'call': 'T4', 'press': 0.15, 'paths': [[(26, 95), (66, 95)]]}, knife])
+        notes = [json.loads(x) for x in log.getvalue().splitlines()]
+        assert any(n['kind'] == 'early' and n['tool'] == 'T2' for n in notes) is early

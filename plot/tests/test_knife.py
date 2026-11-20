@@ -123,7 +123,7 @@ def test_emit_cuts_outline_after_the_pens(write_svg, job_of, tmp_path):
     assert [s['tool'] for s in r.steps] == ['T0', 'T1', 'T1']
     a, b = r.steps[1:]
     assert (a['press'], b['press'], a['pass'], b['pass']) == (0.1, 0.2, 1, 2)
-    assert a['inks'] is False and a['dxy'] == (0.5, 0.0)
+    assert a['inks'] is False and a['dxy'] == (0.5, 0.0) and a['length_from'] == 4.0
     assert len(a['paths']) == 1 and len(a['paths'][0][0]) == 3     # x, y, lift
     cut = np.asarray(a['paths'][0])
     lo, hi = cut[:, :2].min(axis=0), cut[:, :2].max(axis=0)

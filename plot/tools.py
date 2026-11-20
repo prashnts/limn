@@ -282,6 +282,8 @@ class Knife(Pen):
     ramp: float = 2.0           # mm a closed cut takes to go down; run again at full depth at its end
     overcut: float = 1.0        # mm past the ramp, so the piece comes free
     press_max: float | None = 0.45
+    reach: float = 4.0          # mm over the paper its first touch starts: the blade sits lower than a pen
+                                # (~2.5 under a Stabilo's tip, as screwed out): from 1.5 it would go in
     dx: float = 0.0             # mm the tip cuts off where the pens draw (the vernier, knife.py):
     dy: float = 0.0             # a coupling screw moves it
 
