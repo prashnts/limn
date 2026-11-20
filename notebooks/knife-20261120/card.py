@@ -1,5 +1,6 @@
 # card.py (2026-11-20, user OK): card 001 cut out along its trim (100 x 140, 4 mm round corners) after the
-# tick slits; 60° blade, score + 0.02 steps to 0.30, +X stretches cut backwards. From ticks.py:
+# tick slits; 60° blade, score + 0.02 steps to 0.30, +X stretches cut backwards (run 1: tripped at ~0.24, a corner
+# ~40° off +X: avoid_cone 45 since). --deeper: run 2, 0.20 -> 0.33 in the grooves. From ticks.py:
 # 2026-11-20: the knife's XY against the pens, by eye: slits continuing card 001's black crop ticks
 # (a5.ticks: X6.5 Y148.5-150.9 above the top-left corner; Y146.5 X108.5-109.8 right of the top-right).
 # A step between tick and slit = the knife's offset: the vertical slit's step is dx, the horizontal's dy
@@ -35,8 +36,14 @@ def steps():
     shapes = [np.array([(6.5, 151.4, 0), (6.5, 154.5, 0)], float),          # reads dx
               np.array([(110.4, 146.5, 0), (114.0, 146.5, 0)], float),      # reads dy (cut backwards: -X)
               rounded(6.5, 6.5, 106.5, 146.5, 4.0)]                         # a5.TRIM, a5.RADIUS
+    keep = None
+    if '--deeper' in sys.argv:      # run 2: in the grooves from 0.20 to 0.33 (user: all the way to 330 um)
+        t = Knife(id='T3', d=0.5, depth=0.33, passes=33, feed=1500, score=0)
+        keep = {round(0.20 + 0.02 * k, 2) for k in range(7)} | {0.33}
     out = []
     for k, (press, cuts) in enumerate(knife.plan(shapes, t, start=(6.5, 151.4))):
+        if keep is not None and round(press, 2) not in keep:
+            continue
         out.append({'tool': 'T3', 'call': 'T3', 'holder': 44, 'press': press, 'feed': knife.feed(t, k), 'kind': 'knife',
                     'name': 'Sir Cuts-a-Lot', 'pen': 'knife-60', 'color': '#ff0000', 'inks': False, 'dxy': (0.0, 0.0),
                     'length_from': t.reach, 'z': 0.0, 'pass': k + 1,
