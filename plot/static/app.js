@@ -1786,6 +1786,7 @@ function renderObjectPanel() {
     <div class="form">
       <label></label><label class="check"><input type="checkbox" id="f-occ"${o.occlude ? ' checked' : ''}> what is on top hides what is under</label>
     </div>
+    ${pcbHtml(o)}
     ${pickedHtml(o)}
     ${otabs([{ key: 'layers', title: 'Layers', html: `${bulkHtml(o)}<div class="layers">${layersHtml(o)}</div>`,
       help: 'Each pen and what it draws of this drawing: its colours, alike ones as one chip (outlines a ring, fills a dot). Drag a chip onto another pen, or click it for its settings; the eye hides a pen from view' },
@@ -1796,6 +1797,28 @@ function renderObjectPanel() {
     ${Object.keys(I.skipped || {}).length ? `<p class="note">Not drawn: ${esc(Object.entries(I.skipped).map(([k, v]) => `${v} ${k}`).join(', '))}</p>` : ''}`);
   drawSpot();
 }
+
+// PCB (Obj.pcb, slicer.slice_pcb): the drawing as copper, each pen's paint one area filled to its
+// edge, nothing too small; the clad it goes on (POST /api/objects/{id}/clad) an outline in its group
+const PCB_FILLS = [['concentric', 'Rings', 'Rings from the edge in: the cleanest edges'], ['hatch', 'Hatch', 'A ring, then lines inside'],
+  ['crosshatch', 'Cross', 'A ring, then lines both ways']];
+function pcbHtml(o) {
+  if (o.id.endsWith('-clad')) return `<p class="note">The clad's outline: place it where the clad goes (the board moves with it), plot it alone, stick the clad on it, then plot the board.</p>`;
+  const P = o.pcb, clad = obj(`${o.id}-clad`), I = info(o.id) || {}, sz = I.size || [0, 0];
+  const cw = clad ? (info(clad.id) || {}).size : null;
+  const seg = (k, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l, tt]) =>
+    `<button data-pcb="${k}" data-v="${v}" class="${v === cur ? 'on' : ''}"${tt ? ` title="${esc(tt)}"` : ''}>${l}</button>`).join('')}</div>`;
+  return `<details class="pcb"${P ? ' open' : ''}><summary>PCB</summary><div class="form">
+    <label></label><label class="check" title="Shift+B"><input type="checkbox" id="f-pcb"${P ? ' checked' : ''}> copper: each pen's paint one area, filled to its edge, nothing left out</label>
+    ${P ? `<label>Coats</label>${seg('coats', P.coats, [[1, '1'], [2, '2'], [3, '3']])}
+    <label>Fill</label>${seg('fill', P.fill, PCB_FILLS)}
+    <label for="f-spread" title="How far the ink runs past the line on copper: the line kept that far in">Spread mm</label><input id="f-spread" type="number" min="0" max="0.5" step="0.05" value="${num(P.spread, 2)}">
+    <label>Clad</label><div class="row"><input id="f-cw" type="number" min="1" step="1" value="${num(cw ? cw[0] - 2 : Math.ceil(sz[0] + 4), 1)}" title="Width, mm"> × <input id="f-ch" type="number" min="1" step="1" value="${num(cw ? cw[1] - 2 : Math.ceil(sz[1] + 4), 1)}" title="Height, mm">
+      <button data-act="clad" title="An outline of the clad round the board: plot it alone, stick the clad on it, then plot the board">${clad ? 'Resize' : 'Outline'}</button></div>
+    ${clad ? `<label></label><p class="note">Move <b>${esc(clad.id)}</b> to where the clad goes: the board moves with it. Plot its pen alone, stick the clad on the outline, lock both, then plot the board (again for more coats).</p>` : ''}` : ''}
+  </div></details>`;
+}
+async function setPcb(o, patch) { return patchObj(o.id, { pcb: patch === null ? null : { ...(o.pcb || {}), ...patch } }); }
 
 async function patchObj(id, body) { setState(await api('PATCH', `/api/objects/${id}`, body)); }
 
@@ -1866,6 +1889,9 @@ $('#object-panel').addEventListener('change', async (e) => {
   }
   if (t.id === 'f-s') return scaleTo(o, +t.value / 100);
   if (t.id === 'f-occ') return patchObj(o.id, { occlude: t.checked });
+  if (t.id === 'f-pcb') return setPcb(o, t.checked ? {} : null);
+  if (t.id === 'f-spread') return setPcb(o, { spread: Math.max(0, Math.min(0.5, +t.value || 0)) });
+  if (t.id === 'f-cw' || t.id === 'f-ch') return;
   const rk = t.dataset.r;
   if (rk) {
     const v = rk === 'invert' ? t.checked : ['mode', 'colour', 'separate'].includes(rk) ? t.value : rk === 'paper' ? +t.value / 100
@@ -2043,6 +2069,15 @@ $('#object-panel').addEventListener('click', async (e) => {
     shapeSel = { id: o.id, idx: new Set(o.sets[+e.target.closest('li').dataset.set].shapes) };
     setMode('shapes');
     render();
+  } else if (e.target.dataset.pcb) {
+    const k = e.target.dataset.pcb, v = e.target.dataset.v;
+    setPcb(o, { [k]: k === 'coats' ? +v : v });
+  } else if (act === 'clad') {
+    try {
+      const r = await api('POST', `/api/objects/${o.id}/clad`, { w: +$('#f-cw').value, h: +$('#f-ch').value });
+      setState(r.state);
+      toast(`${r.id}: move it where the clad goes, the board follows. Plot its pen alone first`);
+    } catch (err) { /* api() says what went wrong */ }
   } else if (act === 'rot90') {
     const [w, h] = info(o.id).size, c = { x: w / 2, y: h / 2 };
     const wc = toWorld(o.placement, c), a = (o.placement.rotate + 90) % 360, r = rot(c, a);
@@ -3034,7 +3069,8 @@ function askKicad(f) {
       <p>${zip ? 'A KiCad project: its root schematic (the one its .kicad_pro names), or its one board.' : board ? 'A KiCad board: the layers asked for, as one drawing, each layer a colour of its own (a pen each).'
         : 'A KiCad schematic: a drawing for each of its sheets, wires, symbols and text each a colour of their own (a pen each).'}</p>
       ${board || zip ? `<h3>Board layers</h3><div class="row wrap">${KICAD_LAYERS.map((l) => `<label class="check"><input type="checkbox" data-layer="${l}"${was.includes(l) ? ' checked' : ''}> ${l}</label>`).join('')}</div>
-        <label class="check" title="The board seen from below: for its B. layers, the way they sit on the copper"><input type="checkbox" id="k-mirror"> mirrored (seen from below)</label>` : ''}
+        <label class="check" title="The board seen from below: for its B. layers, the way they sit on the copper"><input type="checkbox" id="k-mirror"> mirrored (seen from below)</label>
+        <label class="check" title="PCB mode: at its real size, each pen's copper filled to its edge, nothing too small left out (marker resist)"><input type="checkbox" id="k-pcb"${store.get('kicadPcb', true) ? ' checked' : ''}> as copper (PCB mode, real size)</label>` : ''}
       ${sch || zip ? `<label class="check" title="The page's frame and title block too"><input type="checkbox" id="k-frame"> with its frame and title block</label>` : ''}
       <div class="buttons"><button data-k="cancel">Cancel</button><button data-k="ok" class="primary">Add</button></div></div>`;
     el.hidden = false;
@@ -3042,7 +3078,9 @@ function askKicad(f) {
       const k = e.target === el ? 'cancel' : e.target.dataset.k;
       if (!k) return;
       const layers = $$('[data-layer]', el).filter((x) => x.checked).map((x) => x.dataset.layer);
-      const opts = { layers, mirror: !!($('#k-mirror', el) || {}).checked, frame: !!($('#k-frame', el) || {}).checked };
+      const pcbBox = $('#k-pcb', el);
+      const opts = { layers, mirror: !!($('#k-mirror', el) || {}).checked, frame: !!($('#k-frame', el) || {}).checked, pcb: !!(pcbBox || {}).checked };
+      if (k === 'ok' && pcbBox) store.set('kicadPcb', pcbBox.checked);
       el.hidden = true;
       el.onclick = null;
       if (k === 'ok' && layers.length) store.set('kicadLayers', layers);
@@ -3055,7 +3093,7 @@ async function addSvgs(files, at) {
     const fd = new FormData(); fd.append('file', f);
     const kc = isKicad(f) ? await askKicad(f) : null;
     if (isKicad(f) && !kc) continue;
-    if (kc) { fd.append('layers', kc.layers.join(',')); fd.append('mirror', kc.mirror ? 1 : 0); fd.append('frame', kc.frame ? 1 : 0); }
+    if (kc) { fd.append('layers', kc.layers.join(',')); fd.append('mirror', kc.mirror ? 1 : 0); fd.append('frame', kc.frame ? 1 : 0); fd.append('pcb', kc.pcb ? 1 : 0); }
     const of = files.length > 1 ? ` (${n + 1} of ${files.length})` : '';
     const done = working(`Uploading ${f.name}${of}, ${mb(f.size)}…`);
     let r;
@@ -3199,7 +3237,7 @@ const KEYS = [
     ['Shift+0 … 9', 'paint with T0 … T9'], ['M', 'mask: drag over a drawing where it isn’t drawn']]],
   ['Plot: the selected drawing', [['R  Shift+R', 'turn a quarter, either way'], ['C', 'centre it on the paper'],
     ['Tab  Shift+Tab', 'select the next, the previous drawing'], [']  [', 'bring forward, send backward'], ['Shift+]  Shift+[', 'to the front, to the back'],
-    ['Ctrl+D', 'duplicate'], ['Del', 'remove it (a masked region, with the mask tool)'],
+    ['Ctrl+D', 'duplicate'], ['Del', 'remove it (a masked region, with the mask tool)'], ['Shift+B', 'as copper (PCB mode), or a drawing again'],
     ['Shift+click', 'pick drawings together: they move together'], ['Ctrl+G  Ctrl+Shift+G', 'group, ungroup the picked drawings (shapes, with A)']]],
   ['Plot: view and plot', [['1 … 9', 'the job\'s pens: paint with that one'], ['Q  W  E', 'Original · Tools · Paths'], ['T', 'travels in the Paths view'], ['Shift+G', 'the G-code beside the canvas'],
     ['K', 'play the plot, pause'], [',  .', 'one G-code line back, on'], ['Shift+,  Shift+.', '100 lines back, on'], ['Home  End', 'the first line, the last'],
@@ -3324,6 +3362,10 @@ window.addEventListener('keydown', async (e) => {
   if (mode === 'mask' && maskSel && maskSel.id === o.id && (e.key === 'Delete' || e.key === 'Backspace')) {
     e.preventDefault();
     return removeMask(o.id, maskSel.i);
+  }
+  if (e.shiftKey && e.code === 'KeyB' && !o.id.endsWith('-clad')) {     // as copper (PCB), or not
+    e.preventDefault();
+    return setPcb(o, o.pcb ? null : {}).then(() => toast(o.pcb ? `${o.id}: a drawing again` : `${o.id}: copper (PCB)`));
   }
   if (e.code === 'BracketRight') return reorder(o.id, e.shiftKey ? 'front' : 'forward');
   if (e.code === 'BracketLeft') return reorder(o.id, e.shiftKey ? 'back' : 'backward');

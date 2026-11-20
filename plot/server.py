@@ -32,7 +32,7 @@ from . import pens as pen_library
 from . import kicad, poster, profile, svg
 from .emit import ink_boxes, load, plot
 from .fonts import HERSHEY, FontStore
-from .job import Group, Job, Obj, PlanPen, Placement, Poster, ProgramStep, ShapePaint
+from .job import Group, Job, Obj, Pcb, PlanPen, Placement, Poster, ProgramStep, ShapePaint
 from .preview import parse
 from .profile import bed_papers, bed_wipe, holder_tools, load_pens, reach
 from .raster import spec_of
@@ -45,7 +45,8 @@ STATIC = Path(__file__).parent / 'static'
 DEFAULT_DATA = Path(__file__).resolve().parent.parent / 'plot-data'
 MANUAL_HOLDER = 90      # printer.limn.tools' key of the tool docked by hand (MANUAL_TOOL in ext/limn)
 OBJ_KEYS = {'placement', 'scale', 'occlude', 'tolerance', 'groups', 'shapes', 'sets', 'group', 'text', 'texts', 'surface',
-            'masks', 'raster', 'images', 'locked'}
+            'masks', 'raster', 'images', 'locked', 'pcb'}
+CLAD = '#3a4fb8'                    # a clad's outline: a blue (a pen of its own, away from the copper's)
 MOVES = {'placement', 'scale'}      # what a lock (the drawing's, the poster's) keeps as it is
 SETTINGS = {'printer_url': '',      # the web UI's own (settings.json): printer_url, where Fluidd and its cameras are;
             'endoscope_url': '',
@@ -392,13 +393,15 @@ def create_app(data=None):
         return FileResponse(machine.bed_art)
 
     @app.post('/api/objects')
-    async def add_object(file: UploadFile = File(...), layers: str = Form(''), mirror: int = Form(0), frame: int = Form(0)):
+    async def add_object(file: UploadFile = File(...), layers: str = Form(''), mirror: int = Form(0), frame: int = Form(0),
+                         pcb: int = Form(0)):
         '''An SVG, or a KiCad schematic, board or project .zip (kicad.py): layers (a board's, comma
-        separated), mirror (a board seen from below), frame (a schematic's drawing sheet).'''
+        separated), mirror (a board seen from below), frame (a schematic's drawing sheet),
+        pcb (a board as copper, at its size: Obj.pcb).'''
         data = await file.read()          # its <image>s stay: left out, or made into lines (Obj.raster)
         name = file.filename or 'drawing'
         if kicad.kind(name):
-            return add_kicad(name, data, [x for x in layers.split(',') if x.strip()], bool(mirror), bool(frame))
+            return add_kicad(name, data, [x for x in layers.split(',') if x.strip()], bool(mirror), bool(frame), bool(pcb))
         with ws.lock:
             oid = _unique({o.id for o in ws.job.objects}, Path(name).stem)
             # its own file: a deleted drawing's stays, for undo
@@ -416,7 +419,7 @@ def create_app(data=None):
             return {'id': oid, 'images': len(d.images), 'gradients': sum(im.gradient for im in d.images), 'unreadable': d.skipped.get('image (not embedded)', 0),
                     'state': ws.state()}
 
-    def add_kicad(name, data, layers, mirror, frame):
+    def add_kicad(name, data, layers, mirror, frame, pcb=False):
         '''A KiCad file through kicad-cli: a drawing for each of its SVGs (a schematic's sheets),
         side by side, each with its colours' first say (kicad.groups).'''
         stem = _unique({p.name for p in (ws.uploads / 'kicad').glob('*')} if (ws.uploads / 'kicad').exists() else set(),
@@ -445,6 +448,8 @@ def create_app(data=None):
                     after = (row[0][0], min(b[1] for b in row) - 10)
                     row = []
                 obj = place_new(oid, f, d, ink=True, after=after).model_copy(update={'groups': kicad.groups(what, d)})
+                if pcb and what == 'board':      # copper keeps its size
+                    obj = obj.model_copy(update={'pcb': Pcb(), 'scale': 1.0})
                 b = poster.placed_box(obj, poster.ink_box(d, obj.scale) or (0, 0, 0, 0))
                 row.append(b)
                 after = (b[2] + 10, row[0][3])
@@ -569,6 +574,51 @@ def create_app(data=None):
                 'id': nid, 'placement': Placement(x=p.x + 5, y=p.y - 5, rotate=p.rotate)}))
             ws.save()
             return {'id': nid, 'state': ws.state()}
+
+    @app.post('/api/objects/{oid}/clad')
+    def clad(oid: str, body: dict = Body(...)):
+        '''The copper clad a board goes on, {w, h} mm: its outline round the board's ink, a drawing of
+        its own in the board's group (they move together: place the clad, the board follows). Plot the
+        outline alone, stick the clad on it, then plot the board, as often as wanted. Asked again: the
+        same outline resized, centred on the board.'''
+        try:
+            w, h = float(body['w']), float(body['h'])
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400, 'the clad\'s size: {"w": mm, "h": mm}')
+        if not (1 <= w <= 300 and 1 <= h <= 300):
+            raise HTTPException(400, f'a clad {w:g} x {h:g} mm? 1 to 300 mm a side')
+        with ws.lock:
+            o = ws.obj(oid)
+            if o.id.endswith('-clad'):
+                raise HTTPException(400, f'{oid} is a clad\'s outline: pick the board')
+            box = poster.ink_box(svg.load_cached(ws.data / o.svg, o.tolerance), o.scale)
+            if box is None:
+                raise HTTPException(400, f'{oid} draws nothing to put a clad round')
+            bx0, by0, bx1, by1 = poster.placed_box(o, box)
+            cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
+            if w < bx1 - bx0 - 0.01 or h < by1 - by0 - 0.01:
+                raise HTTPException(400, f'{oid} is {bx1 - bx0:.1f} x {by1 - by0:.1f} mm: a {w:g} x {h:g} clad is too '
+                                         'small for it (turn the board, or a bigger clad)')
+            cid = f'{oid}-clad'
+            path = ws.uploads / f'{cid}.svg'
+            path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w + 2:g}mm" height="{h + 2:g}mm" '
+                            f'viewBox="-1 -1 {w + 2:g} {h + 2:g}"><rect x="0" y="0" width="{w:g}" height="{h:g}" '
+                            f'fill="none" stroke="{CLAD}" stroke-width="0.3"/></svg>\n')
+            d = svg.load_cached(path)
+            ix0, iy0, ix1, iy1 = poster.ink_box(d, 1.0)
+            at = Placement(x=round(cx - (ix0 + ix1) / 2, 3), y=round(cy - (iy0 + iy1) / 2, 3))
+            group = o.group or f'pcb-{oid}'
+            ws.remember()
+            old = next((x for x in ws.job.objects if x.id == cid), None)
+            new = Obj(id=cid, svg=str(path.relative_to(ws.data)), placement=at, group=group,
+                      groups=old.groups if old else {})
+            if old:
+                ws.job.objects[ws.job.objects.index(old)] = new
+            else:
+                ws.job.objects.insert(ws.job.objects.index(o), new)        # under the board
+            ws.job.objects[ws.job.objects.index(o)] = o.model_copy(update={'group': group})
+            ws.save()
+            return {'id': cid, 'state': ws.state()}
 
     @app.delete('/api/objects')
     def clear_objects():
