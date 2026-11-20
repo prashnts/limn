@@ -1398,3 +1398,92 @@ def test_probe_xy_moves_sideways_until_the_touch():
         except (GcodeError, ValueError):
             pass
 
+
+
+def guarded(trips_at=None):
+    '''make() with a probe pin, X/Y/Z steppers, a homing that stops at trips_at (or runs to the end) and a LIT
+    that records its trip modes.'''
+    ext, printer = make()
+
+    class Stepper:
+        def __init__(self, name, axes):
+            self.name, self.axes = name, axes
+
+        def is_active_axis(self, a):
+            return a in self.axes
+
+    class Trsync:
+        def __init__(self, steppers):
+            self._steppers = steppers
+
+        def get_steppers(self):
+            return list(self._steppers)
+
+    class Endstop:
+        def __init__(self):
+            self._dispatch = types.SimpleNamespace(_trsyncs=[Trsync([Stepper('stepper_z', 'z')])])
+
+        def add_stepper(self, s):
+            self._dispatch._trsyncs[0]._steppers.append(s)
+
+        def get_steppers(self):
+            return [s for t in self._dispatch._trsyncs for s in t.get_steppers()]
+
+    es = Endstop()
+    z = es.get_steppers()[0]
+    kin = printer.objects['toolhead'].kin
+    kin.get_steppers = lambda: [Stepper('stepper_x', 'xy'), Stepper('stepper_y', 'xy'), z]
+    printer.objects['probe'] = types.SimpleNamespace(mcu_probe=types.SimpleNamespace(mcu_endstop=es))
+    pos = [110.0, 40.0, 1.5]
+    printer.objects['toolhead'].get_position = lambda: list(pos) + [0.0]
+    printer.objects['gcode_move'] = types.SimpleNamespace(reset_last_position=lambda: None)
+    calls = []
+
+    class Homing:
+        def manual_home(self, toolhead, endstops, target, speed, probe_pos, triggered, check_triggered):
+            calls.append((target[:3], speed, probe_pos, triggered, check_triggered,
+                          [s.name for s in es.get_steppers()]))
+            end = trips_at or target[:3]
+            pos[:3] = end
+            return list(end) + [0.0]
+    printer.objects['homing'] = Homing()
+    trips = []
+    ext.lit = types.SimpleNamespace(trip=lambda mode, *v: trips.append((mode,) + v) or 'ok', grams=12.5, flags=0,
+                                    status=lambda t: {}, connect=lambda: True)
+    return ext, printer, es, z, calls, trips
+
+
+def test_guarded_move_runs_to_its_end_untripped_with_xy_on_the_pin():
+    ext, printer, es, z, calls, trips = guarded()
+    gcode = printer.objects['gcode']
+    gcode.run('GUARDED_MOVE', X=100, Z=1.2, F=120, MODE='band', LO=6, HI=25)
+    (target, speed, probe_pos, triggered, check), = [c[:5] for c in calls]
+    assert target == [100.0, 40.0, 1.2] and speed == 2.0 and probe_pos and triggered and not check
+    assert calls[0][5] == ['stepper_z', 'stepper_x', 'stepper_y'] and es.get_steppers() == [z]
+    assert trips == [('band', 6.0, 25.0), ('off',)]
+    g = ext.get_status(0)['guard']
+    assert not g['tripped'] and g['x'] == 100.0 and g['travel'] == g['of'] and g['grams'] == 12.5
+    assert any('[GUARD] done' in m for m in gcode.said)
+
+
+def test_guarded_move_says_where_it_tripped_and_takes_the_trip_off_on_errors():
+    ext, printer, es, z, calls, trips = guarded(trips_at=[106.0, 40.0, 1.3])
+    gcode = printer.objects['gcode']
+    gcode.run('GUARDED_MOVE', X=100, Z=1.2, MODE='pierce', MIN=5, DROP=1, FLAT=250)
+    assert trips == [('pierce', 5.0, 1.0, 250.0, 0.5, 0.0), ('off',)]
+    g = ext.get_status(0)['guard']
+    assert g['tripped'] and g['x'] == 106.0 and abs(g['travel'] - (16 + 0.04) ** 0.5) < 1e-3
+    trips.clear()
+    printer.objects['homing'].manual_home = lambda *a: (_ for _ in ()).throw(GcodeError('shutdown'))
+    try:
+        gcode.run('GUARDED_MOVE', X=90, MODE='above', HI=60)
+        assert False
+    except GcodeError:
+        pass
+    assert trips == [('band', 0.0, 60.0), ('off',)] and es.get_steppers() == [z]
+    for bad in ({'MODE': 'off'}, {'MODE': 'what'}, {'MODE': 'band', 'LO': 30, 'HI': 20}, {'F': 0}):
+        try:
+            gcode.run('GUARDED_MOVE', X=90, **bad)
+            assert False, bad
+        except (GcodeError, ValueError):
+            pass

@@ -255,6 +255,19 @@ class Limn:
         self.probe_drop_above = float(config.get('probe_drop_above', 1.0))
         self._last_touch_z = None
         self.probe_xy = None        # PROBE_XY's last contact
+        self.guard = None           # GUARDED_MOVE's last result
+        self._lit_rows = []         # LIT's samples for the limn/dump_lit API clients, until the next batch
+        self.lit_dump = None
+        if self.lit:
+            try:
+                from .. import bulk_sensor      # Klipper's (klippy/extras), not in the tests
+            except ImportError:
+                bulk_sensor = None
+            if bulk_sensor is not None:
+                self.lit_dump = bulk_sensor.BatchBulkHelper(self.printer, self._lit_batch, self._lit_dump_start,
+                                                            self._lit_dump_stop, batch_interval=0.05)
+                self.lit_dump.add_mux_endpoint('limn/dump_lit', 'sensor', 'lit',
+                                               {'header': ['t', 'g', 'flags', 'n', 'x', 'y', 'z', 'v']})
         self._probe_tips = {}       # {tip: (x, y, z) offsets}, klippy:connect
         self.probe_tip = None
         self._dock_busy = False
@@ -352,6 +365,15 @@ class Limn:
              "PROBE_XY AXIS=X|Y DIR=1|-1 [DIST=1] [SPEED=0.5] [BACK=0.2] [G=2]: the carried pen moves sideways until "
              "LIT's touch line triggers at G grams (at most DIST mm, then an error), backs off BACK; the contact in "
              "printer.limn.probe_xy"),
+            ('GUARDED_MOVE', self.cmd_GUARDED_MOVE,
+             "GUARDED_MOVE [X=] [Y=] [Z=] [F=120] [MODE=band|pierce|above] [LO=0] [HI=40] [MIN=5] [DROP=1.5] "
+             "[FLAT=300] [RISE=] [MAX=0] [ARM=0]: a move (machine mm, mm/min) LIT's touch line stops, all axes, "
+             "within ms: band over HI, or under LO once it got there; pierce from MIN on a DROP from the highest, "
+             "no RISE for FLAT ms, or over MAX; above over HI. ARM=1 tares first (still, nothing touching). The "
+             "result in printer.limn.guard"),
+            ('LIT_TRIP', self.cmd_LIT_TRIP,
+             "LIT_TRIP MODE=off|band|pierce [LO= HI=] [MIN= DROP= FLAT= RISE= MAX=]: LIT's touch line rule instead "
+             "of the threshold, latched once it trips, until MODE=off or an arm (a probe's)"),
             ('LIT_RESET', self.cmd_LIT_RESET, "LIT_RESET: restart LIT (USB back in ~3 s, tared on boot); Klipper's "
                                                "start does it too"),
             ('LIT_ARM', self.cmd_LIT_ARM, "LIT_ARM: tare, then arm the touch line (before a probe)"),
@@ -361,8 +383,8 @@ class Limn:
             ('LIT_DEBUG', self.cmd_LIT_DEBUG,
              "LIT_DEBUG [ON=0|1] [EVERY=0.5]: a console line with the force every EVERY s"),
             ('LIT_LOG', self.cmd_LIT_LOG,
-             "LIT_LOG [START=1|0] [NAME=]: every sample, with where the toolhead was, to "
-             "logs/limn-cell/<NAME>.jsonl (100/s while it runs)"),
+             "LIT_LOG [START=1|0] [NAME=] [RAW=0|1]: every sample, with where the toolhead was, to "
+             "logs/limn-cell/<NAME>.jsonl (100/s while it runs; RAW=1: LIT's own 600/s, unaveraged, numbered)"),
             ('LIT_TONE', self.cmd_LIT_TONE,
              "LIT_TONE [F=2000] [MS=100] [GAP=0] [ADDR=0x1e]: a Modulino buzzer (voice 1's unless ADDR) plays F Hz for MS ms, then GAP ms of silence, timed on the motion queue (M300 uses it)"),
             ('BUZZ_TUNE', self.cmd_BUZZ_TUNE,
@@ -1639,6 +1661,119 @@ class Limn:
         gcmd.respond_info(f"[PROBE_XY] {axis}{'+' if sign > 0 else '-'} contact X{contact[0]:.4f} Y{contact[1]:.4f} "
                           f"Z{contact[2]:.3f} after {self.probe_xy['travel']:.3f} mm")
 
+    def _trip_args(self, gcmd, mode):
+        '''GUARDED_MOVE's / LIT_TRIP's mode -> (LIT's trip mode, its values).'''
+        if mode == 'off':
+            return 'off', ()
+        if mode in ('band', 'above'):
+            lo = 0.0 if mode == 'above' else gcmd.get_float('LO', 0.0, minval=0.)
+            return 'band', (lo, gcmd.get_float('HI', 40.0, above=lo))
+        if mode == 'pierce':
+            low = gcmd.get_float('MIN', 5.0, above=0.)
+            drop = gcmd.get_float('DROP', 1.5, above=0.)
+            return 'pierce', (low, drop, gcmd.get_float('FLAT', 300.0, minval=0.),
+                              gcmd.get_float('RISE', drop / 2, minval=0.), gcmd.get_float('MAX', 0.0, minval=0.))
+        raise gcmd.error(f"MODE={mode}: off, band, pierce or above")
+
+    def cmd_LIT_TRIP(self, gcmd):
+        lit = self._lit(gcmd)
+        mode, values = self._trip_args(gcmd, gcmd.get('MODE').lower())
+        try:
+            gcmd.respond_info(f"[LIT] trip {lit.trip(mode, *values)}")
+        except (ValueError,) + ROUTINE_ERRORS as e:
+            raise gcmd.error(str(e))
+
+    def cmd_GUARDED_MOVE(self, gcmd):
+        '''The knife's dig and cut (2026-11-20): a move LIT's touch line stops within ms, the X/Y steppers
+        on the probe's pin with Z's for this move (PROBE_XY's way), LIT's trip mode for its rule (taken off
+        again after, LIT's threshold rule back). Not tripping is no error: the result says which.'''
+        es = self._probe_endstop()
+        if es is None:
+            raise gcmd.error("GUARDED_MOVE: no probe pin")
+        lit = self._lit(gcmd)
+        toolhead = self.printer.lookup_object('toolhead')
+        st = toolhead.get_status(self.reactor.monotonic()) if hasattr(toolhead, 'get_status') else {'homed_axes': 'xyz'}
+        if st.get('homed_axes') != 'xyz':
+            raise gcmd.error("GUARDED_MOVE: home first")
+        mode, values = self._trip_args(gcmd, gcmd.get('MODE', 'band').lower())
+        if mode == 'off':
+            raise gcmd.error("GUARDED_MOVE: MODE=band, pierce or above")
+        speed = gcmd.get_float('F', 120.0, above=0., maxval=3000.) / 60.0
+        self.gcode.run_script_from_command('M400')
+        start = toolhead.get_position()
+        target = list(start)
+        for i, axis in enumerate('XYZ'):
+            target[i] = gcmd.get_float(axis, start[i])
+        if gcmd.get_int('ARM', 0):
+            self.gcode.run_script_from_command('LIT_ARM')       # LIT's arm takes a trip mode off: set after
+        self._wait_lit(gcmd, 'the guarded move')
+        try:
+            lit.trip(mode, *values)
+        except (ValueError,) + ROUTINE_ERRORS as e:
+            raise gcmd.error(f"GUARDED_MOVE: LIT's trip: {e}")
+        kin = toolhead.get_kinematics()
+        have = es.get_steppers()
+        added = [s for s in kin.get_steppers()
+                 if (s.is_active_axis('x') or s.is_active_axis('y')) and s not in have]
+        grams = None
+        try:
+            for s in added:
+                es.add_stepper(s)
+            epos = self.printer.lookup_object('homing').manual_home(
+                toolhead, [(es, 'probe')], target, speed, True, True, False)
+        finally:
+            self._drop_steppers(es, added)
+            grams = lit.grams
+            try:
+                lit.trip('off')
+            except (ValueError,) + ROUTINE_ERRORS as e:
+                gcmd.respond_info(f"[GUARD] LIT's trip not taken off: {e}")
+        gm = self.printer.lookup_object('gcode_move', None)
+        if gm is not None:
+            gm.reset_last_position()
+        whole = sum((b - a) ** 2 for a, b in zip(start[:3], target[:3])) ** 0.5
+        done = sum((b - a) ** 2 for a, b in zip(start[:3], epos[:3])) ** 0.5
+        tripped = whole - done > 0.005
+        self.guard = {'tripped': tripped, 'mode': gcmd.get('MODE', 'band').lower(),
+                      'x': round(epos[0], 4), 'y': round(epos[1], 4), 'z': round(epos[2], 4),
+                      'travel': round(done, 4), 'of': round(whole, 4),
+                      'grams': None if grams is None else round(grams, 2), 'at': self.reactor.monotonic()}
+        gcmd.respond_info(f"[GUARD] {'tripped' if tripped else 'done'} at X{epos[0]:.3f} Y{epos[1]:.3f} "
+                          f"Z{epos[2]:.3f} after {done:.3f} of {whole:.3f} mm"
+                          + ('' if grams is None else f", {grams:.1f} g"))
+
+    def _lit_sink(self, row):
+        self._lit_rows.append(row)
+
+    def _lit_dump_start(self):
+        '''limn/dump_lit's first client: LIT's own samples, 600/s.'''
+        lit = self.lit
+        lit.sinks.append(self._lit_sink)
+        lit.rate(LOG_HZ)
+        lit.link.send('raw(on)')
+        lit.raw_on = True
+
+    def _lit_dump_stop(self):
+        lit = self.lit
+        if self._lit_sink in lit.sinks:
+            lit.sinks.remove(self._lit_sink)
+        self._lit_rows = []
+        if not (lit.log and lit.log.get('raw')):
+            lit.link.send('raw(off)')
+            lit.raw_on = False
+        if not lit.log:
+            lit.rate(STREAM_HZ)
+
+    def _lit_batch(self, eventtime):
+        rows, self._lit_rows = self._lit_rows, []
+        if not rows:
+            return None
+        out = []
+        for t, g, flags, n in rows:
+            pos = self._toolhead_at(t)
+            out.append([round(t, 4), round(g, 3), flags, n] + ([round(v, 4) for v in pos] if pos else [None] * 4))
+        return {'data': out}
+
     def cmd_LIT_RESET(self, gcmd):
         if not self.lit:
             raise gcmd.error("LIT: no lit_serial in [limn]")
@@ -1682,7 +1817,10 @@ class Limn:
             gcmd.respond_info(f"[LIT] log saved: {done[0]} ({done[1]} samples)" if done else "[LIT] no log running")
             return
         name = gcmd.get('NAME', time.strftime('cell-%Y%m%d-%H%M%S'))
-        path = lit.log_start(name, self._toolhead_at)
+        try:
+            path = lit.log_start(name, self._toolhead_at, raw=bool(gcmd.get_int('RAW', 0)))
+        except ROUTINE_ERRORS as e:
+            raise gcmd.error(f"LIT_LOG: {e}")
         gcmd.respond_info(f"[LIT] logging to {path}")
 
     def _toolhead_at(self, eventtime):
@@ -2871,6 +3009,7 @@ class Limn:
             'scan': self._scan_status(eventtime),
             'drying': self.drying.status(self.clock()) if self.drying else {},
             'probe_xy': self.probe_xy,
+            'guard': self.guard,
             'tools': self._tags() if self._holder_tags is not None or self.holder else {},
             'manual': self.manual,      # the tool docked by hand (its tags entry; also tools['90']), None: none
             'swap': self._swap_status(),    # TOOL_SWAP waiting for a pen by hand, None: not

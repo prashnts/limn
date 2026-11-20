@@ -20,6 +20,8 @@ from .dock import Dock
 READ_INTERVAL = 0.01    # s: samples are stamped when read
 KIND_LOAD = 6
 TOUCH, ARMED, CAL, SUM_OK, TARING, RAIL = 0x01, 0x02, 0x04, 0x08, 0x20, 0x40     # micropython/lib/link.py LOAD_*
+TRIP = 0x80             # limn_lit.py LOAD_TRIP: a trip mode (trip()) latched
+SPS = 600               # LIT's ADC: raw samples are numbered at this rate
 STREAM_HZ = 25          # LIT's own default
 LOG_HZ = 100            # while a log runs (one mains period averaged per sample: ~25 Hz of bandwidth)
 RECENT = 2.0            # s of samples kept for the UI and the debug lines
@@ -57,6 +59,9 @@ class Lit:
         self.rails = 0              # rails seen (LOAD_RAIL rising): a probe during one is no probe
         self.rail_since = None
         self.resetting = False      # reset(): the crash watch skips LIT until it streams again
+        self.raw_on = False         # raw(on): each frame carries LIT's samples since the last, numbered
+        self.raw_last = None        # (eventtime, number) of the newest raw sample
+        self.sinks = []             # callback(row) for each sample: [t, g, flags, n or None] (the API dump)
 
     # -- the stream -------------------------------------------------------
 
@@ -65,7 +70,9 @@ class Lit:
         was = self.link.connected
         ok = self.link.connect()
         if ok and not was:
-            self.rate(STREAM_HZ if not self.log else LOG_HZ)
+            self.rate(STREAM_HZ if not self.log and not self.sinks else LOG_HZ)
+            if self.raw_on:
+                self.link.send('raw(on)')       # a LIT that restarted starts with it off
         return ok
 
     def _on_data(self, data):
@@ -83,8 +90,14 @@ class Lit:
         self.recent.append((now, self.grams, flags))
         while self.recent and self.recent[0][0] < now - RECENT:
             self.recent.popleft()
-        if self.log:
-            self._log_sample(now, self.grams, flags)
+        batch = data['values'][3] if len(data['values']) > 3 else None
+        if self.raw_on and batch:
+            self._raw_rows(now, flags, batch)
+        else:
+            if self.log and not self.log.get('raw'):
+                self._log_sample(now, self.grams, flags)
+            for sink in self.sinks:
+                sink([now, self.grams, flags, None])
         if self.resetting:
             self._fresh = self._fresh or not flags & (TARING | RAIL)
         elif flags & RAIL:
@@ -92,6 +105,19 @@ class Lit:
                 self.on_rail(now - self.rail_since)
         elif self.on_sample and not flags & TARING:
             self.on_sample(self.grams)
+
+    def _raw_rows(self, now, flags, batch):
+        '''A frame's raw samples ([[mg, number], ..], oldest first): each stamped from its number, the
+        newest at the frame's read time (USB adds a few ms to all: the spacing is LIT's own clock).'''
+        last_n = batch[-1][1]
+        for mg, n in batch:
+            back = ((last_n - n) & 0x0FFFFFF) / SPS
+            row = [now - back, mg / 1000.0, flags, n]
+            if self.log and self.log.get('raw'):
+                self._log_sample(row[0], row[1], flags, n)
+            for sink in self.sinks:
+                sink(row)
+        self.raw_last = (now, last_n)
 
     def _on_log(self, data):
         text = data.get('text', '') if isinstance(data, dict) else str(data)
@@ -221,6 +247,20 @@ class Lit:
     def rate(self, hz):
         self.link.send(f'rate({hz})')
 
+    def trip(self, mode, *values):
+        '''LIT's trip mode for its touch line (limn_lit.py trip()): ('off'), ('band', lo, hi),
+        ('pierce', min, drop, flat_ms[, rise[, max]]): latched once it trips, until off or an arm.'''
+        reply = self._wait_log(f"trip({','.join([mode] + [f'{v:g}' for v in values])})", 'trip')
+        if reply.startswith('refused'):
+            raise ValueError(f"LIT trip {reply}")
+        return reply
+
+    def raw(self, on):
+        '''Each stream frame carries LIT's samples (600/s, unaveraged) since the last.'''
+        reply = self._wait_log(f"raw({'on' if on else 'off'})", 'raw')
+        self.raw_on = reply == 'on'
+        return self.raw_on
+
     def tool(self):
         '''The carried tool's ID line (GP26): ('none'|'passive'|'id', adc). 'none' is open: a slotted
         tool or no tool; a resistor to GND across the pogo pins reads 'passive' or 'id'.'''
@@ -326,23 +366,28 @@ class Lit:
 
     # -- the force log ----------------------------------------------------
 
-    def log_start(self, name, where):
-        '''Each sample to <log_dir>/<name>.jsonl with `where(eventtime)` -> (x, y, z, v) or None.'''
+    def log_start(self, name, where, raw=False):
+        '''Each sample to <log_dir>/<name>.jsonl with `where(eventtime)` -> (x, y, z, v) or None.
+        raw: LIT's own samples (600/s, unaveraged, numbered: a row more, `n`), not the frames' means.'''
         if self.log:
             self.log_stop()
         os.makedirs(self.log_dir, exist_ok=True)
         path = os.path.join(self.log_dir, f'{name}.jsonl')
         f = open(path, 'w')
-        f.write(json.dumps({'started': time.time(), 'monotonic': self.reactor.monotonic(),
-                            'row': ['t', 'g', 'flags', 'x', 'y', 'z', 'v']}) + '\n')
-        self.log = {'file': f, 'path': path, 'n': 0, 'where': where}
+        f.write(json.dumps({'started': time.time(), 'monotonic': self.reactor.monotonic(), 'raw': raw,
+                            'row': ['t', 'g', 'flags', 'x', 'y', 'z', 'v'] + (['n'] if raw else [])}) + '\n')
+        self.log = {'file': f, 'path': path, 'n': 0, 'where': where, 'raw': raw}
         self.rate(LOG_HZ)
+        if raw:
+            self.raw(True)
         return path
 
-    def _log_sample(self, now, grams, flags):
+    def _log_sample(self, now, grams, flags, n=None):
         log = self.log
         pos = log['where'](now)
         row = [round(now, 4), round(grams, 3), flags] + ([round(v, 4) for v in pos] if pos else [None] * 4)
+        if n is not None:
+            row.append(n)
         log['file'].write(json.dumps(row) + '\n')
         log['n'] += 1
 
@@ -351,7 +396,9 @@ class Lit:
         if not log:
             return None
         log['file'].close()
-        self.rate(STREAM_HZ)
+        if log.get('raw') and not self.sinks:
+            self.raw(False)
+        self.rate(STREAM_HZ if not self.sinks else LOG_HZ)
         return log['path'], log['n']
 
     def status(self, eventtime):
@@ -370,6 +417,8 @@ class Lit:
             'rails': self.rails,
             'debug': self.debug_every,
             'logging': self.log['path'] if self.log else None,
+            'tripped': bool(self.flags & TRIP),
+            'raw': self.raw_on,
         }
 
 
