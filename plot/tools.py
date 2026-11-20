@@ -101,6 +101,8 @@ class Tool(BaseModel):
                                     # a rim instead of a cone's ramp
     drop: float | None = None       # mm: a touch this deep has dropped off a rim (xytouch Settings.drop);
                                     # a short nib then a shoulder (Stabilo 88: tip 0.3, drop 0.8) reads the cliff
+    pump: float | None = None       # mm past its touch a valve pen (Posca) is pushed to bring paint down, after its pick
+    pumps: int = 5                  # (2026-11-20, PC-1MR: 1.0 mm took 120 g; live caps it at 1.0)
     # (press, grams) as measured drawing on paper (pens.toml): a colour can ask for grams (T2@15g)
     force: list[tuple[float, float]] = []
     of: str | None = None       # a press of another tool (T2@0.06, T2@15g): drawn by it, no tool change

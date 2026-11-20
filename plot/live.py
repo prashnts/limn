@@ -667,6 +667,9 @@ class Live:
                 raise
             self.note(kind='tag', error=str(e)[:200])
         self.send('LRT_PROBE_TIP TIP=pen')
+        if step.get('pump'):            # a valve pen (Posca): paint down to the tip first
+            self.ui('prime')
+            self.pump(step)
         if self.s.prime:                # a dry pen skips: ink first (PRIME_PEN clears the mesh, loaded after)
             self.ui('prime')
             self.send('PRIME_PEN')
@@ -682,6 +685,22 @@ class Live:
         if self.strip:
             self.ui('xy')
             self.measure_xy(step)
+
+    def pump(self, step):
+        '''A valve pen (Posca): pushed `pump` mm past its touch (1.0 at most: 120 g on a PC-1MR, the crash
+        watch is 150), `pumps` times, at the start of its holder's second PRIME_PEN row (klipper/prime.cfg:
+        x0 79.5, band 13.5, y0 153, row 8.5), where its primes go anyway.'''
+        h = step.get('holder') or 41
+        x, y = 79.5 - 13.5 * (h - 41) - 2.0, 153.0 + 8.5 + 3.75
+        depth, n = min(1.0, float(step['pump'])), int(step.get('pumps') or 5)
+        fz = f'F{self.s.feed_z:.0f}'
+        z = self.p.probe(pre=f'G90\nG1 Z{self.s.safe_z:.3f} {fz}\nG1 X{x:.2f} Y{y:.2f} F{self.s.feed_travel:.0f}\n'
+                             f'G1 Z{self.s.safe_z - 2:.3f} {fz}')
+        self.touches += 1
+        down = '\n'.join(f'G1 Z{z - depth:.3f} F120\nG4 P300\nG1 Z{z + 0.5:.3f} {fz}' for _ in range(n))
+        self.p.run(f'{down}\nG1 Z{self.s.safe_z:.3f} {fz}\nM400')
+        self.z, self.xy = self.s.safe_z, None
+        self.note(kind='pump', holder=h, x=x, y=y, z=z, depth=depth, pumps=n)
 
     def get_pen(self, i, step, first):
         '''The step's pen on the head; first: nothing of the step is drawn yet. The holder can be

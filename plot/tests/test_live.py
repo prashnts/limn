@@ -447,3 +447,15 @@ def test_the_ui_hears_the_phases_and_progress():
     assert sim.ui[-1] == 'M117 plot done'
     quiet, _ = run(bowl, s=Settings(ui=False), strokes=[[(20, 60), (60, 60)]])
     assert not quiet.ui
+
+
+def test_a_valve_pen_is_pumped_after_its_pick():
+    # 2026-11-20: a Posca PC-1MR pumped by pushing it in on its prime band before it draws
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    steps = two_pens(big_a(), place(big_a(), (28, 62)))
+    steps[1].update(pump=1.4, pumps=3, holder=45)
+    live = Live(sim, s)
+    live.plot(steps)
+    assert sim.cmds.count('G4 P300') == 3                    # T2 only, three times
+    assert sim.press_error() < 0.03

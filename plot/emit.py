@@ -543,7 +543,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
             e.surface_z = 0.0
         start = (g.x, g.y) if same and g.x is not None else machine.park[:2]
         step = {'tool': tid, 'call': pick.call, 'holder': pick.swap or home.get(b) or pick.holder, 'press': tool.pressed, 'feed': getattr(tool, 'feed', None),
-                'tip': tool.tip, 'drop': tool.drop, 'swap': pick.swap, 'name': pick.name, 'kind': tool.kind, 'z': 0.0, 'paths': [],
+                'tip': tool.tip, 'drop': tool.drop, 'pump': tool.pump, 'pumps': tool.pumps, 'swap': pick.swap, 'name': pick.name, 'kind': tool.kind, 'z': 0.0, 'paths': [],
                 'base': b, 'aliases': [p for p, t in tools.items() if t.alias == b], 'pen': pick.pen, 'color': pick.color}
         steps.append(step)
         for p in join(chain(by_tool[tid], start), link=tool.link_gap):
