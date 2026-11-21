@@ -329,6 +329,36 @@ def plan(paths, tool, start=(0.0, 0.0), heading=None):
     return out
 
 
+def runs(paths, tool, start=(0.0, 0.0)):
+    '''Every cut as the tip goes, in order, +X stretches cut backwards: [(pts, ramp mm)].'''
+    out = []
+    for p in order(paths, start):
+        r = avoiding(p, tool.avoid, tool.avoid_cone, tool.lead, tool.join)
+        out += r if r is not None else [prepare(p, tool.ramp, tool.overcut, tool.lead)]
+    return out
+
+
+def plan_force(paths, tool, start=(0.0, 0.0), heading=None):
+    '''Cut by force (live.Live.ride): `rides` passes of every cut, each [(m, 4) axis x, y, the dig's
+    fraction (1 at the lead's or ramp's start, 0 from where the blade is in), 1 in a swivel arc].'''
+    cuts = runs(paths, tool, start)
+    out = []
+    for _ in range(max(1, tool.rides)):
+        done = []
+        for pts, ramp in cuts:
+            axis, at, arc, heading = compensate(pts, tool.d, tool.swivel, heading)
+            done.append(np.column_stack([axis[:, :2], 1 - depth(at, ramp), arc.astype(float)]))
+        out.append(done)
+    return out
+
+
+def force(tool):
+    '''A force cut's settings, as a live step carries them.'''
+    return {'material': tool.material, 'dig_g': tool.dig_g, 'ride_g': tool.ride_g or tool.dig_g,
+            'band': list(tool.band), 'dig_max': tool.dig_max, 'dig_feed': tool.dig_feed, 'ride_feed': tool.ride_feed,
+            'seg': tool.seg, 'nudge': tool.nudge, 'stiff': tool.stiff, 'redig_max': tool.redig_max}
+
+
 # The vernier: where the knife cuts against the pens, to 0.1 mm. The pen draws ticks 1 mm apart,
 # the knife cuts slits 0.9 mm apart that go on from them; where slit k meets tick j the knife
 # cuts j - 0.9 k mm off (+: right, up on the bed). Tick 0 and slit 0 are long, every 5th longer.
@@ -363,18 +393,46 @@ def vernier_svg(n=15, gap=12.0):
             f'viewBox="0 0 {w + 12:.0f} {h:.0f}">' + ''.join(lines) + '</svg>\n')
 
 
+# The force ladder: what force a stack wants. Per force (left to right, rising) a line 8 mm along y and a
+# 4 mm square under it, each in its own colour: give colour k to T<n>@<force k>g, cut, peel, then put the
+# force that freed the layer (and not the one under it) in materials.toml.
+LADDER = ('#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#9a6324')
+
+
+def ladder_svg(forces, pitch=6.0, line=8.0, side=4.0):
+    if not 1 <= len(forces) <= len(LADDER):
+        raise ValueError(f'1 to {len(LADDER)} forces')
+    parts = []
+    for k, _ in enumerate(forces):
+        x, c = 3 + pitch * k + side / 2, LADDER[k]
+        parts.append(f'<path d="M{x:.2f} 2 L{x:.2f} {2 + line:.2f}" stroke="{c}" stroke-width="0.1" fill="none"/>')
+        parts.append(f'<rect x="{x - side / 2:.2f}" y="{4 + line:.2f}" width="{side}" height="{side}" rx="0.5" '
+                     f'fill="none" stroke="{c}" stroke-width="0.1"/>')
+    w, h = 6 + pitch * len(forces), 6 + line + side
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}mm" height="{h:.0f}mm" viewBox="0 0 {w:.0f} {h:.0f}">'
+            + ''.join(parts) + '</svg>\n')
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(prog='python -m plot.knife', description='knife test drawings')
-    ap.add_argument('what', choices=['vernier'])
+    ap.add_argument('what', choices=['vernier', 'ladder'])
+    ap.add_argument('forces', nargs='*', type=float, help='ladder: grams, rising (default 6 9 12 16 20 25)')
+    ap.add_argument('-t', '--tool', default='T3', help='ladder: the knife\'s tool id')
     ap.add_argument('-o', '--out', default='-')
     a = ap.parse_args(argv)
-    text = vernier_svg()
+    forces = a.forces or [6, 9, 12, 16, 20, 25]
+    text = vernier_svg() if a.what == 'vernier' else ladder_svg(forces)
     if a.out == '-':
         print(text, end='')
-    else:
+    elif a.what == 'vernier':
         open(a.out, 'w').write(text)
         print(f'{a.out}: black {PEN} on a pen, red {CUT} on the knife; slit k meets tick j: offset j - 0.9 k')
+    else:
+        open(a.out, 'w').write(text)
+        print(f'{a.out}: left to right')
+        for c, g in zip(LADDER, forces):
+            print(f'  stroke {c} -> {a.tool}@{g:g}g')
 
 
 if __name__ == '__main__':

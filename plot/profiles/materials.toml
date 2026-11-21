@@ -1,0 +1,74 @@
+# Knife materials: cut by force (Knife.cut = "force", tools.py). A colour asks for one as T3@copper-tape
+# (T3: the knife's tool); T3@25g cuts by force at 25 g without a material. Keys are the Knife's fields;
+# `status` and `note` are for people: verified = peeled and seen, draft = guessed, run a force ladder
+# (python -m plot.knife ladder) and peel it first.
+#
+# Measured with knife-60 (60° blue cap, d 0.5) in holder 44, materials sheet 2026-11-20/21,
+# notebooks/knife-20261120/materials (digride.py runs, photos ~/limn-shot/knife-2026112*).
+# Stack names read top down: kapton-on-copper = kapton over copper tape. "Only the top layer" is a force
+# under what the layer below needs: find it with a ladder on the very stack.
+
+[copper-tape]
+name = "Copper tape on paper: the foil, not the paper"
+status = "verified"
+note = "11-20 dig 12-16 g: 4 lines peeled clean (IMG_7722, IMG_7724); severs at ~7-10 g, the tent ~10 g/mm"
+dig_g = 12
+band = [5, 40]
+
+[thermal-label]
+name = "Thermal label (face + adhesive, the liner kept)"
+status = "verified"
+note = "11-21 dig 25 g rode 18-29 g, peeled clean, liner whole (IMG_7725); 8 and 18 g rode up to 45 (the press drifts)"
+dig_g = 25
+band = [8, 60]
+
+[kapton-on-label]
+name = "Kapton over a thermal label: both, the liner kept"
+status = "verified"
+note = "11-21 dig 25 g rode 25-28 (one spike 73), kapton + face came off together (IMG_7725)"
+dig_g = 25
+band = [8, 60]
+
+[kapton]
+name = "Kapton tape on paper"
+status = "draft"
+note = "not cut alone yet; over the label 8-25 g all went in: ladder 6/9/12/16"
+dig_g = 10
+band = [4, 40]
+
+[kapton-on-copper]
+name = "Kapton over copper tape: the kapton only"
+status = "draft"
+note = "a guess under copper's ~7-10 g; ladder 4/6/8/10 and peel"
+dig_g = 6
+band = [3, 25]
+
+[copper-on-kapton]
+name = "Copper tape over kapton: the copper only"
+status = "draft"
+note = "copper as on paper, the kapton under it stiffer: ladder 8/10/12/16 and peel"
+dig_g = 10
+band = [4, 35]
+
+[card-300]
+name = "300 gsm card, through (an offcut first)"
+status = "draft"
+note = "11-20 by press: 0.33 deep, not through (needs the scalpel); force ~70 g/mm on the mat. Ladder 30/40/50/60, hi under knife_crash_g 110"
+dig_g = 40
+band = [10, 80]
+dig_max = 0.8
+rides = 2
+
+[3m-9448]
+name = "3M 9448 double-sided tape (future)"
+status = "draft"
+note = "11-21 dig 8-25 g rode 11-35 g: tracks the force; not peeled"
+dig_g = 18
+band = [6, 50]
+
+[reflective]
+name = "Reflective tape, black or yellow (future)"
+status = "draft"
+note = "11-21 only the top film cut at 7-15 g (the dig hit dig_max 0.6: soft); the reflective layer under it stops the blade"
+dig_g = 15
+band = [5, 45]

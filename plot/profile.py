@@ -16,6 +16,8 @@ from .tools import Tool, load_plugin, resolve
 
 PROFILES = Path(__file__).parent / 'profiles'
 PENS = PROFILES / 'pens.toml'       # the pen library, the web UI edits it (pens.py)
+MATERIALS = PROFILES / 'materials.toml'     # what a knife cuts by force (T3@copper-tape)
+PEOPLE = ('name', 'status', 'note')         # a material's keys that aren't the knife's
 
 Rect = tuple[float, float, float, float]    # x0, y0, x1, y1
 
@@ -243,6 +245,24 @@ def load_pens(name=None) -> dict[str, dict]:
     return tomllib.loads(path.read_text()) if path.exists() else {}
 
 
+def load_materials(path=None) -> dict[str, dict]:
+    '''The knife's materials: key -> {name, status, note, and Knife keys}.'''
+    path = Path(path) if path else MATERIALS
+    return tomllib.loads(path.read_text()) if path.exists() else {}
+
+
+def force_cut(tool, spec, materials=None):
+    '''A knife cutting by force as a colour asks: '25g' digs at 25 g, a material's key takes its settings.'''
+    if spec.endswith('g') and spec[:-1].replace('.', '', 1).isdigit():
+        g = float(spec[:-1])
+        return {'cut': 'force', 'material': None, 'dig_g': g, 'ride_g': None}
+    mats = load_materials() if materials is None else materials
+    if spec not in mats:
+        raise ValueError(f'{tool.id}@{spec}: no such material (materials.toml: {", ".join(sorted(mats))})')
+    return {'cut': 'force', 'material': spec, 'ride_g': None,
+            **{k: tuple(v) if isinstance(v, list) else v for k, v in mats[spec].items() if k not in PEOPLE}}
+
+
 def _redmean(a, b):
     p, q = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (a, b))
     r = (p[0] + q[0]) / 2
@@ -271,7 +291,8 @@ def press_of(tool, spec):
 
 def press_variants(tools, ids) -> dict[str, Tool]:
     '''Tools as 'T2@0.06' (mm past touch) or 'T2@15g' (grams): T2 at that press. The plot
-    draws them with T2, no tool change; press_max still holds.'''
+    draws them with T2, no tool change; press_max still holds. A knife's: 'T3@25g' cuts by force at
+    25 g, 'T3@copper-tape' by a material's settings (materials.toml).'''
     out = dict(tools)
     for vid in ids:
         if vid in out or '@' not in vid:
@@ -280,6 +301,12 @@ def press_variants(tools, ids) -> dict[str, Tool]:
         if base not in tools:
             raise ValueError(f'{vid}: no tool {base}')
         t = tools[base]
+        if t.kind == 'knife' and not spec.replace('.', '', 1).isdigit():
+            f = force_cut(t, spec)
+            depth = f.get('depth', t.depth)
+            press = depth if t.press_max is None else min(depth, t.press_max)      # what a G-code file cuts at
+            out[vid] = type(t)(**{**t.model_dump(), **f, 'id': vid, 'of': base, 'press': press})
+            continue
         out[vid] = t.model_copy(update={'id': vid, 'of': base, 'press': round(press_of(t, spec), 4)})
     return out
 

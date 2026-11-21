@@ -217,3 +217,67 @@ def test_plan_never_cuts_plus_x():
 def test_a_line_cut_backwards_still_goes_in_over_a_lead():
     (pts, ramp), = knife.avoiding(np.array([(0, 0, 0), (5, 0, 0)], float), [0.0], 30, lead=1.5)
     assert ramp == 1.5 and np.allclose(pts[0, :2], (6.5, 0)) and np.allclose(pts[-1, :2], (0, 0))
+
+
+# Cut by force (2026-11-21): materials, T3@25g, plan_force, the emitted steps
+
+def test_force_variants_take_a_material_or_grams():
+    from plot.profile import load_materials, press_variants
+    t = {'T1': Knife(id='T1', depth=0.3, passes=15)}
+    mats = load_materials()
+    assert {'copper-tape', 'thermal-label', 'kapton-on-label'} <= set(mats)
+    v = press_variants(t, ['T1@copper-tape', 'T1@25g', 'T1@0.2'])
+    cu, g25, p02 = v['T1@copper-tape'], v['T1@25g'], v['T1@0.2']
+    assert (cu.cut, cu.material, cu.dig_g, cu.band, cu.of) == ('force', 'copper-tape', 12, (5, 40), 'T1')
+    assert (g25.cut, g25.dig_g, g25.material) == ('force', 25.0, None)
+    assert (p02.cut, p02.press) == ('press', 0.2)                  # a knife's mm stays a press
+    with pytest.raises(ValueError, match='no such material'):
+        press_variants(t, ['T1@cheese'])
+
+
+def test_every_material_is_a_knife():
+    from plot.profile import PEOPLE, load_materials
+    for key, m in load_materials().items():
+        assert m['status'] in ('verified', 'draft') and m['name'], key
+        Knife(id='T1', **{k: v for k, v in m.items() if k not in PEOPLE})     # its keys are the knife's
+        assert m.get('band', [0, 0])[1] < 110, key                            # under knife_crash_g
+
+
+def test_plan_force_digs_over_the_lead_then_rides():
+    t = Knife(id='T9', d=0.5, lead=1.5, avoid=[], cut='force', rides=2)
+    plan = knife.plan_force([np.array([[0.0, 0, 0], [0, 10, 0]])], t)
+    assert len(plan) == 2 and len(plan[0]) == 1
+    c = plan[0][0]
+    assert c.shape[1] == 4 and c[0, 2] == pytest.approx(1) and c[-1, 2] == 0     # in over the lead, 0 from the start
+    assert c[0, 1] == pytest.approx(-1.5 + 0.5)                     # the lead's start, the axis d ahead
+    sq = knife.plan_force([square(0, 0, 10)], Knife(id='T9', d=0.5, avoid=[], cut='force'))[0][0]
+    assert sq[:, 3].sum() >= 3 * 8                                  # three corners swivel (the 4th: the ramp's start)
+
+
+def test_emit_force_steps_carry_the_material(write_svg, job_of, tmp_path):
+    from plot.emit import plot
+    from plot.job import Group
+    (tmp_path / 'tk.toml').write_text(KNIFE_TOOLS)
+    p = write_svg('<rect x="15" y="15" width="20" height="20" fill="#ff0000"/>')
+    job = job_of(p, groups={'fill #ff0000': Group(tool='T1@thermal-label')})
+    job.tools = 'tk.toml'
+    r, _ = plot(job)
+    (st,) = r.steps
+    assert st['force']['material'] == 'thermal-label' and st['force']['dig_g'] == 25
+    assert st['force']['ride_g'] == 25 and st['force']['band'] == [8, 60]
+    assert len(st['paths'][0][0]) == 4 and st['press'] == 0.2       # the file cuts by press
+    assert 'by force thermal-label' in r.gcode
+
+
+def test_ladder_svg_a_colour_per_force(job_of, tmp_path):
+    from plot.emit import plot
+    from plot.job import Group
+    (tmp_path / 'tk.toml').write_text(KNIFE_TOOLS)
+    p = tmp_path / 'l.svg'
+    p.write_text(knife.ladder_svg([6, 12, 25]))
+    groups = {f'stroke {c}': Group(tool=f'T1@{g}g') for c, g in zip(knife.LADDER, (6, 12, 25))}
+    job = job_of(p, groups=groups)
+    job.tools = 'tk.toml'
+    r, _ = plot(job)
+    assert [s['force']['dig_g'] for s in r.steps] == [6, 12, 25]
+    assert all(len(s['paths']) == 2 for s in r.steps)               # a line and a square each

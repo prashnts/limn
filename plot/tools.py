@@ -296,6 +296,24 @@ class Knife(Pen):
                                 # (~2.5 under a Stabilo's tip, as screwed out): from 1.5 it would go in
     dx: float = 0.0             # mm the tip cuts off where the pens draw (the vernier, knife.py):
     dy: float = 0.0             # a coupling screw moves it
+    # Cut by force (live only; the G-code file cuts by press): the blade digs in over the lead or ramp until
+    # LIT reads dig_g, then rides the touched surface in seg-mm guarded moves, its press nudged toward ride_g,
+    # stopped by LIT out of band = [lo, hi] (under: dig again, over: shallower). Press isn't force: the slip
+    # at 19 g, a tented tape ~10 g/mm, card ~70 (2026-11-20). A material (materials.toml, T3@copper-tape)
+    # sets these; T3@25g digs at 25 g.
+    cut: Literal['press', 'force'] = 'press'
+    material: str | None = None     # its materials.toml key, for the logs and the UI
+    dig_g: float = 12.0         # grams the dig stops at: the blade is in
+    ride_g: float | None = None # grams the ride aims for; None: dig_g
+    band: tuple[float, float] = (5.0, 45.0)     # grams; out of it a ride's segment stops
+    dig_max: float = 0.6        # mm under the touch at most (a dig that never reaches dig_g rides there)
+    dig_feed: float = 60        # mm/min
+    ride_feed: float = 120
+    seg: float = 2.0            # mm of path per guarded move
+    nudge: float = 0.1          # mm the ride's press moves at most per segment (and eases over the band)
+    stiff: float | None = None  # g/mm, how much press a gram is worth; None: as read (grams / press)
+    redig_max: int = 6          # digs again a cut may take before it is left (the next pass cuts it)
+    rides: int = 1              # force: passes along the cut (the press `passes` don't count)
 
     inks: ClassVar[bool] = False
 

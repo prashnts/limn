@@ -426,6 +426,8 @@ def cut_passes(e, tool, step, steps, blocks, start):
     '''A knife's cuts (knife.py), pass by pass: a step each (live: no tool change between them,
     paths as [x, y, lift]: the ramp over the pass's press), the G-code the same.'''
     g = e.g
+    if tool.cut == 'force':
+        return force_passes(e, tool, step, steps, blocks, start)
     for k, (press, cuts) in enumerate(knife.plan([p for b in blocks for p in b], tool, start)):
         t = tool.model_copy(update={'press': press, 'feed': knife.feed(tool, k)})
         g.comment(f'pass {k + 1}: press {num(press)}')
@@ -437,6 +439,22 @@ def cut_passes(e, tool, step, steps, blocks, start):
             e.stroke(t, p)
             st['paths'].append(np.round(np.column_stack([axis[:, :2], lift]), 4).tolist())
             st['z'] = max(st['z'], float(np.abs(axis[:, 2]).max()))
+
+
+def force_passes(e, tool, step, steps, blocks, start):
+    '''A knife cutting by force: a step per ride, paths [x, y, dig fraction, arc] (knife.plan_force), its
+    settings in step['force'] for live (Live.ride). The G-code can't feel: it cuts the same paths by press
+    (depth, the ramp as a lift), so a file run is the press cut.'''
+    press = tool.depth if tool.press_max is None else min(tool.depth, tool.press_max)
+    t = tool.model_copy(update={'press': press})
+    for k, cuts in enumerate(knife.plan_force([p for b in blocks for p in b], tool, start)):
+        e.g.comment(f'ride {k + 1}: by force {tool.material or ""} dig {num(tool.dig_g)} g (this file: press {num(press)})')
+        st = {**step, 'press': press, 'feed': tool.ride_feed, 'pass': k + 1, 'paths': [], 'dxy': (tool.dx, tool.dy),
+              'inks': False, 'length_from': tool.reach, 'force': knife.force(tool)}
+        steps.append(st)
+        for c in cuts:
+            e.stroke(t, np.column_stack([c[:, :2] - (tool.dx, tool.dy), c[:, 2] * press]))
+            st['paths'].append(np.round(c, 4).tolist())
 
 
 def mesh_box(machine, by_tool, margin=3.0, pitch=15.0, least=10.0):
@@ -505,10 +523,11 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
     used = [t for t in first if by_tool.get(t)] + [t for t in by_tool if t not in first]
     if any(tools[t].layers for t in used):
         used.sort(key=lambda t: -lightness(tools[t].color))     # light first: the slice drew it whole, under
-    # a tool's presses (T2@0.06) right after it, lightest first: drawn by it, no tool change
+    # a tool's presses (T2@0.06) right after it, lightest first (a knife's forces too): drawn by it, no tool change
     bases = list(dict.fromkeys(tools[t].of or t for t in used))
     used = [t for b in bases for t in sorted((u for u in used if (tools[u].of or u) == b),
-                                             key=lambda u: (tools[u].of is not None, tools[u].pressed or 0))]
+                                             key=lambda u: (tools[u].of is not None, tools[u].pressed or 0,
+                                                            getattr(tools[u], 'dig_g', 0) if getattr(tools[u], 'cut', '') == 'force' else 0))]
     used = [t for t in used if tools[t].inks] + [t for t in used if not tools[t].inks]     # the knife after every pen
     tools, used = swaps(machine, tools, used, problems)
     e = Emitter(machine, Planner(machine, obstacles))
