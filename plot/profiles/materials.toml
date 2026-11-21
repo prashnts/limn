@@ -11,14 +11,14 @@
 [copper-tape]
 name = "Copper tape on paper: the foil, not the paper"
 status = "verified"
-note = "11-20 dig 12-16 g: 4 lines peeled clean (IMG_7722, IMG_7724); severs at ~7-10 g, the tent ~10 g/mm"
+note = "11-20 dig 12-16 g: 4 lines peeled clean (IMG_7722, IMG_7724); 11-21 on its own liner: 8-16 g out clean (rode 8-22), 4-6 g not (rode ~8: the touch's own grams); the stethoscope at 12 g rode 10-13 (IMG_7740)"
 dig_g = 12
 band = [5, 40]
 
 [thermal-label]
 name = "Thermal label (face + adhesive, the liner kept)"
 status = "verified"
-note = "11-21 dig 25 g rode 18-29 g, peeled clean, liner whole (IMG_7725); 8 and 18 g rode up to 45 (the press drifts)"
+note = "11-21 dig 25 g rode 18-29 g, peeled clean, liner whole (IMG_7725); 8 and 18 g rode up to 45 (the press drifts). 11-21 a thicker label (Bambu, glued down) only scored at 12-30 g (rode 15-31): more, or a firmer ground"
 dig_g = 25
 band = [8, 60]
 
@@ -39,16 +39,31 @@ band = [4, 40]
 [kapton-on-copper]
 name = "Kapton over copper tape: the kapton only"
 status = "draft"
-note = "a guess under copper's ~7-10 g; ladder 4/6/8/10 and peel"
+note = "11-21 2-10 g (rode ~6 until 8 g, then 9, 17): a high first force, the stack flexes down (user); ladder higher"
 dig_g = 6
 band = [3, 25]
 
 [copper-on-kapton]
 name = "Copper tape over kapton: the copper only"
-status = "draft"
-note = "copper as on paper, the kapton under it stiffer: ladder 8/10/12/16 and peel"
+status = "verified"
+note = "11-21 10-16 g came out (rode 17-23, peaks to 52), kapton whole; 4-8 g not; hard to peel (IMG_7740)"
+dig_g = 12
+band = [5, 55]
+
+[copper-on-glass]
+name = "Copper tape on a glass slide (PCB): the copper only"
+status = "verified"
+note = "11-21 8-12 g came out (rode 7-14), 3-6 g not; the kapton under it whole; corners jagged (the blade turns badly on glass); hard to peel: good for circuits"
 dig_g = 10
-band = [4, 35]
+band = [3, 30]
+dig_max = 0.3
+
+[vinyl-sticker]
+name = "Printed vinyl sticker on its backing (the sticker's face only)"
+status = "verified"
+note = "11-21 Kubii sticker: 30 g came out (rode ~36, peaks 49), 8-25 g not (IMG_7741); most sticker cuts will be this"
+dig_g = 30
+band = [10, 60]
 
 [card-300]
 name = "300 gsm card, through (an offcut first)"
