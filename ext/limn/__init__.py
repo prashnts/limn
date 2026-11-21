@@ -2767,7 +2767,9 @@ class Limn:
         self.boops += 1
         g, phase = self.boop.peak, self._live_phase()
         now = self.reactor.monotonic()
-        self._play(1760, 50)
+        # Off LIT's reader (we are in its sample callback): a tone waits for LIT's reply, which that
+        # reader brings, so it timed out after 3 s with the samples (the crash watch) held up.
+        self.reactor.register_callback(lambda e: self._play(1760, 50))
         self.reactor.register_callback(lambda e: self._play(2349, 70), now + 0.09)
         if phase and phase != 'pause':
             self._boop_pending = True
