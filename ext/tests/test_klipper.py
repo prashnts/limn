@@ -982,7 +982,10 @@ def test_a_crash_force_of_either_sign_and_a_long_rail_shut_down():
     ext._vars()['currently_docked_tool'] = 45
     ext._watch_force(-120.0)
     assert downs == []
-    ext._watch_force(-200.0)                    # a push the twisted cell reads backwards
+    ext._watch_force(-200.0)                    # a push the twisted cell reads backwards: past the limit
+    assert downs == []                          # ... for crash_neg_s first (a tap is shorter)
+    ext.reactor.t += 0.06
+    ext._watch_force(-200.0)
     assert len(downs) == 1 and '-200 g' in downs[0]
     ext, printer = make()
     downs = []
@@ -1053,7 +1056,7 @@ def test_a_crash_force_in_travel_is_logged_not_a_shutdown():
     ext._watch_force(-3753.0)
     assert downs == []
     z[0] = 1.0
-    ext._watch_force(-300.0)
+    ext._watch_force(300.0)
     assert len(downs) == 1
 
 
@@ -1507,3 +1510,52 @@ def test_a_force_while_idle_is_a_hand_not_a_crash():
     busy[1] = 10.5                              # a move ended 0.5 s ago: still guarded
     ext._watch_force(300.0)
     assert len(downs) == 1 and '300 g' in downs[0]
+
+
+def test_a_tap_is_no_crash_a_guard_is_low_and_at_once():
+    ext, printer = make()
+    downs = []
+    printer.invoke_shutdown = downs.append
+    ext._vars()['currently_docked_tool'] = 45
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 7.0, 0.0],
+                                                        get_status=lambda t: {'homed_axes': 'xyz'})
+    ext._watch_force(-180.0)                    # a tap: 40 ms past the limit
+    ext.reactor.t += 0.04
+    ext._watch_force(-160.0)
+    ext.reactor.t += 0.04
+    ext._watch_force(-20.0)
+    ext._watch_force(-160.0)                    # a new one starts its own clock
+    assert downs == []
+    ext._guard_g, ext._guard_until = 40.0, ext.reactor.t + 60     # BOOP_PARK's: in travel too, at once
+    ext.reactor.t += 61
+    ext._watch_force(-45.0)                     # run out (a park that failed half way)
+    assert downs == []
+    ext._guard_until = ext.reactor.t + 60
+    ext._watch_force(-45.0)
+    assert len(downs) == 1 and 'LIT_GUARD G=40' in downs[0]
+
+
+def test_a_boop_pauses_a_live_plot_once():
+    ext, printer = make()
+    ui = types.SimpleNamespace(variables={'live': 'draw'})
+    printer.objects['gcode_macro _UI'] = ui
+    t = 0.0
+    for dt, g in [(0, 0)] * 30 + [(0, -120), (0, -120), (0, 0), (0, 0), (0, 0), (0, -110), (0, -100)] + [(0, 0)] * 20:
+        t += 0.04
+        ext.reactor.t = t
+        ext._on_force(float(g))
+    assert ext.boops == 1 and ext._boop_pending
+    gcmd = types.SimpleNamespace(error=RuntimeError)
+    try:
+        ext.cmd_BOOP_CHECK(gcmd)
+        assert False, 'a boop is pending'
+    except RuntimeError as e:
+        assert 'booped' in str(e)
+    ext.cmd_BOOP_CHECK(gcmd)                    # once
+    ui.variables['live'] = ''
+    for g in [-120, -120, 0, 0, 0, -110, -100] + [0] * 20:
+        t += 0.04
+        ext.reactor.t = t
+        ext._on_force(float(g))
+    assert ext.boops == 2 and not ext._boop_pending      # outside a plot: only the grams
+    assert any(m.startswith('[boop] 120 g') for m in printer.objects['gcode'].said)

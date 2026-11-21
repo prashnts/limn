@@ -69,6 +69,7 @@ from .i2c import Bus, Mcp2221
 from .tool_holder import ToolHolder, parse_pins
 from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_PHASES
 from .drying import Drying
+from .boop import Boop
 from .buzzer import Buzzers, parse_voice
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
@@ -229,6 +230,17 @@ class Limn:
         # itself, the force is a hand (2026-11-21: moving the head by hand shut it down)
         self.idle_grace_s = float(config.get('idle_grace_s', 1.0))
         self._idle_said = False
+        # A pull (-) past the limit must last crash_neg_s: a tap on the head is shorter (2026-11-21: <= 32 ms
+        # past 110 g, <= 5 ms past 150 g); a push (+, the pen into something) still shuts down at once
+        self.crash_neg_s = float(config.get('crash_neg_s', 0.05))
+        self._neg_since = None
+        self._guard_g = 0.0         # LIT_GUARD G=: a low limit, both signs at once, travel too (BOOP_PARK),
+        self._guard_until = 0.0     # until then (S=): a macro that fails half way can't leave it on
+        # Boop (boop.py): a double tap on the head. In a live plot it pauses at the next piece of a stroke
+        # (BOOP_CHECK fails), and a boop resumes; outside one it only says the grams
+        self.boop = Boop(tap_g=float(config.get('boop_tap_g', 25.0)), gap_s=float(config.get('boop_gap_s', 0.3)))
+        self.boops = 0
+        self._boop_pending = False
         self._knife_seen = (-1.0, None, False)      # (when, carried, a knife): looked up once a second
         # Either sign: a side push can read - (-72 g by hand); outside docking real pulls stay above
         # -50 g (2026-11-19 logs). Railed samples (full scale, an open wire: 0.05-1 s in fast travel)
@@ -277,7 +289,7 @@ class Limn:
         self._dock_busy = False
         self._crashed = False
         if self.lit:
-            self.lit.on_sample = self._watch_force
+            self.lit.on_sample = self._on_force
             self.lit.on_rail = self._watch_rail
         self.strip_segments = parse_segments(config.get('lit_holder_pixels', ''))   # {tool: range} on LIT's strip
         self.strip_len = max((r.stop for r in self.strip_segments.values()), default=0)
@@ -378,6 +390,13 @@ class Limn:
             ('LIT_TRIP', self.cmd_LIT_TRIP,
              "LIT_TRIP MODE=off|band|pierce [LO= HI=] [MIN= DROP= FLAT= RISE= MAX=]: LIT's touch line rule instead "
              "of the threshold, latched once it trips, until MODE=off or an arm (a probe's)"),
+            ('LIT_GUARD', self.cmd_LIT_GUARD,
+             "LIT_GUARD [G=40] [S=60]: the crash watch shuts down past G grams, either sign at once, in travel "
+             "too, for S s at most (or until a BOOP_CHECK); no G: back to crash_g"),
+            ('BOOP_CHECK', self.cmd_BOOP_CHECK,
+             "BOOP_CHECK: fails if a boop (a double tap on the head) came during a live plot; live.py pauses then"),
+            ('BOOP_HANDS_OFF', self.cmd_BOOP_HANDS_OFF,
+             "BOOP_HANDS_OFF [S=3] [G=15]: beeps S s down; fails if the force moves G grams meanwhile (a hand)"),
             ('LIT_RESET', self.cmd_LIT_RESET, "LIT_RESET: restart LIT (USB back in ~3 s, tared on boot); Klipper's "
                                                "start does it too"),
             ('LIT_ARM', self.cmd_LIT_ARM, "LIT_ARM: tare, then arm the touch line (before a probe)"),
@@ -1778,6 +1797,37 @@ class Limn:
             out.append([round(t, 4), round(g, 3), flags, n] + ([round(v, 4) for v in pos] if pos else [None] * 4))
         return {'data': out}
 
+    def cmd_LIT_GUARD(self, gcmd):
+        self._guard_g = gcmd.get_float('G', 0.0, minval=0.0)
+        self._guard_until = self.reactor.monotonic() + gcmd.get_float('S', 60.0, above=0.0)
+        gcmd.respond_info(f"[LIT] guard {self._guard_g:g} g" if self._guard_g else "[LIT] guard off")
+
+    def cmd_BOOP_CHECK(self, gcmd):
+        self._guard_g = 0.0
+        if self._boop_pending:
+            self._boop_pending = False
+            raise gcmd.error("[boop] booped: pausing")
+
+    def cmd_BOOP_HANDS_OFF(self, gcmd):
+        secs = gcmd.get_float('S', 3.0, minval=0.0)
+        limit = gcmd.get_float('G', 15.0, minval=1.0)
+        lit = self._lit(gcmd)
+        self._boop_pending = False
+        g0, n = lit.grams, 0
+        end = self.reactor.monotonic() + secs
+        while True:
+            now = self.reactor.monotonic()
+            if abs(lit.grams - g0) > limit:
+                self._play(392, 300)
+                raise gcmd.error(f"[boop] {lit.grams - g0:+.0f} g on the head: hands off, then boop again")
+            if now >= end:
+                break
+            if now >= end - secs + n:
+                self._play(1318, 40)
+                n += 1
+            self.reactor.pause(now + 0.02)
+        self._play(2637, 120)
+
     def cmd_LIT_RESET(self, gcmd):
         if not self.lit:
             raise gcmd.error("LIT: no lit_serial in [limn]")
@@ -2700,6 +2750,30 @@ class Limn:
             check(move)
         kin.check_move = check_move
 
+    def _on_force(self, grams):
+        if self.boop.feed(self.reactor.monotonic(), grams):
+            self._booped()
+        self._watch_force(grams)
+
+    def _live_phase(self):
+        '''A live plot's phase (plot/live.py via _UI.live), '' none.'''
+        ui = self.printer.lookup_object('gcode_macro _UI', None)
+        return str(ui.variables.get('live', '') or '').strip('"\'') if ui else ''
+
+    def _booped(self):
+        self.boops += 1
+        g, phase = self.boop.peak, self._live_phase()
+        now = self.reactor.monotonic()
+        self._play(1760, 50)
+        self.reactor.register_callback(lambda e: self._play(2349, 70), now + 0.09)
+        if phase and phase != 'pause':
+            self._boop_pending = True
+            self.gcode.respond_info(f"[boop] {g:.0f} g: pausing at the next piece of the stroke")
+        elif phase:
+            self.gcode.respond_info(f"[boop] {g:.0f} g: resuming (hands off)")
+        else:
+            self.gcode.respond_info(f"[boop] {g:.0f} g")
+
     def _watch_force(self, grams):
         '''Every LIT sample: past crash_g with a tool on, outside a tool change, while moving -> Klipper
         shuts down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
@@ -2708,10 +2782,20 @@ class Limn:
             return
         knife = self._knife_on()
         limit = min(self.crash_g, self.knife_crash_g) if knife else self.crash_g
+        guarded = 0 < self._guard_g < limit and self.reactor.monotonic() < self._guard_until
+        if guarded:
+            limit = self._guard_g
         if abs(grams) < limit:
+            self._neg_since = None
             return
         if not (self.pointer or self._carried() or self._key_locked()):
             return
+        if grams < 0 and not guarded:
+            now = self.reactor.monotonic()
+            if self._neg_since is None:
+                self._neg_since = now
+            if now - self._neg_since < self.crash_neg_s:
+                return
         toolhead = self.printer.lookup_object('toolhead')
         if not self._moving(toolhead):
             if not self._idle_said:
@@ -2719,13 +2803,15 @@ class Limn:
                 self.gcode.respond_info(f"[LIT] {grams:+.0f} g while idle: a hand? No shutdown until the next move")
             return
         st = toolhead.get_status(self.reactor.monotonic()) if hasattr(toolhead, 'get_status') else {'homed_axes': 'xyz'}
-        if st.get('homed_axes') == 'xyz' and toolhead.get_position()[2] >= self.rail_travel_z:
+        if not guarded and st.get('homed_axes') == 'xyz' and toolhead.get_position()[2] >= self.rail_travel_z:
             # in travel, over everything: logged, no shutdown (2026-11-20: too strict, a dropped-out
             # reading shut a settle run down at Z8)
             logging.info("[LIT] %+.0f g in travel (Z%.1f): no shutdown", grams, toolhead.get_position()[2])
             return
         self._crashed = True
         what = f"a knife on (knife_crash_g {limit:g}): a jam?" if knife else f"a tool on (crash_g {limit:g}): a crash?"
+        if guarded:
+            what = f"the guard on (LIT_GUARD G={limit:g}): caught on something?"
         self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with {what} Look, then FIRMWARE_RESTART")
 
     def _moving(self, toolhead):
@@ -3038,6 +3124,7 @@ class Limn:
             'sheet': self._sheet_status(),     # the test marks' and purges' sheet: how full (marks.py)
             'leds': {k: v for k, v in self._led_states.items() if v},     # what the UI and dock LEDs show (leds.py)
             'lit': self.lit.status(eventtime) if self.lit else None,     # the head's load cell (lit.py)
+            'boop': {'count': self.boops, 'pending': self._boop_pending, 'g': round(self.boop.peak, 1)},
         }
 
 

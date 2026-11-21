@@ -31,12 +31,12 @@ class FakeReactor:
         if timer in self.timers:
             self.timers[timer] = waketime
 
-    def register_callback(self, callback):
-        '''Runs once, at the next pause.'''
+    def register_callback(self, callback, waketime=None):
+        '''Runs once, at the next pause (or at waketime).'''
         def once(eventtime):
             callback(eventtime)
             return self.NEVER
-        self.timers[once] = self.t
+        self.timers[once] = self.t if waketime is None else waketime
 
     def pause(self, until):
         while self.t < until:
