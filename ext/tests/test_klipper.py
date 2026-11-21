@@ -1487,3 +1487,23 @@ def test_guarded_move_says_where_it_tripped_and_takes_the_trip_off_on_errors():
             assert False, bad
         except (GcodeError, ValueError):
             pass
+
+
+def test_a_force_while_idle_is_a_hand_not_a_crash():
+    # 2026-11-21: the head moved by hand, nothing queued: the knife's limit shut Klipper down
+    ext, printer = make()
+    downs = []
+    printer.invoke_shutdown = downs.append
+    ext._vars()['currently_docked_tool'] = 45
+    busy = [10.0, 20.0, True]                   # print_time, MCU's estimate, lookahead empty: idle 10 s
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
+                                                        get_status=lambda t: {'homed_axes': ''},
+                                                        check_busy=lambda t: tuple(busy))
+    ext._watch_force(-300.0)
+    ext._watch_force(400.0)
+    ext._watch_rail(9.0)
+    said = [m for m in printer.objects['gcode'].said if 'while idle' in m]
+    assert downs == [] and len(said) == 1
+    busy[1] = 10.5                              # a move ended 0.5 s ago: still guarded
+    ext._watch_force(300.0)
+    assert len(downs) == 1 and '300 g' in downs[0]

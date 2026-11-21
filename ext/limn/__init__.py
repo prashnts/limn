@@ -225,6 +225,10 @@ class Limn:
         # A knife on (its tag's pen a `knife` of the library): it cuts at 5-25 g and a jam runs away (15 -> 150+ g
         # within 1-4 mm, 2026-11-20), so it stops sooner; the plot (plot/live.py) recovers and goes on
         self.knife_crash_g = float(config.get("knife_crash_g", 110.0))   # card 001 to 0.33 peaked 86 g, clean
+        # Only while the machine moves (queued, or ended under idle_grace_s ago): idle, it can't crash
+        # itself, the force is a hand (2026-11-21: moving the head by hand shut it down)
+        self.idle_grace_s = float(config.get('idle_grace_s', 1.0))
+        self._idle_said = False
         self._knife_seen = (-1.0, None, False)      # (when, carried, a knife): looked up once a second
         # Either sign: a side push can read - (-72 g by hand); outside docking real pulls stay above
         # -50 g (2026-11-19 logs). Railed samples (full scale, an open wire: 0.05-1 s in fast travel)
@@ -2697,8 +2701,8 @@ class Limn:
         kin.check_move = check_move
 
     def _watch_force(self, grams):
-        '''Every LIT sample: past crash_g with a tool on, outside a tool change -> Klipper shuts
-        down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
+        '''Every LIT sample: past crash_g with a tool on, outside a tool change, while moving -> Klipper
+        shuts down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
         self._rail_said = False
         if not self.crash_g or self._crashed or self._dock_busy:
             return
@@ -2709,6 +2713,11 @@ class Limn:
         if not (self.pointer or self._carried() or self._key_locked()):
             return
         toolhead = self.printer.lookup_object('toolhead')
+        if not self._moving(toolhead):
+            if not self._idle_said:
+                self._idle_said = True
+                self.gcode.respond_info(f"[LIT] {grams:+.0f} g while idle: a hand? No shutdown until the next move")
+            return
         st = toolhead.get_status(self.reactor.monotonic()) if hasattr(toolhead, 'get_status') else {'homed_axes': 'xyz'}
         if st.get('homed_axes') == 'xyz' and toolhead.get_position()[2] >= self.rail_travel_z:
             # in travel, over everything: logged, no shutdown (2026-11-20: too strict, a dropped-out
@@ -2719,6 +2728,16 @@ class Limn:
         what = f"a knife on (knife_crash_g {limit:g}): a jam?" if knife else f"a tool on (crash_g {limit:g}): a crash?"
         self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with {what} Look, then FIRMWARE_RESTART")
 
+    def _moving(self, toolhead):
+        '''Moves queued, or the last one ended under idle_grace_s ago (K's too: they sync the toolhead).'''
+        if not hasattr(toolhead, 'check_busy'):
+            return True
+        print_time, est_print_time, lookahead_empty = toolhead.check_busy(self.reactor.monotonic())
+        moving = not lookahead_empty or est_print_time < print_time + self.idle_grace_s
+        if moving:
+            self._idle_said = False
+        return moving
+
     def _watch_rail(self, seconds):
         '''Every railed LIT sample: LIT can't read the force (an open wire to the cell). Past
         rail_shutdown_s with a tool on, outside a tool change, with the head low: blind with a pen
@@ -2728,6 +2747,8 @@ class Limn:
         if not (self.pointer or self._carried() or self._key_locked()):
             return
         toolhead = self.printer.lookup_object('toolhead')
+        if not self._moving(toolhead):
+            return      # idle: blind is no crash
         st = toolhead.get_status(self.reactor.monotonic()) if hasattr(toolhead, 'get_status') else {'homed_axes': 'xyz'}
         if st.get('homed_axes') != 'xyz':
             return      # unhomed (after a restart: Z reads 0): nothing moves but a homing; blind is no crash
