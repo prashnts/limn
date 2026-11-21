@@ -312,6 +312,8 @@ class Knife(Pen):
     seg: float = 2.0            # mm of path per guarded move
     nudge: float = 0.1          # mm the ride's press moves at most per segment (and eases over the band)
     stiff: float | None = None  # g/mm, how much press a gram is worth; None: as read (grams / press)
+    ride_above: float = 0.05    # mm the ride may go over the touch: a touch triggers at a few grams (2026-11-21: 4 g
+                                # wanted, 6-8 g at press 0 on copper)
     redig_max: int = 6          # digs again a cut may take before it is left (the next pass cuts it)
     rides: int = 1              # force: passes along the cut (the press `passes` don't count)
 

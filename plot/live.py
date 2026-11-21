@@ -211,11 +211,11 @@ def _solve3(m, v):
     return [det([[v[r] if c == k else m[r][c] for c in range(3)] for r in range(3)]) / d for k in range(3)]
 
 
-def ride_chunk(path, i, cur, seg, stop=None, tol=0.02):
+def ride_chunk(path, i, cur, seg, stop=None, tol=0.03):
     '''The furthest point j >= i of path one straight guarded move from cur takes: within seg mm, the
-    points it passes within tol of its line, all in a swivel arc or none, never past `stop`.'''
-    j, arc = i, path[i][3] > 0.5
-    while j + 1 < len(path) and (stop is None or j + 1 <= stop) and (path[j + 1][3] > 0.5) == arc:
+    points it passes within tol of its line (a swivel arc's too: r 0.5 in 45° chords), never past `stop`.'''
+    j = i
+    while j + 1 < len(path) and (stop is None or j + 1 <= stop):
         b = path[j + 1][:2]
         if math.dist(cur, b) > seg or any(_off_line(cur, b, path[k][:2]) > tol for k in range(i, j + 1)):
             break
@@ -745,7 +745,8 @@ class Live:
         n = {'digs': 0, 'redigs': 0, 'eases': 0, 'grams': []}
         while i < len(path):
             j = ride_chunk(path, i, self.xy, f['seg'], dig_end if digging and first else None)
-            x, y, frac, arc = path[j]
+            x, y, frac, _ = path[j]
+            arc = max(p[3] for p in path[i:j + 1])           # a move through a swivel: no low end
             if digging:
                 d = f['dig_max'] * (1 - frac) if first else f['dig_max']
                 tripped, tx, ty, tr, g = self.guard(x, y, self.r(x, y) - d, f['dig_feed'], 'above', hi=f['dig_g'])
@@ -772,15 +773,15 @@ class Live:
                 n['grams'].append(round(g, 1))
             if not tripped:
                 if g is not None and arc <= 0.5:          # toward ride_g, by the stiffness read now
-                    k = f['stiff'] or max(5.0, g / max(press, 0.02))
+                    k = f['stiff'] or max(5.0, g / max(press + f.get('ride_above', 0.0), 0.02))
                     press += max(-f['nudge'], min(f['nudge'], 0.7 * (f['ride_g'] - g) / k))
-                    press = max(0.0, min(f['dig_max'], press))
+                    press = max(-f.get('ride_above', 0.0), min(f['dig_max'], press))
                 i = j + 1
             elif g is not None and g >= 0.8 * hi:          # too hard: shallower, the same target again
-                if press <= 0.0:
+                if press <= -f.get('ride_above', 0.0):
                     self.note(kind='ride_stuck', at=[round(tx, 3), round(ty, 3)], grams=g)
                     break
-                press = max(0.0, press - f['nudge'])
+                press = max(-f.get('ride_above', 0.0), press - f['nudge'])
                 n['eases'] += 1
                 self.send(f'G1 Z{self.gz(tr + f["nudge"]):.3f} F60')
             else:                                           # rode out: dig again from here

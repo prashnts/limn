@@ -356,7 +356,8 @@ def force(tool):
     '''A force cut's settings, as a live step carries them.'''
     return {'material': tool.material, 'dig_g': tool.dig_g, 'ride_g': tool.ride_g or tool.dig_g,
             'band': list(tool.band), 'dig_max': tool.dig_max, 'dig_feed': tool.dig_feed, 'ride_feed': tool.ride_feed,
-            'seg': tool.seg, 'nudge': tool.nudge, 'stiff': tool.stiff, 'redig_max': tool.redig_max}
+            'seg': tool.seg, 'nudge': tool.nudge, 'stiff': tool.stiff, 'redig_max': tool.redig_max,
+            'ride_above': tool.ride_above}
 
 
 # The vernier: where the knife cuts against the pens, to 0.1 mm. The pen draws ticks 1 mm apart,

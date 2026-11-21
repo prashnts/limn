@@ -619,7 +619,7 @@ def test_a_pen_error_is_not_a_jam():
 
 def force_step(paths, **kw):
     f = {'material': None, 'dig_g': 12.0, 'ride_g': 12.0, 'band': [5.0, 40.0], 'dig_max': 0.6, 'dig_feed': 60,
-         'ride_feed': 120, 'seg': 2.0, 'nudge': 0.1, 'stiff': None, 'redig_max': 6, **kw}
+         'ride_feed': 120, 'seg': 2.0, 'nudge': 0.1, 'stiff': None, 'redig_max': 6, 'ride_above': 0.05, **kw}
     return {'tool': 'T2', 'call': 'T2', 'press': 0.2, 'paths': paths, 'inks': False, 'length_from': 4.0,
             'kind': 'knife', 'force': f}
 
