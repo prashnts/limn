@@ -428,7 +428,8 @@ def cut_passes(e, tool, step, steps, blocks, start):
     g = e.g
     if tool.cut == 'force':
         return force_passes(e, tool, step, steps, blocks, start)
-    for k, (press, cuts) in enumerate(knife.plan([p for b in blocks for p in b], tool, start)):
+    paths = [p for b in blocks for p in b]
+    for k, (press, cuts) in enumerate(knife.plan(paths + knife.weeding(paths, tool), tool, start)):
         t = tool.model_copy(update={'press': press, 'feed': knife.feed(tool, k)})
         g.comment(f'pass {k + 1}: press {num(press)}')
         st = {**step, 'press': press, 'feed': t.feed, 'pass': k + 1, 'paths': [], 'dxy': (tool.dx, tool.dy), 'inks': False,
@@ -447,7 +448,8 @@ def force_passes(e, tool, step, steps, blocks, start):
     (depth, the ramp as a lift), so a file run is the press cut.'''
     press = tool.depth if tool.press_max is None else min(tool.depth, tool.press_max)
     t = tool.model_copy(update={'press': press})
-    for k, cuts in enumerate(knife.plan_force([p for b in blocks for p in b], tool, start)):
+    paths = [p for b in blocks for p in b]
+    for k, cuts in enumerate(knife.plan_force(paths + knife.weeding(paths, tool), tool, start)):
         e.g.comment(f'ride {k + 1}: by force {tool.material or ""} dig {num(tool.dig_g)} g (this file: press {num(press)})')
         st = {**step, 'press': press, 'feed': tool.ride_feed, 'pass': k + 1, 'paths': [], 'dxy': (tool.dx, tool.dy),
               'inks': False, 'length_from': tool.reach, 'force': knife.force(tool)}

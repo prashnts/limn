@@ -294,6 +294,9 @@ class Knife(Pen):
     press_max: float | None = 0.45
     reach: float = 4.0          # mm over the paper its first touch starts: the blade sits lower than a pen
                                 # (~2.5 under a Stabilo's tip, as screwed out): from 1.5 it would go in
+    weed: float = 0.0           # mm: a ring this far round every cut shape (0: none), so the waste peels in small bits
+    weed_grid: float = 0.0      # mm between chop lines across the waste, out to the weed box (0: none)
+    weed_margin: float = 5.0    # mm the weed box reaches past the shapes (its edge is cut too)
     dx: float = 0.0             # mm the tip cuts off where the pens draw (the vernier, knife.py):
     dy: float = 0.0             # a coupling screw moves it
     # Cut by force (live only; the G-code file cuts by press): the blade digs in over the lead or ramp until

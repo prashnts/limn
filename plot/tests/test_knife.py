@@ -281,3 +281,28 @@ def test_ladder_svg_a_colour_per_force(job_of, tmp_path):
     r, _ = plot(job)
     assert [s['force']['dig_g'] for s in r.steps] == [6, 12, 25]
     assert all(len(s['paths']) == 2 for s in r.steps)               # a line and a square each
+
+
+def test_weeding_rings_the_shapes_and_chops_the_waste():
+    from shapely.geometry import LineString, Polygon
+    t = Knife(id='T9', weed=2.0, weed_grid=4.0, weed_margin=5.0)
+    sq = square(0, 0, 10)
+    cuts = knife.weeding([sq], t)
+    shape = Polygon(sq[:, :2])
+    assert cuts and all(LineString(c[:, :2]).distance(shape) >= 2.0 - 0.02 for c in cuts)   # nothing nicks the piece (the ring: chords)
+    assert max(np.abs(c[:, :2]).max() for c in cuts) <= 15 + 1e-6                            # inside the weed box
+    ring = [c for c in cuts if knife.closed(c) and LineString(c[:, :2]).distance(shape) < 2.01]
+    assert len(ring) == 1                                                                    # the ring round it
+    assert len(cuts) > 8                                                                     # and chop lines
+    assert knife.weeding([sq], Knife(id='T9')) == []
+
+
+def test_emit_weeds_round_a_cut_shape(write_svg, job_of, tmp_path):
+    from plot.emit import plot
+    from plot.job import Group
+    (tmp_path / 'tk.toml').write_text(KNIFE_TOOLS + 'weed = 2.0\nweed_grid = 5.0\n')
+    p = write_svg('<rect x="15" y="15" width="20" height="20" fill="#ff0000"/>')
+    job = job_of(p, groups={'fill #ff0000': Group(tool='T1')})
+    job.tools = 'tk.toml'
+    r, _ = plot(job)
+    assert len(r.steps[0]['paths']) > 5                              # the outline and the weeding cuts

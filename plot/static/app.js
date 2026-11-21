@@ -2451,10 +2451,10 @@ $('#machine').addEventListener('click', async (e) => {
 const TOOL_FIELDS = ['width', 'press', 'overlap', 'feed', 'z_down', 'hop', 'link', 'plunge_feed', 'wear', 'focus', 'power', 'reload_every', 'well_z', 'z_min', 'z_max', 'angle', 'bleed',
   'd', 'depth', 'passes', 'score', 'score_feed', 'avoid_cone', 'lead', 'ramp', 'overcut', 'swivel', 'dx', 'dy'];   // the last: a knife's
 const KNIFE_FIELDS = ['depth', 'passes', 'score', 'feed', 'score_feed', 'd', 'swivel', 'avoid_cone', 'lead', 'ramp', 'overcut',
-  'dx', 'dy', 'width', 'z_min', 'z_max'];
+  'weed', 'weed_grid', 'weed_margin', 'dx', 'dy', 'width', 'z_min', 'z_max'];
 // cutting by force (a material, T3@25g): grams, not a press; the band and the rest in materials.toml
 const FORCE_FIELDS = ['dig_g', 'ride_g', 'dig_max', 'rides', 'ride_feed', 'dig_feed', 'seg', 'nudge', 'd', 'swivel', 'avoid_cone',
-  'lead', 'ramp', 'overcut', 'dx', 'dy'];
+  'lead', 'ramp', 'overcut', 'weed', 'weed_grid', 'weed_margin', 'dx', 'dy'];
 // A drag knife's tip from the side, cutting to the right: the shank (2 mm) on the axis, the tip d behind it,
 // the edge rising at the blade's angle to the paper, the cut `depth` into it
 function bladeSvg(angle, d, depth) {

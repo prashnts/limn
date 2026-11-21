@@ -329,6 +329,44 @@ def plan(paths, tool, start=(0.0, 0.0), heading=None):
     return out
 
 
+def weeding(paths, tool):
+    '''Cuts that chop the waste round the shapes into small bits (weed, weed_grid, weed_margin): a ring
+    weed mm round the shapes' outside, the weed box's edge, and lines weed_grid apart (along X and Y) across
+    what lies between, ending on the ring. Holes (a letter's counter) get the lines too. -> (n, 3) paths.'''
+    from shapely.geometry import LineString, MultiLineString, box
+    from shapely.ops import unary_union
+    if tool.weed <= 0 and tool.weed_grid <= 0:
+        return []
+    rings = [Polygon(p[:, :2]) for p in paths if closed(p) and len(p) > 3]
+    rings = [r if r.is_valid else r.buffer(0) for r in rings]
+    if not rings:
+        return []
+    shapes = unary_union(rings)                     # holes stay holes: a ring inside another is its hole
+    keep = shapes.buffer(max(tool.weed, 0.0))
+    x0, y0, x1, y1 = shapes.bounds
+    m = max(tool.weed_margin, tool.weed)
+    outer = box(x0 - m, y0 - m, x1 + m, y1 + m)
+    out = []
+
+    def lines(g):
+        geoms = getattr(g, 'geoms', [g])
+        return [np.column_stack([np.asarray(l.coords), np.zeros(len(l.coords))]) for l in geoms
+                if isinstance(l, LineString) and l.length > 0.5]
+    if tool.weed > 0:
+        out += lines(keep.boundary)
+        out += lines(outer.boundary)
+    if tool.weed_grid > 0:
+        waste = outer.difference(keep) if tool.weed > 0 else outer.difference(shapes)
+        for g in getattr(shapes, 'geoms', [shapes]):  # a hole's inside is waste too
+            for h in g.interiors:
+                waste = waste.union(Polygon(h).buffer(-max(tool.weed, 0.3)))
+        k = tool.weed_grid
+        grid = [LineString([(x, y0 - m), (x, y1 + m)]) for x in np.arange(x0 - m + k, x1 + m, k)]
+        grid += [LineString([(x0 - m, y), (x1 + m, y)]) for y in np.arange(y0 - m + k, y1 + m, k)]
+        out += lines(MultiLineString(grid).intersection(waste))
+    return out
+
+
 def runs(paths, tool, start=(0.0, 0.0)):
     '''Every cut as the tip goes, in order, +X stretches cut backwards: [(pts, ramp mm)].'''
     out = []
