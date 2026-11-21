@@ -211,6 +211,26 @@ def _solve3(m, v):
     return [det([[v[r] if c == k else m[r][c] for c in range(3)] for r in range(3)]) / d for k in range(3)]
 
 
+def ride_chunk(path, i, cur, seg, stop=None, tol=0.02):
+    '''The furthest point j >= i of path one straight guarded move from cur takes: within seg mm, the
+    points it passes within tol of its line, all in a swivel arc or none, never past `stop`.'''
+    j, arc = i, path[i][3] > 0.5
+    while j + 1 < len(path) and (stop is None or j + 1 <= stop) and (path[j + 1][3] > 0.5) == arc:
+        b = path[j + 1][:2]
+        if math.dist(cur, b) > seg or any(_off_line(cur, b, path[k][:2]) > tol for k in range(i, j + 1)):
+            break
+        j += 1
+    return j
+
+
+def _off_line(a, b, p):
+    '''How far p is from the segment a-b.'''
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = dx * dx + dy * dy
+    t = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / n))
+    return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
+
+
 def densify(pts, step):
     '''Points no further apart than step (xy); any more values (a knife's lift) follow along.'''
     out = [tuple(pts[0])]
@@ -278,6 +298,7 @@ class Live:
         self.lengths = []           # (tool, length) per pick
         self.jams = 0               # a knife's, recovered (cut())
         self.knife = False          # the tool on is a knife (its step's inks False)
+        self.force = None           # its step's force settings: it cuts by force (ride())
         self.lit_log = None         # LIT's log name (plot_job): started again after a jam's restart
         self.press, self.feed = self.s.press, self.s.feed
         self.length_from = None     # the step's own first-touch height (a knife), else s.length_from
@@ -662,6 +683,22 @@ class Live:
         '''A stroke: [x, y] points, or [x, y, lift] (a knife's ramp: that much less deep).'''
         s = self.s
         pts = [(p[0], p[1], p[2] if len(p) > 2 else 0.0) for p in pts]
+        self.approach(pts)
+        lines, zs = [], []
+        for k, (x, y, lift) in enumerate(densify(pts, s.seg)):
+            z = self.gz(self.r(x, y) - self.press + lift)
+            zs.append(round(z, 4))
+            lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 {self.at(x, y)} Z{z:.3f} F{self.feed:.0f}')
+        ex, ey = pts[-1][:2]
+        up = self.gz(self.r(ex, ey) + s.hop)
+        lines.append(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
+        self.send('\n'.join(lines))        # down, draw, up: one script (a lost link leaves the pen up)
+        self.z, self.xy = up, (ex, ey)
+        self.note(kind='stroke', pts=[[round(a, 3) for a in p[:2]] for p in pts], z=zs)
+
+    def approach(self, pts):
+        '''The touches a stroke needs ahead of it (scout_points), then over its start (queued).'''
+        s = self.s
         targets = scout_points(pts, self.model, s.spacing, s.skip_near)
         for i, (x, y) in enumerate(targets):
             up = self.r(x, y) + s.hop
@@ -675,17 +712,90 @@ class Live:
             if self.xy is None or math.dist(self.xy, (x0, y0)) > 2 * s.spacing:
                 up = max(up, self.model.high() + self.length + s.hop + 0.2)
             self.go(x0, y0, self.gz(up))
-        lines, zs = [], []
-        for k, (x, y, lift) in enumerate(densify(pts, s.seg)):
-            z = self.gz(self.r(x, y) - self.press + lift)
-            zs.append(round(z, 4))
-            lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 {self.at(x, y)} Z{z:.3f} F{self.feed:.0f}')
-        ex, ey = pts[-1][:2]
-        up = self.gz(self.r(ex, ey) + s.hop)
-        lines.append(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
-        self.send('\n'.join(lines))        # down, draw, up: one script (a lost link leaves the pen up)
-        self.z, self.xy = up, (ex, ey)
-        self.note(kind='stroke', pts=[[round(a, 3) for a in p[:2]] for p in pts], z=zs)
+
+    def guard(self, x, y, r, feed, mode, lo=None, hi=None):
+        '''GUARDED_MOVE (ext) of the tip to x, y at r (over the mesh): LIT stops it out of its band.
+        Its target and answer are the toolhead's (no mesh, no offsets). -> (tripped, x, y, r, grams).'''
+        tx, ty = x - self.dxy[0], y - self.dxy[1]
+        args = ''.join(f' {k}={v:g}' for k, v in (('LO', lo), ('HI', hi)) if v is not None)
+        self.send(f'GUARDED_MOVE X={tx:.4f} Y={ty:.4f} Z={r + self.mesh.z(tx, ty):.4f} F={feed:g} MODE={mode}{args}')
+        g = self.p.guard()
+        gr = g['z'] - self.mesh.z(g['x'], g['y'])
+        at = (g['x'] + self.dxy[0], g['y'] + self.dxy[1])
+        self.z, self.xy = self.gz(gr), at
+        return g['tripped'], at[0], at[1], gr, g.get('grams')
+
+    def ride(self, pts):
+        '''A knife's cut by force (step['force'], knife.plan_force: [x, y, dig fraction, arc]). Tared in
+        the air over its start; the dig (MODE=above at dig_g) goes down the lead or ramp as its fraction
+        goes 1 -> 0, to dig_max under the touches at most; then guarded moves of seg mm or less along the
+        touched surface (MODE=band; above only in a swivel arc), the press nudged toward ride_g by the
+        stiffness the dig read. Out of band: over it shallower by nudge, under it (rode out) dig again.'''
+        f, s = self.force, self.s
+        lo, hi = f['band']
+        path = densify([(p[0], p[1], p[2], p[3] if len(p) > 3 else 0.0) for p in pts], f['seg'])
+        self.approach([(x, y, 0.0) for x, y, *_ in path])
+        x0, y0 = path[0][:2]
+        r0 = self.r(x0, y0)
+        self.send(f'G1 Z{self.gz(r0 + 0.5):.3f} F{s.feed_z:.0f}\nG4 P800\nLIT_TARE\nG4 P300\n'
+                  f'G1 Z{self.gz(r0 + 0.05):.3f} F{s.feed_z:.0f}')
+        self.xy = (x0, y0)
+        dig_end = next((k for k, p in enumerate(path) if p[2] <= 1e-9), len(path) - 1)
+        i, first, digging, press, stiff = 1, True, True, f['dig_max'], f['stiff']     # stiff: the dig's, for the log
+        n = {'digs': 0, 'redigs': 0, 'eases': 0, 'grams': []}
+        while i < len(path):
+            j = ride_chunk(path, i, self.xy, f['seg'], dig_end if digging and first else None)
+            x, y, frac, arc = path[j]
+            if digging:
+                d = f['dig_max'] * (1 - frac) if first else f['dig_max']
+                tripped, tx, ty, tr, g = self.guard(x, y, self.r(x, y) - d, f['dig_feed'], 'above', hi=f['dig_g'])
+                if not tripped and not first:               # dug again to dig_max, never reached dig_g
+                    n['redigs'] += 1
+                    if n['redigs'] > f['redig_max']:
+                        self.note(kind='ride_left', at=[round(tx, 3), round(ty, 3)], redigs=n['redigs'])
+                        break
+                    i = j + 1
+                    continue
+                if tripped or j >= dig_end:
+                    press = self.r(tx, ty) - tr if tripped else d
+                    if tripped and not f['stiff'] and g:
+                        stiff = max(5.0, g / max(press, 0.02))
+                    digging, first = False, False
+                    n['digs'] += 1
+                    self.note(kind='dig', at=[round(tx, 3), round(ty, 3)], tripped=tripped, press=round(press, 3),
+                              grams=g, stiff=None if stiff is None else round(stiff, 1))
+                i = j if tripped else j + 1
+                continue
+            tripped, tx, ty, tr, g = self.guard(x, y, self.r(x, y) - press, f['ride_feed'], 'above' if arc > 0.5 else 'band',
+                                                lo=None if arc > 0.5 else lo, hi=hi)
+            if g is not None:
+                n['grams'].append(round(g, 1))
+            if not tripped:
+                if g is not None and arc <= 0.5:          # toward ride_g, by the stiffness read now
+                    k = f['stiff'] or max(5.0, g / max(press, 0.02))
+                    press += max(-f['nudge'], min(f['nudge'], 0.7 * (f['ride_g'] - g) / k))
+                    press = max(0.0, min(f['dig_max'], press))
+                i = j + 1
+            elif g is not None and g >= 0.8 * hi:          # too hard: shallower, the same target again
+                if press <= 0.0:
+                    self.note(kind='ride_stuck', at=[round(tx, 3), round(ty, 3)], grams=g)
+                    break
+                press = max(0.0, press - f['nudge'])
+                n['eases'] += 1
+                self.send(f'G1 Z{self.gz(tr + f["nudge"]):.3f} F60')
+            else:                                           # rode out: dig again from here
+                n['redigs'] += 1
+                if n['redigs'] > f['redig_max']:
+                    self.note(kind='ride_left', at=[round(tx, 3), round(ty, 3)], redigs=n['redigs'])
+                    break
+                digging = True
+        ex, ey = self.xy
+        up = self.gz(self.r(ex, ey) + max(s.hop, 1.0))
+        self.send(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
+        self.z = up
+        gs = n.pop('grams')
+        self.note(kind='ride', pts=[[round(a, 3) for a in p[:2]] for p in pts], press=round(press, 3),
+                  g=[min(gs), st.median(gs), max(gs)] if gs else None, **n)
 
     def keeps(self):
         '''The tool stays on (keep_tool; a knife with keep_knife).'''
@@ -696,7 +806,7 @@ class Live:
         the stroke left for this pass (its path is the axis's for its way round: it can't simply be cut
         backwards); the next passes cut it again. More than jam_max jams in a run: PlotError.'''
         try:
-            self.stroke(pts)
+            self.ride(pts) if self.force else self.stroke(pts)
         except PlotError as e:
             why = self.jammed(e)
             if why is None:
@@ -859,6 +969,7 @@ class Live:
         self.tool = step.get('tool')
         self.get_pen(i, step, self.done == starts[i])
         self.knife = step.get('inks', True) is False
+        self.force = step.get('force') if self.knife else None      # a knife cutting by force (ride)
         self.press = self.s.press if step.get('press') is None else step['press']
         self.length_from = step.get('length_from')
         self.feed = step.get('feed') or self.s.feed
@@ -1066,6 +1177,10 @@ class Moonraker:
     def mesh(self):
         return Mesh.from_status(self.query('bed_mesh')['bed_mesh'])
 
+    def guard(self):
+        '''GUARDED_MOVE's last result (ext): tripped, x, y, z (toolhead), grams.'''
+        return self.query('limn=guard')['limn']['guard']
+
     def offset_z(self):
         return float(self.query('gcode_move')['gcode_move']['homing_origin'][2])
 
@@ -1094,9 +1209,15 @@ class DryRun:
             print(line)
             for w in line.split()[1:]:
                 if w[0] == 'X':
-                    self.last = (float(w[1:]), self.last[1])
+                    self.last = (float(w[1:].lstrip('=')), self.last[1])
                 elif w[0] == 'Y':
-                    self.last = (self.last[0], float(w[1:]))
+                    self.last = (self.last[0], float(w[1:].lstrip('=')))
+                elif w.startswith('Z='):
+                    self.z = float(w[2:])
+
+    def guard(self):
+        '''A guarded move never trips here: it got where it went.'''
+        return {'tripped': False, 'x': self.last[0], 'y': self.last[1], 'z': getattr(self, 'z', 0.0), 'grams': None}
 
     def probe(self, pre='', args='', lift=0.0):
         if pre:

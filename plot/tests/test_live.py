@@ -4,6 +4,7 @@ import math
 
 import re
 
+import numpy as np
 import pytest
 
 from plot.live import Live, Mesh, Model, PlotError, Settings, Stopped, big_a, place, scout_points
@@ -614,3 +615,75 @@ def test_a_pen_error_is_not_a_jam():
     with pytest.raises(PlotError):
         Live(sim, s).plot(steps)
     assert sim.restarts == 0                                      # a pen's trouble isn't recovered as a jam
+
+
+def force_step(paths, **kw):
+    f = {'material': None, 'dig_g': 12.0, 'ride_g': 12.0, 'band': [5.0, 40.0], 'dig_max': 0.6, 'dig_feed': 60,
+         'ride_feed': 120, 'seg': 2.0, 'nudge': 0.1, 'stiff': None, 'redig_max': 6, **kw}
+    return {'tool': 'T2', 'call': 'T2', 'press': 0.2, 'paths': paths, 'inks': False, 'length_from': 4.0,
+            'kind': 'knife', 'force': f}
+
+
+def line_cut(x, y0, y1, lead=1.5):
+    '''A plan_force cut along x from y0 to y1: in over the lead, then ridden.'''
+    from plot import knife
+    from plot.tools import Knife
+    return knife.plan_force([np.array([[x, y0, 0.0], [x, y1, 0.0]])], Knife(id='T2', d=0.5, avoid=[], lead=lead,
+                                                                          cut='force'))[0][0].tolist()
+
+
+def test_a_force_cut_digs_to_its_grams_and_rides_at_them():
+    import io
+    s, log = Settings(keep_tool=True), io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=60.0)
+    Live(sim, s, log=log).plot([force_step([line_cut(40, 80, 100)])])
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    dig = next(n for n in notes if n['kind'] == 'dig')
+    ride = next(n for n in notes if n['kind'] == 'ride')
+    assert dig['tripped'] and dig['grams'] == pytest.approx(12, abs=1)
+    assert dig['press'] == pytest.approx(0.2, abs=0.02) and dig['stiff'] == pytest.approx(60, rel=0.1)
+    assert dig['at'][1] < 80                                         # the blade is in before the start
+    assert ride['g'][0] > 5 and ride['g'][2] < 15 and ride['redigs'] == 0
+    assert 'LIT_TARE' in sim.cmds and 'UNDOCK' not in sim.cmds
+    cut = [d for x, y, d in sim.drawn if 80 <= y <= 100]
+    assert min(cut) > 0.12 and max(cut) < 0.28                        # in the paper all along, never through
+
+
+def test_a_force_cut_follows_the_force_when_the_stuff_stiffens():
+    # the label (2026-11-21): soft at first, stiffer 8 mm on: a ride at the dig's press went 8 -> 40 g;
+    # nudged by the force it keeps near ride_g
+    import io
+    stiff = lambda x, y, depth: 20.0 if y < 88 else 80.0
+    s, log = Settings(keep_tool=True), io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=stiff)
+    Live(sim, s, log=log).plot([force_step([line_cut(40, 80, 100)], dig_g=10.0, ride_g=10.0)])
+    ride = next(json.loads(x) for x in log.getvalue().splitlines() if '"ride"' in x)
+    assert ride['g'][2] <= 41 and ride['eases'] >= 1 and ride['redigs'] <= 1      # the band's top caught the step
+    tail = [g.get('grams') for g in sim.guards[-3:]]
+    assert all(5 <= g <= 20 for g in tail)                           # back near 10 g by the end
+
+
+def test_a_force_cut_rides_round_corners():
+    from plot import knife
+    from plot.tools import Knife
+    sq = np.array([[30, 80, 0], [50, 80, 0], [50, 100, 0], [30, 100, 0], [30, 80, 0]], float)
+    cut = knife.plan_force([sq], Knife(id='T2', d=0.5, avoid=[], cut='force'))[0][0].tolist()
+    s = Settings(keep_tool=True)
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=60.0)
+    live = Live(sim, s)
+    live.plot([force_step([cut])])
+    modes = [g['mode'] for g in sim.guards]
+    assert 'above' in modes and 'band' in modes and not any(g['tripped'] for g in sim.guards[3:])
+    assert live.done == 1
+
+
+def test_a_force_cut_in_the_air_digs_again_then_gives_up():
+    # the stuff ends (a tape's edge): under the band's low end it digs again, at most redig_max times
+    import io
+    edge = lambda x, y, depth: 60.0 if y < 90 else 0.0
+    s, log = Settings(keep_tool=True), io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=edge)
+    Live(sim, s, log=log).plot([force_step([line_cut(40, 80, 100)], redig_max=2)])
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    assert any(n['kind'] == 'ride_left' for n in notes)
+    assert max(d for *_, d in sim.drawn) <= 0.6 + 1e-6               # never past dig_max under the touches

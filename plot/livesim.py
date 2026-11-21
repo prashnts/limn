@@ -23,7 +23,7 @@ def grid_mesh(f, lo=(5, 35), hi=(88, 155), count=(4, 6)):
 
 class Sim:
     def __init__(self, surface, mesh, s=None, noise=0.0, first_bias=0.0, false_every=0,
-                 z_min=-3.0, off=0.0, seed=1, pens=None, jam_at=()):
+                 z_min=-3.0, off=0.0, seed=1, pens=None, jam_at=(), stiff=70.0):
         self.f = surface            # f(x, y) -> raw z of the paper; may change as the plot goes (self.probes)
         self.m, self.s = mesh, s or Settings()
         self.noise, self.first_bias, self.false_every = noise, first_bias, false_every
@@ -45,6 +45,8 @@ class Sim:
         self.strokes = 0
         self.shut = None            # the shutdown message, while shut down
         self.restarts = 0
+        self.stiff = stiff          # g/mm under the surface: what LIT reads in a guarded move (f(x, y, depth) too)
+        self.guards = []            # every GUARDED_MOVE's result
 
     # the printer interface plot.live uses
     def mesh(self):
@@ -67,7 +69,8 @@ class Sim:
         if self.shut:
             raise PlotError(f'{script.splitlines()[0]}: Unknown')
         self.scripts.append(script)
-        draws = any(line.startswith('G1 X') and f' F{self.s.feed_travel:.0f}' not in line for line in script.splitlines())
+        draws = any(line.startswith('G1 X') and f' F{self.s.feed_travel:.0f}' not in line
+                    or line.startswith('GUARDED_MOVE') for line in script.splitlines())
         if draws:
             self.strokes += 1
             if self.strokes in self.jam_at:
@@ -77,6 +80,9 @@ class Sim:
             w = line.split()
             if w and w[0] == 'G1':
                 self.move({t[0]: float(t[1:]) for t in w[1:]})
+            elif w and w[0] == 'GUARDED_MOVE':
+                self.cmds.append(line)
+                self.guarded({k: v for k, v in (t.split('=', 1) for t in w[1:])})
             elif w and (w[0] == 'M117' or line.startswith('SET_GCODE_VARIABLE MACRO=_UI ')):
                 self.ui.append(line)
             elif w:
@@ -103,6 +109,39 @@ class Sim:
         if xy:
             self.moved = True
         self.g = end
+
+    def grams(self, x, y, z):
+        '''LIT's reading with the tip at raw z: the surface springs back stiff g/mm.'''
+        depth = self.f(x, y) + self.pen - z
+        k = self.stiff(x, y, depth) if callable(self.stiff) else self.stiff
+        return max(0.0, depth) * k
+
+    def guarded(self, a):
+        '''GUARDED_MOVE: toolhead X Y Z (raw), stopped where the grams leave the mode's band.'''
+        start = [self.g[0], self.g[1], self.raw(*self.g)]
+        end = [float(a.get(k, start[i])) for i, k in enumerate('XYZ')]
+        mode, lo, hi = a.get('MODE', 'band'), float(a.get('LO', 0.0)), float(a.get('HI', 40.0))
+        whole = math.dist(start, end)
+        n = max(1, math.ceil(whole / 0.02))
+        p, g, reached, tripped = start, self.grams(*start), False, False
+        for k in range(1, n + 1):
+            p = [start[i] + (end[i] - start[i]) * k / n for i in range(3)]
+            if p[2] < self.z_min:
+                raise PlotError(f'Move out of range: z {p[2]:.3f}')
+            g = self.grams(*p)
+            self.drawn.append((p[0], p[1], self.f(p[0], p[1]) + self.pen - p[2]))
+            reached = reached or g >= lo
+            if g > hi or (mode == 'band' and reached and lo > 0 and g < lo):
+                tripped = True
+                break
+        self.g = [p[0], p[1], p[2] - self.off - self.m.z(p[0], p[1])]
+        self.moved = True
+        self.last_guard = {'tripped': tripped, 'mode': mode, 'x': p[0], 'y': p[1], 'z': p[2],
+                           'travel': math.dist(start, p), 'of': whole, 'grams': round(g, 2)}
+        self.guards.append(self.last_guard)
+
+    def guard(self):
+        return self.last_guard
 
     def probe(self, pre='', args='', lift=0.0):
         if pre:
