@@ -673,6 +673,8 @@ def test_a_force_cut_rides_round_corners():
     live = Live(sim, s)
     live.plot([force_step([cut])])
     modes = [g['mode'] for g in sim.guards]
+    a = sim.guards[0]                                               # anchored straight down at half dig_g first
+    assert a['tripped'] and a['grams'] == pytest.approx(6, abs=1) and a['travel'] == pytest.approx(a['of'] - (a['of'] - a['travel']))
     assert 'above' in modes and 'band' in modes and not any(g['tripped'] for g in sim.guards[3:])
     assert live.done == 1
 

@@ -742,6 +742,12 @@ class Live:
         self.send(f'G1 Z{self.gz(r0 + 0.5):.3f} F{s.feed_z:.0f}\nG4 P800\nLIT_TARE\nG4 P300\n'
                   f'G1 Z{self.gz(r0 + 0.05):.3f} F{s.feed_z:.0f}')
         self.xy = (x0, y0)
+        # anchored first (half the dig force, straight down): a blade swivels only drawn in the stuff; turned at the
+        # touch it starts off its line and the cut's two ends miss each other (2026-11-21, the stethoscope)
+        anchor_g = max(2.0, f.get('anchor', 0.5) * f['dig_g'])
+        tripped, _, _, tr, g = self.guard(x0, y0, r0 - f['dig_max'], f['dig_feed'], 'above', hi=anchor_g)
+        anchor = max(0.0, r0 - tr) if tripped else 0.0
+        self.note(kind='anchor', at=[round(x0, 3), round(y0, 3)], tripped=tripped, press=round(anchor, 3), grams=g)
         dig_end = next((k for k, p in enumerate(path) if p[2] <= 1e-9), len(path) - 1)
         i, first, digging, press, stiff = 1, True, True, f['dig_max'], f['stiff']     # stiff: the dig's, for the log
         n = {'digs': 0, 'redigs': 0, 'eases': 0, 'grams': []}
@@ -750,7 +756,7 @@ class Live:
             x, y, frac, _ = path[j]
             arc = max(p[3] for p in path[i:j + 1])           # a move through a swivel: no low end
             if digging:
-                d = f['dig_max'] * (1 - frac) if first else f['dig_max']
+                d = max(anchor, f['dig_max'] * (1 - frac)) if first else f['dig_max']
                 tripped, tx, ty, tr, g = self.guard(x, y, self.r(x, y) - d, f['dig_feed'], 'above', hi=f['dig_g'])
                 if not tripped and not first:               # dug again to dig_max, never reached dig_g
                     n['redigs'] += 1
