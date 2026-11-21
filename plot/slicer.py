@@ -350,6 +350,12 @@ def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> S
         clip = clip_of(sh)
         if clip is not None and clip.is_empty:
             continue                # its clip-path or mask hides all of it
+        # Cut (the Cut page): a knife along its outline as well, whatever inks it; a filled
+        # path closed as its fill is
+        own = obj.shapes.get(str(sh.index))
+        if own is not None and own.cut and not sh.raster and (t := tool_of(Group(tool=own.cut))) is not None:
+            rings = [p if c or len(p) < 3 or not sh.fill else np.vstack([p, p[:1]]) for p, c in zip(paths, sh.closed)]
+            cuts.setdefault(t.id, []).extend(lines_of(within(centerlines(rings, sh.closed), clip)))
         # A knife (no ink) cuts the outline of its part, on its line: a fill along the shape's
         # edge, closed; nothing hides a cut and it hides nothing
         for part in ('fill', 'stroke'):

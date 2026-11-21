@@ -1079,3 +1079,46 @@ def test_a_knifes_blades_drawn_and_chosen(page, served, tmp_path):
             page.locator('#tools .tile[data-t="T3"]').screenshot(path=str(shot / 'ui-blades.png'))
     finally:
         app.state.ws.tags = {}
+
+
+CARD = '''<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40mm" viewBox="0 0 60 40">
+<rect x="2" y="2" width="56" height="36" fill="none" stroke="#000000" stroke-width="0.5"/>
+<circle cx="15" cy="20" r="5" fill="#e2001a"/>
+<path d="M30 10 H50" stroke="#0000ff" stroke-width="0.5" fill="none"/>
+</svg>'''
+
+
+def test_cut_page(page, base, served, drawing):
+    # The Cut page: a line clicked is cut (dashed), again uncut; Outermost picks the card's edge; a contour
+    url, app = served
+    app.state.ws.tags = {'44': {'pen': 'knife-60', 'name': 'Sir Cuts-a-Lot', 'color': '#ff0000', 'dx': 0, 'dy': 0, 'dz': 0}}
+    try:
+        drawing(CARD)
+        page.goto(base + '/')
+        page.wait_for_selector('g.obj path.shape')
+        go(page, 'cut')
+        page.select_option('#cut-how', 'g')
+        page.fill('#cut-g', '20')
+        page.dispatch_event('#cut-g', 'change')
+        with page.expect_response(lambda r: '/cut' in r.url):
+            page.mouse.click(*screen_point(page, 2, off=(0, 2)))         # the blue line
+        assert painted(base)['2']['cut'] == 'T3@20g'
+        page.wait_for_selector('path.cutline[data-i="2"]')
+        with page.expect_response(lambda r: '/cut' in r.url):
+            page.mouse.click(*screen_point(page, 2, off=(0, 2)))
+        assert '2' not in painted(base)
+        with page.expect_response(lambda r: '/cut' in r.url):
+            page.keyboard.press('o')
+        assert set(painted(base)) == {'0'}                               # the card's edge only
+        page.wait_for_selector('#cuts li[data-id] >> text=1 line')
+        with page.expect_response(lambda r: '/contour' in r.url):
+            page.click('#cut-contour')
+        ids = [o['id'] for o in requests.get(base + '/api/state').json()['job']['objects']]
+        assert any(i.endswith('-cut') for i in ids)
+        page.wait_for_selector('#cuts li[data-id$="-cut"] >> text=1 line')     # round the frame and all in it
+        shot = Path.home() / 'limn-shot' / 'knife-20261121'
+        if shot.exists():
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(shot / 'ui-cut-page.png'))
+    finally:
+        app.state.ws.tags = {}

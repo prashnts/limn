@@ -668,6 +668,7 @@ def used_ids(job):
         groups = [*obj.groups.values(), *(p for s in obj.shapes.values() for p in (s.stroke, s.fill)),
                   *(p for s in obj.sets for p in (s.stroke, s.fill))]
         ids |= {g.tool for g in groups if g is not None and g.tool}
+        ids |= {s.cut for s in obj.shapes.values() if s.cut}
     return ids
 
 

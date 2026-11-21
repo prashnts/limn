@@ -457,7 +457,7 @@ function pickShape(e) {
   const at = () => {
     const stack = document.elementsFromPoint(e.clientX, e.clientY);
     if (!stack.length || !svg.contains(stack[0])) return null;
-    return stack.find((el) => el.matches('#design-layer path.shape')) || null;
+    return stack.find((el) => el.matches('#design-layer path.shape, #design-layer path.cutline')) || null;
   };
   let el = at();
   if (!el) {
@@ -491,6 +491,10 @@ svg.addEventListener('pointerdown', (e) => {
     drag = { kind: 'mask', id, start: worldPt(e), at: worldPt(e) };
     try { svg.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ }
     return;
+  }
+  if (pageIs('cut') && mode === 'select' && e.button === 0 && !spaceDown) {       // a line cut, or uncut
+    const shape = pickShape(e);
+    if (shape) return cutToggle(shape.closest('g.obj').dataset.id, +shape.dataset.i);
   }
   if (mode === 'shapes' && e.button === 0 && !spaceDown) {
     const shape = pickShape(e);
@@ -614,7 +618,7 @@ svg.addEventListener('pointermove', (e) => {
   const w = worldPt(e);
   cursor = w;
   drawRulers();
-  if (!drag && mode === 'paint' && paintTo) {
+  if (!drag && ((mode === 'paint' && paintTo) || (pageIs('cut') && mode === 'select'))) {
     if (!hoverAt) requestAnimationFrame(() => { setHot(pickShape(hoverAt)); hoverAt = null; });
     hoverAt = { clientX: e.clientX, clientY: e.clientY };
   } else setHot(null);
@@ -1041,6 +1045,7 @@ async function drawObjects() {
   drawRulers();
   if (sel && geo[sel] && geo[sel].data !== had) renderObjectPanel();      // its layers count shapes
   renderLayers();
+  renderCuts();                 // counts shapes too
 }
 
 // Shapes too small or dense for their tool's line (the slice says which): outlined in
@@ -1134,6 +1139,16 @@ function styleObject(o, g, data) {
     p.setAttribute('stroke-linecap', 'round');
     p.classList.toggle('picked', !!picked && picked.has(sh.i));
   });
+  // Its cuts: the knife's line dashed over whatever inks the shape (the Cut page, a contour)
+  for (const c of $$('path.cutline', g)) c.remove();
+  if (view !== 'paths') {
+    for (const sh of data.shapes) {
+      const k = cutOf(o, sh);
+      if (!k) continue;
+      const t = S.tools[k] || S.tools[k.split('@')[0]];
+      svgEl('path', { class: 'cutline', d: sh.d, 'data-i': sh.i, stroke: (t && t.color) || '#ff0000' }, g);
+    }
+  }
 }
 
 let runEls = [];
@@ -2297,6 +2312,103 @@ async function paintShape(id, index, scope) {
   setState(await api('POST', `/api/objects/${id}/paint`, { index, to: paintTo, target: paintTarget, scope }));
 }
 
+// --- the Cut page: which lines the knife follows -----------------------------------
+// A shape's cut (its ShapePaint.cut) runs as well as whatever inks it; a contour is a drawing
+// of its own (<id>-cut) whose outline a knife paints. Either shows dashed (styleObject).
+const knifeOf = (to) => { const t = to && (S.tools[to] || S.tools[to.split('@')[0]]); return t && t.kind === 'knife' ? t : null; };
+function cutOf(o, sh) {
+  const own = (o.shapes[String(sh.i)] || {}).cut;
+  if (own) return own;
+  for (const part of ['stroke', 'fill']) {
+    const to = target(effGroup(o, sh, part));
+    if (knifeOf(to)) return to;
+  }
+  return null;
+}
+const knives = () => Object.values(S.tools).filter((t) => t.kind === 'knife' && !t.id.includes('@'));
+// The knife and how it cuts, as the ribbon has them: T3@copper-tape, T3@25g, T3 (its press)
+function cutTool() {
+  const k = $('#cut-knife').value, how = $('#cut-how').value;
+  if (!k) return null;
+  if (how === 'g') return `${k}@${Math.max(1, Math.round(+$('#cut-g').value || 25))}g`;
+  return how ? `${k}@${how}` : k;
+}
+function renderCutBar() {
+  const ks = knives(), k = store.get('cutKnife', ''), how = store.get('cutHow', 'g');
+  fill($('#cut-knife'), ks.length ? ks.map((t) => opt(t.id, ks.some((x) => x.id === k) ? k : ks[0].id, `${t.id} ${t.name}`)).join('')
+    : '<option value="">no knife in a holder</option>');
+  const mats = Object.entries(S.materials || {}).map(([key, m]) => opt(key, how, `✂ ${m.name}${m.status === 'draft' ? ' (draft)' : ''}`));
+  fill($('#cut-how'), mats.join('') + opt('g', how, 'by grams') + opt('', how, 'at its press (G-code)'));
+  $('#cut-g').value = store.get('cutG', 25);
+  $('#cut-g').hidden = $('#cut-g-unit').hidden = $('#cut-how').value !== 'g';
+  for (const b of ['#cut-outer', '#cut-clear', '#cut-contour']) $(b).disabled = !ks.length || !sel;
+}
+for (const [id, key] of [['#cut-knife', 'cutKnife'], ['#cut-how', 'cutHow'], ['#cut-g', 'cutG']]) {
+  $(id).addEventListener('change', () => { store.set(key, $(id).value); renderCutBar(); });
+}
+function cutReady() {
+  const to = cutTool();
+  if (!to) flash('No knife in a holder: dock one with a knife tag (Tool setup), then cut');
+  return to;
+}
+async function cutToggle(id, i) {
+  const to = cutReady(); if (!to) return;
+  if (sel !== id) { sel = id; store.set('sel', sel); }
+  const o = obj(id), sh = geo[id] && geo[id].data && geo[id].data.shapes.find((x) => x.i === i);
+  const via = o && sh && !(o.shapes[String(i)] || {}).cut && cutOf(o, sh);
+  if (via) return flash(`This line is painted with ${via}: it cuts already (its colour, on the Draw page)`);
+  setState((await api('POST', `/api/objects/${id}/cut`, { index: i, to })).state);
+}
+async function cutOuter() {
+  const to = cutReady(); if (!to || !sel) return;
+  const r = await api('POST', `/api/objects/${sel}/cut`, { which: 'outermost', to });
+  setState(r.state);
+  flash(`${r.cut.length} outline${r.cut.length === 1 ? '' : 's'} cut by ${to}: click one to uncut it`);
+}
+async function cutContour() {
+  const to = cutReady(); if (!to || !sel) return;
+  const id = sel.endsWith('-cut') && obj(sel.slice(0, -4)) ? sel.slice(0, -4) : sel;
+  const r = await api('POST', `/api/objects/${id}/contour`, { to, margin: +$('#cut-margin').value || 0, holes: $('#cut-holes').checked });
+  setState(r.state);
+  flash(`Contour ${r.id}: ${$('#cut-margin').value} mm round ${id}, by ${to}`);
+}
+$('#cut-outer').addEventListener('click', cutOuter);
+$('#cut-contour').addEventListener('click', cutContour);
+$('#cut-clear').addEventListener('click', async () => {
+  if (!sel) return;
+  setState((await api('POST', `/api/objects/${sel}/cut`, { which: 'all', to: null })).state);
+});
+// Every cut of the job: by drawing and knife, how many lines; a click selects the drawing
+function renderCuts() {
+  renderCutBar();
+  const rows = [];
+  for (const o of [...S.job.objects].reverse()) {
+    const data = geo[o.id] && geo[o.id].data, by = {};
+    if (!data) continue;
+    for (const sh of data.shapes) {
+      const k = cutOf(o, sh);
+      if (k) (by[k] = by[k] || []).push(sh.i);
+    }
+    for (const [k, idx] of Object.entries(by)) {
+      const t = knifeOf(k), own = idx.filter((i) => (o.shapes[String(i)] || {}).cut === k).length;
+      rows.push(`<li data-id="${esc(o.id)}" class="${o.id === sel ? 'on' : ''}"><span class="swatch dot" style="background:${esc((t && t.color) || '#f00')}"></span>
+        <span class="name">${esc(o.id)} <span class="note">${idx.length} line${idx.length === 1 ? '' : 's'} · ${esc(k)}${own < idx.length ? ' · by colour' : ''}</span></span>
+        ${own ? `<button class="small" data-act="uncut" data-to="${esc(k)}" title="Uncut these lines">uncut</button>` : ''}</li>`);
+    }
+  }
+  fill($('#cuts'), rows.join('') || '<li class="note">No cuts yet: pick a drawing, then click its lines, Outermost (O) or Contour (U).</li>');
+}
+$('#cuts').addEventListener('click', async (e) => {
+  const li = e.target.closest('li[data-id]'); if (!li) return;
+  const b = e.target.closest('button[data-act="uncut"]');
+  if (b) {
+    const o = obj(li.dataset.id);
+    const idx = Object.entries(o.shapes).filter(([, p]) => p.cut === b.dataset.to).map(([i]) => +i);
+    return setState((await api('POST', `/api/objects/${o.id}/cut`, { indexes: idx, to: null })).state);
+  }
+  sel = li.dataset.id; store.set('sel', sel); render();
+});
+
 function renderOutput() {
   const st = preview && preview.stats;
   const mins = (s) => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
@@ -3271,7 +3383,7 @@ const KEYS = [
   ['Both tabs', [['0', 'fit the bed'], ['Z', 'zoom to the selection (Plot: the drawing; Scan: the region)'], ['+  −', 'zoom in, out'],
     ['H', 'pan (or hold Space, or the right button)'], ['V', 'the tab\'s own tool: select (Plot), region (Scan)'],
     ['Esc', 'stop: back to that tool, then deselect'], ['← → ↑ ↓', 'nudge the selection 1 mm (Shift 10, Alt 0.1)'],
-    ['g d/p/l/m/s', 'go to Draw, Pens, Plot, Machine, Scan'], ['Ctrl+K  /', 'find any action, setting or macro'],
+    ['g d/c/p/l/m/s', 'go to Draw, Cut, Pens, Plot, Machine, Scan'], ['Ctrl+K  /', 'find any action, setting or macro'],
     ['`', 'the console, anywhere'], ['?', 'these shortcuts']]],
   ['Machine', [['← → ↑ ↓', 'jog X Y by the step'], ['PgUp  PgDn', 'jog Z'], ['[  ]', 'a smaller, a bigger step']]],
   ['Console', [['↑ ↓', 'history'], ['Tab', 'complete a command or parameter'], ['Ctrl+L', 'clear the view'], ['Esc', 'back to the page']]],
@@ -3284,6 +3396,7 @@ const KEYS = [
   ['Plot: view and plot', [['1 … 9', 'the job\'s pens: paint with that one'], ['Q  W  E', 'Original · Tools · Paths'], ['T', 'travels in the Paths view'], ['Shift+G', 'the G-code beside the canvas'],
     ['K', 'play the plot, pause'], [',  .', 'one G-code line back, on'], ['Shift+,  Shift+.', '100 lines back, on'], ['Home  End', 'the first line, the last'],
     ['Ctrl+S', 'download the G-code'], ['Ctrl+Shift+S', 'save the job as a file (Open job, or drop it on the page, to open it)'], ['Ctrl+Z  Ctrl+Shift+Z', 'undo, redo']]],
+  ['Cut', [['click', 'cut a line, again to uncut'], ['O', 'the selected drawing\'s outermost shapes'], ['U', 'a contour round its ink']]],
   ['Scan', [['L', 'look: one shot where you click'], ['F', 'focus: sweep the height where you click'],
     ['← →', 'in the viewer: the tile before, after'], ['Esc', 'close the viewer']]],
   ['Canvas', [['wheel, pinch', 'zoom'], ['two fingers', 'pan (a trackpad, a touch screen)'], ['drag a corner', 'scale (Alt: about the middle)'],
@@ -3376,6 +3489,8 @@ window.addEventListener('keydown', async (e) => {
   if (key === 'w') return setView('tools');
   if (key === 'e') return setView('paths');
   if (digit && digit[1] === '0') return fit();
+  if (pageIs('cut') && key === 'o') return cutOuter();
+  if (pageIs('cut') && key === 'u') return cutContour();
   if (key === 'v') return setMode('select');
   if (key === 'a') return setMode('shapes');
   if (key === 'h') return setMode('pan');
@@ -3453,6 +3568,7 @@ function render() {
   renderLayers();
   renderObjectPanel();
   renderPalette();
+  renderCuts();
   renderMachine();
   renderDraw();
   renderTools();

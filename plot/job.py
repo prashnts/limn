@@ -40,6 +40,7 @@ class ShapePaint(BaseModel):
     fill: Group | None = None
     inset: bool | None = None       # its fill kept its tool's bleed inside its edge
     border: bool | None = None      # its fill outlined (along that inner edge, with the inset)
+    cut: str | None = None          # a knife (T3@copper-tape) cuts its outline too, whatever inks it
 
 
 class ShapeSet(BaseModel):

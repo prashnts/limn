@@ -7,7 +7,7 @@ let curPage = store.get('page', 'draw');
 let viewBefore = null;
 let fitPending = false;         // asked to fit with no canvas on the page: done when it is back
 const pageIs = (p) => curPage === p;
-const PAGE_KEYS = { d: 'draw', p: 'pens', l: 'plot', m: 'machine', s: 'scan', ',': 'settings' };
+const PAGE_KEYS = { d: 'draw', c: 'cut', p: 'pens', l: 'plot', m: 'machine', s: 'scan', ',': 'settings' };
 const noCanvas = () => curPage === 'machine' || curPage === 'settings';
 
 function showPage(p) {
@@ -333,6 +333,7 @@ function renderHint() {
   else if (!S.job.objects.length) h = 'Start: Add drawing, or drop an SVG anywhere.';
   else if (!plan) h = 'Next: Pens page: Use loaded, or Plan from drawing.';
   else if (curPage === 'draw') h = '1-9 paint with a pen · V select · A shapes · ? all keys';
+  else if (curPage === 'cut') h = 'Click a line to cut it, again to uncut · O outermost · U contour · the knife and how in the ribbon';
   else if (curPage === 'pens') h = 'Click a holder or a pen to change it. Nothing moves, no tag is written.';
   else if (stats && stats.draw_mm) h = 'Add pauses and repeat passes in the program, then Live plot.';
   $('#st-hint').textContent = h;

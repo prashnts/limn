@@ -511,7 +511,7 @@ body.finding .otabs { display: none; }
 #left { width: 320px; }
 .form.scan .film select { flex: 1 1 auto; min-width: 0; width: auto; }
 .form.scan .film input { flex: 0 0 4.5em; width: 4.5em; min-width: 0; }
-#design-layer.picking path.shape { stroke: rgb(0 0 0 / 0.004) !important; stroke-width: var(--pickw) !important; vector-effect: non-scaling-stroke; }
+#design-layer.picking path.shape, #design-layer.picking path.cutline { stroke: rgb(0 0 0 / 0.004) !important; stroke-width: var(--pickw) !important; vector-effect: non-scaling-stroke; }
 /* Forms fit their panel: the value column shrinks, its fields with it */
 .form { grid-template-columns: auto minmax(0, 1fr); }
 .form > *, .form .row > input, .form .row > select { min-width: 0; }
@@ -791,3 +791,7 @@ fieldset.plain:disabled { opacity: .55; }
 .blade svg .axis { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 2; }
 .blade svg .dim { stroke: var(--bad, #c33); stroke-width: 1.5; }
 .blade svg text { fill: var(--muted); font-size: 10px; }
+
+/* the Cut page: a knife's line over whatever inks the shape */
+.obj path.cutline { fill: none; stroke-width: .35; stroke-dasharray: 1.2 .7; stroke-linecap: round; vector-effect: none; }
+.obj path.cutline.hot, .obj path.shape.hot + path.cutline { stroke-width: .6; }

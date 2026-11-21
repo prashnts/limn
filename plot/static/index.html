@@ -76,6 +76,7 @@
   <div class="brand">limn<span>plot</span></div>
   <nav class="ribbon" id="ribbon" role="tablist" aria-label="What to do">
     <button role="tab" data-tab="plot" data-page="draw" title="Draw: place and paint the drawings (g d)">Draw</button>
+    <button role="tab" data-tab="plot" data-page="cut" title="Cut: which lines the knife follows (g c)">Cut</button>
     <button role="tab" data-tab="plot" data-page="pens" title="Pens: what the job needs, what is in the holders (g p)">Pens</button>
     <button role="tab" data-tab="plot" data-page="plot" title="Plot: the run, its order, pauses and passes (g l)">Plot</button>
     <button role="tab" data-tab="plot" data-page="machine" title="Machine: console, jog, dock, live info (g m)">Machine</button>
@@ -143,6 +144,22 @@
       <button data-pop="pop-view" title="What the canvas shows">Show ▾</button>
     </div><span class="rlabel">View</span></div>
   </div>
+  <div class="rtab" data-pages="cut">
+    <div class="rgroup"><div class="rrow">
+      <select id="cut-knife" aria-label="Knife" title="The knife: a tool whose pen is a knife"></select>
+      <select id="cut-how" aria-label="Cut how" title="How it cuts: by force as a material wants (materials.toml), at so many grams, or at its press"></select>
+      <input id="cut-g" type="number" min="1" max="200" step="1" value="25" style="width:4.5em" hidden aria-label="Grams" title="Grams the blade digs at"><span id="cut-g-unit" hidden>g</span>
+    </div><span class="rlabel">Knife</span></div>
+    <div class="rgroup"><div class="rrow">
+      <button id="cut-outer" class="big" title="Cut the selected drawing's outermost shapes: the ones no other shape holds (O)">Outermost</button>
+      <button id="cut-clear" class="danger" title="Uncut every shape of the selected drawing (its contour stays: remove it as a drawing)">Uncut all</button>
+    </div><span class="rlabel">Shapes: click a line to cut it, again to uncut</span></div>
+    <div class="rgroup"><div class="rrow">
+      <label title="How far out of the ink the contour runs">margin <input id="cut-margin" type="number" min="0" max="30" step="0.5" value="1" style="width:4em"> mm</label>
+      <label class="check" title="The holes in the ink cut out too"><input type="checkbox" id="cut-holes"> holes</label>
+      <button id="cut-contour" title="A cut round all the selected drawing's ink, the margin out, rounded: a drawing of its own in its group (U). Again: redrawn">Contour</button>
+    </div><span class="rlabel">Contour</span></div>
+  </div>
   <div class="rtab" data-pages="pens">
     <div class="rgroup"><div class="rrow">
       <button id="plan-rack" class="big" title="Make the plan from the pens in the holders now; what was painted with them follows">Use loaded</button>
@@ -195,9 +212,12 @@
 <div id="penstrip" class="penstrip" data-pages="draw pens plot" aria-label="The job's pens"></div>
 
 <aside id="side" class="side">
-  <section data-pages="draw" data-panel="drawings"><h2>Drawings</h2><ul id="objects" class="list"></ul></section>
+  <section data-pages="draw cut" data-panel="drawings"><h2>Drawings</h2><ul id="objects" class="list"></ul></section>
   <section data-pages="draw" data-panel="drawing"><h2>Selected drawing</h2><div id="object-panel" hidden></div></section>
   <details data-pages="draw" data-panel="paper" open><summary>Paper</summary><div id="paper" class="paper"></div></details>
+
+  <section data-pages="cut" data-panel="cuts"><h2>Cuts</h2><ul id="cuts" class="list"></ul>
+    <p class="note">Cut lines show dashed in the knife's colour. The knife runs after every pen; live, a material cuts by force.</p></section>
 
   <section data-pages="pens"><h2>In the holders</h2><div id="rack" class="rack"></div></section>
   <section data-pages="pens"><h2>Colours to pens</h2><div id="colours"></div></section>

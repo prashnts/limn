@@ -29,7 +29,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 
 from . import pens as pen_library
-from . import kicad, poster, profile, svg
+from . import cuts, kicad, poster, profile, svg
 from .emit import ink_boxes, load, plot
 from .fonts import HERSHEY, FontStore
 from .job import Group, Job, Obj, Pcb, PlanPen, Placement, Poster, ProgramStep, ShapePaint
@@ -618,6 +618,102 @@ def create_app(data=None):
                 ws.job.objects[ws.job.objects.index(old)] = new
             else:
                 ws.job.objects.insert(ws.job.objects.index(o), new)        # under the board
+            ws.job.objects[ws.job.objects.index(o)] = o.model_copy(update={'group': group})
+            ws.save()
+            return {'id': cid, 'state': ws.state()}
+
+    def knife_of(to):
+        '''A cut's tool: a knife, by force ('T3@copper-tape', 'T3@25g') or as it is ('T3').'''
+        _, tools = load(ws.job, ws.tags)
+        base, _, spec = str(to).partition('@')
+        t = tools.get(base)
+        if t is None or t.kind != 'knife':
+            raise HTTPException(400, f'{to!r}: cuts are a knife\'s (T3, T3@copper-tape, T3@25g)')
+        if spec and spec not in load_materials() and not re.fullmatch(r'\d+(\.\d+)?g', spec):
+            raise HTTPException(400, f'{to!r}: no material {spec!r} (materials.toml), nor grams (25g)')
+        return t
+
+    def cut_shapes(o):
+        d = ws.drawing(o)
+        _, tools = load(ws.job, ws.tags)
+        return d, sorted(d.shapes + text_shapes(d, o, ws.fonts, [], tools), key=lambda sh: sh.index)
+
+    @app.post('/api/objects/{oid}/cut')
+    def cut_shape(oid: str, body: dict = Body(...)):
+        '''The knife along shapes' outlines, whatever inks them (ShapePaint.cut): {to: knife|null,
+        index: n (toggled: cut by `to` already, it is uncut) | indexes: [..] | which: 'outermost' | 'all'}.'''
+        to = body.get('to')
+        with ws.lock:
+            o = ws.obj(oid)
+            if to:
+                knife_of(to)
+            _, shapes = cut_shapes(o)
+            if body.get('which') == 'outermost':
+                idx = cuts.outermost(shapes)
+                if not idx:
+                    raise HTTPException(400, f'{oid}: no closed outline to cut round (Contour makes one)')
+            elif body.get('which') == 'all':
+                idx = [int(i) for i, s in o.shapes.items() if s.cut]
+            elif 'index' in body:
+                idx = [int(body['index'])]
+                cur = o.shapes.get(str(idx[0]))
+                if to and cur is not None and cur.cut == to:
+                    to = None
+            else:
+                idx = [int(i) for i in body.get('indexes') or []]
+            known = {sh.index for sh in shapes}
+            shp = dict(o.shapes)
+            for i in idx:
+                if i not in known:
+                    raise HTTPException(400, f'{oid} has no shape {i}')
+                cur = shp.get(str(i), ShapePaint()).model_copy(update={'cut': to or None})
+                if cur.model_dump(exclude_none=True):
+                    shp[str(i)] = cur
+                else:
+                    shp.pop(str(i), None)
+            ws.remember()
+            ws.job.objects[ws.job.objects.index(o)] = o.model_copy(update={'shapes': shp})
+            ws.save()
+            return {'cut': idx, 'state': ws.state()}
+
+    @app.post('/api/objects/{oid}/contour')
+    def contour(oid: str, body: dict = Body(...)):
+        '''A cut round all the drawing's ink, {margin} mm out, rounded, by {to} (a knife): a drawing of its
+        own, `<id>-cut`, in its group (on the same page, so it sits on the drawing however it is turned).
+        Asked again: redrawn in place. {holes: true}: the holes in the ink cut out too.'''
+        try:
+            margin = float(body.get('margin', 1.0))
+        except (TypeError, ValueError):
+            raise HTTPException(400, 'margin: mm')
+        if not 0 <= margin <= 30:
+            raise HTTPException(400, f'margin {margin:g} mm? 0 to 30')
+        with ws.lock:
+            o = ws.obj(oid)
+            if o.id.endswith('-cut'):
+                raise HTTPException(400, f'{oid} is a contour: pick its drawing')
+            knife = knife_of(body.get('to') or 'x')
+            to = body['to']
+            d, shapes = cut_shapes(o)
+            rings = cuts.contour(shapes, margin / o.scale, bool(body.get('holes')))
+            if not rings:
+                raise HTTPException(400, f'{oid} draws nothing to cut round')
+            s = o.scale
+            w, h = d.size[0] * s, d.size[1] * s
+            colour = knife.color if re.fullmatch(r'#[0-9a-fA-F]{6}', knife.color or '') else '#ff0000'
+            paths = ''.join(f'<path d="{_d(r * s, True)}"/>' for r in rings)
+            cid = f'{oid}-cut'
+            path = ws.uploads / f'{cid}.svg'
+            path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:g}mm" height="{h:g}mm" viewBox="0 0 {w:g} {h:g}" '
+                            f'><g fill="none" stroke="{colour}" stroke-width="0.3">{paths}</g></svg>\n')
+            group = o.group or f'cut-{oid}'
+            ws.remember()
+            old = next((x for x in ws.job.objects if x.id == cid), None)
+            new = Obj(id=cid, svg=str(path.relative_to(ws.data)), placement=o.placement, group=group, locked=o.locked,
+                      groups={f'stroke {colour.lower()}': Group(tool=to)})
+            if old:
+                ws.job.objects[ws.job.objects.index(old)] = new
+            else:
+                ws.job.objects.insert(ws.job.objects.index(o) + 1, new)    # over the drawing
             ws.job.objects[ws.job.objects.index(o)] = o.model_copy(update={'group': group})
             ws.save()
             return {'id': cid, 'state': ws.state()}
