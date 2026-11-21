@@ -118,6 +118,24 @@ JOBS = {
                ((124.0, 62.0), (124.0, 46.0), {'dig_g': 16.0}),
                ((127.0, 46.0), (127.0, 62.0), {'dig_g': 16.0, 'ride_extra': 0.1})],
 }
+
+
+def force_ladder():
+    '''2026-11-21: the other materials, 4 vertical lines each (both ways, +X avoided), dug at 8/12/18/25 g:
+    the peel says which force frees the face and which goes through. Spots clear of the ladders + pieces.'''
+    spots = {'label': (42.0, 115.0), 'label_kapton': (42.0, 93.0), '3m': (94.0, 113.0),
+             'yellow': (31.0, 35.0), 'black': (70.0, 27.0)}
+    out = []
+    for m, (x0, y0) in spots.items():
+        for k, g in enumerate((8.0, 12.0, 18.0, 25.0)):
+            x = x0 + 3.0 * k
+            a, b = ((x, y0), (x, y0 + 10.0)) if k % 2 else ((x, y0 + 10.0), (x, y0))
+            out.append((a, b, {'dig_g': g, 'lo': min(5.0, g / 2), 'hi': 45.0 if g < 20 else 60.0,
+                               'dig_max': 0.6, 'mat': m}))
+    return out
+
+
+JOBS['mats'] = force_ladder()
 BASE = {'dig_g': 12.0, 'dig_max': 1.0, 'lead': 1.5, 'lo': 5.0, 'hi': 40.0, 'ride_extra': 0.05, 'ease': 0.05,
         'feed': 120.0, 'dig_feed': 60.0, 'touch_every': 3.0, 'seg': 2.0, 'redig_max': 6, 'overcut': 0.5}
 
