@@ -114,10 +114,26 @@ def rest():
     return st[first:] + label()
 
 
+def traces():
+    '''A thin-trace test on the glass slide's free copper (X34-43, Y116-138, IMG_7729 zoomed): 4 traces
+    0.4/0.5/0.6/0.8 wide along Y, 16 long, pitch 1.6, a 1 x 2 pad at each end; each one closed outline,
+    copper-on-glass (10 g, dig_max 0.3). Peel the copper between them.'''
+    from shapely.ops import unary_union
+    shapes = []
+    for k, w in enumerate((0.4, 0.5, 0.6, 0.8)):
+        x = 36.0 + 1.6 * k
+        t = box(x - w / 2, 119.0, x + w / 2, 135.0)
+        pads = [box(x - 0.5, 117.0, x + 0.5, 119.2), box(x - 0.5, 134.8, x + 0.5, 137.0)]
+        shapes.append(unary_union([t, *pads]).buffer(0.1, quad_segs=2).buffer(-0.1, quad_segs=2))
+    st = step('glass traces 10g', 10, shapes, 0.3)
+    st['force']['band'] = [3.0, 30.0]
+    return [st]
+
+
 def main():
     what = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else 'ladders'
     g = float(sys.argv[2]) if what == 'steth' else None
-    st = {'ladders': ladders, 'label': label, 'rest': rest, 'steth': lambda: steth(g)}[what]()
+    st = {'ladders': ladders, 'label': label, 'rest': rest, 'traces': traces, 'steth': lambda: steth(g)}[what]()
     for s_ in st:
         pts = np.array([p for path in s_['paths'] for p in path])
         assert pts[:, 0].max() <= 128 and pts[:, 1].max() <= 168, s_['force']['material']
