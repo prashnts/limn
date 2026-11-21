@@ -1255,7 +1255,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "U"
-			(at -10.16 25.4 0)
+			(at -10.16 22.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -1264,7 +1264,7 @@
 			)
 		)
 		(property "Value" "Camera MCU (abstract)"
-			(at -10.16 22.86 0)
+			(at -10.16 20.32 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -1301,8 +1301,8 @@
 		)
 		(symbol "Camera_MCU_0_1"
 			(rectangle
-				(start -10.16 21.59)
-				(end 10.16 -21.59)
+				(start -10.16 19.05)
+				(end 10.16 -19.05)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -1332,7 +1332,7 @@
 				)
 			)
 			(pin input line
-				(at 12.7 13.97 180)
+				(at 12.7 11.43 180)
 				(length 2.54)
 				(name "ADC0"
 					(effects
@@ -1342,24 +1342,6 @@
 					)
 				)
 				(number "17"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin input line
-				(at 12.7 11.43 180)
-				(length 2.54)
-				(name "ADC1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "18"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -1385,10 +1367,28 @@
 					)
 				)
 			)
-			(pin input line
-				(at 12.7 6.35 180)
+			(pin output line
+				(at 12.7 3.81 180)
 				(length 2.54)
-				(name "ADC3"
+				(name "XVCLK"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "18"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output line
+				(at 12.7 1.27 180)
+				(length 2.54)
+				(name "CAM_EN"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -1404,43 +1404,7 @@
 				)
 			)
 			(pin output line
-				(at 12.7 1.27 180)
-				(length 2.54)
-				(name "XVCLK"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "9"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin output line
-				(at 12.7 -1.27 180)
-				(length 2.54)
-				(name "CAM_EN"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "5"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin output line
-				(at 12.7 -6.35 180)
+				(at 12.7 -3.81 180)
 				(length 2.54)
 				(name "LED1"
 					(effects
@@ -1458,7 +1422,7 @@
 				)
 			)
 			(pin output line
-				(at 12.7 -8.89 180)
+				(at 12.7 -6.35 180)
 				(length 2.54)
 				(name "LED2"
 					(effects
@@ -1476,7 +1440,7 @@
 				)
 			)
 			(pin output line
-				(at 12.7 -11.43 180)
+				(at 12.7 -8.89 180)
 				(length 2.54)
 				(name "LED3"
 					(effects
@@ -1494,7 +1458,7 @@
 				)
 			)
 			(pin output line
-				(at 12.7 -13.97 180)
+				(at 12.7 -11.43 180)
 				(length 2.54)
 				(name "LED4"
 					(effects
@@ -1512,7 +1476,7 @@
 				)
 			)
 			(pin power_out line
-				(at -5.08 24.13 270)
+				(at -5.08 21.59 270)
 				(length 2.54)
 				(name "5V"
 					(effects
@@ -1530,7 +1494,7 @@
 				)
 			)
 			(pin power_out line
-				(at 5.08 24.13 270)
+				(at 5.08 21.59 270)
 				(length 2.54)
 				(name "3V3"
 					(effects
@@ -1548,7 +1512,7 @@
 				)
 			)
 			(pin passive line
-				(at 0 -24.13 90)
+				(at 0 -21.59 90)
 				(length 2.54)
 				(name "GND"
 					(effects

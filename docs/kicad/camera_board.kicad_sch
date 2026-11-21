@@ -284,7 +284,7 @@
 			(in_bom yes)
 			(on_board yes)
 			(property "Reference" "U"
-				(at -10.16 25.4 0)
+				(at -10.16 22.86 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -293,7 +293,7 @@
 				)
 			)
 			(property "Value" "Camera MCU (abstract)"
-				(at -10.16 22.86 0)
+				(at -10.16 20.32 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -330,8 +330,8 @@
 			)
 			(symbol "Camera_MCU_0_1"
 				(rectangle
-					(start -10.16 21.59)
-					(end 10.16 -21.59)
+					(start -10.16 19.05)
+					(end 10.16 -19.05)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -361,7 +361,7 @@
 					)
 				)
 				(pin input line
-					(at 12.7 13.97 180)
+					(at 12.7 11.43 180)
 					(length 2.54)
 					(name "ADC0"
 						(effects
@@ -371,24 +371,6 @@
 						)
 					)
 					(number "17"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at 12.7 11.43 180)
-					(length 2.54)
-					(name "ADC1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "18"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -414,10 +396,28 @@
 						)
 					)
 				)
-				(pin input line
-					(at 12.7 6.35 180)
+				(pin output line
+					(at 12.7 3.81 180)
 					(length 2.54)
-					(name "ADC3"
+					(name "XVCLK"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "18"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin output line
+					(at 12.7 1.27 180)
+					(length 2.54)
+					(name "CAM_EN"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -433,43 +433,7 @@
 					)
 				)
 				(pin output line
-					(at 12.7 1.27 180)
-					(length 2.54)
-					(name "XVCLK"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "9"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at 12.7 -1.27 180)
-					(length 2.54)
-					(name "CAM_EN"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at 12.7 -6.35 180)
+					(at 12.7 -3.81 180)
 					(length 2.54)
 					(name "LED1"
 						(effects
@@ -487,7 +451,7 @@
 					)
 				)
 				(pin output line
-					(at 12.7 -8.89 180)
+					(at 12.7 -6.35 180)
 					(length 2.54)
 					(name "LED2"
 						(effects
@@ -505,7 +469,7 @@
 					)
 				)
 				(pin output line
-					(at 12.7 -11.43 180)
+					(at 12.7 -8.89 180)
 					(length 2.54)
 					(name "LED3"
 						(effects
@@ -523,7 +487,7 @@
 					)
 				)
 				(pin output line
-					(at 12.7 -13.97 180)
+					(at 12.7 -11.43 180)
 					(length 2.54)
 					(name "LED4"
 						(effects
@@ -541,7 +505,7 @@
 					)
 				)
 				(pin power_out line
-					(at -5.08 24.13 270)
+					(at -5.08 21.59 270)
 					(length 2.54)
 					(name "5V"
 						(effects
@@ -559,7 +523,7 @@
 					)
 				)
 				(pin power_out line
-					(at 5.08 24.13 270)
+					(at 5.08 21.59 270)
 					(length 2.54)
 					(name "3V3"
 						(effects
@@ -577,7 +541,7 @@
 					)
 				)
 				(pin passive line
-					(at 0 -24.13 90)
+					(at 0 -21.59 90)
 					(length 2.54)
 					(name "GND"
 						(effects
@@ -2250,7 +2214,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "2289b626-8e49-4ef4-b3b1-37cca6f6b9e8")
+		(uuid "42a40258-9a22-46c7-82d0-ea350f18f75c")
 	)
 	(text "One MCU under the carriage, 1-4 bare OVM6946 tips (~10 cm wires, never past the steppers), ~30 mm over the bed, fixed.\nEquivalent-time capture on the MCU's ADC (the Pico driver, 2026-10-03), one tip at a time; every tip clocked + powered.\nStills over one thin flexible USB cable in the chain, straight to the Pi (USB_ENDO, sheet Host). The slicer asks for them.\nPlan, numbers, decisions: lab Projects/endoscope/Toolhead camera."
 		(exclude_from_sim no)
@@ -2261,7 +2225,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "b717d9fe-aaeb-4279-ac23-4a040bf1e9fa")
+		(uuid "d00cca19-2f89-49b9-a336-59814cfdddc1")
 	)
 	(symbol
 		(lib_id "limn:Camera_MCU")
@@ -2273,7 +2237,7 @@
 		(dnp no)
 		(uuid "d3aa51f3-1d76-5c5a-a2ed-0bd62d6d623d")
 		(property "Reference" "U1101"
-			(at 66.04 59.69 0)
+			(at 66.04 62.23 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2282,7 +2246,7 @@
 			)
 		)
 		(property "Value" "Camera MCU (abstract; RP2350A-Zero planned)"
-			(at 66.04 62.23 0)
+			(at 66.04 64.77 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2318,46 +2282,40 @@
 			)
 		)
 		(pin "24"
-			(uuid "78865b6e-f9d4-4186-9878-a2e663d7e146")
+			(uuid "130d5f98-690e-4a2a-80e4-88403dad6541")
 		)
 		(pin "17"
-			(uuid "045e6e78-23f2-4d32-aad7-fa0ca459705c")
-		)
-		(pin "18"
-			(uuid "b0857f2f-aaab-4b33-bea1-81926b62d5af")
+			(uuid "96e8e116-5441-42d9-9105-5539daf59c1a")
 		)
 		(pin "19"
-			(uuid "4a3da1e6-be1b-4203-af13-38f28e86ecf7")
+			(uuid "ed15283e-5fd4-4063-b6d4-450c4acfb016")
+		)
+		(pin "18"
+			(uuid "fec0105b-d286-4c2a-9b95-d5de0be5542a")
 		)
 		(pin "20"
-			(uuid "8ea0ac59-5e8d-4d95-a8b8-944bbea161aa")
-		)
-		(pin "9"
-			(uuid "a28a77d8-5f1d-409e-83d1-dd804862d1ea")
-		)
-		(pin "5"
-			(uuid "de5969dc-4263-4ff0-8d0a-cee5f89422c8")
+			(uuid "6ab243e4-dacf-45a0-8169-81f5a4e13827")
 		)
 		(pin "1"
-			(uuid "a3c3c1ac-cf20-4dfe-b05e-54ee88051cd1")
+			(uuid "521ac695-78c9-4262-97aa-b2e0af875f09")
 		)
 		(pin "2"
-			(uuid "64444528-2323-424d-b80b-77ab8b326b9d")
+			(uuid "a9b3b4fb-4223-4aa1-ab56-0415c1188439")
 		)
 		(pin "3"
-			(uuid "d7602cf0-d995-4434-969c-998c8ed7ed30")
+			(uuid "8b4bb50b-7f13-4df3-a91a-5993a7824fca")
 		)
 		(pin "4"
-			(uuid "1673fdf3-ca6f-42cd-900d-e14682da6a90")
+			(uuid "a0464be7-7644-48d4-9379-7efd0bf7cc64")
 		)
 		(pin "23"
-			(uuid "66247a01-1b1c-4e79-81b1-464e3f0174ac")
+			(uuid "9b7d03c8-cd47-4d7d-8825-4417e07ac1e4")
 		)
 		(pin "21"
-			(uuid "adf3386e-85c9-4f5d-b58c-eab3c180fc77")
+			(uuid "d38d7143-9aa7-4e2a-9087-027af5ff5c7a")
 		)
 		(pin "22"
-			(uuid "00ee499f-0e78-4cd4-92a0-3ce98f7fe1de")
+			(uuid "d189d20d-c1dc-496e-8b1f-5a3eab3e6e47")
 		)
 		(instances
 			(project "camera_board"
@@ -2377,7 +2335,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "143d3332-14b4-4674-9b8b-ad7be3529c80")
+		(uuid "0ca1df62-3305-4ca9-9af8-64580f5d24a3")
 	)
 	(global_label "USB_ENDO"
 		(shape bidirectional)
@@ -2389,7 +2347,7 @@
 			)
 			(justify right)
 		)
-		(uuid "7f222d49-43cd-4cc2-85ed-92afe1390809")
+		(uuid "dcc821a5-487f-44c4-ba86-a71c432fd250")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 43.18 96.52 0)
 			(effects
@@ -2403,15 +2361,15 @@
 	)
 	(symbol
 		(lib_id "power:+5V")
-		(at 71.12 72.39 0)
+		(at 71.12 74.93 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "0d4af9bd-0ff0-466c-98b3-5a62bcc36d62")
+		(uuid "44f51fc0-0829-45ad-83b2-62b678cdf108")
 		(property "Reference" "#PWR001"
-			(at 71.12 72.39 0)
+			(at 71.12 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2420,7 +2378,7 @@
 			)
 		)
 		(property "Value" "+5V_CAM"
-			(at 71.12 67.31 0)
+			(at 71.12 69.85 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2428,7 +2386,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 71.12 72.39 0)
+			(at 71.12 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2437,7 +2395,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 71.12 72.39 0)
+			(at 71.12 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2446,7 +2404,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 71.12 72.39 0)
+			(at 71.12 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2455,7 +2413,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "b765fd84-f8c1-4f6d-b5ce-c1f8b8205780")
+			(uuid "262d0a3e-6314-43d7-b819-c362d28e81c7")
 		)
 		(instances
 			(project "camera_board"
@@ -2468,15 +2426,15 @@
 	)
 	(symbol
 		(lib_id "power:+3V3")
-		(at 81.28 72.39 0)
+		(at 81.28 74.93 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "0b83e4da-536d-4818-abd3-bd69b6bc3cc4")
+		(uuid "11389d73-9d0a-488a-bb26-05093b0529d6")
 		(property "Reference" "#PWR002"
-			(at 81.28 72.39 0)
+			(at 81.28 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2485,7 +2443,7 @@
 			)
 		)
 		(property "Value" "+3V3_CAM"
-			(at 81.28 67.31 0)
+			(at 81.28 69.85 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2493,7 +2451,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 81.28 72.39 0)
+			(at 81.28 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2502,7 +2460,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 81.28 72.39 0)
+			(at 81.28 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2511,7 +2469,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 81.28 72.39 0)
+			(at 81.28 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2520,7 +2478,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "92dc8d48-9afd-4be5-a26b-1077e80f45f3")
+			(uuid "52af6868-4f8a-470f-8a45-e2895bd1bd7b")
 		)
 		(instances
 			(project "camera_board"
@@ -2533,15 +2491,15 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 76.2 120.65 0)
+		(at 76.2 118.11 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "38fa07a8-6189-4866-b0b6-f9c7ad758207")
+		(uuid "3d0fc497-4219-40b2-b95b-ad74fc518e12")
 		(property "Reference" "#PWR003"
-			(at 76.2 120.65 0)
+			(at 76.2 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2550,7 +2508,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 76.2 125.73 0)
+			(at 76.2 123.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2558,7 +2516,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 76.2 120.65 0)
+			(at 76.2 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2567,7 +2525,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 76.2 120.65 0)
+			(at 76.2 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2576,7 +2534,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 76.2 120.65 0)
+			(at 76.2 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2585,7 +2543,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "d040122e-1e87-4af8-b830-2621e7b53013")
+			(uuid "42f412c0-4658-4267-899b-7fbdaa1e33ba")
 		)
 		(instances
 			(project "camera_board"
@@ -2598,15 +2556,15 @@
 	)
 	(symbol
 		(lib_id "power:PWR_FLAG")
-		(at 76.2 120.65 0)
+		(at 76.2 118.11 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "e750fe34-c731-4f14-8f93-7c4e1301ac87")
+		(uuid "bf346dff-19aa-402b-9fce-8446d687f5b7")
 		(property "Reference" "#FLG004"
-			(at 76.2 120.65 0)
+			(at 76.2 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2615,7 +2573,7 @@
 			)
 		)
 		(property "Value" "PWR_FLAG"
-			(at 76.2 116.84 0)
+			(at 76.2 114.3 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2624,7 +2582,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 76.2 120.65 0)
+			(at 76.2 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2633,7 +2591,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 76.2 120.65 0)
+			(at 76.2 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2642,7 +2600,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 76.2 120.65 0)
+			(at 76.2 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2651,7 +2609,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "1e5fac49-2eb7-436a-9a2b-adada2e8306e")
+			(uuid "da51ee3b-a785-4d0e-8d56-7243cbb31094")
 		)
 		(instances
 			(project "camera_board"
@@ -2664,50 +2622,6 @@
 	)
 	(wire
 		(pts
-			(xy 88.9 82.55)
-			(xy 93.98 82.55)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ce525686-5f60-494f-a3ee-767e0415567e")
-	)
-	(label "VOUT_1"
-		(at 93.98 82.55 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "4060a69c-3776-432e-99ea-70c2fa2aaabd")
-	)
-	(wire
-		(pts
-			(xy 88.9 102.87)
-			(xy 93.98 102.87)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0763f5c9-819d-44c9-9edf-be82e8588bc5")
-	)
-	(label "LED_N"
-		(at 93.98 102.87 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "ab8e3438-23da-4398-9e29-23c29fd6c34a")
-	)
-	(wire
-		(pts
 			(xy 88.9 85.09)
 			(xy 93.98 85.09)
 		)
@@ -2715,9 +2629,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "2676c4ec-55cb-4f7e-89fd-54f1dc1cf869")
+		(uuid "caddfc05-d352-42b0-adfe-96e48765f774")
 	)
-	(label "VOUT_2"
+	(label "VOUT_1"
 		(at 93.98 85.09 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2726,29 +2640,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "2c324748-911b-4ac7-9797-bb9741c5f146")
-	)
-	(wire
-		(pts
-			(xy 88.9 105.41)
-			(xy 93.98 105.41)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "f853fa3d-bfb3-4883-815e-47efd1c4441d")
-	)
-	(label "LED_E"
-		(at 93.98 105.41 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "f355c583-690c-4fe8-9d5e-4e1ed942607b")
+		(uuid "e1b8aeab-c4f4-4623-b848-2ef96941186a")
 	)
 	(wire
 		(pts
@@ -2759,9 +2651,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "feb240f9-d7f2-4372-8a59-4af1d8f2fbfc")
+		(uuid "97d44b80-0bb0-41b3-a616-f4dcf60b179f")
 	)
-	(label "VOUT_3"
+	(label "VOUT_2"
 		(at 93.98 87.63 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2770,7 +2662,73 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "9ccf591e-ecb5-42dd-87ca-bb581d115d88")
+		(uuid "b6946393-4fc7-4966-a407-a7bdda8c8a95")
+	)
+	(wire
+		(pts
+			(xy 88.9 100.33)
+			(xy 93.98 100.33)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "52504b0d-2803-44f2-bc1e-7f7ec5e64951")
+	)
+	(label "LED_S"
+		(at 93.98 100.33 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "64665db0-ccc7-4c58-9bc4-41678a49adc3")
+	)
+	(wire
+		(pts
+			(xy 88.9 102.87)
+			(xy 93.98 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4179661c-5a5a-4488-bb0d-d6422c61ff1c")
+	)
+	(label "LED_E"
+		(at 93.98 102.87 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "8537a8de-4450-40da-b959-e81cf13e0224")
+	)
+	(wire
+		(pts
+			(xy 88.9 105.41)
+			(xy 93.98 105.41)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "119c24c6-f37e-4294-bc17-b33260d32051")
+	)
+	(label "LED_N"
+		(at 93.98 105.41 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "53ac8278-8f0f-4b10-9a72-52149c07f8c7")
 	)
 	(wire
 		(pts
@@ -2781,9 +2739,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "91c8cdb9-04be-472b-9171-4b8be78ad834")
+		(uuid "95114f99-9687-4552-bad3-ba4022c0cf4c")
 	)
-	(label "LED_S"
+	(label "LED_W"
 		(at 93.98 107.95 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2792,21 +2750,21 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "e39b808a-ec70-4c66-8dda-95b1a3590a57")
+		(uuid "03b5e907-3e2e-44ad-a4f9-6d9fb96af414")
 	)
 	(wire
 		(pts
-			(xy 88.9 90.17)
-			(xy 93.98 90.17)
+			(xy 88.9 92.71)
+			(xy 93.98 92.71)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "a06b4428-9e26-430c-99ca-cbf95b1d3776")
+		(uuid "8e0596c9-540d-4d70-a0d2-baa1c19016e5")
 	)
-	(label "VOUT_4"
-		(at 93.98 90.17 0)
+	(label "XVCLK"
+		(at 93.98 92.71 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2814,29 +2772,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "3193b833-4d6b-442c-a392-f66d225a7726")
-	)
-	(wire
-		(pts
-			(xy 88.9 110.49)
-			(xy 93.98 110.49)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9729758f-585d-405c-8a71-28b367c48308")
-	)
-	(label "LED_W"
-		(at 93.98 110.49 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "94979ca2-5996-4bfa-9553-2ca35b95b206")
+		(uuid "5834969b-e078-4ed3-8c77-2abf87de6f63")
 	)
 	(wire
 		(pts
@@ -2847,9 +2783,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "75ae7b67-c74a-42e2-8d80-9801e4898ad1")
+		(uuid "384ae811-c6a6-4a2d-9806-daa3ac18296e")
 	)
-	(label "XVCLK"
+	(label "CAM_EN"
 		(at 93.98 95.25 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2858,31 +2794,9 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "338faea0-c55d-43c6-b9fc-14bbf3d91e5a")
+		(uuid "1b48cf2d-1484-4c24-b749-44bc2f889046")
 	)
-	(wire
-		(pts
-			(xy 88.9 97.79)
-			(xy 93.98 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6e6d1117-2918-4910-8210-2d420c42ef4c")
-	)
-	(label "CAM_EN"
-		(at 93.98 97.79 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "f61a99b1-c1e1-4593-b976-4d20bcd8f530")
-	)
-	(text "5V = the USB's VBUS (the LEDs), 3V3 = the board's\nregulator. XVCLK: one PIO pin, 4 MHz, for all tips.\nADC0-3: one per tip, also driven (100R) to write\nthe registers. LED1-4: one group each, DC.\n\nRP2350A-Zero (Waveshare pads, as the RP2040-Zero):\nADC0-3 = GP26-29 (17-20), XVCLK = GP8 (9; GP7 free\nfor the driver's 2-pin side-set), CAM_EN = GP4 (5),\nLED1-4 = GP0-3 (1-4), 5V 23, 3V3 21, GND 22.\nXVCLK on the far side from GP26-29; GP14/15\n(beside GP26) stay unused. GP16 = its pixel.\nSide pins only: the bottom row (GP9-13) has no\npads, so other Waveshare boards fit."
+	(text "5V = the USB's VBUS (the LEDs), 3V3 = the board's\nregulator. XVCLK: one PIO pin, 4 MHz, for all tips.\nADC0/2: one per tip, also driven (100R) to write\nthe registers. LED1-4: one group each, DC.\n\nRP2350A-Zero (Waveshare pads, as the RP2040-Zero), 2026-11-21\nin pad order for a plain layout: CAM_EN = GP29 (20),\nVOUT_2 = GP28 (19), XVCLK = GP27 (18; 1-pin side-set),\nVOUT_1 = GP26 (17), LED1-4 = GP0-3 (1-4) = S E N W,\n5V 23, 3V3 21, GND 22. XVCLK between the VOUTs: if it shows in the\npicture, move it to GP15 (16) and add a wire link.\nSide pins only: the bottom row (GP9-13) has no\npads, so other Waveshare boards fit."
 		(exclude_from_sim no)
 		(at 45.72 129.54 0)
 		(effects
@@ -2891,7 +2805,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "bc0079fa-5d00-470b-ad20-75e1e7f76969")
+		(uuid "6661a9fa-1f6d-49fe-b381-62dedb0d977e")
 	)
 	(rectangle
 		(start 35.56 50.8)
@@ -2904,7 +2818,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "e9e54228-458e-4cc0-9f0c-e088ae4a053b")
+		(uuid "d6fa13b3-4bb9-42d0-b7b4-9036e66be407")
 	)
 	(text "The MCU board"
 		(exclude_from_sim no)
@@ -2916,7 +2830,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "06f616e6-ceac-43fa-9b7f-39270f75c042")
+		(uuid "b0a65ad6-3600-489e-81f0-1072bd82e7fa")
 	)
 	(text "TIP POWER (AVDD)"
 		(exclude_from_sim no)
@@ -2928,7 +2842,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "ba322215-d4fb-4a90-a39c-838ed7ef5e7c")
+		(uuid "e2dd00d6-8479-4903-b914-ebdd6e59d0d9")
 	)
 	(symbol
 		(lib_id "Device:FerriteBead")
@@ -2947,7 +2861,7 @@
 				)
 			)
 		)
-		(property "Value" "ferrite (salvaged)"
+		(property "Value" "ferrite or 4.7uH"
 			(at 38.1 193.04 90)
 			(effects
 				(font
@@ -2955,7 +2869,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Inductor_SMD:L_0805_2012Metric"
+		(property "Footprint" "Inductor_SMD:L_0805_2012Metric_Pad1.05x1.20mm_HandSolder"
 			(at 38.1 190.5 0)
 			(effects
 				(font
@@ -2983,10 +2897,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "942033e0-4c91-455a-a70a-665fb101b4ca")
+			(uuid "1390ff7d-d890-4d45-b6ba-986481659ab5")
 		)
 		(pin "2"
-			(uuid "c530ba76-f22b-4b94-9644-2f5806176de7")
+			(uuid "6d744495-2a39-4079-8b3d-7c4392f1712f")
 		)
 		(instances
 			(project "camera_board"
@@ -3006,7 +2920,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "30a95ad4-7da0-472a-b7c3-c7a4e5eab70b")
+		(uuid "63d76d30-934f-41ec-a628-5ad2a02887fc")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -3016,7 +2930,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "835df1d8-75e2-403f-8bea-9599e01f5473")
+		(uuid "c98ae70a-379a-4850-97de-c994316563eb")
 		(property "Reference" "#PWR005"
 			(at 31.75 190.5 0)
 			(effects
@@ -3062,7 +2976,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "35351d51-a27c-4720-8699-064e3fc21c2a")
+			(uuid "b94ed73d-fde5-41ee-aeee-a631b0cca7be")
 		)
 		(instances
 			(project "camera_board"
@@ -3098,7 +3012,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+		(property "Footprint" "limn:SOT-23_HandSolder"
 			(at 71.12 187.96 0)
 			(effects
 				(font
@@ -3126,13 +3040,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "aad4b736-7416-4cdf-83c8-b3378a20fe5a")
+			(uuid "410212bd-47a0-4128-b9f7-4dffe10af7a3")
 		)
 		(pin "3"
-			(uuid "b8804ab0-7851-4211-bb0b-b8fcea2482d5")
+			(uuid "8f3c4edb-2f18-451e-b3ce-d00235d46059")
 		)
 		(pin "2"
-			(uuid "f98aebd4-b5af-4ffa-a8c2-be88bb871b7f")
+			(uuid "bdc85832-7b62-4516-b5e3-735be1f05258")
 		)
 		(instances
 			(project "camera_board"
@@ -3152,7 +3066,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "ffdf2842-3749-4c00-af0f-54a2c0cffdc6")
+		(uuid "4a69d44c-8ca5-4544-970a-eaa0b25c5b48")
 	)
 	(wire
 		(pts
@@ -3163,13 +3077,13 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "0bf6270c-6843-4edd-b8a4-2f635ec66dc3")
+		(uuid "6a7020cf-f0da-4d63-ba3c-9d927c373e22")
 	)
 	(junction
 		(at 50.8 190.5)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "711b9313-9baf-4829-9031-7589318e8e17")
+		(uuid "329b4c55-927e-4c35-b701-f01d6346272e")
 	)
 	(symbol
 		(lib_id "Device:C")
@@ -3198,7 +3112,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 50.8 194.31 0)
 			(effects
 				(font
@@ -3226,10 +3140,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "ceead21e-2dc2-401f-9a7b-b557481007ca")
+			(uuid "c722fb27-8a4f-4b8e-b637-9681fea71d25")
 		)
 		(pin "2"
-			(uuid "3a2cfe6a-d0a5-40db-98aa-9c2c44906168")
+			(uuid "7f0bc04b-d7b9-4f4b-a932-caecee7fb5f8")
 		)
 		(instances
 			(project "camera_board"
@@ -3248,7 +3162,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4b656639-c59b-4409-aa55-e833af2051f1")
+		(uuid "8a9f7eb0-b524-47d5-a2aa-d60eb71500b8")
 		(property "Reference" "#PWR006"
 			(at 50.8 198.12 0)
 			(effects
@@ -3294,7 +3208,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "49fa1eaf-b685-4c6b-bae5-dd874440e1da")
+			(uuid "aed94c5d-b2e8-48df-be16-a04bdf3768b8")
 		)
 		(instances
 			(project "camera_board"
@@ -3332,7 +3246,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 50.8 186.69 0)
 			(effects
 				(font
@@ -3360,10 +3274,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "8eb71910-09b1-4f78-9ca2-029b1845fd42")
+			(uuid "7fe2cf7b-58ce-4bdf-a14c-0d3b47ef1cd2")
 		)
 		(pin "2"
-			(uuid "4f1c6252-10da-48fb-9d21-74f06fb05cdc")
+			(uuid "ca44a994-5ef4-4721-859d-5096aa4bbb84")
 		)
 		(instances
 			(project "camera_board"
@@ -3383,7 +3297,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8954f6f0-076c-46c6-8e55-f222c0e915ad")
+		(uuid "d517bb96-f784-440c-b87d-57beab77dca7")
 	)
 	(wire
 		(pts
@@ -3394,13 +3308,13 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "0f8c3b91-55fb-4200-be53-ce994786c5a2")
+		(uuid "7f7f71f6-91ea-4ebc-8561-521985fe7e15")
 	)
 	(junction
 		(at 71.12 182.88)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "101bfc30-85cc-493e-a947-049dd3fd08c6")
+		(uuid "554db540-d0b6-4e05-9688-52a6cb5eae43")
 	)
 	(label "CAM_EN"
 		(at 71.12 177.8 90)
@@ -3411,7 +3325,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "f11d6df4-9f01-46ad-b766-2235ed38e29f")
+		(uuid "42a86466-332d-4545-bd93-e76065de6f3d")
 	)
 	(wire
 		(pts
@@ -3422,7 +3336,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "7d4b6ef4-1c18-420f-a9e6-72edf75bb893")
+		(uuid "8cde7e6b-5ab7-4c11-8563-f5d14cf13b3b")
 	)
 	(wire
 		(pts
@@ -3433,7 +3347,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "eae6ef8c-77d5-4d19-8aa2-3eb817e6a355")
+		(uuid "9dabe873-036b-45e3-8df0-3609a8b20b9a")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -3443,7 +3357,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "d0e16f88-729c-45a3-a396-1f842c7a4a25")
+		(uuid "742a848f-4925-4135-9678-4974dbb6d862")
 		(property "Reference" "#PWR007"
 			(at 88.9 190.5 0)
 			(effects
@@ -3489,7 +3403,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "93014664-0c10-45c7-a096-947c917fa99f")
+			(uuid "ee592c62-b1e7-4186-9783-d93e6a5e612f")
 		)
 		(instances
 			(project "camera_board"
@@ -3508,7 +3422,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "6e7ef7ce-5b4d-4e6b-9bf9-ebc5417a2f7b")
+		(uuid "5c7cff19-adde-4dcd-8820-d4c54769d831")
 		(property "Reference" "#FLG008"
 			(at 93.98 190.5 0)
 			(effects
@@ -3555,7 +3469,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "e3729cb6-da2f-4db1-a6de-33e6c4c9166f")
+			(uuid "5a4a3500-eba9-49ef-8949-4d059912877c")
 		)
 		(instances
 			(project "camera_board"
@@ -3575,7 +3489,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "7ac9db24-b2e3-45ab-8b7c-47ce15b82ad0")
+		(uuid "f1607a90-7ade-4a80-9fcb-6930dd82bb6f")
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x04")
@@ -3604,7 +3518,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "limn:Wire_pads_1x04_strong"
+		(property "Footprint" "limn:Wire_pads_1x04_SMD"
 			(at 208.28 76.2 0)
 			(effects
 				(font
@@ -3622,7 +3536,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "wire pads: AVDD, AGND, XVCLK, VOUT (check the tip's colours)"
+		(property "Description" "wire pads: AVDD, AGND, VOUT, XVCLK (check the tip's colours)"
 			(at 208.28 76.2 0)
 			(effects
 				(font
@@ -3632,16 +3546,16 @@
 			)
 		)
 		(pin "1"
-			(uuid "3b1332a9-043c-46c8-884c-22ce6f6f5f85")
+			(uuid "a79ee0a4-45df-45dd-9bbf-cd3cbf2233dc")
 		)
 		(pin "2"
-			(uuid "57e4160e-0a67-48aa-a503-67418f1017f7")
+			(uuid "b1955c21-6682-4e60-bf1c-36f77fb23516")
 		)
 		(pin "3"
-			(uuid "0ccc4114-2cc6-400a-a333-d6389377e341")
+			(uuid "01df31e9-edaf-4b24-9098-6fd50d4ceb77")
 		)
 		(pin "4"
-			(uuid "aa8bfc72-dc89-4267-83f5-a6dce76e7e33")
+			(uuid "fdb7bbe6-7eca-46de-a479-e07aa1509bf8")
 		)
 		(instances
 			(project "camera_board"
@@ -3661,7 +3575,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "25d9cac2-0d85-4ae1-84db-9816d03224ba")
+		(uuid "38cceb93-abc8-45b9-b0f6-fb1c72828e63")
 	)
 	(wire
 		(pts
@@ -3672,7 +3586,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "b7f52600-9c12-4843-a013-fb723dc3d0f4")
+		(uuid "ab8d206f-bbe4-4f1e-b035-8a81c26b65a4")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -3682,7 +3596,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "3df46369-f868-4914-a2df-6ab6b32cd597")
+		(uuid "7a822245-a59d-471d-9786-8a3153a8065b")
 		(property "Reference" "#PWR009"
 			(at 200.66 68.58 0)
 			(effects
@@ -3728,7 +3642,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "24e522cf-0c0a-4253-bd0d-7c5a3cce6f16")
+			(uuid "6174cf93-a32d-46a6-9ce1-b3e83c76b522")
 		)
 		(instances
 			(project "camera_board"
@@ -3748,7 +3662,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "bc75598b-474d-467a-b865-52d899f37f61")
+		(uuid "257a9adc-9075-48bb-992f-391740da1799")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -3758,7 +3672,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "c93250fa-b5e0-40cb-8f9a-15ae90f79f68")
+		(uuid "809f8a73-9b4e-41d8-a632-789308bb3fb7")
 		(property "Reference" "#PWR010"
 			(at 200.66 76.2 0)
 			(effects
@@ -3806,7 +3720,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "9496ab46-58d7-4bbe-855e-c39000042f78")
+			(uuid "ed682056-dc3a-4823-aba4-a2fdda24bc9d")
 		)
 		(instances
 			(project "camera_board"
@@ -3825,8 +3739,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "3fe415e9-3cb6-508c-a0b8-d80543bfe9f0")
-		(property "Reference" "R1111"
+		(uuid "55485734-e1ac-5422-8f60-61efe26f0d4b")
+		(property "Reference" "R1121"
 			(at 190.5 76.2 90)
 			(effects
 				(font
@@ -3834,7 +3748,7 @@
 				)
 			)
 		)
-		(property "Value" "47R"
+		(property "Value" "100R"
 			(at 190.5 81.28 90)
 			(effects
 				(font
@@ -3842,7 +3756,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 190.5 78.74 0)
 			(effects
 				(font
@@ -3870,15 +3784,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "2d4b31a2-feb2-4c4e-8556-7c09b1ae20e4")
+			(uuid "4517dbe1-6294-4489-ba35-1a94be325b4a")
 		)
 		(pin "2"
-			(uuid "09b83f8b-9adc-4cd8-b057-eaa8d1048263")
+			(uuid "e229be59-03a7-4167-b89c-dea281137290")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1111")
+					(reference "R1121")
 					(unit 1)
 				)
 			)
@@ -3893,7 +3807,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "fa89c7b5-a1d5-4930-a5b0-4b59f4b391af")
+		(uuid "039bc662-7a60-4d2c-8aae-06803aced8b4")
 	)
 	(wire
 		(pts
@@ -3904,9 +3818,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "50f29af2-b04c-42dc-a6fa-6ace9adc895e")
+		(uuid "20caba6c-9a88-4543-9e07-525331e3c962")
 	)
-	(label "XVCLK"
+	(label "VOUT_1"
 		(at 184.15 78.74 180)
 		(fields_autoplaced yes)
 		(effects
@@ -3915,7 +3829,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "fab5f206-2c79-477e-8f9a-a82523e7d97a")
+		(uuid "c32b1fbe-6d98-4b5d-b255-ccae493d5e21")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -3925,8 +3839,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "55485734-e1ac-5422-8f60-61efe26f0d4b")
-		(property "Reference" "R1121"
+		(uuid "3fe415e9-3cb6-508c-a0b8-d80543bfe9f0")
+		(property "Reference" "R1111"
 			(at 190.5 83.82 90)
 			(effects
 				(font
@@ -3934,7 +3848,7 @@
 				)
 			)
 		)
-		(property "Value" "100R"
+		(property "Value" "47R"
 			(at 190.5 88.9 90)
 			(effects
 				(font
@@ -3942,7 +3856,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 190.5 86.36 0)
 			(effects
 				(font
@@ -3970,15 +3884,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "1539ede9-d21d-4306-8a81-7e251a2dfeb1")
+			(uuid "9294005f-d87c-4273-aeb2-2988a82549db")
 		)
 		(pin "2"
-			(uuid "58dd1e6c-3919-406a-b2a7-78e11ba5408e")
+			(uuid "ba4659bf-2306-479f-ba9b-176563a1dbae")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1121")
+					(reference "R1111")
 					(unit 1)
 				)
 			)
@@ -3993,7 +3907,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "e40e5efc-15ec-4b3a-a44d-b0d6b959642f")
+		(uuid "09351fab-b309-48fb-b27f-fc7563487615")
 	)
 	(wire
 		(pts
@@ -4004,7 +3918,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d20ceac1-537f-48d7-85a4-442ed40fc91f")
+		(uuid "024df9a1-9609-4476-8266-4b0669c8e327")
 	)
 	(wire
 		(pts
@@ -4015,7 +3929,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "3e9c94b5-ea6e-476a-b5b5-bed5c2afcccd")
+		(uuid "28cb9183-61d6-4ba0-bd1a-adaf6e430f33")
 	)
 	(wire
 		(pts
@@ -4026,7 +3940,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "751576fb-31ee-45f0-b14f-03262e650a51")
+		(uuid "b00fb97c-4740-41f5-90af-e8b87b62815b")
 	)
 	(wire
 		(pts
@@ -4037,7 +3951,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "280716c7-e390-4b23-81b1-9963a08cc252")
+		(uuid "5fe8f70f-c169-47b6-bfae-850215ef545e")
 	)
 	(wire
 		(pts
@@ -4048,9 +3962,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8c4d4924-7f1d-4bf2-9f23-9d7288f8e5e2")
+		(uuid "6cefab71-385d-4ef8-a4f4-2662f0bc8180")
 	)
-	(label "VOUT_1"
+	(label "XVCLK"
 		(at 184.15 86.36 180)
 		(fields_autoplaced yes)
 		(effects
@@ -4059,7 +3973,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "f0349ef2-0360-4c13-97c3-1052c7672b9a")
+		(uuid "f1d1b87f-e9c4-44d0-842d-4b4b6cc30e08")
 	)
 	(symbol
 		(lib_id "Device:C")
@@ -4088,7 +4002,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 175.26 63.5 0)
 			(effects
 				(font
@@ -4116,10 +4030,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "60d787a8-fd45-4723-9cc4-2dce8fa35a59")
+			(uuid "110f8336-1bee-4328-833f-b11779f5868d")
 		)
 		(pin "2"
-			(uuid "ec482dd3-f3c8-4406-a71a-e03aa6b1a424")
+			(uuid "37c8bdc7-96c4-4589-87b3-cbb444a68ff6")
 		)
 		(instances
 			(project "camera_board"
@@ -4138,7 +4052,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "f7dd687f-0663-43a1-8814-84b85f5f5970")
+		(uuid "0860fe40-85fa-466c-be58-11bf0fa38c71")
 		(property "Reference" "#PWR011"
 			(at 175.26 59.69 0)
 			(effects
@@ -4184,7 +4098,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "7c3763fd-5d30-4603-889e-4f25deac2bc8")
+			(uuid "7b76b05e-f67f-46de-9b3c-e81286f427cd")
 		)
 		(instances
 			(project "camera_board"
@@ -4203,7 +4117,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "d217dae3-3dfd-4fc3-8b8a-f4c60fe211d7")
+		(uuid "bf74029e-d9e3-4795-b754-d56e34e65da6")
 		(property "Reference" "#PWR012"
 			(at 175.26 67.31 0)
 			(effects
@@ -4249,7 +4163,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "eb61cb76-133c-464c-a7d3-1ee147f1a60b")
+			(uuid "e2eef823-1dbf-4f0e-954f-e72f5ca7559d")
 		)
 		(instances
 			(project "camera_board"
@@ -4287,7 +4201,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 187.96 63.5 0)
 			(effects
 				(font
@@ -4315,10 +4229,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "52aecaf9-b1c9-400d-a636-a0819db4e474")
+			(uuid "3f115e71-f20f-460a-9344-ab9bfb1a1f19")
 		)
 		(pin "2"
-			(uuid "c3ce88fd-f745-4b46-ae78-cd5ec9b2a7fb")
+			(uuid "ba492859-46d4-4830-bf8d-8efb6c8040e7")
 		)
 		(instances
 			(project "camera_board"
@@ -4337,7 +4251,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "80c60ce8-d4fd-433d-8877-242c4bc38e3a")
+		(uuid "4eafd51d-d315-41a6-9ad0-3bfe4a1c604b")
 		(property "Reference" "#PWR013"
 			(at 187.96 59.69 0)
 			(effects
@@ -4383,7 +4297,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "3f9a3139-636c-414d-a846-eca5a12d9496")
+			(uuid "e96827f0-1911-4630-a3fd-9af3d08a5b8c")
 		)
 		(instances
 			(project "camera_board"
@@ -4402,7 +4316,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "e02af77b-eab0-4c86-8094-0c5805be8f94")
+		(uuid "e2348b01-dc4a-4e83-912d-930483f03c81")
 		(property "Reference" "#PWR014"
 			(at 187.96 67.31 0)
 			(effects
@@ -4448,7 +4362,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "ec5c19df-42e0-45f0-bd58-80e747426868")
+			(uuid "f6556c94-5d39-4889-8c4a-aa653c5abbb7")
 		)
 		(instances
 			(project "camera_board"
@@ -4470,7 +4384,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "573c07e0-1cee-4b28-a68e-3f95c5ddbb1b")
+		(uuid "f7cd0755-ecd0-4ae2-b411-8ed645abe4b7")
 	)
 	(text "Tip 1: down"
 		(exclude_from_sim no)
@@ -4482,7 +4396,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "a771a29e-0b6e-4115-81b6-352b2aa25e36")
+		(uuid "dc24c27c-e8d8-47ed-aab5-ce15efd2bc7b")
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x04")
@@ -4511,7 +4425,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "limn:Wire_pads_1x04_strong"
+		(property "Footprint" "limn:Wire_pads_1x04_SMD"
 			(at 264.16 76.2 0)
 			(effects
 				(font
@@ -4529,7 +4443,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "wire pads: AVDD, AGND, XVCLK, VOUT (check the tip's colours)"
+		(property "Description" "wire pads: AVDD, AGND, VOUT, XVCLK (check the tip's colours)"
 			(at 264.16 76.2 0)
 			(effects
 				(font
@@ -4539,16 +4453,16 @@
 			)
 		)
 		(pin "1"
-			(uuid "45f97cb4-32f5-4206-980c-58b394d7a68a")
+			(uuid "1263cbc5-fac7-412c-b18d-558cc0b7c2e4")
 		)
 		(pin "2"
-			(uuid "6be2f252-f12d-4fcb-a980-f5567ef03a7b")
+			(uuid "859b3777-9154-45af-a5ca-9bf9c4c59eef")
 		)
 		(pin "3"
-			(uuid "944885e9-88bd-4383-892e-ba23f87536e8")
+			(uuid "743a1949-46c9-45dc-ae43-223dfdaf5746")
 		)
 		(pin "4"
-			(uuid "a8f8f7b4-0ef0-4f85-9be2-d797b6bb8cb0")
+			(uuid "1c033019-60cd-4964-b8bb-2cfd330626fd")
 		)
 		(instances
 			(project "camera_board"
@@ -4568,7 +4482,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "bea77563-d88a-4bd1-95b9-644a499a40e7")
+		(uuid "5e8c5585-5fe8-473c-8a5f-6e38d5196cfd")
 	)
 	(wire
 		(pts
@@ -4579,7 +4493,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "df04dcb6-f39b-465d-9de9-febc61e856e3")
+		(uuid "89d13b0d-fb78-4255-b6f9-092edd7a9a55")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -4589,7 +4503,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "69e5ea80-f972-4d2a-96dd-eb3ac2aa0b8e")
+		(uuid "6f502a54-19ae-4f8f-890e-641ce100881d")
 		(property "Reference" "#PWR015"
 			(at 256.54 68.58 0)
 			(effects
@@ -4635,7 +4549,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "c5773723-a7a4-41b9-a631-a21744c3b847")
+			(uuid "8efb4fe9-0d0a-45c3-b3d1-220d29c3a553")
 		)
 		(instances
 			(project "camera_board"
@@ -4655,7 +4569,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "2ab3b4d1-df8f-47d9-8b68-a8510c9bb42c")
+		(uuid "767879ed-fe5c-4346-930b-13ed515128ba")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -4665,7 +4579,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "1d3f3f39-b369-4bfe-becd-eb26e3520704")
+		(uuid "630eb970-cb07-4280-aca5-ca95519110ae")
 		(property "Reference" "#PWR016"
 			(at 256.54 76.2 0)
 			(effects
@@ -4713,7 +4627,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "a43742d4-60fe-4ab0-9960-ef860952b342")
+			(uuid "8a83be16-ff90-448e-93a8-95afe86a709c")
 		)
 		(instances
 			(project "camera_board"
@@ -4732,8 +4646,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp yes)
-		(uuid "4145ecfc-5dc5-5765-8038-f961a0552fbc")
-		(property "Reference" "R1112"
+		(uuid "2887d216-fd28-5ec4-976d-05cd612cb2dd")
+		(property "Reference" "R1122"
 			(at 246.38 76.2 90)
 			(effects
 				(font
@@ -4741,7 +4655,7 @@
 				)
 			)
 		)
-		(property "Value" "47R"
+		(property "Value" "100R"
 			(at 246.38 81.28 90)
 			(effects
 				(font
@@ -4749,7 +4663,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 246.38 78.74 0)
 			(effects
 				(font
@@ -4777,15 +4691,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "67e655a8-4f3f-4a9f-8e98-2c6700701e90")
+			(uuid "a82c49a7-0c54-4c7a-b104-35a53b0b3c47")
 		)
 		(pin "2"
-			(uuid "aaefad55-84be-49eb-af61-77615e4d70e4")
+			(uuid "84b4e1f5-48a6-4a29-8a02-bb42edcb8c93")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1112")
+					(reference "R1122")
 					(unit 1)
 				)
 			)
@@ -4800,7 +4714,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "f8598b7c-dc18-4e3e-9440-4df41bf4c346")
+		(uuid "aad36de3-e1b2-4ff2-94bc-51fe0f3b3d83")
 	)
 	(wire
 		(pts
@@ -4811,9 +4725,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8054b791-4c8d-4658-ba89-677dd0ab7fd5")
+		(uuid "3d21fca1-2869-44af-b2d4-7265b43ae82e")
 	)
-	(label "XVCLK"
+	(label "VOUT_2"
 		(at 240.03 78.74 180)
 		(fields_autoplaced yes)
 		(effects
@@ -4822,7 +4736,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "44ff7d71-0f3d-4bac-be75-b8b5e3fa0c1e")
+		(uuid "c2733f2a-2b0c-4eff-ba43-8b555f975ccd")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -4832,8 +4746,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp yes)
-		(uuid "2887d216-fd28-5ec4-976d-05cd612cb2dd")
-		(property "Reference" "R1122"
+		(uuid "4145ecfc-5dc5-5765-8038-f961a0552fbc")
+		(property "Reference" "R1112"
 			(at 246.38 83.82 90)
 			(effects
 				(font
@@ -4841,7 +4755,7 @@
 				)
 			)
 		)
-		(property "Value" "100R"
+		(property "Value" "47R"
 			(at 246.38 88.9 90)
 			(effects
 				(font
@@ -4849,7 +4763,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 246.38 86.36 0)
 			(effects
 				(font
@@ -4877,15 +4791,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "6af61be0-0dcb-487f-acfb-f7886f317bce")
+			(uuid "331d9cc6-480f-4398-b0e2-cef574882791")
 		)
 		(pin "2"
-			(uuid "7c5f32eb-12f2-418b-97a3-367f33378907")
+			(uuid "901caf42-56ce-4f16-b96c-80d68812f2b9")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1122")
+					(reference "R1112")
 					(unit 1)
 				)
 			)
@@ -4900,7 +4814,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "063d3eed-6b06-412d-b10a-ec6ec3928201")
+		(uuid "3951d609-65f4-4ff0-ad4c-f723db1a9b09")
 	)
 	(wire
 		(pts
@@ -4911,7 +4825,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "90df31aa-7b5d-48d8-839c-362bf1206931")
+		(uuid "017ea7ee-291b-41e5-8efe-860dbfab59bf")
 	)
 	(wire
 		(pts
@@ -4922,7 +4836,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "0debd812-ad2e-44b9-b332-a1a50b96e7e2")
+		(uuid "42dfbcd1-1a73-4c91-be62-39a23d3cb7f4")
 	)
 	(wire
 		(pts
@@ -4933,7 +4847,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "82f25ee4-710c-4e33-a3f3-fcec3decdb8a")
+		(uuid "66e1c368-33fd-43e8-964f-481253866dc3")
 	)
 	(wire
 		(pts
@@ -4944,7 +4858,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "7e11ddb8-2fd1-4f52-9a00-f59e98511a6e")
+		(uuid "8f86162a-feeb-4df9-953a-bffda2d9d8a0")
 	)
 	(wire
 		(pts
@@ -4955,9 +4869,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "560dee8b-a701-4a3a-b559-4d3ffa7b3e3e")
+		(uuid "1772e152-b429-4ab2-a3f3-d8bfd6f3ce84")
 	)
-	(label "VOUT_2"
+	(label "XVCLK"
 		(at 240.03 86.36 180)
 		(fields_autoplaced yes)
 		(effects
@@ -4966,7 +4880,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "f25cc837-09a5-4410-8a28-bf794e8a56f0")
+		(uuid "26f5b8b0-b61f-4e08-b17b-0c521d68e219")
 	)
 	(symbol
 		(lib_id "Device:C")
@@ -4995,7 +4909,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 231.14 63.5 0)
 			(effects
 				(font
@@ -5023,10 +4937,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "8479059c-595c-43b5-b1b1-8dd69f1d441f")
+			(uuid "52ae9c2b-8d71-4580-a735-8344073c703a")
 		)
 		(pin "2"
-			(uuid "c6d4c948-e4ac-4ac1-8467-66c4b98bbe47")
+			(uuid "6d8a99b1-94cd-4f0a-b3d5-05edbc58be47")
 		)
 		(instances
 			(project "camera_board"
@@ -5045,7 +4959,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "2ee91261-d721-492d-b06a-57abfe776832")
+		(uuid "29ce9e8c-965c-4d0e-8977-538439054b09")
 		(property "Reference" "#PWR017"
 			(at 231.14 59.69 0)
 			(effects
@@ -5091,7 +5005,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "fa5b7409-514d-4047-ac90-39fb8c3de5e0")
+			(uuid "c81d655b-b468-435e-a026-ab843904e441")
 		)
 		(instances
 			(project "camera_board"
@@ -5110,7 +5024,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "c9b54347-7fe4-4a7b-8803-10901513c5ce")
+		(uuid "f44bfbc5-83b7-483b-90d7-eae717dc8561")
 		(property "Reference" "#PWR018"
 			(at 231.14 67.31 0)
 			(effects
@@ -5156,7 +5070,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "8f6c6f42-d948-43fa-b9df-4f7edd796cb0")
+			(uuid "8a0770f7-3de9-49b3-b591-66ea29b33288")
 		)
 		(instances
 			(project "camera_board"
@@ -5194,7 +5108,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
 			(at 243.84 63.5 0)
 			(effects
 				(font
@@ -5222,10 +5136,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "19065f88-eb56-4410-97bc-04be61e7c45c")
+			(uuid "8b640586-2160-405b-ab3c-2ba249c23a0b")
 		)
 		(pin "2"
-			(uuid "2cb573fa-c43c-4c23-b1bf-14dcdd09a8d7")
+			(uuid "5b9784ac-c4ec-4fc5-af5b-3ee0ada9133d")
 		)
 		(instances
 			(project "camera_board"
@@ -5244,7 +5158,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "336d3ca5-262e-42e2-a2c6-4ae13d45d2b8")
+		(uuid "93aa7759-df10-491f-aebc-5d75b277b376")
 		(property "Reference" "#PWR019"
 			(at 243.84 59.69 0)
 			(effects
@@ -5290,7 +5204,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "1f4d37fc-60fc-4dab-a037-c977d58d6d91")
+			(uuid "82f5f966-b33c-48aa-886a-172cbecaa87f")
 		)
 		(instances
 			(project "camera_board"
@@ -5309,7 +5223,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "80fdb4c5-6853-4e85-a3bb-61155e4ae0fd")
+		(uuid "9b9ffb9f-f768-40ba-81f3-9848d8950b1e")
 		(property "Reference" "#PWR020"
 			(at 243.84 67.31 0)
 			(effects
@@ -5355,7 +5269,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "05e6b035-9d7e-4e8e-9873-f6c86a6fc9b1")
+			(uuid "d9c4c933-7e6b-497a-ba79-350a72bca2a8")
 		)
 		(instances
 			(project "camera_board"
@@ -5377,7 +5291,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "e4bc4448-2a84-4480-8812-3930baee4127")
+		(uuid "67c4258d-0e82-4bff-8c53-dbbc24b69f13")
 	)
 	(text "Tip 2: front (later) (DNP)"
 		(exclude_from_sim no)
@@ -5390,915 +5304,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "ef2c137e-542a-4d9b-aff5-eb573f4d6f9c")
-	)
-	(symbol
-		(lib_id "Connector_Generic:Conn_01x04")
-		(at 320.04 76.2 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board no)
-		(dnp yes)
-		(uuid "408611f0-c8e0-554e-a951-8d719bb75ef1")
-		(property "Reference" "J1103"
-			(at 322.58 74.93 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "tip 3"
-			(at 322.58 77.47 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 320.04 76.2 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 320.04 76.2 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" "wire pads: AVDD, AGND, XVCLK, VOUT (check the tip's colours)"
-			(at 320.04 76.2 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "8fa75c0e-9fca-4488-b69e-c5158f3d2494")
-		)
-		(pin "2"
-			(uuid "0e4123fb-bb3c-4843-9b39-762573527ddb")
-		)
-		(pin "3"
-			(uuid "9c3f7ab2-a8c1-4fc3-8a87-1970fc723fb7")
-		)
-		(pin "4"
-			(uuid "cce32e64-3114-413b-b825-43eccbfd31b7")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "J1103")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 314.96 73.66)
-			(xy 312.42 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a75dab26-11a5-481a-8715-1dfebf6d19e7")
-	)
-	(wire
-		(pts
-			(xy 312.42 73.66)
-			(xy 312.42 68.58)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a014efb4-f95b-4ecf-818d-d49ab80eb933")
-	)
-	(symbol
-		(lib_id "power:+3V3")
-		(at 312.42 68.58 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "68f4fd32-02f7-4414-a677-7e5731438589")
-		(property "Reference" "#PWR021"
-			(at 312.42 68.58 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+3V3_TIP"
-			(at 312.42 63.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 312.42 68.58 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 312.42 68.58 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 312.42 68.58 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "82ec8338-11d3-4ea1-b960-be3350734c12")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR021")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 314.96 76.2)
-			(xy 312.42 76.2)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "65b82b43-0891-42ad-99b8-31121638b134")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 312.42 76.2 270)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "c22b8754-9896-4e36-9360-0ed1f738d70e")
-		(property "Reference" "#PWR022"
-			(at 312.42 76.2 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 307.34 76.2 270)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-				(hide yes)
-			)
-		)
-		(property "Footprint" ""
-			(at 312.42 76.2 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 312.42 76.2 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 312.42 76.2 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "be1402ee-7f06-4ba8-91b3-1d44ebf63e24")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR022")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 302.26 78.74 90)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board no)
-		(dnp yes)
-		(uuid "86ee58de-077a-5225-87d6-c3b11e441288")
-		(property "Reference" "R1113"
-			(at 302.26 76.2 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "47R"
-			(at 302.26 81.28 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 302.26 78.74 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 302.26 78.74 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 302.26 78.74 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "70ca9609-dad2-406a-8d81-ae245a8b09d2")
-		)
-		(pin "2"
-			(uuid "f749c6c5-ac97-40ac-81cb-7accec85a629")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1113")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 306.07 78.74)
-			(xy 314.96 78.74)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ef628a75-c647-457c-9778-9e58459bb485")
-	)
-	(wire
-		(pts
-			(xy 298.45 78.74)
-			(xy 295.91 78.74)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "01ef4d35-858c-4c3a-ae96-f25fa5871f0f")
-	)
-	(label "XVCLK"
-		(at 295.91 78.74 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "f64ed091-cabe-4ce4-a731-4f08496f431c")
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 302.26 86.36 90)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board no)
-		(dnp yes)
-		(uuid "91da54aa-83df-502c-86e4-8cce74431dee")
-		(property "Reference" "R1123"
-			(at 302.26 83.82 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "100R"
-			(at 302.26 88.9 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 302.26 86.36 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 302.26 86.36 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 302.26 86.36 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "e3e63f93-36f7-4c54-a1cc-010e7ddeddda")
-		)
-		(pin "2"
-			(uuid "af41a0fb-54d1-4168-b759-d23b1312005d")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1123")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 314.96 81.28)
-			(xy 312.42 81.28)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ec1bc4df-6a85-4cec-8446-c8c6635bd3d1")
-	)
-	(wire
-		(pts
-			(xy 312.42 81.28)
-			(xy 309.88 83.82)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "abe93c1b-bbc0-4be8-bfdf-05eb37975945")
-	)
-	(wire
-		(pts
-			(xy 309.88 83.82)
-			(xy 309.88 85.09)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5e9b432e-d5bc-474d-8053-1bb9523cdcac")
-	)
-	(wire
-		(pts
-			(xy 309.88 85.09)
-			(xy 308.61 86.36)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "576523a7-bc1c-4eab-bf81-29c56a7db643")
-	)
-	(wire
-		(pts
-			(xy 308.61 86.36)
-			(xy 306.07 86.36)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6787f5ae-bcde-4ff4-a169-b823ce7aaaa8")
-	)
-	(wire
-		(pts
-			(xy 298.45 86.36)
-			(xy 295.91 86.36)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "43041cfc-c5c9-46fd-b8ec-b877946dddd8")
-	)
-	(label "VOUT_3"
-		(at 295.91 86.36 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "937dbffa-26f6-45db-a66f-e1e2be716ad0")
-	)
-	(symbol
-		(lib_id "Device:C")
-		(at 287.02 63.5 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board no)
-		(dnp yes)
-		(uuid "a12fe536-4082-5214-b9c5-93115d63d218")
-		(property "Reference" "C1113"
-			(at 289.56 62.23 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100n"
-			(at 289.56 64.77 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 287.02 63.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 287.02 63.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 287.02 63.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "f91e8ba2-2f8e-45fa-9d1b-acffa44996c0")
-		)
-		(pin "2"
-			(uuid "c693cb5d-cf85-4e76-a74d-0c0a5f02ef3d")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "C1113")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+3V3")
-		(at 287.02 59.69 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "449384cd-dc2a-4d90-9b24-1f7d4660db60")
-		(property "Reference" "#PWR023"
-			(at 287.02 59.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+3V3_TIP"
-			(at 287.02 54.61 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 287.02 59.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 287.02 59.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 287.02 59.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "6ad4b442-1489-4085-86f2-bb998b7d72b6")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR023")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 287.02 67.31 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "20cba1c1-910e-4fbe-a753-48a440636d3b")
-		(property "Reference" "#PWR024"
-			(at 287.02 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 287.02 72.39 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 287.02 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 287.02 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 287.02 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "a32597b9-84d0-4b48-8e56-e527e3b162d1")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR024")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:C")
-		(at 299.72 63.5 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board no)
-		(dnp yes)
-		(uuid "d69080d8-6a7a-5e88-95ff-a957a6cd1f43")
-		(property "Reference" "C1123"
-			(at 302.26 62.23 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "1u"
-			(at 302.26 64.77 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 299.72 63.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 299.72 63.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 299.72 63.5 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "cbf704da-ad2a-4e91-9f9d-cc73b179ffc1")
-		)
-		(pin "2"
-			(uuid "9a09fab3-dcfa-479d-82ea-4f22f0090c68")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "C1123")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+3V3")
-		(at 299.72 59.69 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "3a9171fa-30bf-4e1f-b378-50c33ba5a830")
-		(property "Reference" "#PWR025"
-			(at 299.72 59.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+3V3_TIP"
-			(at 299.72 54.61 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 299.72 59.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 299.72 59.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 299.72 59.69 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "d671dd89-3763-4b2d-a15c-996df0595bd9")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR025")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 299.72 67.31 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "fae674dd-6d4c-4ceb-bd35-a68c47271fd3")
-		(property "Reference" "#PWR026"
-			(at 299.72 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 299.72 72.39 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 299.72 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 299.72 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 299.72 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "20f0b5e0-578a-48e8-aec8-1de00c2b8654")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR026")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(rectangle
-		(start 279.4 45.72)
-		(end 332.74 93.98)
-		(stroke
-			(width 0.2)
-			(type dash)
-			(color 132 0 0 1)
-		)
-		(fill
-			(type none)
-		)
-		(uuid "626138f9-15b8-42ef-9c89-f211198d68f2")
-	)
-	(text "Tip 3: spare (DNP)"
-		(exclude_from_sim no)
-		(at 280.67 46.99 0)
-		(effects
-			(font
-				(size 1.5 1.5)
-				(bold yes)
-				(italic yes)
-			)
-			(justify left top)
-		)
-		(uuid "fb8ef0d1-8c87-4afd-a2fb-02a9ef2dd5f0")
+		(uuid "00a30470-f096-4276-8f20-1dc87e291e0a")
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x04")
@@ -6306,8 +5312,8 @@
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
-		(on_board yes)
-		(dnp no)
+		(on_board no)
+		(dnp yes)
 		(uuid "1d7eeea6-02c4-5250-aa94-f03e4d463673")
 		(property "Reference" "J1104"
 			(at 378.46 74.93 0)
@@ -6327,7 +5333,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
+		(property "Footprint" ""
 			(at 375.92 76.2 0)
 			(effects
 				(font
@@ -6345,7 +5351,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "wire pads: AVDD, AGND, XVCLK, VOUT (check the tip's colours)"
+		(property "Description" "wire pads: AVDD, AGND, VOUT, XVCLK (check the tip's colours)"
 			(at 375.92 76.2 0)
 			(effects
 				(font
@@ -6355,16 +5361,16 @@
 			)
 		)
 		(pin "1"
-			(uuid "4d23481e-7b06-44b7-bdce-35d563ccd5f1")
+			(uuid "1c235e41-08d7-42e6-be1a-20af78611d20")
 		)
 		(pin "2"
-			(uuid "ddab0b9c-2971-4f00-9827-6ebd11a21218")
+			(uuid "96be8234-4953-496d-b1f9-f903ae8bddfc")
 		)
 		(pin "3"
-			(uuid "b4dcd73b-23f9-453c-be3e-3b18752689a1")
+			(uuid "f8b6a923-3fc6-4bbb-8a9d-2a53f906b216")
 		)
 		(pin "4"
-			(uuid "bb491596-6f02-495a-afc7-8976644836d8")
+			(uuid "ce8eede6-a9c0-40d7-95bf-8112fa9c6b9b")
 		)
 		(instances
 			(project "camera_board"
@@ -6384,7 +5390,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "9eeb7a9c-a5c0-48f6-89ad-66dce8cc19be")
+		(uuid "5acd56cb-0aa6-47da-ba23-6a10e1275889")
 	)
 	(wire
 		(pts
@@ -6395,7 +5401,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "e1e47ee9-1127-42d2-be93-a62bcf329ce6")
+		(uuid "9cbc2e97-29f3-4062-a207-b29a3821f3fc")
 	)
 	(symbol
 		(lib_id "power:+3V3")
@@ -6405,8 +5411,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "b6e2182a-a9e0-4faa-8f80-eadaf77ade8a")
-		(property "Reference" "#PWR027"
+		(uuid "fa9104f5-d2a4-4cdd-a041-fd0ce11ab4d0")
+		(property "Reference" "#PWR021"
 			(at 368.3 68.58 0)
 			(effects
 				(font
@@ -6451,12 +5457,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "b1dd351f-2d80-44de-aed3-06e7351500da")
+			(uuid "e4c3bd10-e4ba-4251-8e86-591e35ba6f7a")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR027")
+					(reference "#PWR021")
 					(unit 1)
 				)
 			)
@@ -6471,7 +5477,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "93edc9c3-df34-4e24-8200-8e9e8037180b")
+		(uuid "fe3b4515-2a87-4d93-8b5e-198167de2814")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -6481,8 +5487,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "45bf0fc5-fc5a-4f45-818c-02fbc0c71a00")
-		(property "Reference" "#PWR028"
+		(uuid "1013bd37-d076-4039-9908-2328c236f2c1")
+		(property "Reference" "#PWR022"
 			(at 368.3 76.2 0)
 			(effects
 				(font
@@ -6529,12 +5535,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "dbdc672c-0543-41f0-965a-73c832913741")
+			(uuid "f72caa59-58fb-4004-a644-bbb408c5e1a6")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR028")
+					(reference "#PWR022")
 					(unit 1)
 				)
 			)
@@ -6546,10 +5552,10 @@
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "0002bbfe-71c7-5769-9637-ad3d620cfeee")
-		(property "Reference" "R1114"
+		(on_board no)
+		(dnp yes)
+		(uuid "af67f136-8254-52bf-8045-801d572f4bf2")
+		(property "Reference" "R1124"
 			(at 358.14 76.2 90)
 			(effects
 				(font
@@ -6557,7 +5563,7 @@
 				)
 			)
 		)
-		(property "Value" "47R"
+		(property "Value" "100R"
 			(at 358.14 81.28 90)
 			(effects
 				(font
@@ -6565,7 +5571,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+		(property "Footprint" ""
 			(at 358.14 78.74 0)
 			(effects
 				(font
@@ -6593,15 +5599,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "84877c16-7075-43d2-872a-4906bff044a5")
+			(uuid "1a2cc3a4-1a10-468e-a89f-48873c720ac8")
 		)
 		(pin "2"
-			(uuid "d404919f-0309-479d-848b-8b28bef08944")
+			(uuid "ac997e82-189d-45f5-9b23-26c2f9f72da0")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1114")
+					(reference "R1124")
 					(unit 1)
 				)
 			)
@@ -6616,7 +5622,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "649f0af7-dd98-47b0-aafa-2fc6b8d101f6")
+		(uuid "0dbaecfa-8fe5-4702-bf86-9c530b064ba8")
 	)
 	(wire
 		(pts
@@ -6627,9 +5633,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "38eb680b-542e-4b95-8c70-be66d5dc371b")
+		(uuid "ef24c7a3-d9fd-4481-a050-48a61ec23a2e")
 	)
-	(label "XVCLK"
+	(label "VOUT_2"
 		(at 351.79 78.74 180)
 		(fields_autoplaced yes)
 		(effects
@@ -6638,7 +5644,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "35a6b5ab-de3d-4d53-9294-5807140b18f1")
+		(uuid "2080476d-7147-4ceb-a366-e85b2ddd41bd")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -6646,10 +5652,10 @@
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "af67f136-8254-52bf-8045-801d572f4bf2")
-		(property "Reference" "R1124"
+		(on_board no)
+		(dnp yes)
+		(uuid "0002bbfe-71c7-5769-9637-ad3d620cfeee")
+		(property "Reference" "R1114"
 			(at 358.14 83.82 90)
 			(effects
 				(font
@@ -6657,7 +5663,7 @@
 				)
 			)
 		)
-		(property "Value" "100R"
+		(property "Value" "47R"
 			(at 358.14 88.9 90)
 			(effects
 				(font
@@ -6665,7 +5671,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+		(property "Footprint" ""
 			(at 358.14 86.36 0)
 			(effects
 				(font
@@ -6693,15 +5699,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "c5d4044a-a69f-4945-8333-db453cc6c2d1")
+			(uuid "eedd8320-1dee-4fed-ac7f-2e537b2fa7bb")
 		)
 		(pin "2"
-			(uuid "ad9402b0-fb48-4b00-bc62-22f7e012fa22")
+			(uuid "11ff3e39-78d8-4b84-993d-36fb98f738b5")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1124")
+					(reference "R1114")
 					(unit 1)
 				)
 			)
@@ -6716,7 +5722,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "00e54ef5-1c0e-478d-8d3e-89376b48d011")
+		(uuid "3fcf6913-15b3-4cb1-bb4c-b5209d128e0a")
 	)
 	(wire
 		(pts
@@ -6727,7 +5733,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "e0e8380d-1ccc-4f75-a4ac-564eb1effb30")
+		(uuid "b28beaf2-053d-4f76-a40f-cc605fd91986")
 	)
 	(wire
 		(pts
@@ -6738,7 +5744,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "2122d741-92f9-494d-b311-eb07ea725199")
+		(uuid "69255b55-6035-4a20-8716-7262d795e9d3")
 	)
 	(wire
 		(pts
@@ -6749,7 +5755,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "4aed9f66-81c0-4780-8f05-89d38e43eb92")
+		(uuid "238e682c-6951-45de-9ef2-4e31fad2f4ae")
 	)
 	(wire
 		(pts
@@ -6760,7 +5766,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "7d531c0d-f0ba-408c-a3cd-8918c5abe347")
+		(uuid "143d6a11-229c-4941-93e8-67d248edc85a")
 	)
 	(wire
 		(pts
@@ -6771,9 +5777,9 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "dfb657cc-05cd-466f-b626-5627297442a7")
+		(uuid "ad9d800c-a5ed-43b7-b1bc-3f672e75a74d")
 	)
-	(label "VOUT_4"
+	(label "XVCLK"
 		(at 351.79 86.36 180)
 		(fields_autoplaced yes)
 		(effects
@@ -6782,7 +5788,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "d1ddcf0d-7b68-4d50-a756-2b287feb0b10")
+		(uuid "55030cec-24a1-49d4-921f-ae8b13220374")
 	)
 	(symbol
 		(lib_id "Device:C")
@@ -6790,8 +5796,8 @@
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
-		(on_board yes)
-		(dnp no)
+		(on_board no)
+		(dnp yes)
 		(uuid "7ddb2511-e22a-57f3-8939-8afcad41152b")
 		(property "Reference" "C1114"
 			(at 345.44 62.23 0)
@@ -6811,7 +5817,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" ""
 			(at 342.9 63.5 0)
 			(effects
 				(font
@@ -6839,10 +5845,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "c4b2cbe1-acd3-46b2-942a-317748e18876")
+			(uuid "15e308e2-c36d-4b2d-88a5-c1e87921d426")
 		)
 		(pin "2"
-			(uuid "16a710b0-e960-4726-ba00-6b83b5cb9408")
+			(uuid "ca75a653-d835-4274-8dee-b5b7abcc19aa")
 		)
 		(instances
 			(project "camera_board"
@@ -6861,8 +5867,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "284a3504-bd65-4c83-9839-485bf0c6b676")
-		(property "Reference" "#PWR029"
+		(uuid "5a666e13-fb5c-49fd-a492-e18dcfe7150b")
+		(property "Reference" "#PWR023"
 			(at 342.9 59.69 0)
 			(effects
 				(font
@@ -6907,12 +5913,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "9baf2b6b-f7d5-4bdd-9708-7977f47033e9")
+			(uuid "d415c72b-8602-49e8-8d8e-d4031584913a")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR029")
+					(reference "#PWR023")
 					(unit 1)
 				)
 			)
@@ -6926,8 +5932,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "5b8de7a0-92f1-4d2e-a955-b52473768f66")
-		(property "Reference" "#PWR030"
+		(uuid "f889735b-c474-4525-940f-6c5ba84b92c5")
+		(property "Reference" "#PWR024"
 			(at 342.9 67.31 0)
 			(effects
 				(font
@@ -6972,12 +5978,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "96b76a2f-5920-4dbf-acc0-55e51a329230")
+			(uuid "4e0dc91c-fd0a-4d2d-91ac-6fbc20c06305")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR030")
+					(reference "#PWR024")
 					(unit 1)
 				)
 			)
@@ -6989,8 +5995,8 @@
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
-		(on_board yes)
-		(dnp no)
+		(on_board no)
+		(dnp yes)
 		(uuid "5e9e053c-c8a7-5852-a4bd-c0dfaa9c8d39")
 		(property "Reference" "C1124"
 			(at 358.14 62.23 0)
@@ -7010,7 +6016,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" ""
 			(at 355.6 63.5 0)
 			(effects
 				(font
@@ -7038,10 +6044,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "7503454d-1753-40a8-952d-164cac7273a9")
+			(uuid "24a9fd52-c7b3-4de7-9f96-faded385bc33")
 		)
 		(pin "2"
-			(uuid "657ea427-d784-4d6f-bb80-e8654624183b")
+			(uuid "caceaeda-4ceb-4314-bbee-8baed8b1d627")
 		)
 		(instances
 			(project "camera_board"
@@ -7060,8 +6066,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "be3bd67a-d4fb-4870-ae3a-a3ac9a134c12")
-		(property "Reference" "#PWR031"
+		(uuid "f678a43c-b12b-4972-9041-f9c80495c7bc")
+		(property "Reference" "#PWR025"
 			(at 355.6 59.69 0)
 			(effects
 				(font
@@ -7106,12 +6112,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "c18cd190-0e80-49ac-a916-051e3a238d02")
+			(uuid "abd2efb0-f9ba-4aaa-80fb-ffab61dab8aa")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR031")
+					(reference "#PWR025")
 					(unit 1)
 				)
 			)
@@ -7125,8 +6131,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "bd6174fc-84d1-4f74-9665-07227f98d1a2")
-		(property "Reference" "#PWR032"
+		(uuid "8aa692c1-8e46-4118-bad5-c61f3f587de8")
+		(property "Reference" "#PWR026"
 			(at 355.6 67.31 0)
 			(effects
 				(font
@@ -7171,12 +6177,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "92b5d5e2-2ccc-42b9-8877-6bc7b025e755")
+			(uuid "6082bd8c-094c-4e03-9830-337e5f4d8073")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR032")
+					(reference "#PWR026")
 					(unit 1)
 				)
 			)
@@ -7186,28 +6192,29 @@
 		(start 335.28 45.72)
 		(end 388.62 93.98)
 		(stroke
-			(width 0.254)
-			(type solid)
-			(color 72 72 72 1)
+			(width 0.2)
+			(type dash)
+			(color 132 0 0 1)
 		)
 		(fill
 			(type none)
 		)
-		(uuid "c258c0ba-a27d-44be-be1f-11d109f89a8d")
+		(uuid "ac7ac377-4e75-4550-90ff-71cfe26d53d1")
 	)
-	(text "Tip 4: dev header"
+	(text "Tip 4: dev header (DNP)"
 		(exclude_from_sim no)
 		(at 336.55 46.99 0)
 		(effects
 			(font
 				(size 1.5 1.5)
 				(bold yes)
+				(italic yes)
 			)
 			(justify left top)
 		)
-		(uuid "683f455d-50ea-47a6-b6d0-21c59aa47022")
+		(uuid "e803cc8f-f9b4-4f57-a15d-effcf1e04c52")
 	)
-	(text "Per tip: VOUT through 100R into its own ADC pin (the MCU writes the registers back through it, as on the\nPico), XVCLK through 47R from the one clock pin, 100n + 1u at the tip. Meter AVDD, VOUT, XVCLK to AGND\non the bare tip before power. Tip 2 = the front tip (pens), later. J1104: a 2.54 header for a dev camera on\nDupont leads (same order), on its own channel (VOUT_4), so tip 1 stays soldered. Tip 3: drawn only."
+	(text "Per tip: VOUT through 100R into its own ADC pin (the MCU writes the registers back through it, as on the\nPico), XVCLK through 47R from the one clock pin, 100n + 1u at the tip. Meter AVDD, VOUT, XVCLK to AGND\non the bare tip before power. Tip 2 = the front tip (pens), later. J1104: a dev camera on Dupont leads\n(same order), DNP and off the board (2026-11-21), on tip 2's channel. Wire pads only, SMD (no holes)."
 		(exclude_from_sim no)
 		(at 172.72 101.6 0)
 		(effects
@@ -7216,145 +6223,11 @@
 			)
 			(justify left top)
 		)
-		(uuid "a10dbe92-0749-4361-b502-131fc1a91f6a")
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 185.42 134.62 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "5e69af15-10c2-56f6-80ef-f7e3c4fab730")
-		(property "Reference" "R1131"
-			(at 187.96 133.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100R"
-			(at 187.96 135.89 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 185.42 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 185.42 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 185.42 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "c6f9f5f9-f4d6-4c96-89f5-e0c803698083")
-		)
-		(pin "2"
-			(uuid "ef4933b5-3f6c-44ee-ac5a-dc80a415954f")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1131")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+5V")
-		(at 185.42 130.81 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "5ed0ab54-e54e-4fd0-aba6-8ea10e05f815")
-		(property "Reference" "#PWR033"
-			(at 185.42 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+5V_CAM"
-			(at 185.42 125.73 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 185.42 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 185.42 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 185.42 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "730e39ef-6756-4873-be81-53871a6751e3")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR033")
-					(unit 1)
-				)
-			)
-		)
+		(uuid "58bcfdd7-8e78-4775-9586-fa75fb22adc7")
 	)
 	(symbol
 		(lib_id "Device:LED")
-		(at 185.42 146.05 90)
+		(at 185.42 138.43 90)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -7362,7 +6235,7 @@
 		(dnp no)
 		(uuid "3a4302b9-231b-58ee-b2ac-5485b23af37e")
 		(property "Reference" "D1131"
-			(at 185.42 143.51 90)
+			(at 185.42 135.89 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7370,15 +6243,15 @@
 			)
 		)
 		(property "Value" "3528 4500K (N)"
-			(at 185.42 148.59 90)
+			(at 185.42 140.97 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Footprint" "LED_SMD:LED_Everlight-SMD3528_3.5x2.8mm_67-21ST"
-			(at 185.42 146.05 0)
+		(property "Footprint" "limn:LED_3528_PLCC2_HandSolder"
+			(at 185.42 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7387,7 +6260,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 185.42 146.05 0)
+			(at 185.42 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7396,7 +6269,7 @@
 			)
 		)
 		(property "Description" "around tip 1, N, behind the diffuser"
-			(at 185.42 146.05 0)
+			(at 185.42 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7405,10 +6278,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "e698302b-b490-4a8f-8aca-e97c818728b9")
+			(uuid "d2018ad9-f1a5-4248-b5cd-92ce53dbd769")
 		)
 		(pin "2"
-			(uuid "dc19b2de-7ec4-44d4-94b0-0555a5aec311")
+			(uuid "35e06356-28c1-458e-b24d-87dfe5f74c16")
 		)
 		(instances
 			(project "camera_board"
@@ -7419,46 +6292,34 @@
 			)
 		)
 	)
-	(wire
-		(pts
-			(xy 185.42 138.43)
-			(xy 185.42 142.24)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "046b7e1d-8775-4472-aff3-2d5564e7f3a6")
-	)
 	(symbol
-		(lib_id "Transistor_FET:Q_NMOS_GSD")
-		(at 182.88 157.48 0)
+		(lib_id "power:+5V")
+		(at 185.42 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "f2392d0a-0751-5b69-914f-46b2b5bb9bfe")
-		(property "Reference" "Q1131"
-			(at 185.42 156.21 0)
+		(uuid "18188554-d1cc-4965-9075-bb6c61d23773")
+		(property "Reference" "#PWR027"
+			(at 185.42 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(hide yes)
 			)
 		)
-		(property "Value" "AO3400"
-			(at 185.42 158.75 0)
+		(property "Value" "+5V_CAM"
+			(at 185.42 129.54 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 182.88 157.48 0)
+		(property "Footprint" ""
+			(at 185.42 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7467,7 +6328,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 182.88 157.48 0)
+			(at 185.42 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7476,7 +6337,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 182.88 157.48 0)
+			(at 185.42 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7485,13 +6346,159 @@
 			)
 		)
 		(pin "1"
-			(uuid "a19ae8cb-720e-4fba-adfb-e981f1c06e5b")
+			(uuid "1dec22d1-a711-4cdf-a5d6-d2e548f5fb08")
 		)
-		(pin "3"
-			(uuid "7da20571-081c-4793-bdf3-b97103ef9813")
+		(instances
+			(project "camera_board"
+				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
+					(reference "#PWR027")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 185.42 149.86 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "5e69af15-10c2-56f6-80ef-f7e3c4fab730")
+		(property "Reference" "R1131"
+			(at 187.96 148.59 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100R"
+			(at 187.96 151.13 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 185.42 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 185.42 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 185.42 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "cf108a74-bbce-468d-a6b1-0295f1e013c0")
 		)
 		(pin "2"
-			(uuid "5a54c1cb-e949-4c98-9bb8-336d66bca652")
+			(uuid "252cf566-490d-4641-90da-ccad63b19953")
+		)
+		(instances
+			(project "camera_board"
+				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
+					(reference "R1131")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 185.42 142.24)
+			(xy 185.42 146.05)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7e15ee43-fe00-4ccc-9d72-e27e588f29a2")
+	)
+	(symbol
+		(lib_id "Transistor_FET:Q_NMOS_GSD")
+		(at 182.88 162.56 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "f2392d0a-0751-5b69-914f-46b2b5bb9bfe")
+		(property "Reference" "Q1131"
+			(at 185.42 161.29 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "AO3400"
+			(at 185.42 163.83 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "limn:SOT-23_HandSolder"
+			(at 182.88 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 182.88 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 182.88 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "a17a44b4-e5dc-41cd-89ce-c5f36207b9f4")
+		)
+		(pin "3"
+			(uuid "ffda871c-5476-458b-83a0-8beaad11e8c3")
+		)
+		(pin "2"
+			(uuid "2f154a0e-1b60-48e7-94ff-0fc135c45226")
 		)
 		(instances
 			(project "camera_board"
@@ -7504,26 +6511,26 @@
 	)
 	(wire
 		(pts
-			(xy 185.42 149.86)
-			(xy 185.42 152.4)
+			(xy 185.42 153.67)
+			(xy 185.42 157.48)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "2302b606-f6b8-4bc7-a096-ee25345aca78")
+		(uuid "304cffec-1539-459b-a89b-1d3833fb1128")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 185.42 162.56 0)
+		(at 185.42 167.64 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "f021e915-0cea-40ba-b67f-0ad1f610c6bf")
-		(property "Reference" "#PWR034"
-			(at 185.42 162.56 0)
+		(uuid "b9ff7c66-e661-4256-82d3-02b4551ea9f3")
+		(property "Reference" "#PWR028"
+			(at 185.42 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7532,7 +6539,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 185.42 167.64 0)
+			(at 185.42 172.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7540,7 +6547,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 185.42 162.56 0)
+			(at 185.42 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7549,7 +6556,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 185.42 162.56 0)
+			(at 185.42 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7558,7 +6565,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 185.42 162.56 0)
+			(at 185.42 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7567,12 +6574,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "0455fb73-8e27-4289-8792-14dd1ad3be39")
+			(uuid "97950822-8d11-478d-b91d-2067f5cbc644")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR034")
+					(reference "#PWR028")
 					(unit 1)
 				)
 			)
@@ -7580,18 +6587,18 @@
 	)
 	(wire
 		(pts
-			(xy 177.8 157.48)
-			(xy 172.72 157.48)
+			(xy 177.8 162.56)
+			(xy 172.72 162.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "041ba08b-8d97-4b52-bb7e-2f102e025a27")
+		(uuid "91584853-77e5-4188-ae4d-013d1aedeec7")
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 172.72 161.29 0)
+		(at 172.72 166.37 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -7599,7 +6606,7 @@
 		(dnp no)
 		(uuid "8c0a92a0-c075-590d-9b20-eefcdcb0c401")
 		(property "Reference" "R1141"
-			(at 170.18 160.02 0)
+			(at 170.18 165.1 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7608,7 +6615,7 @@
 			)
 		)
 		(property "Value" "100k"
-			(at 170.18 162.56 0)
+			(at 170.18 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7616,8 +6623,8 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 172.72 161.29 0)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 172.72 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7626,7 +6633,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 172.72 161.29 0)
+			(at 172.72 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7635,7 +6642,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 172.72 161.29 0)
+			(at 172.72 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7644,10 +6651,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "856911c9-07d2-40e4-b14a-0f7f56230a7b")
+			(uuid "44ab581f-4b70-4e4c-9535-7eaec887cde3")
 		)
 		(pin "2"
-			(uuid "c5ff5f70-28b7-43c5-af4e-71d22b59b036")
+			(uuid "870fb38c-250d-4023-b39f-a7b87f629fe4")
 		)
 		(instances
 			(project "camera_board"
@@ -7660,15 +6667,15 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 172.72 165.1 0)
+		(at 172.72 170.18 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "d4839a8c-7200-46c9-82ba-327585dc2f37")
-		(property "Reference" "#PWR035"
-			(at 172.72 165.1 0)
+		(uuid "562a6d91-f729-4332-a016-dd47e8c6ea63")
+		(property "Reference" "#PWR029"
+			(at 172.72 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7677,7 +6684,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 172.72 170.18 0)
+			(at 172.72 175.26 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7685,7 +6692,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 172.72 165.1 0)
+			(at 172.72 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7694,7 +6701,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 172.72 165.1 0)
+			(at 172.72 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7703,7 +6710,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 172.72 165.1 0)
+			(at 172.72 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7712,12 +6719,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "ce43129b-0adf-454e-9f41-e215c0e8f5e0")
+			(uuid "115d6d54-a373-45ba-a5df-41f305db3d29")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR035")
+					(reference "#PWR029")
 					(unit 1)
 				)
 			)
@@ -7725,23 +6732,23 @@
 	)
 	(wire
 		(pts
-			(xy 172.72 157.48)
-			(xy 167.64 157.48)
+			(xy 172.72 162.56)
+			(xy 167.64 162.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "969b1eb5-80b0-45dc-a38a-08d3f816c9bc")
+		(uuid "72893c9f-453c-40be-8ff4-458f7903fab7")
 	)
 	(junction
-		(at 172.72 157.48)
+		(at 172.72 162.56)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "27959a38-31c8-4d12-b372-c14b26d18984")
+		(uuid "24cb7afa-f641-4128-ba7b-6c517fd0b154")
 	)
 	(label "LED_N"
-		(at 167.64 157.48 180)
+		(at 167.64 162.56 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -7749,145 +6756,11 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "2e29510f-d72f-4f81-a00a-ecfbba4c92a4")
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 231.14 134.62 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "ef30620c-a619-56f7-a7d3-0efbd8a7ae9e")
-		(property "Reference" "R1132"
-			(at 233.68 133.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100R"
-			(at 233.68 135.89 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 231.14 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 231.14 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 231.14 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "c328fe9c-37a5-4a5a-ae10-b5c8753cecde")
-		)
-		(pin "2"
-			(uuid "fd1586b5-3dff-4229-9b28-52e71a47463a")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1132")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+5V")
-		(at 231.14 130.81 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "7ea5747c-9772-4a79-9716-63e2e6f62a0e")
-		(property "Reference" "#PWR036"
-			(at 231.14 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+5V_CAM"
-			(at 231.14 125.73 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 231.14 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 231.14 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 231.14 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "79e33b21-fe82-4d34-88ed-4d0174dd37fd")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR036")
-					(unit 1)
-				)
-			)
-		)
+		(uuid "ebc5a73c-df65-4370-a956-cc26b190a9ed")
 	)
 	(symbol
 		(lib_id "Device:LED")
-		(at 231.14 146.05 90)
+		(at 231.14 138.43 90)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -7895,7 +6768,7 @@
 		(dnp no)
 		(uuid "2baf5db6-548d-5b7a-aab7-5417e4a8900c")
 		(property "Reference" "D1132"
-			(at 231.14 143.51 90)
+			(at 231.14 135.89 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7903,15 +6776,15 @@
 			)
 		)
 		(property "Value" "3528 4500K (E)"
-			(at 231.14 148.59 90)
+			(at 231.14 140.97 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Footprint" "LED_SMD:LED_Everlight-SMD3528_3.5x2.8mm_67-21ST"
-			(at 231.14 146.05 0)
+		(property "Footprint" "limn:LED_3528_PLCC2_HandSolder"
+			(at 231.14 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7920,7 +6793,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 231.14 146.05 0)
+			(at 231.14 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7929,7 +6802,7 @@
 			)
 		)
 		(property "Description" "around tip 1, E, behind the diffuser"
-			(at 231.14 146.05 0)
+			(at 231.14 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7938,10 +6811,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "9e21df8a-f009-4ff5-be7c-3d037ecfe05b")
+			(uuid "4aa3f075-7eab-473a-85e3-9fc5c57064cf")
 		)
 		(pin "2"
-			(uuid "9919b3fa-dad2-441a-8f8e-a0fc5108eca9")
+			(uuid "94caa735-13d7-47f5-b029-bb655cc3e955")
 		)
 		(instances
 			(project "camera_board"
@@ -7952,46 +6825,34 @@
 			)
 		)
 	)
-	(wire
-		(pts
-			(xy 231.14 138.43)
-			(xy 231.14 142.24)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3d495fc5-73ee-4ead-bc42-09718348caa3")
-	)
 	(symbol
-		(lib_id "Transistor_FET:Q_NMOS_GSD")
-		(at 228.6 157.48 0)
+		(lib_id "power:+5V")
+		(at 231.14 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "2d5cf9b9-77a3-5881-bad1-e933f0ac268d")
-		(property "Reference" "Q1132"
-			(at 231.14 156.21 0)
+		(uuid "34ce9d65-9e05-4bf6-9131-474a7e2e1ae7")
+		(property "Reference" "#PWR030"
+			(at 231.14 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(hide yes)
 			)
 		)
-		(property "Value" "AO3400"
-			(at 231.14 158.75 0)
+		(property "Value" "+5V_CAM"
+			(at 231.14 129.54 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 228.6 157.48 0)
+		(property "Footprint" ""
+			(at 231.14 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8000,7 +6861,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 228.6 157.48 0)
+			(at 231.14 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8009,7 +6870,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 228.6 157.48 0)
+			(at 231.14 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8018,13 +6879,159 @@
 			)
 		)
 		(pin "1"
-			(uuid "b9f91321-c667-457e-a173-69a2bceb611a")
+			(uuid "80f8a476-7925-4432-b347-53b48f6dd560")
 		)
-		(pin "3"
-			(uuid "b30e26e7-4257-4a0f-816f-2f8dd35ba868")
+		(instances
+			(project "camera_board"
+				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
+					(reference "#PWR030")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 231.14 149.86 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "ef30620c-a619-56f7-a7d3-0efbd8a7ae9e")
+		(property "Reference" "R1132"
+			(at 233.68 148.59 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100R"
+			(at 233.68 151.13 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 231.14 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 231.14 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 231.14 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "862d8903-e8dc-435c-a2a6-e5564d0b1dc2")
 		)
 		(pin "2"
-			(uuid "107ce38f-eb69-4811-bdab-cc4f34d8e7a3")
+			(uuid "a74c0e46-d771-4da6-abfb-b7127c8dd8c1")
+		)
+		(instances
+			(project "camera_board"
+				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
+					(reference "R1132")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 231.14 142.24)
+			(xy 231.14 146.05)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7a7dc09c-0807-4254-b4d6-eb9daeb9dcdf")
+	)
+	(symbol
+		(lib_id "Transistor_FET:Q_NMOS_GSD")
+		(at 228.6 162.56 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "2d5cf9b9-77a3-5881-bad1-e933f0ac268d")
+		(property "Reference" "Q1132"
+			(at 231.14 161.29 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "AO3400"
+			(at 231.14 163.83 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "limn:SOT-23_HandSolder"
+			(at 228.6 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 228.6 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 228.6 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "a84df8d4-9346-4570-ba91-1ef2464ca70b")
+		)
+		(pin "3"
+			(uuid "5f75c14d-4aa2-4be1-a7dd-b8233ac97b09")
+		)
+		(pin "2"
+			(uuid "6dc3dd6c-8aa6-4034-b382-8eb953771b67")
 		)
 		(instances
 			(project "camera_board"
@@ -8037,26 +7044,26 @@
 	)
 	(wire
 		(pts
-			(xy 231.14 149.86)
-			(xy 231.14 152.4)
+			(xy 231.14 153.67)
+			(xy 231.14 157.48)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "4b9edc05-6d2d-4f94-bfe8-4feca7ca8976")
+		(uuid "7a002d28-6a10-4d30-9414-33d1cf55bcb0")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 231.14 162.56 0)
+		(at 231.14 167.64 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "92d31b63-ea34-4f12-9a49-d7af30902a65")
-		(property "Reference" "#PWR037"
-			(at 231.14 162.56 0)
+		(uuid "59cfb807-f7c0-42f1-a90b-3bbe11ee9b08")
+		(property "Reference" "#PWR031"
+			(at 231.14 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8065,7 +7072,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 231.14 167.64 0)
+			(at 231.14 172.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8073,7 +7080,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 231.14 162.56 0)
+			(at 231.14 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8082,7 +7089,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 231.14 162.56 0)
+			(at 231.14 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8091,7 +7098,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 231.14 162.56 0)
+			(at 231.14 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8100,12 +7107,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "3a95cf08-f8ee-4269-9353-07453e6c7b64")
+			(uuid "ef326468-1322-4323-ad53-f819b08a3b92")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR037")
+					(reference "#PWR031")
 					(unit 1)
 				)
 			)
@@ -8113,18 +7120,18 @@
 	)
 	(wire
 		(pts
-			(xy 223.52 157.48)
-			(xy 218.44 157.48)
+			(xy 223.52 162.56)
+			(xy 218.44 162.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "00c998bd-1e68-49f9-8f5b-d61db0bcec83")
+		(uuid "1c9a0699-9728-4063-9e6f-d90200f85786")
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 218.44 161.29 0)
+		(at 218.44 166.37 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -8132,7 +7139,7 @@
 		(dnp no)
 		(uuid "baac3a4b-3624-566a-ad5f-a86a91367ae9")
 		(property "Reference" "R1142"
-			(at 215.9 160.02 0)
+			(at 215.9 165.1 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8141,7 +7148,7 @@
 			)
 		)
 		(property "Value" "100k"
-			(at 215.9 162.56 0)
+			(at 215.9 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8149,8 +7156,8 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 218.44 161.29 0)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 218.44 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8159,7 +7166,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 218.44 161.29 0)
+			(at 218.44 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8168,7 +7175,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 218.44 161.29 0)
+			(at 218.44 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8177,10 +7184,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "275fcbe6-c5b0-4070-bb44-935929d2887d")
+			(uuid "8847d930-3ac9-4e43-af0f-2f03f27be747")
 		)
 		(pin "2"
-			(uuid "5afa1323-a9df-4346-af65-decfa060e85f")
+			(uuid "3973cb73-7c3a-4bad-8260-125520de3c8b")
 		)
 		(instances
 			(project "camera_board"
@@ -8193,15 +7200,15 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 218.44 165.1 0)
+		(at 218.44 170.18 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "7deac830-530f-40a6-8219-ce9bb5557a35")
-		(property "Reference" "#PWR038"
-			(at 218.44 165.1 0)
+		(uuid "d1931b6c-db78-4ccb-8da9-ce7ff9963a92")
+		(property "Reference" "#PWR032"
+			(at 218.44 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8210,7 +7217,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 218.44 170.18 0)
+			(at 218.44 175.26 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8218,7 +7225,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 218.44 165.1 0)
+			(at 218.44 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8227,7 +7234,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 218.44 165.1 0)
+			(at 218.44 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8236,7 +7243,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 218.44 165.1 0)
+			(at 218.44 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8245,12 +7252,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "bac4ec86-b245-47a2-bbae-4bfa5d0cd738")
+			(uuid "41fda1e7-f3ad-4429-bcf9-039ac1957737")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR038")
+					(reference "#PWR032")
 					(unit 1)
 				)
 			)
@@ -8258,23 +7265,23 @@
 	)
 	(wire
 		(pts
-			(xy 218.44 157.48)
-			(xy 213.36 157.48)
+			(xy 218.44 162.56)
+			(xy 213.36 162.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "9d8d45f4-5461-46cb-86ef-622ce056e60d")
+		(uuid "02c56eb4-bacf-4cd8-a0a8-854b6e567252")
 	)
 	(junction
-		(at 218.44 157.48)
+		(at 218.44 162.56)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "adeafc40-9135-4f71-b68a-25c54e39996d")
+		(uuid "3690f20a-be96-435e-a944-aba7a332a46f")
 	)
 	(label "LED_E"
-		(at 213.36 157.48 180)
+		(at 213.36 162.56 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -8282,145 +7289,11 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "af8f9252-cee2-45f9-8c8b-70d72f5416d8")
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 276.86 134.62 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "9959ceb0-3cd8-55a5-b0e0-15a0beb1af04")
-		(property "Reference" "R1133"
-			(at 279.4 133.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100R"
-			(at 279.4 135.89 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 276.86 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 276.86 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 276.86 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "b0d03930-f0f1-4f8c-832f-1e66e801bc58")
-		)
-		(pin "2"
-			(uuid "64e40313-72b8-410c-b1d3-a76b379720fa")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1133")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+5V")
-		(at 276.86 130.81 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "b16467ce-a3ed-4cab-a620-e3036bb3e6cd")
-		(property "Reference" "#PWR039"
-			(at 276.86 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+5V_CAM"
-			(at 276.86 125.73 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 276.86 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 276.86 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 276.86 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "4437a8ce-f144-4f1c-9411-45cf346482d2")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR039")
-					(unit 1)
-				)
-			)
-		)
+		(uuid "86230fd9-a7e7-45ae-b7f7-91608017fc69")
 	)
 	(symbol
 		(lib_id "Device:LED")
-		(at 276.86 146.05 90)
+		(at 276.86 138.43 90)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -8428,7 +7301,7 @@
 		(dnp no)
 		(uuid "e16ccb0c-c53c-59dd-bae6-085c449c71d3")
 		(property "Reference" "D1133"
-			(at 276.86 143.51 90)
+			(at 276.86 135.89 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8436,15 +7309,15 @@
 			)
 		)
 		(property "Value" "3528 4500K (S)"
-			(at 276.86 148.59 90)
+			(at 276.86 140.97 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Footprint" "LED_SMD:LED_Everlight-SMD3528_3.5x2.8mm_67-21ST"
-			(at 276.86 146.05 0)
+		(property "Footprint" "limn:LED_3528_PLCC2_HandSolder"
+			(at 276.86 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8453,7 +7326,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 276.86 146.05 0)
+			(at 276.86 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8462,7 +7335,7 @@
 			)
 		)
 		(property "Description" "around tip 1, S, behind the diffuser"
-			(at 276.86 146.05 0)
+			(at 276.86 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8471,10 +7344,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "6d6f7b2e-2340-41b3-8de7-3622a044c107")
+			(uuid "02d9a662-2e8e-493b-bf36-d33163c92c86")
 		)
 		(pin "2"
-			(uuid "84eb2664-d1db-441e-b3f0-5932122f1154")
+			(uuid "26f05656-21e8-4ba4-804e-bccc41eec088")
 		)
 		(instances
 			(project "camera_board"
@@ -8485,46 +7358,34 @@
 			)
 		)
 	)
-	(wire
-		(pts
-			(xy 276.86 138.43)
-			(xy 276.86 142.24)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "953132e5-c24a-40d9-b018-5e4143564756")
-	)
 	(symbol
-		(lib_id "Transistor_FET:Q_NMOS_GSD")
-		(at 274.32 157.48 0)
+		(lib_id "power:+5V")
+		(at 276.86 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "c2ec79b9-420a-5d29-9834-2f9aa6b29649")
-		(property "Reference" "Q1133"
-			(at 276.86 156.21 0)
+		(uuid "594ac478-927d-4c31-8fba-6f59bc39fdb4")
+		(property "Reference" "#PWR033"
+			(at 276.86 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(hide yes)
 			)
 		)
-		(property "Value" "AO3400"
-			(at 276.86 158.75 0)
+		(property "Value" "+5V_CAM"
+			(at 276.86 129.54 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 274.32 157.48 0)
+		(property "Footprint" ""
+			(at 276.86 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8533,7 +7394,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 274.32 157.48 0)
+			(at 276.86 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8542,7 +7403,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 274.32 157.48 0)
+			(at 276.86 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8551,13 +7412,159 @@
 			)
 		)
 		(pin "1"
-			(uuid "4504449a-206d-4c4a-8003-002ccce50299")
+			(uuid "a3e660bb-4b10-4eac-84ab-45abdc8d5b6d")
 		)
-		(pin "3"
-			(uuid "c5c9d81c-b5e0-401c-a781-7cbf53f5658a")
+		(instances
+			(project "camera_board"
+				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
+					(reference "#PWR033")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 276.86 149.86 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "9959ceb0-3cd8-55a5-b0e0-15a0beb1af04")
+		(property "Reference" "R1133"
+			(at 279.4 148.59 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100R"
+			(at 279.4 151.13 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 276.86 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 276.86 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 276.86 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "e9de23ad-dce0-4830-bd7e-4d1541a423b7")
 		)
 		(pin "2"
-			(uuid "b1d0d9d9-e0a5-4929-912f-a7522b7ccb9b")
+			(uuid "b03c5178-3bec-4220-9ac6-e9f001d8c046")
+		)
+		(instances
+			(project "camera_board"
+				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
+					(reference "R1133")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 276.86 142.24)
+			(xy 276.86 146.05)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "fcdbcdc9-fa76-40ba-b6bd-64664ccd2afa")
+	)
+	(symbol
+		(lib_id "Transistor_FET:Q_NMOS_GSD")
+		(at 274.32 162.56 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "c2ec79b9-420a-5d29-9834-2f9aa6b29649")
+		(property "Reference" "Q1133"
+			(at 276.86 161.29 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "AO3400"
+			(at 276.86 163.83 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "limn:SOT-23_HandSolder"
+			(at 274.32 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 274.32 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 274.32 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "a027fe5b-7074-49c7-b705-032da0b22330")
+		)
+		(pin "3"
+			(uuid "4abd04b8-bdaa-4c2c-9d3a-6c3072b22e67")
+		)
+		(pin "2"
+			(uuid "47a859b6-c645-4dc5-9837-49800fc6409b")
 		)
 		(instances
 			(project "camera_board"
@@ -8570,26 +7577,26 @@
 	)
 	(wire
 		(pts
-			(xy 276.86 149.86)
-			(xy 276.86 152.4)
+			(xy 276.86 153.67)
+			(xy 276.86 157.48)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "44c9e98b-c55d-4713-ae11-d96c9c501793")
+		(uuid "c2233660-a884-4270-99c8-131e3bdcce7a")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 276.86 162.56 0)
+		(at 276.86 167.64 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "94144b0c-07c8-4def-a508-c3cf0714fffc")
-		(property "Reference" "#PWR040"
-			(at 276.86 162.56 0)
+		(uuid "3b2ba776-1706-485b-aa4b-5a4973873147")
+		(property "Reference" "#PWR034"
+			(at 276.86 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8598,7 +7605,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 276.86 167.64 0)
+			(at 276.86 172.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8606,7 +7613,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 276.86 162.56 0)
+			(at 276.86 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8615,7 +7622,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 276.86 162.56 0)
+			(at 276.86 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8624,7 +7631,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 276.86 162.56 0)
+			(at 276.86 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8633,12 +7640,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "3910ecad-dd8d-4ba1-9089-00bd0e26f9cd")
+			(uuid "cc00823a-5f5a-4e0c-afe9-ec4f33cae78b")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR040")
+					(reference "#PWR034")
 					(unit 1)
 				)
 			)
@@ -8646,18 +7653,18 @@
 	)
 	(wire
 		(pts
-			(xy 269.24 157.48)
-			(xy 264.16 157.48)
+			(xy 269.24 162.56)
+			(xy 264.16 162.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "ce750981-428a-4d40-9588-52ff37c9573f")
+		(uuid "02e335b8-612b-4c4b-974e-de87defdc37e")
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 264.16 161.29 0)
+		(at 264.16 166.37 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -8665,7 +7672,7 @@
 		(dnp no)
 		(uuid "06a780c8-ce90-50de-b94c-718c275c2ccb")
 		(property "Reference" "R1143"
-			(at 261.62 160.02 0)
+			(at 261.62 165.1 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8674,7 +7681,7 @@
 			)
 		)
 		(property "Value" "100k"
-			(at 261.62 162.56 0)
+			(at 261.62 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8682,8 +7689,8 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 264.16 161.29 0)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 264.16 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8692,7 +7699,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 264.16 161.29 0)
+			(at 264.16 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8701,7 +7708,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 264.16 161.29 0)
+			(at 264.16 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8710,10 +7717,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "48d2f91f-051a-40f7-a910-1d769558691d")
+			(uuid "a909957c-7b76-4192-b905-d16ad73f977e")
 		)
 		(pin "2"
-			(uuid "f1f08560-d149-4bb1-a366-4cf5ae6577d5")
+			(uuid "c95cf3e0-259f-4497-ba11-57f31abdca15")
 		)
 		(instances
 			(project "camera_board"
@@ -8726,15 +7733,15 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 264.16 165.1 0)
+		(at 264.16 170.18 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "3dfa9c65-24c5-4ab3-901b-40f35a10c983")
-		(property "Reference" "#PWR041"
-			(at 264.16 165.1 0)
+		(uuid "187d19bf-d4c7-4eec-94fa-ea433c410063")
+		(property "Reference" "#PWR035"
+			(at 264.16 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8743,7 +7750,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 264.16 170.18 0)
+			(at 264.16 175.26 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8751,7 +7758,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 264.16 165.1 0)
+			(at 264.16 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8760,7 +7767,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 264.16 165.1 0)
+			(at 264.16 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8769,7 +7776,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 264.16 165.1 0)
+			(at 264.16 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8778,12 +7785,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "4ee004f0-5d08-440b-8dad-3b02e2e121fb")
+			(uuid "4de2c090-e760-4675-80d1-aac44b3ae4cc")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR041")
+					(reference "#PWR035")
 					(unit 1)
 				)
 			)
@@ -8791,23 +7798,23 @@
 	)
 	(wire
 		(pts
-			(xy 264.16 157.48)
-			(xy 259.08 157.48)
+			(xy 264.16 162.56)
+			(xy 259.08 162.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "ba3db847-89dd-48a8-b8a1-7c5dc35a8726")
+		(uuid "d0900c1c-3c0f-41d9-a093-3d7f7422771e")
 	)
 	(junction
-		(at 264.16 157.48)
+		(at 264.16 162.56)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "4808d16c-a640-4111-9b7b-4d75ecc036a1")
+		(uuid "69b62d9b-0eb5-4096-bde6-cde93e56bb28")
 	)
 	(label "LED_S"
-		(at 259.08 157.48 180)
+		(at 259.08 162.56 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -8815,145 +7822,11 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "c758d60f-22af-4994-990a-4759386b35fd")
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 322.58 134.62 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "ff784f41-7050-5adf-8b7e-52459bf715f2")
-		(property "Reference" "R1134"
-			(at 325.12 133.35 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100R"
-			(at 325.12 135.89 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 322.58 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 322.58 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 322.58 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "63e208fc-8a42-44b1-9384-aada6bc783ee")
-		)
-		(pin "2"
-			(uuid "f8c78a02-efcd-40e9-a1d1-e42f3b30247a")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "R1134")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+5V")
-		(at 322.58 130.81 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "82afb82f-a352-45c9-9583-d32ba5a166d5")
-		(property "Reference" "#PWR042"
-			(at 322.58 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+5V_CAM"
-			(at 322.58 125.73 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 322.58 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 322.58 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 322.58 130.81 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "b8b66547-394a-4b03-8614-0c6a7329ac44")
-		)
-		(instances
-			(project "camera_board"
-				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR042")
-					(unit 1)
-				)
-			)
-		)
+		(uuid "e4e70af3-f3bc-419f-be28-1313d548bc0b")
 	)
 	(symbol
 		(lib_id "Device:LED")
-		(at 322.58 146.05 90)
+		(at 322.58 138.43 90)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -8961,7 +7834,7 @@
 		(dnp no)
 		(uuid "5b4f6a03-ab0c-552a-9115-2740cd947817")
 		(property "Reference" "D1134"
-			(at 322.58 143.51 90)
+			(at 322.58 135.89 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8969,15 +7842,15 @@
 			)
 		)
 		(property "Value" "3528 4500K (W)"
-			(at 322.58 148.59 90)
+			(at 322.58 140.97 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Footprint" "LED_SMD:LED_Everlight-SMD3528_3.5x2.8mm_67-21ST"
-			(at 322.58 146.05 0)
+		(property "Footprint" "limn:LED_3528_PLCC2_HandSolder"
+			(at 322.58 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8986,7 +7859,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 322.58 146.05 0)
+			(at 322.58 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8995,7 +7868,7 @@
 			)
 		)
 		(property "Description" "around tip 1, W, behind the diffuser"
-			(at 322.58 146.05 0)
+			(at 322.58 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9004,10 +7877,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "e13dbbca-dec8-47f3-acd2-b8bffa0a407e")
+			(uuid "692854f8-d915-4b33-9d90-55501cd0a516")
 		)
 		(pin "2"
-			(uuid "187ef810-f55c-4a15-9373-6ec40c4e3fa7")
+			(uuid "e82bee29-2ee2-4e45-9dc4-1fc2d58f060c")
 		)
 		(instances
 			(project "camera_board"
@@ -9018,46 +7891,34 @@
 			)
 		)
 	)
-	(wire
-		(pts
-			(xy 322.58 138.43)
-			(xy 322.58 142.24)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8d622799-7e44-4d51-a5da-3cd326eedb8d")
-	)
 	(symbol
-		(lib_id "Transistor_FET:Q_NMOS_GSD")
-		(at 320.04 157.48 0)
+		(lib_id "power:+5V")
+		(at 322.58 134.62 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4eb273b1-0461-5092-ad84-f273f405ad7e")
-		(property "Reference" "Q1134"
-			(at 322.58 156.21 0)
+		(uuid "6df80724-33d8-46a0-87bc-e8364cfcb424")
+		(property "Reference" "#PWR036"
+			(at 322.58 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(hide yes)
 			)
 		)
-		(property "Value" "AO3400"
-			(at 322.58 158.75 0)
+		(property "Value" "+5V_CAM"
+			(at 322.58 129.54 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 320.04 157.48 0)
+		(property "Footprint" ""
+			(at 322.58 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9066,7 +7927,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 320.04 157.48 0)
+			(at 322.58 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9075,7 +7936,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 320.04 157.48 0)
+			(at 322.58 134.62 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9084,13 +7945,159 @@
 			)
 		)
 		(pin "1"
-			(uuid "717f0ecd-1926-498c-82f6-661901d91bc9")
+			(uuid "f7b97608-f71b-4aec-9dc0-edae7a8e4d46")
 		)
-		(pin "3"
-			(uuid "0bad4201-626c-4fee-865e-71da34b04638")
+		(instances
+			(project "camera_board"
+				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
+					(reference "#PWR036")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 322.58 149.86 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "ff784f41-7050-5adf-8b7e-52459bf715f2")
+		(property "Reference" "R1134"
+			(at 325.12 148.59 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100R"
+			(at 325.12 151.13 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 322.58 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 322.58 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 322.58 149.86 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "59f99cd9-94bd-4139-b48c-d6b71147fd2d")
 		)
 		(pin "2"
-			(uuid "11ab1bed-a1da-483f-bb04-ad35bddddde2")
+			(uuid "38dba925-2d15-485b-87ea-fb56e34ba0cd")
+		)
+		(instances
+			(project "camera_board"
+				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
+					(reference "R1134")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 322.58 142.24)
+			(xy 322.58 146.05)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ca1a649a-c21f-442e-8a78-464dfe1a8c25")
+	)
+	(symbol
+		(lib_id "Transistor_FET:Q_NMOS_GSD")
+		(at 320.04 162.56 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "4eb273b1-0461-5092-ad84-f273f405ad7e")
+		(property "Reference" "Q1134"
+			(at 322.58 161.29 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "AO3400"
+			(at 322.58 163.83 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "limn:SOT-23_HandSolder"
+			(at 320.04 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 320.04 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 320.04 162.56 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "cc4299dc-569a-4f38-bc90-efea76f3b366")
+		)
+		(pin "3"
+			(uuid "cac35403-f49e-4bd2-96ad-d6504f402149")
+		)
+		(pin "2"
+			(uuid "1ddc5330-608d-4544-b58b-ec108285c27b")
 		)
 		(instances
 			(project "camera_board"
@@ -9103,26 +8110,26 @@
 	)
 	(wire
 		(pts
-			(xy 322.58 149.86)
-			(xy 322.58 152.4)
+			(xy 322.58 153.67)
+			(xy 322.58 157.48)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "f00c02a9-a2a6-4327-923e-bc14c8700787")
+		(uuid "c9bdd29b-70eb-4dd1-956d-f6a6cf1185c1")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 322.58 162.56 0)
+		(at 322.58 167.64 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "d36f52f7-49f8-4661-abbf-a4f6f291fa1b")
-		(property "Reference" "#PWR043"
-			(at 322.58 162.56 0)
+		(uuid "91014dfb-8285-4fe1-a272-0f0bdd19673d")
+		(property "Reference" "#PWR037"
+			(at 322.58 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9131,7 +8138,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 322.58 167.64 0)
+			(at 322.58 172.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9139,7 +8146,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 322.58 162.56 0)
+			(at 322.58 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9148,7 +8155,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 322.58 162.56 0)
+			(at 322.58 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9157,7 +8164,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 322.58 162.56 0)
+			(at 322.58 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9166,12 +8173,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "1a9e48f1-5cb6-45a7-b832-e4e2f9829fc1")
+			(uuid "fba36901-b494-4460-96ba-2e02ce1c9570")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR043")
+					(reference "#PWR037")
 					(unit 1)
 				)
 			)
@@ -9179,18 +8186,18 @@
 	)
 	(wire
 		(pts
-			(xy 314.96 157.48)
-			(xy 309.88 157.48)
+			(xy 314.96 162.56)
+			(xy 309.88 162.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "39609dcc-ae72-4856-bdd6-1dba5c3f3195")
+		(uuid "79502e44-a186-4b50-96c6-2eed10247d91")
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 309.88 161.29 0)
+		(at 309.88 166.37 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -9198,7 +8205,7 @@
 		(dnp no)
 		(uuid "73437969-6156-5db8-9a5b-0261b1d47ada")
 		(property "Reference" "R1144"
-			(at 307.34 160.02 0)
+			(at 307.34 165.1 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9207,7 +8214,7 @@
 			)
 		)
 		(property "Value" "100k"
-			(at 307.34 162.56 0)
+			(at 307.34 167.64 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9215,8 +8222,8 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 309.88 161.29 0)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 309.88 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9225,7 +8232,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 309.88 161.29 0)
+			(at 309.88 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9234,7 +8241,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 309.88 161.29 0)
+			(at 309.88 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9243,10 +8250,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "eee704f2-a855-4326-932a-583d74fd5900")
+			(uuid "e12ff95d-2ad1-426f-a0b6-11666a56206b")
 		)
 		(pin "2"
-			(uuid "fd476a1b-a496-4f79-b705-6f48a8b78d35")
+			(uuid "154f55cb-b00d-491e-ad88-f538655af681")
 		)
 		(instances
 			(project "camera_board"
@@ -9259,15 +8266,15 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 309.88 165.1 0)
+		(at 309.88 170.18 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "a8678187-c506-4442-a591-af517ad6769b")
-		(property "Reference" "#PWR044"
-			(at 309.88 165.1 0)
+		(uuid "ce6d692c-ce40-424d-8260-9f90b9f8a4bd")
+		(property "Reference" "#PWR038"
+			(at 309.88 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9276,7 +8283,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 309.88 170.18 0)
+			(at 309.88 175.26 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9284,7 +8291,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 309.88 165.1 0)
+			(at 309.88 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9293,7 +8300,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 309.88 165.1 0)
+			(at 309.88 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9302,7 +8309,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 309.88 165.1 0)
+			(at 309.88 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9311,12 +8318,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "96f003b7-8d1b-4555-a089-ece86bfd3a95")
+			(uuid "44def234-1a71-4db0-9c00-9dcbc83bc5d4")
 		)
 		(instances
 			(project "camera_board"
 				(path "/c2372cc7-0641-5770-ba7a-351d131a1b57"
-					(reference "#PWR044")
+					(reference "#PWR038")
 					(unit 1)
 				)
 			)
@@ -9324,23 +8331,23 @@
 	)
 	(wire
 		(pts
-			(xy 309.88 157.48)
-			(xy 304.8 157.48)
+			(xy 309.88 162.56)
+			(xy 304.8 162.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "e29e22b1-caf4-4782-be12-a734cbaae9ba")
+		(uuid "b70af35f-3619-4883-881d-70305a7f96af")
 	)
 	(junction
-		(at 309.88 157.48)
+		(at 309.88 162.56)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "fa1856c0-3361-4bed-afa3-54f60954a519")
+		(uuid "b083f021-0a9e-4813-9b89-4d227237b5ec")
 	)
 	(label "LED_W"
-		(at 304.8 157.48 180)
+		(at 304.8 162.56 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -9348,9 +8355,9 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "c947624d-adf7-4c0b-aa2a-c56548297265")
+		(uuid "42f08448-b1f4-43e3-8f8b-4dc7f79ebabd")
 	)
-	(text "3528 PLCC2 neutral white (4500 K) LEDs, off-axis around tip 1 behind a diffuser: all on for a still, or one\ngroup at a time (shading shows the relief). DC only, never PWM: PWM aliases into equivalent time. Each\n~(5 - 3.1) / 100R = 19 mA (3528: ~20 mA rated), 75 mA all on, from VBUS. 100k: off at boot. Two a group: one 100R each.\nThey must outshine the room (fixed white balance); polariser film over LEDs + tip if prints glare."
+	(text "3528 PLCC2 neutral white (4500 K) LEDs, off-axis around tip 1 behind a diffuser: all on for a still, or one\ngroup at a time (shading shows the relief). DC only, never PWM: PWM aliases into equivalent time. Each\n~(5 - 3.1) / 100R = 19 mA (3528: ~20 mA rated), 75 mA all on, from VBUS. 100k: off at boot. Two a group: one 100R each.\nThe 100R on the cathode side, by its FET (2026-11-21): the LED piece holds only the LEDs and a 5V ring round the tip.\nThey must outshine the room (fixed white balance); polariser film over LEDs + tip if prints glare."
 		(exclude_from_sim no)
 		(at 162.56 180.34 0)
 		(effects
@@ -9359,7 +8366,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "5820281a-635c-4cfb-bf74-997055170293")
+		(uuid "04cce49a-2664-46fa-b39d-94ca18d6d58a")
 	)
 	(rectangle
 		(start 160.02 121.92)
@@ -9372,7 +8379,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "bff5a9ae-0c8e-4847-ae91-d0d641d33bc6")
+		(uuid "f316bc5e-6318-4e92-9e6e-39bfc7b363e1")
 	)
 	(text "LEDs: four groups around tip 1 (N, E, S, W)"
 		(exclude_from_sim no)
@@ -9384,7 +8391,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "7a707222-5904-4b0a-b5aa-231221728413")
+		(uuid "2e47b4eb-a7b9-4dc6-a121-0df36861cfd6")
 	)
 	(text "TO FILL IN"
 		(exclude_from_sim no)
@@ -9396,7 +8403,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "9f62e868-b11b-45ae-82a4-d3fad104758c")
+		(uuid "5c23890e-c5af-47c6-a193-b9bc90ca90a5")
 	)
 	(text "- the RP2350A-Zero's real pinout vs the RP2040-Zero's (the map in the MCU box)\n- the tip's wire colours vs AVDD/AGND/XVCLK/VOUT\n- the LEDs' Vf at 20 mA (100R assumes ~3.1 V; Lumonic 3528, 4500 K)\n- a carrier PCB or parts on the breakout (user, 2026-11-19); one spare GPIO for a line laser if wanted"
 		(exclude_from_sim no)
@@ -9407,7 +8414,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "1f4e1992-7dc0-4c81-a04b-178c23fe3113")
+		(uuid "19114b12-aead-4096-8530-1e87651f4d0a")
 	)
 	(sheet_instances
 		(path "/"
