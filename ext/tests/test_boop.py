@@ -31,7 +31,8 @@ def test_a_double_tap_with_its_rebounds_is_a_boop():
     assert len(boops(taps([0.6, 0.83], rate=25))) == 1
 
 
-def test_single_taps_and_a_run_are_none():
+def test_a_burst_of_taps_is_a_boop_one_tap_is_none():
+    # 2026-11-21: the user boops in bursts of 3-6 taps 0.35-0.55 s apart
+    assert len(boops(taps([0.6, 1.05, 1.5, 1.95], end=3.5))) == 1
     assert boops(taps([0.6], end=2.5)) == []
     assert boops(taps([0.6, 1.6], end=3.0)) == []          # two singles, 1 s apart
-    assert boops(taps([0.6, 0.83, 1.06, 1.29], end=3.0)) == []    # a run of taps

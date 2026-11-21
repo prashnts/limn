@@ -984,7 +984,7 @@ def test_a_crash_force_of_either_sign_and_a_long_rail_shut_down():
     assert downs == []
     ext._watch_force(-200.0)                    # a push the twisted cell reads backwards: past the limit
     assert downs == []                          # ... for crash_neg_s first (a tap is shorter)
-    ext.reactor.t += 0.06
+    ext.reactor.t += 0.13
     ext._watch_force(-200.0)
     assert len(downs) == 1 and '-200 g' in downs[0]
     ext, printer = make()

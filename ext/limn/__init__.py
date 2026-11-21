@@ -232,13 +232,13 @@ class Limn:
         self._idle_said = False
         # A pull (-) past the limit must last crash_neg_s: a tap on the head is shorter (2026-11-21: <= 32 ms
         # past 110 g, <= 5 ms past 150 g); a push (+, the pen into something) still shuts down at once
-        self.crash_neg_s = float(config.get('crash_neg_s', 0.05))
+        self.crash_neg_s = float(config.get('crash_neg_s', 0.12))     # hard boops: up to ~64 ms past 110 g
         self._neg_since = None
         self._guard_g = 0.0         # LIT_GUARD G=: a low limit, both signs at once, travel too (BOOP_PARK),
         self._guard_until = 0.0     # until then (S=): a macro that fails half way can't leave it on
         # Boop (boop.py): a double tap on the head. In a live plot it pauses at the next piece of a stroke
         # (BOOP_CHECK fails), and a boop resumes; outside one it only says the grams
-        self.boop = Boop(tap_g=float(config.get('boop_tap_g', 25.0)), gap_s=float(config.get('boop_gap_s', 0.3)))
+        self.boop = Boop(tap_g=float(config.get('boop_tap_g', 25.0)), gap_s=float(config.get('boop_gap_s', 0.6)))
         self.boops = 0
         self._boop_pending = False
         self._knife_seen = (-1.0, None, False)      # (when, carried, a knife): looked up once a second
