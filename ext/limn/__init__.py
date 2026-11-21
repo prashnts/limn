@@ -233,8 +233,11 @@ class Limn:
         # A pull (-) past the limit must last crash_neg_s: a tap on the head is shorter (2026-11-21: <= 32 ms
         # past 110 g, <= 5 ms past 150 g); a push (+, the pen into something) still shuts down at once
         self.crash_neg_s = float(config.get('crash_neg_s', 0.12))     # hard boops: up to ~64 ms past 110 g
-        self._neg_since = None
-        self._guard_g = 0.0         # LIT_GUARD G=: a low limit, both signs at once, travel too (BOOP_PARK),
+        self._over_since = None
+        # LIT_GUARD G=: a low limit, either sign, travel too (BOOP_PARK), past it for guard_s: a snag lasts,
+        # a tap (a boop during the park, 2026-11-21: -148 g shut it down) doesn't
+        self.guard_s = float(config.get('guard_s', 0.15))
+        self._guard_g = 0.0
         self._guard_until = 0.0     # until then (S=): a macro that fails half way can't leave it on
         # Boop (boop.py): a double tap on the head. In a live plot it pauses at the next piece of a stroke
         # (BOOP_CHECK fails), and a boop resumes; outside one it only says the grams
@@ -391,8 +394,8 @@ class Limn:
              "LIT_TRIP MODE=off|band|pierce [LO= HI=] [MIN= DROP= FLAT= RISE= MAX=]: LIT's touch line rule instead "
              "of the threshold, latched once it trips, until MODE=off or an arm (a probe's)"),
             ('LIT_GUARD', self.cmd_LIT_GUARD,
-             "LIT_GUARD [G=40] [S=60]: the crash watch shuts down past G grams, either sign at once, in travel "
-             "too, for S s at most (or until a BOOP_CHECK); no G: back to crash_g"),
+             "LIT_GUARD [G=40] [S=60]: the crash watch shuts down past G grams for guard_s (a snag, not a tap), "
+             "either sign, in travel too, for S s at most (or until a BOOP_CHECK); no G: back to crash_g"),
             ('BOOP_CHECK', self.cmd_BOOP_CHECK,
              "BOOP_CHECK: fails if a boop (a double tap on the head) came during a live plot; live.py pauses then"),
             ('BOOP_HANDS_OFF', self.cmd_BOOP_HANDS_OFF,
@@ -2786,15 +2789,16 @@ class Limn:
         if guarded:
             limit = self._guard_g
         if abs(grams) < limit:
-            self._neg_since = None
+            self._over_since = None
             return
         if not (self.pointer or self._carried() or self._key_locked()):
             return
-        if grams < 0 and not guarded:
+        hold = self.guard_s if guarded else (self.crash_neg_s if grams < 0 else 0.0)
+        if hold:
             now = self.reactor.monotonic()
-            if self._neg_since is None:
-                self._neg_since = now
-            if now - self._neg_since < self.crash_neg_s:
+            if self._over_since is None:
+                self._over_since = now
+            if now - self._over_since < hold:
                 return
         toolhead = self.printer.lookup_object('toolhead')
         if not self._moving(toolhead):

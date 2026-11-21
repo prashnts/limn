@@ -1531,7 +1531,15 @@ def test_a_tap_is_no_crash_a_guard_is_low_and_at_once():
     ext._watch_force(-45.0)                     # run out (a park that failed half way)
     assert downs == []
     ext._guard_until = ext.reactor.t + 60
-    ext._watch_force(-45.0)
+    ext._watch_force(-148.0)                    # a boop during the park: a tap
+    ext.reactor.t += 0.1
+    ext._watch_force(-60.0)
+    ext.reactor.t += 0.04
+    ext._watch_force(-5.0)
+    assert downs == []
+    ext._watch_force(-45.0)                     # a snag: it lasts
+    ext.reactor.t += 0.16
+    ext._watch_force(-50.0)
     assert len(downs) == 1 and 'LIT_GUARD G=40' in downs[0]
 
 
