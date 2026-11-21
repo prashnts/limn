@@ -54,6 +54,7 @@ class Lit:
         self.i2c_replies = {}       # request id -> its `i2c` line
         self._i2c_id = 0
         self._i2c_busy = False      # one transaction on the bus at a time
+        self._i2c_waiting = None    # its request id
         self.on_sample = None       # callback(grams) on every good sample: the host's crash watch
         self.on_rail = None         # callback(seconds) on every railed one (LIT can't read the force)
         self.rails = 0              # rails seen (LOAD_RAIL rising): a probe during one is no probe
@@ -271,7 +272,9 @@ class Lit:
     # -- the Qwiic port ---------------------------------------------------
 
     def _on_i2c(self, data):
-        if isinstance(data, dict) and 'id' in data:
+        '''Only the reply in flight (or a scan's): a late one to a request that timed out would sit
+        here until the ids came round (9999) and answer another request (2026-11-21 shutdown).'''
+        if isinstance(data, dict) and str(data.get('id')) in (self._i2c_waiting, 'scan'):
             self.i2c_replies[str(data['id'])] = data
 
     def i2c(self, addr, *parts, timeout=REPLY_TIMEOUT, bus_timeout_us=None):
@@ -289,7 +292,7 @@ class Lit:
         self._i2c_busy = True
         try:
             self._i2c_id = self._i2c_id % 9999 + 1
-            rid = str(self._i2c_id)
+            rid = self._i2c_waiting = str(self._i2c_id)
             cmd = [rid, str(addr)] + ([f't{int(bus_timeout_us)}'] if bus_timeout_us else []) \
                 + [f'r{p}' if isinstance(p, int) else 'w' + bytes(p).hex() for p in parts]
             self.link.send(f"i2c({','.join(cmd)})")
@@ -301,9 +304,14 @@ class Lit:
             reply = self.i2c_replies.pop(rid)
         finally:
             self._i2c_busy = False
+            self._i2c_waiting = None
         if not reply.get('ok'):
             raise OSError(f"LIT I2C 0x{addr:02x}: {reply.get('error')}")
-        return [bytes.fromhex(h) for h in reply.get('data', [])]
+        data = reply.get('data', [])
+        reads = [p for p in parts if isinstance(p, int)]
+        if len(data) != len(reads) or any(len(h) != 2 * n for h, n in zip(data, reads)):
+            raise OSError(f"LIT I2C 0x{addr:02x}: {data} back for reads of {reads}")
+        return [bytes.fromhex(h) for h in data]
 
     def i2c_probe(self, skip=()):
         '''The addresses answering a 1-byte read, `skip` left alone. Unlike i2c_scan (LIT's

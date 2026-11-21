@@ -132,6 +132,26 @@ def test_i2c_error_and_silence_are_oserrors():
     assert not lit._i2c_busy
 
 
+def test_a_late_reply_to_another_request_is_dropped():
+    '''2026-11-21: a beep timed out, its reply came late and stayed; 600 s on the ids came round and
+    the holders' read took it (no data): IndexError in a timer, Klipper shut down.'''
+    reactor, lit, _ = connected_lit({'i2c(1,32,w12,r2)': i2c_reply('1', ['0f80'])})
+    lit.link.serial.incoming = i2c_reply('1').encode()          # the old write's, before we ask
+    reactor.pause(0.05)
+    assert MCP23017(LitBus(lit), 0x20).read() == 0x800f
+
+
+def test_a_read_without_its_bytes_is_an_oserror():
+    reactor, lit, _ = connected_lit({'i2c(1,32,w12,r2)': i2c_reply('1'),
+                                     'i2c(2,32,w12,r2)': i2c_reply('2', ['0f'])})
+    for _ in range(2):
+        try:
+            MCP23017(LitBus(lit), 0x20).read()
+            assert False
+        except OSError:
+            pass
+
+
 def probe_replies(answer, stuck_at=None, skip=()):
     replies, rid = {}, 0
     for addr in range(0x08, 0x78):
