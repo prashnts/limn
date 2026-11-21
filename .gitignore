@@ -50,3 +50,5 @@ docs/kicad/svg/
 # Host-specific; limn_plot_pc.conf.example is the template
 limn_plot_pc.conf
 docs/kicad/*-backups/
+notebooks/**/run-*/
+*.kicad_prl
