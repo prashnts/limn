@@ -1283,6 +1283,10 @@ $('#play').addEventListener('click', async () => {
 function toolOptions(g) {
   const cur = target(g);
   const opts = Object.values(S.tools).filter((t) => t.draws !== false).map((t) => `<option value="${esc(t.id)}"${cur === t.id ? ' selected' : ''}>${esc(t.id)} ${esc(t.name)}</option>`);
+  // a knife cuts by force as a material wants (materials.toml): T3@copper-tape
+  for (const t of Object.values(S.tools).filter((t) => t.kind === 'knife' && !t.id.includes('@')))
+    for (const [k, m] of Object.entries(S.materials || {}))
+      if (!S.tools[`${t.id}@${k}`]) opts.push(`<option value="${esc(t.id)}@${esc(k)}"${cur === `${t.id}@${k}` ? ' selected' : ''} title="${esc(m.note)}">${esc(t.id)} ✂ ${esc(m.name)}${m.status === 'draft' ? ' (draft)' : ''}</option>`);
   opts.push(`<option value="mix"${cur === 'mix' ? ' selected' : ''}>mix of pens</option>`);
   opts.push(`<option value="mask"${cur === 'mask' ? ' selected' : ''}>mask</option>`);
   opts.push(`<option value="skip"${cur === 'skip' ? ' selected' : ''}>skip</option>`);
@@ -2448,6 +2452,9 @@ const TOOL_FIELDS = ['width', 'press', 'overlap', 'feed', 'z_down', 'hop', 'link
   'd', 'depth', 'passes', 'score', 'score_feed', 'avoid_cone', 'lead', 'ramp', 'overcut', 'swivel', 'dx', 'dy'];   // the last: a knife's
 const KNIFE_FIELDS = ['depth', 'passes', 'score', 'feed', 'score_feed', 'd', 'swivel', 'avoid_cone', 'lead', 'ramp', 'overcut',
   'dx', 'dy', 'width', 'z_min', 'z_max'];
+// cutting by force (a material, T3@25g): grams, not a press; the band and the rest in materials.toml
+const FORCE_FIELDS = ['dig_g', 'ride_g', 'dig_max', 'rides', 'ride_feed', 'dig_feed', 'seg', 'nudge', 'd', 'swivel', 'avoid_cone',
+  'lead', 'ramp', 'overcut', 'dx', 'dy'];
 // A drag knife's tip from the side, cutting to the right: the shank (2 mm) on the axis, the tip d behind it,
 // the edge rising at the blade's angle to the paper, the cut `depth` into it
 function bladeSvg(angle, d, depth) {
@@ -2556,12 +2563,13 @@ function tuneHtml(t, tool) {
   const o = S.job.tool_overrides[t] || {};
   // with a press, z_down and hop don't count: pen-down is z_touch less it, the lift comes from it and the play
   const knife = tool.kind === 'knife';         // its own numbers only: a pen's press, fills and hops mean nothing to it
-  const fields = (knife ? KNIFE_FIELDS : TOOL_FIELDS).filter((k) => k in tool && !(tool.press != null && (k === 'z_down' || k === 'hop'))).map((k) =>
+  const fields = (knife ? (tool.cut === 'force' ? FORCE_FIELDS : KNIFE_FIELDS) : TOOL_FIELDS).filter((k) => k in tool && !(tool.press != null && (k === 'z_down' || k === 'hop'))).map((k) =>
     `<label>${k.replace('_', ' ')}<input type="number" step="any" data-k="${k}" value="${tool[k] === null ? '' : num(tool[k], 3)}"${k === 'link' && tool[k] === null ? ` placeholder="${num(tool.width / 2, 3)}"` : ''}${k in o ? ' class="changed"' : ''}></label>`).join('');
   const sels = knife ? '' : Object.keys(DRAW_CHOICES).map((k) => `<label>${CHOICE_LABELS[k] || k}${choices(k, k in o ? tool[k] : null,
     k in S.job.draw ? S.job.draw[k] : S.draw[k], `data-k="${k}" data-sel="1"${k in o ? ' class="changed"' : ''}`)}</label>`).join('');
   const tuned = Object.keys(o).length;
-  return `<h4>Tuning <span class="note">${esc(tool.kind || 'pen')} ${num(tool.width)} mm${tuned ? ` · ${tuned} changed here` : ''}</span></h4>
+  const how = knife && tool.cut === 'force' ? `by force${tool.material ? `: ${esc(tool.material)}` : ''}, band ${tool.band.map((g) => num(g)).join('-')} g` : `${num(tool.width)} mm`;
+  return `<h4>Tuning <span class="note">${esc(tool.kind || 'pen')} ${how}${tuned ? ` · ${tuned} changed here` : ''}</span></h4>
     <div class="grid">${fields}</div><div class="grid choices">${sels}</div>${tuned ? '<button class="icon" data-act="reset" title="Back to the pen library / tools.toml">↺ undo tuning</button>' : ''}`;
 }
 const tunedPill = (t) => { const n = Object.keys(S.job.tool_overrides[t] || {}).length; return n ? `<span class="badge" title="Tuned for this job: ${n} setting${n > 1 ? 's' : ''}">tuned ${n}</span>` : ''; };

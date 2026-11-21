@@ -34,7 +34,7 @@ from .emit import ink_boxes, load, plot
 from .fonts import HERSHEY, FontStore
 from .job import Group, Job, Obj, Pcb, PlanPen, Placement, Poster, ProgramStep, ShapePaint
 from .preview import parse
-from .profile import bed_papers, bed_wipe, holder_tools, load_pens, reach
+from .profile import bed_papers, bed_wipe, holder_tools, load_materials, load_pens, reach
 from .raster import spec_of
 from .rack import Rack, pen_label
 from .run import Run
@@ -242,6 +242,8 @@ class Workspace:
                 'wipe': bed_wipe(machine),
                 'tools': {k: {**t.model_dump(), 'spacing': t.spacing, 'draws': t.draws} for k, t in tools.items()},
                 'pens': pens, 'kinds': pen_library.kinds(), 'holders': holders,
+                'materials': {k: {'name': v.get('name', k), 'status': v.get('status', 'draft'), 'note': v.get('note', '')}
+                              for k, v in load_materials().items()},
                 'fonts': [f.__dict__ for f in self.fonts.fonts()],
                 'line_fonts': HERSHEY + [f.file for f in self.fonts.fonts() if f.kind == 'line'],
                 'objects': objects}
