@@ -4,14 +4,17 @@ A tap is a short excursion from the baseline: past tap_g at its peak, over on_g 
 A boop is two of them, their starts at most gap_s apart, with quiet_s of quiet before the first and
 after the second (so a run of taps, or hands on the head, is none). Taps read negative with the
 head in the air (2026-11-21: light 27-59 g, normal 100-200 g, 55-130 ms over 8 g, pairs 0.21-0.27 s
-apart); sign -1 takes only those, 0 either sign. Rate-free: LIT streams 25/s, 100/s while it logs.'''
+apart); sign -1 takes only those, 0 either sign. Rate-free: LIT streams 25/s, 100/s while it logs.
+A tap on the moving gantry rebounds the other way (+20..+49 g after -65..-121, 2026-11-21): a smaller
+excursion starting within ring_s of a tap's end is that tap's, not one of its own.'''
 from collections import deque
 
 
 class Boop:
     def __init__(self, tap_g=25.0, on_g=8.0, quiet_g=15.0, min_s=0.02, max_s=0.25, gap_s=0.3,
-                 quiet_s=0.5, tau_s=0.5, sign=0):
+                 quiet_s=0.5, tau_s=0.5, sign=0, ring_s=0.05, ring_frac=0.8):
         self.tap_g, self.on_g, self.quiet_g = tap_g, on_g, quiet_g
+        self.ring_s, self.ring_frac = ring_s, ring_frac
         self.min_s, self.max_s, self.gap_s, self.quiet_s = min_s, max_s, gap_s, quiet_s
         self.tau_s, self.sign = tau_s, sign
         self.base = None
@@ -44,6 +47,10 @@ class Boop:
         else:
             start, peak = self.cur
             self.cur = None
+            last = self.events[-1] if self.events else None
+            if last and last[3] and start - last[1] <= self.ring_s and peak < self.ring_frac * last[2]:
+                last[1] = t             # the tap's rebound (the other way, smaller): part of it
+                return self._done(t)
             tap = self.min_s <= t - start <= self.max_s and peak >= self.tap_g
             self.events.append([start, t, peak, tap])
         return self._done(t)
