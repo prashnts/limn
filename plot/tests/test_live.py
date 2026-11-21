@@ -414,7 +414,7 @@ def test_one_request_a_touch_and_one_tap_at_the_pen_down():
     assert len(sim.scripts) <= live.touches + 2 + 2          # + the strokes, + the end
     # the first stroke's pen-down is the length's touch (dabbed); the second's is touched, not lifted
     assert sim.lifts[-1] == 0.0 and sim.lifts[:-1] == [Settings().dab_lift] * (len(sim.lifts) - 1)
-    assert sim.scripts[-2].startswith('G1 Z-0.19')           # its stroke: straight down to press
+    assert sim.scripts[-2].startswith('BOOP_CHECK\nG1 Z-0.19')     # its stroke: straight down to press
 
 
 def test_moonraker_reads_the_probe_from_the_gcode_store(monkeypatch):
@@ -689,3 +689,43 @@ def test_a_force_cut_in_the_air_digs_again_then_gives_up():
     notes = [json.loads(x) for x in log.getvalue().splitlines()]
     assert any(n['kind'] == 'ride_left' for n in notes)
     assert max(d for *_, d in sim.drawn) <= 0.6 + 1e-6               # never past dig_max under the touches
+
+
+class BoopSim(Sim):
+    '''A boop during the long stroke's third piece; the next boop (after the park) resumes.'''
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.checks, self.count, self.uid, self.parked = 0, 0, 'aa', False
+
+    def run(self, script):
+        if script.startswith('BOOP_CHECK'):
+            self.checks += 1
+            if self.checks == 3:
+                self.scripts.append(script)
+                raise PlotError('BOOP_CHECK: [boop] booped: pausing')
+        if script.startswith('BOOP_PARK'):
+            self.parked = True
+        super().run(script)
+
+    def boops(self):
+        if self.parked:                 # the user boops while it waits: every look sees a new one
+            self.count += 1
+        return self.count
+
+    def tag_uid(self):
+        return self.uid
+
+
+def test_a_boop_parks_the_head_and_goes_on_overlapping():
+    s = Settings(ui=False)
+    sim = BoopSim(plane, grid_mesh(plane), s)
+    live = Live(sim, s)
+    live.run([[(10, 60), (110, 60)]])
+    sent = '\n'.join(sim.scripts)
+    assert 'BOOP_PARK G=40' in sent and 'BOOP_HANDS_OFF S=3' in sent and 'TOOL_TAG_READ' in sent
+    xs = [float(m) for m in re.findall(r'G1 X([0-9.]+) Y60\.000 Z-?[0-9.]+ F1500', sent)]
+    assert max(xs) == pytest.approx(110)            # drawn to the end
+    drawn = sorted(set(round(x, 3) for x in xs))
+    assert len(xs) > len(drawn)                     # the overlap drew some again
+    assert live.done == 1

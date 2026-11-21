@@ -65,6 +65,14 @@ class Settings:
                                 # can't take it, 2026-11-20 the knife came back out with the head)
     pump_g: float = 100.0       # a valve pen's first push stops at this force (crash_g 150: a dried blob under it
                                 # took 0.9 mm to 139 g, 2026-11-20); the other pumps go as deep as it got
+    boop: bool = True           # a double tap on the head (ext boop.py) pauses: BOOP_PARK, a boop again resumes
+    boop_piece: float = 20.0    # mm: a pen's strokes go in pieces this long, a boop stops after the one going
+                                # (a knife's go whole: its blade turns on the way in, it can't start mid-cut)
+    boop_overlap: float = 2.0   # mm: a stroke a boop stopped goes on from this far back, over what it drew
+    boop_measure: bool = True   # after a boop: the pen measured again (XY on the strip, its length); the
+                                # coupling seats it the same, this is to be safe
+    boop_guard_g: float = 40.0  # BOOP_PARK's crash limit, either sign: a pen caught on the way home
+    boop_hands_s: float = 3.0   # the boop that resumes: this long hands off first (BOOP_HANDS_OFF)
 
 
 # The buzzer's own tunes (klipper/buzzer.cfg) at a demo's phases; the end's is DEMO_END
@@ -242,6 +250,34 @@ def densify(pts, step):
     return out
 
 
+def back_along(pts, k, mm):
+    """The rest of the polyline pts after its point k, starting mm before it: a stroke a boop
+    stopped at k goes on over what it drew."""
+    head, i, left = [tuple(pts[k])], k, mm
+    while i > 0 and left > 1e-9:
+        a, b = pts[i - 1], pts[i]
+        d = math.dist(a[:2], b[:2])
+        if d >= left:
+            f = left / d
+            head.insert(0, tuple(v + (u - v) * f for u, v in zip(a, b)))
+            break
+        head.insert(0, tuple(a))
+        left -= d
+        i -= 1
+    return head + [tuple(p) for p in pts[k + 1:]]
+
+
+def pieces(n, pts, mm):
+    """Line indices 0..n-1 of a densified stroke split where the drawn length passes each mm."""
+    cuts, run = [0], 0.0
+    for k in range(1, n):
+        run += math.dist(pts[k - 1][:2], pts[k][:2])
+        if mm and run >= mm and k < n - 1:
+            cuts.append(k + 1)
+            run = 0.0
+    return list(zip(cuts, cuts[1:] + [n]))
+
+
 def along(pts, ds):
     '''Points at arc lengths ds along the polyline.'''
     out, i, run = [], 0, 0.0
@@ -367,6 +403,55 @@ class Live:
             self.paused = None
         self.ui(was)
         self.note(kind='resume', done=self.done)
+
+    def boop_pause(self, step):
+        '''A boop stopped the stroke: the head home slowly (BOOP_PARK, Z up first), then waits for a boop
+        again (hands off for boop_hands_s, else it waits on) or the UI's resume. The tag read after: a
+        different one holds for the user; the pen measured again (boop_measure).'''
+        self.up_safe()
+        self.ui('home')
+        self.send(f'BOOP_PARK G={self.s.boop_guard_g:g}')
+        self.z, self.xy = None, None
+        uid = self.tag_uid()
+        seen = [self.boops()]
+
+        def again():
+            n = self.boops()
+            if n <= seen[0]:
+                return False
+            seen[0] = n
+            try:
+                self.send(f'BOOP_HANDS_OFF S={self.s.boop_hands_s:g}')
+            except PlotError as e:
+                self.note(kind='boop_hands', error=str(e)[:200])
+                return False
+            return True
+        self.wait('booped: boop again to go on', until=again)
+        self.note(kind='boop_resume', done=self.done)
+        try:
+            self.send('TOOL_TAG_READ')
+            now = self.tag_uid()
+        except PlotError as e:
+            self.note(kind='tag', error=str(e)[:200])
+            now = uid
+        self.z, self.xy = None, None
+        if uid and now and now != uid:
+            self.note(kind='boop_tag', was=uid, now=now)
+            self.hold(f'another tag is on ({now}, it was {uid}): resume to plot on with it', 'tag')
+        if self.s.boop_measure or now != uid:
+            self.length = None
+            if self.strip and step.get('inks', True) is not False:
+                self.ui('xy')
+                self.measure_xy(step)
+        self.ui('draw')
+
+    def boops(self):
+        f = getattr(self.p, 'boops', None)
+        return f() if f else 0
+
+    def tag_uid(self):
+        f = getattr(self.p, 'tag_uid', None)
+        return f() if f else None
 
     def resume(self, action=None):
         self.action = action
@@ -682,21 +767,42 @@ class Live:
         return r
 
     def stroke(self, pts):
-        '''A stroke: [x, y] points, or [x, y, lift] (a knife's ramp: that much less deep).'''
+        '''A stroke: [x, y] points, or [x, y, lift] (a knife's ramp: that much less deep). With boop on,
+        a pen's goes in boop_piece pieces, each after a BOOP_CHECK (a lost link mid-stroke leaves the pen
+        down, still). -> None, or what is left to draw when a boop stopped it (from boop_overlap back).'''
         s = self.s
         pts = [(p[0], p[1], p[2] if len(p) > 2 else 0.0) for p in pts]
         self.approach(pts)
+        dense = densify(pts, s.seg)
         lines, zs = [], []
-        for k, (x, y, lift) in enumerate(densify(pts, s.seg)):
+        for k, (x, y, lift) in enumerate(dense):
             z = self.gz(self.r(x, y) - self.press + lift)
             zs.append(round(z, 4))
             lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 {self.at(x, y)} Z{z:.3f} F{self.feed:.0f}')
         ex, ey = pts[-1][:2]
         up = self.gz(self.r(ex, ey) + s.hop)
         lines.append(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
-        self.send('\n'.join(lines))        # down, draw, up: one script (a lost link leaves the pen up)
+        if not s.boop:
+            self.send('\n'.join(lines))    # down, draw, up: one script (a lost link leaves the pen up)
+        else:
+            cut = pieces(len(lines) - 1, dense, 0 if self.knife else s.boop_piece)
+            cut[-1] = (cut[-1][0], len(lines))      # the last piece lifts the pen
+            for a, b in cut:
+                try:
+                    self.send('BOOP_CHECK\n' + '\n'.join(lines[a:b]))
+                except PlotError as e:
+                    if '[boop]' not in str(e):
+                        raise
+                    if a == 0:
+                        self.note(kind='boop', at=[round(v, 3) for v in pts[0][:2]], before=True)
+                        return pts
+                    done = dense[a - 1]
+                    self.xy = done[:2]
+                    self.note(kind='boop', at=[round(v, 3) for v in done[:2]], z=zs[:a])
+                    return back_along(dense, a - 1, s.boop_overlap)
         self.z, self.xy = up, (ex, ey)
         self.note(kind='stroke', pts=[[round(a, 3) for a in p[:2]] for p in pts], z=zs)
+        return None
 
     def approach(self, pts):
         '''The touches a stroke needs ahead of it (scout_points), then over its start (queued).'''
@@ -739,8 +845,14 @@ class Live:
         self.approach([(x, y, 0.0) for x, y, *_ in path])
         x0, y0 = path[0][:2]
         r0 = self.r(x0, y0)
-        self.send(f'G1 Z{self.gz(r0 + 0.5):.3f} F{s.feed_z:.0f}\nG4 P800\nLIT_TARE\nG4 P300\n'
-                  f'G1 Z{self.gz(r0 + 0.05):.3f} F{s.feed_z:.0f}')
+        try:
+            self.send(('BOOP_CHECK\n' if s.boop else '') + f'G1 Z{self.gz(r0 + 0.5):.3f} F{s.feed_z:.0f}\nG4 P800\n'
+                      f'LIT_TARE\nG4 P300\nG1 Z{self.gz(r0 + 0.05):.3f} F{s.feed_z:.0f}')
+        except PlotError as e:
+            if '[boop]' not in str(e):
+                raise
+            self.note(kind='boop', at=[round(x0, 3), round(y0, 3)], before=True)
+            return pts
         self.xy = (x0, y0)
         # anchored first (half the dig force, straight down): a blade swivels only drawn in the stuff; turned at the
         # touch it starts off its line and the cut's two ends miss each other (2026-11-21, the stethoscope)
@@ -815,7 +927,7 @@ class Live:
         the stroke left for this pass (its path is the axis's for its way round: it can't simply be cut
         backwards); the next passes cut it again. More than jam_max jams in a run: PlotError.'''
         try:
-            self.ride(pts) if self.force else self.stroke(pts)
+            return self.ride(pts) if self.force else self.stroke(pts)
         except PlotError as e:
             why = self.jammed(e)
             if why is None:
@@ -995,10 +1107,14 @@ class Live:
                 if self.length is None:
                     self.find_length(paths[n:])
             mm = sum(math.dist(a[:2], b[:2]) for a, b in zip(pts, pts[1:]))     # before: stroke() takes points off
-            if step.get('inks', True) is False:
-                self.cut(pts)
-            else:
-                self.stroke(pts)
+            rest = pts
+            while rest:
+                rest = self.cut(rest) if step.get('inks', True) is False else self.stroke(rest)
+                if rest:
+                    self.boop_pause(step)
+                    self.get_pen(i, step, False)
+                    if self.length is None:
+                        self.find_length([rest] + paths[n + 1:])
             self.done += 1
             self.drew(step, mm)
             self.ui_progress()
@@ -1152,6 +1268,13 @@ class Moonraker:
     def carried(self):
         v = self.query('save_variables')['save_variables']['variables']
         return int(v.get('currently_docked_tool') or 0) or None
+
+    def boops(self):
+        '''Boops (double taps on the head) since Klipper started (ext boop.py).'''
+        return int((self.query('limn=boop')['limn'].get('boop') or {}).get('count') or 0)
+
+    def tag_uid(self):
+        return self.query('save_variables')['save_variables']['variables'].get('tool_tag_uid')
 
     def shutdown_reason(self):
         '''Klipper's shutdown message when it is shut down, else None.'''
