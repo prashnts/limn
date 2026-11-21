@@ -31,6 +31,8 @@ class Settings:
     press: float = 0.15         # mm past the touch while drawing (a tool's own press wins)
     approach: float = 0.4       # fast down to the model + this, then PROBE (from 1.5+: 35-100 um high)
     hop: float = 0.8            # pen-up over the model between touches and strokes
+    travel_clear: float = 1.5   # long travels: this much more over the highest touch (2026-11-21: the knife ran into a
+                                # glass slide ~1 mm over all it had touched)
     clamp: float = 0.3          # never draws deeper than the touches around it less this (higher is always followed)
     reject: float = 0.1         # a touch this far off the model is touched again
     agree: float = 0.05         # two touches this close agree
@@ -703,14 +705,14 @@ class Live:
         for i, (x, y) in enumerate(targets):
             up = self.r(x, y) + s.hop
             if i == 0 or math.dist(targets[i - 1], (x, y)) > 2 * s.spacing:
-                up = max(up, self.model.high() + self.length + s.hop + 0.2)     # long travels: over the highest
+                up = max(up, self.model.high() + self.length + s.hop + 0.2 + s.travel_clear)     # long travels: over the highest
             self.go(x, y, self.gz(up))
             self.scout(x, y, down=i == len(targets) - 1 and (x, y) == pts[0][:2])
         x0, y0 = pts[0][:2]
         if self.xy is None or math.dist(self.xy, (x0, y0)) > 1e-3:      # the pen-down untouched
             up = self.r(x0, y0) + s.hop
             if self.xy is None or math.dist(self.xy, (x0, y0)) > 2 * s.spacing:
-                up = max(up, self.model.high() + self.length + s.hop + 0.2)
+                up = max(up, self.model.high() + self.length + s.hop + 0.2 + s.travel_clear)
             self.go(x0, y0, self.gz(up))
 
     def guard(self, x, y, r, feed, mode, lo=None, hi=None):
