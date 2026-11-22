@@ -291,6 +291,10 @@ class Limn:
         self.probe_tip = None
         self._dock_busy = False
         self._crashed = False
+        # K powered longer than k_off_s -> off: its moves last ~3 s, held on it overheats (2026-11-22:
+        # a refused jog left it on, the macros' ENABLE=0 never ran); 0: never
+        self.k_off_s = float(config.get('k_off_s', 30.0))
+        self._k_on_since = None
         if self.lit:
             self.lit.on_sample = self._on_force
             self.lit.on_rail = self._watch_rail
@@ -540,6 +544,8 @@ class Limn:
 
     def _on_ready(self):
         self._guard_moves()
+        if self.k_off_s:
+            self.reactor.register_timer(self._k_tick, self.reactor.NOW)
         if self.holder:
             # The holders may have settled already, during startup: draw now anyway
             self._leds_from = self.reactor.monotonic()
@@ -2780,7 +2786,7 @@ class Limn:
             self.gcode.respond_info(f"[boop] {g:.0f} g")
 
     def _watch_force(self, grams):
-        '''Every LIT sample: past crash_g with a tool on, outside a tool change, while moving -> Klipper
+        '''Every LIT sample: past crash_g with a tool on, in a plot (or a guard), while moving -> Klipper
         shuts down (motion stops at once). Once; FIRMWARE_RESTART clears it.'''
         self._rail_said = False
         if not self.crash_g or self._crashed or self._dock_busy:
@@ -2793,6 +2799,8 @@ class Limn:
         if abs(grams) < limit:
             self._over_since = None
             return
+        if not guarded and not self._plotting():
+            return      # only in a plot or a guard (2026-11-22); docking has its own guards
         if not (self.pointer or self._carried() or self._key_locked()):
             return
         hold = self.guard_s if guarded else (self.crash_neg_s if grams < 0 else 0.0)
@@ -2819,6 +2827,30 @@ class Limn:
         if guarded:
             what = f"the guard on (LIT_GUARD G={limit:g}): caught on something?"
         self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with {what} Look, then FIRMWARE_RESTART")
+
+    def _k_tick(self, eventtime):
+        '''K enabled for k_off_s in a row -> MANUAL_STEPPER ENABLE=0, whatever left it on.'''
+        se = self.printer.lookup_object('stepper_enable', None)
+        if se is None or 'axis_k' not in se.get_steppers():
+            return self.reactor.NEVER
+        if not se.lookup_enable('axis_k').is_motor_enabled():
+            self._k_on_since = None
+        elif self._k_on_since is None:
+            self._k_on_since = eventtime
+        elif eventtime - self._k_on_since >= self.k_off_s:
+            self._k_on_since = None
+            self.reactor.register_callback(lambda e: self._k_off())
+        return eventtime + 2.0
+
+    def _k_off(self):
+        if self.printer.is_shutdown():
+            return
+        self.gcode.run_script("MANUAL_STEPPER STEPPER=axis_k ENABLE=0")
+        self.gcode.respond_info(f"[K] on {self.k_off_s:g} s: turned off")
+
+    def _plotting(self):
+        '''A live plot (plot/live.py sets _UI.live) or a print running: the crash watch's time.'''
+        return bool(self._live_phase()) or self._printing()
 
     def _moving(self, toolhead):
         '''Moves queued, or the last one ended under idle_grace_s ago (K's too: they sync the toolhead).'''

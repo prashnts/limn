@@ -921,8 +921,28 @@ def test_the_first_touch_after_a_descent_is_dropped():
     assert probe.probe_session._probe(Gcmd(0)) == -1.5 and len(said) == 1
 
 
+def in_a_plot(printer):
+    printer.objects['gcode_macro _UI'] = types.SimpleNamespace(variables={'live': 'draw'})
+
+
+def test_the_crash_watch_only_in_a_plot():
+    # 2026-11-22: K locked by hand outside a plot loaded the cell and shut Klipper down
+    ext, printer = make()
+    printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
+                                                        get_status=lambda t: {'homed_axes': 'xyz'})
+    downs = []
+    printer.invoke_shutdown = downs.append
+    ext._vars()['currently_docked_tool'] = 45
+    ext._watch_force(300.0)
+    assert downs == []
+    printer.objects['print_stats'] = type('PS', (), {'get_status': lambda self, t: {'state': 'printing'}})()
+    ext._watch_force(300.0)
+    assert len(downs) == 1
+
+
 def test_a_crash_force_shuts_down_with_a_tool_on():
     ext, printer = make()
+    in_a_plot(printer)
     printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
                                                         get_status=lambda t: {'homed_axes': 'xyz'})   # low
     downs = []
@@ -946,6 +966,7 @@ def test_a_knife_stops_sooner(tmp_path):
     lib = tmp_path / 'pens.toml'
     lib.write_text('[knife-60]\nkind = "knife"\n\n[stb-88]\npress_max = 0.4\n')
     ext, printer = make()
+    in_a_plot(printer)
     ext.dry_pens = str(lib)
     printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
                                                         get_status=lambda t: {'homed_axes': 'xyz'})   # low
@@ -975,6 +996,7 @@ def test_a_knife_stops_sooner(tmp_path):
 
 def test_a_crash_force_of_either_sign_and_a_long_rail_shut_down():
     ext, printer = make()
+    in_a_plot(printer)
     printer.objects['toolhead'] = types.SimpleNamespace(get_position=lambda: [0.0, 0.0, 1.0, 0.0],
                                                         get_status=lambda t: {'homed_axes': 'xyz'})   # low
     downs = []
@@ -1047,6 +1069,7 @@ def test_a_touch_in_a_rail_is_done_again_then_an_error():
 
 def test_a_crash_force_in_travel_is_logged_not_a_shutdown():
     ext, printer = make()
+    in_a_plot(printer)
     downs = []
     printer.invoke_shutdown = downs.append
     ext._vars()['currently_docked_tool'] = 41
@@ -1495,6 +1518,7 @@ def test_guarded_move_says_where_it_tripped_and_takes_the_trip_off_on_errors():
 def test_a_force_while_idle_is_a_hand_not_a_crash():
     # 2026-11-21: the head moved by hand, nothing queued: the knife's limit shut Klipper down
     ext, printer = make()
+    in_a_plot(printer)
     downs = []
     printer.invoke_shutdown = downs.append
     ext._vars()['currently_docked_tool'] = 45
@@ -1567,3 +1591,23 @@ def test_a_boop_pauses_a_live_plot_once():
         ext._on_force(float(g))
     assert ext.boops == 2 and not ext._boop_pending      # outside a plot: only the grams
     assert any(m.startswith('[boop] 120 g') for m in printer.objects['gcode'].said)
+
+
+def test_k_turned_off_after_30_s_on():
+    ext, printer = make()
+    k = types.SimpleNamespace(on=True)
+    k.is_motor_enabled = lambda: k.on
+    printer.objects['stepper_enable'] = types.SimpleNamespace(get_steppers=lambda: ['axis_k'],
+                                                              lookup_enable=lambda name: k)
+    offs = []
+    ext.reactor.register_callback = lambda cb: offs.append(cb)
+    for t in (0.0, 10.0, 29.0):
+        ext._k_tick(t)
+    k.on = False
+    ext._k_tick(31.0)                           # off in between: the clock starts again
+    k.on = True
+    for t in (32.0, 50.0, 61.9):
+        ext._k_tick(t)
+    assert offs == []
+    ext._k_tick(62.0)
+    assert len(offs) == 1
