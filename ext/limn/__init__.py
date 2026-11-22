@@ -417,8 +417,9 @@ class Limn:
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
             ('KEY_POSTS_CHECK', self.cmd_KEY_POSTS_CHECK,
-             "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [TOP=8.9] [G=20] [EMPTY=1]: setting the key posts up, "
-             "empty head (EMPTY=1: you looked, a holder reads empty): stroke locks K at mid-Y (measure the rack's left stick-out), stroke_open opens it (again); "
+             "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [LOW=7] [TOP=8.9] [G=20] [EMPTY=1]: setting the key "
+             "posts up, empty head (EMPTY=1: you looked, a holder reads empty): stroke locks K at mid-Y "
+             "(measure the rack's left stick-out), stroke_open opens it (again); "
              "left/right raise the rack under that screw until the cell feels it, then say the config"),
             ('_KEY_POSTS_LOW', self.cmd__KEY_POSTS_LOW,
              "G28's: Z under both key posts before X/Y home (raw, offsets aside); nothing with them off"),
@@ -3131,13 +3132,14 @@ class Limn:
         if x > posts.x_max:
             raise gcmd.error(f"[key posts] X{x:.1f}: out of the dock first (X{posts.x_max:g} or less)")
         grams = gcmd.get_float('G', 20.0, minval=5., maxval=100.)
-        top = gcmd.get_float('TOP', 8.9, minval=CHECK_LOW + 0.5, maxval=9.5)
+        low = gcmd.get_float('LOW', CHECK_LOW, minval=4.0, maxval=8.0)     # the way in
+        top = gcmd.get_float('TOP', 8.9, minval=low + 0.5, maxval=9.5)
         run = self.gcode.run_script_from_command
         self._pushing = True        # its own moves: the zones' guard steps aside
         try:
             toolhead.wait_moves()
-            if toolhead.get_position()[2] > CHECK_LOW:
-                toolhead.manual_move([None, None, CHECK_LOW], 5.0)
+            if toolhead.get_position()[2] > low:
+                toolhead.manual_move([None, None, low], 5.0)
             if step == 'stroke':
                 toolhead.manual_move([None, 88.0, None], 50.0)
                 toolhead.wait_moves()
@@ -3158,14 +3160,18 @@ class Limn:
             toolhead.manual_move([None, out_y, None], 50.0)
             toolhead.wait_moves()
             run("K_LOCK" if kind == UNLOCK else "K_UNLOCK")     # the rack out on that side
-            touched, at, g = self._feel(gcmd, [x, in_y, CHECK_LOW], 5.0, grams)
+            touched, at, g = self._feel(gcmd, [x, in_y, low], 5.0, grams)
             if touched:
                 toolhead.manual_move([None, out_y, None], 10.0)
-                raise gcmd.error(f"[key posts] {g:+.0f} g going in at Y{at[1]:.1f} Z{CHECK_LOW:g}: the screw sticks "
-                                 f"out too far, or the post sits low. Out at Y{out_y:g}")
+                toolhead.wait_moves()
+                if kind == UNLOCK:
+                    run("K_UNLOCK")
+                raise gcmd.error(f"[key posts] {g:+.0f} g going in at Y{at[1]:.1f} Z{low:g}: the rack meets the screw "
+                                 f"that low (the post sits low, or the screw is too far out). Out at Y{out_y:g}"
+                                 f"{', K open again' if kind == UNLOCK else ''}; LOW= lower finds where it passes")
             touched, at, g = self._feel(gcmd, [x, in_y, top], 0.5, grams)
             z = round(at[2], 3) if touched else None
-            toolhead.manual_move([None, None, CHECK_LOW], 2.0)
+            toolhead.manual_move([None, None, low], 2.0)
             toolhead.manual_move([None, out_y, None], 20.0)
             toolhead.wait_moves()
             if kind == UNLOCK:
