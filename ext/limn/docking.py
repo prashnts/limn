@@ -14,8 +14,8 @@
 # a resistor) still in the holder, leaning in, or the pogos twist it around the key. Return: in at
 # the carried Z until the holder's switch, a bit deeper, K open twice, out.
 #
-# Moves go to (holder x, holder y) at SAFE_Z first, then in and out along X only: the carried tool
-# reaches into the dock. A guard trip clears by homing Z, then X, then Y (a stall loses X steps).
+# Moves go to (holder x, holder y) at SAFE_Z first (lower next to the key posts: keyposts.py), then
+# in and out along X only: the carried tool reaches into the dock. A guard trip clears by homing Z, then X, then Y (a stall loses X steps).
 # A pick that ends with the tool not on the head puts it back (guarded) and tries once more; a
 # failure that stays leaves the motors off (M84) to clear by hand.
 from dataclasses import dataclass, asdict
@@ -92,6 +92,7 @@ class DockIO:
     def k_open(self): return None                                   # K's switch (the unlock end) after the last
                                                                     #   K_UNLOCK: True open, False not, None: unknown
     def y_limits(self): return (float('-inf'), float('inf'))        # the Y axis' range
+    def z_max(self, y): return float('inf')                         # highest Z at this Y (the key posts)
     def run(self, script): raise NotImplementedError                # G-code (K_LOCK, G28 X, ..)
     def say(self, msg): raise NotImplementedError
 
@@ -188,8 +189,12 @@ class Docking:
         if self.io.position()[0] > h.x:
             self._x(h.x, LEAVE)             # out along the slot it is in
         self.h = h
-        self.io.move(z=SAFE_Z, speed=Z_SPEED)
-        self.io.move(x=h.x, y=round(h.y_at(h.x), 4), speed=TRAVEL)
+        y = round(h.y_at(h.x), 4)
+        top = min(SAFE_Z, self.io.z_max(self.io.position()[1]), self.io.z_max(y))     # under the key posts
+        if top < z - 1e-6:
+            raise DockError(f"holder {h.tool}: its Z{z:g} is over Z{top:g}, the most next to the key posts")
+        self.io.move(z=top, speed=Z_SPEED)
+        self.io.move(x=h.x, y=y, speed=TRAVEL)
         self.io.move(z=z, speed=Z_SPEED)
         self.io.wait()
 

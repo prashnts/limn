@@ -73,6 +73,7 @@ from .boop import Boop
 from .buzzer import Buzzers, parse_voice
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
+from .keyposts import Posts, homing_push, LOCK, UNLOCK
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
 STAGE_LEDS = ('ui_tool_', 'ui_icon', 'ui_progress')
@@ -209,6 +210,13 @@ class Limn:
         self._cleared = None        # the tag that just took the tool docked by hand off, while held there
         self._check_move = None     # the kinematics' own check_move, once our guard wraps it
         self._fenced = False        # a tool docked by hand: the dock (X over manual_x_max) is off limits
+        # The key posts (keyposts.py, cad/key-posts v2): off until they are on the machine. Near them Z stays
+        # low (the guard), K_PUSH_LOCK / K_PUSH_UNLOCK push the rack on them, G28 leaves K known
+        posts = Posts.from_config(config.get)      # read either way: Klipper refuses options never read
+        self.posts = posts if str(config.get('key_posts', 'false')).strip().lower() in ('1', 'true', 'yes') else None
+        # LIT guard during a push (shuts down past it), 0: off; under crash_g to count; K alone reads ~-131 g
+        self.posts_guard_g = float(config.get('key_posts_guard_g', 0.0))
+        self._pushing = False
         # A carried tool stays at carried_safe_z or higher outside carried_low_area (x0, y0, x1, y1): the
         # pen sticks out under the head (2026-11-15: lowered to Z2 at the holders' Y, it hit the bed twice)
         area = [float(v) for v in config.get('carried_low_area', '0, 30, 120, 160').split(',')]
@@ -400,6 +408,14 @@ class Limn:
             ('LIT_GUARD', self.cmd_LIT_GUARD,
              "LIT_GUARD [G=40] [S=60]: the crash watch shuts down past G grams for guard_s (a snag, not a tap), "
              "either sign, in travel too, for S s at most (or until a BOOP_CHECK); no G: back to crash_g"),
+            ('K_PUSH_LOCK', self.cmd_K_PUSH_LOCK,
+             "K_PUSH_LOCK: lock the key on the right key post (Y177 end), K stepping along; safe with a tool on"),
+            ('K_PUSH_UNLOCK', self.cmd_K_PUSH_UNLOCK,
+             "K_PUSH_UNLOCK: open the key on the left key post (Y0 end), K stepping along; empty head only"),
+            ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
+             "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
+            ('_KEY_POSTS_K_CHECK', self.cmd__KEY_POSTS_K_CHECK,
+             "Fails when K would move with the rack at a key post's height (K_LOCK / K_UNLOCK run it)"),
             ('BOOP_CHECK', self.cmd_BOOP_CHECK,
              "BOOP_CHECK: fails if a boop (a double tap on the head) came during a live plot; live.py pauses then"),
             ('BOOP_HANDS_OFF', self.cmd_BOOP_HANDS_OFF,
@@ -2797,6 +2813,10 @@ class Limn:
             if low is not None:
                 raise move.move_error(f"The pointer's tip at X{low[0]:.1f} Y{low[1]:.1f} is outside pointer_low_area: "
                                       f"Z{low[2]:.2f} too low, Z{self.safe_z - self.pointer[2]:g} or higher there")
+            if self.posts and not self._pushing:
+                err = self.posts.move_error(move.start_pos, move.end_pos)
+                if err:
+                    raise move.move_error(f"[key posts] {err}")
             low = self._low_outside(move.end_pos)
             if low is not None:
                 raise move.move_error(f"A tool may be on (carried, or the key locked): Z {low[2]:.2f} at X{low[0]:.1f} Y{low[1]:.1f}, outside the "
@@ -2950,6 +2970,102 @@ class Limn:
                 raise gcmd.error(f"[LIT] still railed after {self.rail_wait_s:g} s, {what} not done: the cell's wires?")
             self.reactor.pause(now + 0.05)
         gcmd.respond_info("[LIT] reading again")
+
+    # -- the key posts (keyposts.py) ------------------------------------------
+
+    def _all_home(self):
+        '''Every holder has its tool: True / False; None: no holders, or unreadable.'''
+        if not self.holder:
+            return None
+        try:
+            return not (self.holder.tools - self.holder.sample())
+        except (OSError, RuntimeError):
+            return None
+
+    def _k_unlocks(self):
+        '''_K_STATE.unlocks: None unknown, 0 locked, 1+ open.'''
+        macro = self.printer.lookup_object('gcode_macro _K_STATE', None)
+        try:
+            n = int(macro.variables.get('unlocks', -1)) if macro else -1
+        except (TypeError, ValueError):
+            n = -1
+        return None if n < 0 else n
+
+    def _set_k_state(self, n):
+        self.gcode.run_script_from_command(f"SET_GCODE_VARIABLE MACRO=_K_STATE VARIABLE=unlocks VALUE={n}")
+
+    def _key_push(self, gcmd, kind):
+        posts = self.posts
+        if posts is None:
+            raise gcmd.error("[key posts] off: key_posts: True in [limn] once they are on the machine")
+        toolhead = self.printer.lookup_object('toolhead')
+        if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
+            raise gcmd.error("[key posts] home first (G28)")
+        carried = self._carried()
+        if kind == UNLOCK and (carried or self.manual):
+            raise gcmd.error(f"[key posts] tool {carried} is on: the unlock push only with an empty head "
+                             f"(UNDOCK first)")
+        toolhead.wait_moves()
+        try:
+            steps = posts.plan(kind, toolhead.get_position()[:3])
+        except ValueError as e:
+            raise gcmd.error(f"[key posts] {e}")
+        a, b = (0.0, posts.k_move) if kind == LOCK else (posts.k_move, 0.0)
+        self._set_k_state(-1)       # unknown until it ends
+        guard = self.posts_guard_g if self.lit else 0.0
+        if guard:
+            self._guard_g, self._guard_until = guard, self.reactor.monotonic() + 60.0
+        self._pushing = True
+        try:
+            for step in steps:
+                if step[0] == 'k':
+                    # SYNC=0: the head's next move runs alongside, from the same print time
+                    self.gcode.run_script_from_command(
+                        f"MANUAL_STEPPER STEPPER=axis_k ENABLE=1 SET_POSITION={a:g} MOVE={b:g} "
+                        f"SPEED={posts.k_speed:g} SYNC=0")
+                else:
+                    toolhead.manual_move(list(step[1:4]), step[4])
+            toolhead.wait_moves()
+        finally:
+            self._pushing = False
+            if guard:
+                self._guard_g = 0.0
+            self.gcode.run_script_from_command("MANUAL_STEPPER STEPPER=axis_k ENABLE=0")
+            gm = self.printer.lookup_object('gcode_move', None)
+            if gm is not None:
+                gm.reset_last_position()
+        self._set_k_state(0 if kind == LOCK else 1)
+        gcmd.respond_info(f"[key posts] {'locked' if kind == LOCK else 'open'} (the {kind} post)")
+        self._beep("_BUZZ_K_LOCK" if kind == LOCK else "_BUZZ_K_UNLOCK")
+
+    def cmd_K_PUSH_LOCK(self, gcmd):
+        self._key_push(gcmd, LOCK)
+
+    def cmd_K_PUSH_UNLOCK(self, gcmd):
+        self._key_push(gcmd, UNLOCK)
+
+    def cmd__KEY_POSTS_HOMED(self, gcmd):
+        if self.posts is None:
+            return
+        k, carried, home = self._k_unlocks(), self._carried(), self._all_home()
+        kind = homing_push(k, carried, home)
+        if kind is None:
+            gcmd.respond_info(f"[key posts] K {'locked' if k == 0 else 'open'}: no push")
+            return
+        if kind == LOCK and not carried:
+            gcmd.respond_info("[key posts] K unknown and a holder empty (or unread): locking, a tool may be on "
+                              "(RFID_READ says)")
+        self._key_push(gcmd, kind)
+
+    def cmd__KEY_POSTS_K_CHECK(self, gcmd):
+        if self.posts is None or self._pushing:
+            return
+        toolhead = self.printer.lookup_object('toolhead')
+        if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
+            return      # nothing known; the switch end is open (K_UNLOCK) or a lock: both pull the rack in
+        err = self.posts.k_error(toolhead.get_position()[:3])
+        if err:
+            raise gcmd.error(f"[key posts] {err}")
 
     def _key_locked(self):
         '''K_LOCK ran last (_K_STATE.unlocks 0): a tool may be on whatever the variables say
@@ -3213,6 +3329,11 @@ class Limn:
             'leds': {k: v for k, v in self._led_states.items() if v},     # what the UI and dock LEDs show (leds.py)
             'lit': self.lit.status(eventtime) if self.lit else None,     # the head's load cell (lit.py)
             'boop': {'count': self.boops, 'pending': self._boop_pending, 'g': round(self.boop.peak, 1)},
+            # the key posts (keyposts.py) for the macros: _TRAVEL_Z keeps Z at free_z or lower in the zones
+            'key_posts': {'enabled': bool(self.posts), 'pushing': self._pushing,
+                          **({'left_y': self.posts.left_y, 'right_y': self.posts.right_y,
+                              'free_z': self.posts.free_z, 'push_z': self.posts.push_z} if self.posts else
+                             {'left_y': -1e9, 'right_y': 1e9, 'free_z': 1e9, 'push_z': 1e9})},
         }
 
 
@@ -3277,6 +3398,9 @@ class _KlipperDockIO(DockIO):
     def y_limits(self):
         st = self.toolhead.get_status(self.reactor.monotonic())
         return st['axis_minimum'][1], st['axis_maximum'][1]
+
+    def z_max(self, y):
+        return self.limn.posts.z_max(y) if self.limn.posts else float('inf')
 
     def run(self, script):
         self.limn.gcode.run_script_from_command(script)

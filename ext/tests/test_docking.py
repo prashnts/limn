@@ -304,6 +304,24 @@ def test_from_inside_the_dock_out_along_x_before_any_y_move():
     assert all(m[1] is None for m in moves[:2]) and sim.pos == [125.0, 56.5, 8.05]
 
 
+
+def test_t4_next_to_the_key_post_is_reached_low():
+    from limn.keyposts import Posts
+    posts = Posts()
+    sim = SimHolder(y=176.5, z=7.4)
+    sim.z_max = posts.z_max
+    moves = []
+    move = sim.move
+    sim.move = lambda x=None, y=None, z=None, speed=50.0: (moves.append(tuple(sim.pos)), move(x, y, z, speed))
+    Docking(sim)._to_holder(Holder(45, 125.0, 176.5, 7.4, 50.25, 7.4), 7.4)
+    moves.append(tuple(sim.pos))
+    assert max(m[2] for m in moves[1:]) == 8.0 and sim.pos == [125.0, 176.5, 7.4]
+    for a, b in zip(moves, moves[1:]):
+        assert posts.move_error(a, b) is None, (a, b)
+    sim.pos = [125.0, 56.5, 8.05]
+    Docking(sim)._to_holder(Holder(**{**H42.__dict__}), 8.05)      # the others: SAFE_Z as before
+    assert 9.2 in [m[2] for m in moves]
+
 def test_calibrate_finds_the_holder_from_a_rough_guess():
     sim = SimHolder(y=56.5, z=8.05, lock_x=174.0, zc_ok=(8.2, 8.5))
     found = Docking(sim).calibrate(Holder(42, 125.0, 55.5, 8.45, 49.5, 8.45))
