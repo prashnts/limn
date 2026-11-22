@@ -417,8 +417,8 @@ class Limn:
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
             ('KEY_POSTS_CHECK', self.cmd_KEY_POSTS_CHECK,
-             "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [TOP=8.9] [G=20]: setting the key posts up, empty "
-             "head: stroke locks K at mid-Y (measure the rack's left stick-out), stroke_open opens it (again); "
+             "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [TOP=8.9] [G=20] [EMPTY=1]: setting the key posts up, "
+             "empty head (EMPTY=1: you looked, a holder reads empty): stroke locks K at mid-Y (measure the rack's left stick-out), stroke_open opens it (again); "
              "left/right raise the rack under that screw until the cell feels it, then say the config"),
             ('_KEY_POSTS_LOW', self.cmd__KEY_POSTS_LOW,
              "G28's: Z under both key posts before X/Y home (raw, offsets aside); nothing with them off"),
@@ -3122,9 +3122,11 @@ class Limn:
         if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
             raise gcmd.error("[key posts] home first (K_UNLOCK, then G28)")
         carried = self._carried()
-        if carried or self.manual or self._all_home() is not True:
-            raise gcmd.error("[key posts] the head must be empty, every tool in its holder (K locks and opens "
-                             "here): UNDOCK first")
+        if carried or self.manual:
+            raise gcmd.error(f"[key posts] tool {carried} is on (K locks and opens here): UNDOCK first")
+        if self._all_home() is not True and not gcmd.get_int('EMPTY', 0):
+            raise gcmd.error("[key posts] a holder reads empty (or unread): that tool may be on the head. Look; "
+                             "EMPTY=1 when the head is empty")
         x = toolhead.get_position()[0]
         if x > posts.x_max:
             raise gcmd.error(f"[key posts] X{x:.1f}: out of the dock first (X{posts.x_max:g} or less)")
