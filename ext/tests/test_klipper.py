@@ -1593,7 +1593,7 @@ def test_a_boop_pauses_a_live_plot_once():
     assert any(m.startswith('[boop] 120 g') for m in printer.objects['gcode'].said)
 
 
-def test_k_turned_off_after_30_s_on():
+def test_k_turned_off_after_15_s_on():
     ext, printer = make()
     k = types.SimpleNamespace(on=True)
     k.is_motor_enabled = lambda: k.on
@@ -1601,13 +1601,13 @@ def test_k_turned_off_after_30_s_on():
                                                               lookup_enable=lambda name: k)
     offs = []
     ext.reactor.register_callback = lambda cb: offs.append(cb)
-    for t in (0.0, 10.0, 29.0):
+    for t in (0.0, 10.0, 14.0):
         ext._k_tick(t)
     k.on = False
-    ext._k_tick(31.0)                           # off in between: the clock starts again
+    ext._k_tick(16.0)                           # off in between: the clock starts again
     k.on = True
-    for t in (32.0, 50.0, 61.9):
+    for t in (17.0, 25.0, 31.9):
         ext._k_tick(t)
     assert offs == []
-    ext._k_tick(62.0)
+    ext._k_tick(32.0)
     assert len(offs) == 1

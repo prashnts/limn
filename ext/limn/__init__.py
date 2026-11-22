@@ -293,7 +293,7 @@ class Limn:
         self._crashed = False
         # K powered longer than k_off_s -> off: its moves last ~3 s, held on it overheats (2026-11-22:
         # a refused jog left it on, the macros' ENABLE=0 never ran); 0: never
-        self.k_off_s = float(config.get('k_off_s', 30.0))
+        self.k_off_s = float(config.get('k_off_s', 15.0))
         self._k_on_since = None
         if self.lit:
             self.lit.on_sample = self._on_force
