@@ -12,7 +12,7 @@ def _font(size=1.0):
 
 # castellated pads (kind: dx, dy, w, h): 1.5 wide on 2.54 (1.04 gaps for the 0.5 pen), 1.0 under the module's edge
 CAST = {'castL': (-0.9, 0, 3.0, 1.5), 'castR': (0.9, 0, 3.0, 1.5), 'castB': (0, 0.9, 1.5, 3.0),
-        'castL5': (-1.9, 0, 5.0, 1.5), 'castR5': (1.9, 0, 5.0, 1.5)}     # 3 mm out past the module
+        'castL5': (-1.9, 0, 5.0, 1.5), 'castR5': (1.9, 0, 5.0, 1.5), 'castB5': (0, 1.9, 1.5, 5.0)}   # 3 mm out
 
 
 def _fp(name, descr, ref_at, pads, outline, texts=(), smd=False, model=None, extra=()):
@@ -147,17 +147,19 @@ def rp2040_zero_smd():
     # pads, nothing to drill; Waveshare's numbers as rp2040_zero (the RP2350A-Zero: the same pinout, to check).
     # The two long sides only (2026-11-19): the bottom row (10-14, GP9-13) varies between Waveshare's boards, so
     # it gets no pads and the boards that match on the sides all fit. 2026-11-21: the pads run 3 mm out past the
-    # module (wires to the spare pins later), and a window under it (Edge.Cuts): the user's Zero has parts on both sides
+    # module (wires to the spare pins later), and a window under it (Edge.Cuts): the user's Zero has parts on both sides.
+    # 2026-11-21 (one board): the bottom row back on (user), its pads 3 mm out too; the window stops 1.2 short of them
     right = [(str(i + 1), round(6 * P, 2), round(i * P, 2), 'castR5') for i in range(9)]
     left = [(str(23 - i), 0, round(i * P, 2), 'castL5') for i in range(9)]
+    bottom = [(str(10 + i), round((5 - i) * P, 2), round(8 * P, 2), 'castB5') for i in range(5)]
     names = ['5V', 'GND', '3V3', 'GP29', 'GP28', 'GP27', 'GP26', 'GP15', 'GP14']
     texts = [(1.9, round(i * P, 2), n, 0.6) for i, n in enumerate(names)]
     texts += [(round(6 * P - 2.0, 2), round(i * P, 2), f'GP{i}', 0.6) for i in range(9)]
     texts += [(round(3 * P, 2), 0.6, 'USB-C', 0.8), (round(3 * P, 2), round(4 * P, 2), 'window: cut out', 0.6)]
-    pads = right + left + [('24', round(3 * P, 2), -0.5, 'smd')]
-    window = '\t(fp_rect (start 1.6 1.0) (end 13.64 21.0) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
-    return _fp('Waveshare_RP2040_Zero_SMD', 'Waveshare RP2040-Zero / RP2350A-Zero soldered flat: the 18 side castellated holes '
-               '(the bottom row left off) on SMD pads (2.54, rows 15.24 apart) running 3 mm out past the module, top view; '
+    pads = right + bottom + left + [('24', round(3 * P, 2), -0.5, 'smd')]
+    window = '\t(fp_rect (start 1.6 1.0) (end 13.64 18.5) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
+    return _fp('Waveshare_RP2040_Zero_SMD', 'Waveshare RP2040-Zero / RP2350A-Zero soldered flat: the 23 castellated holes '
+               '(sides + bottom row) on SMD pads (2.54, rows 15.24 apart) running 3 mm out past the module, top view; '
                'pads = Waveshare\'s pin numbers, 24 = the USB (a marker); a window cut out under the module',
                (7.62, -3.0), pads, (-1.33, -1.49, 16.67, round(8 * P + 1.69, 2)),
                texts, smd=True, model=('Waveshare_RP2040_Zero.stpZ', (-1.33, -22.01, 0)), extra=[window])

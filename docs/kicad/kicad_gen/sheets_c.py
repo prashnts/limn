@@ -13,7 +13,7 @@ P, I, O, PO = 'passive', 'input', 'output', 'power_out'
 TIPS = ('1: down', '2: front (later)', None, '4: dev header')   # 2026-11-21: tip 3 gone (its ADC2 = tip 2 now)
 VOUT = {1: 1, 2: 2, 4: 2}           # tip -> VOUT_n: the dev header (DNP) shares tip 2's channel
 LEDS = 'NESW'
-GATES = 'SENW'      # LED1-4 (GP0-3), 2026-11-21: the links' order, top to bottom, so the wires don't cross
+GATES = 'ENWS'      # LED1-4 (GP0-3): the driver rows top to bottom, so the cathode traces nest round the ring (one board, 2026-11-21)
 
 
 def _field(s, ref, name, x, y, ang=0):
@@ -59,9 +59,9 @@ def toolhead_camera_sheet(s, standalone=False):
     s.text('5V = the USB\'s VBUS (the LEDs), 3V3 = the board\'s\nregulator. XVCLK: one PIO pin, 4 MHz, for all tips.\n'
            'ADC0/2: one per tip, also driven (100R) to write\nthe registers. LED1-4: one group each, DC.\n\n'
            'RP2350A-Zero (Waveshare pads, as the RP2040-Zero), 2026-11-21\nin pad order for a plain layout: CAM_EN = GP29 (20),\n'
-           'VOUT_2 = GP28 (19), XVCLK = GP27 (18; 1-pin side-set),\nVOUT_1 = GP26 (17), LED1-4 = GP0-3 (1-4) = S E N W,\n5V 23, 3V3 21, '
+           'VOUT_2 = GP28 (19), XVCLK = GP27 (18; 1-pin side-set),\nVOUT_1 = GP26 (17), LED1-4 = GP0-3 (1-4) = E N W S,\n5V 23, 3V3 21, '
            'GND 22. XVCLK between the VOUTs: if it shows in the\npicture, move it to GP15 (16) and add a wire link.\n'
-           'Side pins only: the bottom row (GP9-13) has no\npads, so other Waveshare boards fit.', 45.72, 129.54)
+           'Bottom row (GP9-13) on pads too (2026-11-21), unused.', 45.72, 129.54)
     s.enclose(35.56, 50.8, 124.46, 156.21, 'The MCU board')
 
     # the tips' AVDD: ferrite + 10u off the MCU's 3V3, a high-side P-FET (CAM_EN low = on)
@@ -147,7 +147,7 @@ def toolhead_camera_sheet(s, standalone=False):
     s.text('3528 PLCC2 neutral white (4500 K) LEDs, off-axis around tip 1 behind a diffuser: all on for a still, or one\n'
            'group at a time (shading shows the relief). DC only, never PWM: PWM aliases into equivalent time. Each\n'
            '~(5 - 3.1) / 100R = 19 mA (3528: ~20 mA rated), 75 mA all on, from VBUS. 100k: off at boot. Two a group: one 100R each.\n'
-           'The 100R on the cathode side, by its FET (2026-11-21): the LED piece holds only the LEDs and a 5V ring round the tip.\n'
+           'The 100R on the cathode side, by its FET; N, W, S in 1206: GND runs between their pads through the driver rows (one board, 2026-11-21).\n'
            'They must outshine the room (fixed white balance); polariser film over LEDs + tip if prints glare.', 162.56, 180.34)
     s.enclose(160.02, 121.92, 345.44, 177.8, 'LEDs: four groups around tip 1 (N, E, S, W)')
 
@@ -159,7 +159,8 @@ def toolhead_camera_sheet(s, standalone=False):
     # its own board, plotted (camera_board.kicad_pcb): tips 1 and 2 on it, the dev header (DNP) off it. Off limn.kicad_pcb
     own_board(s, {'limn:Waveshare_RP2040_Zero_SMD': 'U1101', 'limn:Wire_pads_1x04_SMD': 'J1101 J1102',
                   'Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder': 'R1101 R1111 R1112 R1121 R1122 '
-                                                    'R1131 R1132 R1133 R1134 R1141 R1142 R1143 R1144',
+                                                    'R1132 R1141 R1142 R1143 R1144',
+                  'Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder': 'R1131 R1133 R1134',   # GND passes under
                   'Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder': 'C1101 C1111 C1112 C1121 C1122',
                   'Inductor_SMD:L_0805_2012Metric_Pad1.05x1.20mm_HandSolder': 'FB1101',
                   'limn:SOT-23_HandSolder': 'Q1101 Q1131 Q1132 Q1133 Q1134',
