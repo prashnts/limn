@@ -423,6 +423,10 @@ class Limn:
              "motion queue like LIT_TONE"),
             ('LIT_BUZZER_ADDRESS', self.cmd_LIT_BUZZER_ADDRESS,
              "LIT_BUZZER_ADDRESS NEW=0x1f [OLD=0x1e]: move a Modulino on LIT's Qwiic port to another I2C address"),
+            ('NIGHT', self.cmd_NIGHT,
+             "NIGHT: limn's lights off (dock strip, UI matrix, key panels); a key, a pad, a boop, any motion or WAKE "
+             "brings them back. Klipper going idle turns it on (night_when_idle)"),
+            ('WAKE', self.cmd_WAKE, "WAKE: limn's lights back on after NIGHT"),
             ('LIT_PX', self.cmd_LIT_PX,
              "LIT_PX [FIRST=0] COLORS=ff0000,00ff00 | OFF=1: the indockator strip on LIT, from strip pixel FIRST (capped at 0.2)"),
             ('LIT_SERVO', self.cmd_LIT_SERVO,
@@ -477,6 +481,9 @@ class Limn:
             self.gcode.register_command(name, handler, desc=desc)
         self.printer.register_event_handler("klippy:connect", self._on_connect)
         self.printer.register_event_handler("klippy:ready", self._on_ready)
+        self.night_when_idle = str(config.get('night_when_idle', 'true')).strip().lower() in ('1', 'true', 'yes')
+        self.printer.register_event_handler("idle_timeout:idle", lambda pt: self._night_later(True))
+        self.printer.register_event_handler("idle_timeout:printing", lambda pt: self._night_later(False))
 
     # Profile: in the [limn] section (SAVE_CONFIG), and in the saved variables
     # (`lrt_profile`, on disk at once): a calibration keeps over a restart without
@@ -1964,6 +1971,33 @@ class Limn:
             raise gcmd.error("[LIT] not moved, Qwiic: " + ', '.join(f'0x{a:02x}' for a in found))
         gcmd.respond_info(f"[LIT] buzzer moved 0x{old:02x} -> 0x{new:02x}")
 
+    # Night: every light of limn's off. _UI.night says it (dipanel, the key panels' bridge read it); the dock
+    # strip is ours. Idle (motors off) -> night, motion -> day; a boop and the panels' keys wake it too.
+    def _night(self):
+        ui = self.printer.lookup_object('gcode_macro _UI', None)
+        return bool(ui and ui.variables.get('night'))
+
+    def _set_night(self, on):
+        if on == self._night():
+            return
+        self._set_macro_vars('_UI', {'night': 1 if on else 0})
+        self._strip_sent = None
+        if self.leds and self._leds_from is not None:
+            self.reactor.register_callback(lambda e: self._render_leds())
+        logging.info("[night] %s", 'lights off' if on else 'lights on')
+
+    def _night_later(self, on):
+        if on and not self.night_when_idle:
+            return
+        self.reactor.register_callback(lambda e: self._set_night(on))
+
+    def cmd_NIGHT(self, gcmd):
+        self._set_night(True)
+        gcmd.respond_info("[night] lights off: a key, a pad, a boop, any motion or WAKE brings them back")
+
+    def cmd_WAKE(self, gcmd):
+        self._set_night(False)
+
     def cmd_LIT_PX(self, gcmd):
         lit = self._lit(gcmd)
         colors = None if gcmd.get_int('OFF', 0) else gcmd.get('COLORS').replace(' ', '').split(',')
@@ -2348,6 +2382,8 @@ class Limn:
         if not (self.lit and self.strip_segments and self.lit.link.connected):
             return
         colors = strip_colors(states, self.strip_segments, self.strip_len)
+        if self._night():
+            colors = ['000000'] * len(colors)
         if colors != self._strip_sent:
             try:
                 self.lit.link.send(f"px(0,{','.join(colors)})")
@@ -2777,6 +2813,11 @@ class Limn:
         # reader brings, so it timed out after 3 s with the samples (the crash watch) held up.
         self.reactor.register_callback(lambda e: self._play(1760, 50))
         self.reactor.register_callback(lambda e: self._play(2349, 70), now + 0.09)
+        if self._night():
+            self.reactor.register_callback(lambda e: self._set_night(False))
+            if not phase:
+                self.gcode.respond_info(f"[boop] {g:.0f} g: good morning (lights on)")
+                return
         if phase and phase != 'pause':
             self._boop_pending = True
             self.gcode.respond_info(f"[boop] {g:.0f} g: pausing at the next piece of the stroke")
