@@ -3087,7 +3087,8 @@ class Limn:
         self._wait_lit(gcmd, 'the check')
         start = toolhead.get_position()
         full = list(start)
-        full[:3] = target
+        full[:3] = [s if v is None else v for s, v in zip(start, target)]     # None: stays (X homes at -0.01)
+        target = full[:3]
         kin = toolhead.get_kinematics()
         have = es.get_steppers()
         added = [s for s in kin.get_steppers()
@@ -3160,22 +3161,23 @@ class Limn:
             toolhead.manual_move([None, out_y, None], 50.0)
             toolhead.wait_moves()
             run("K_LOCK" if kind == UNLOCK else "K_UNLOCK")     # the rack out on that side
-            touched, at, g = self._feel(gcmd, [x, in_y, low], 5.0, grams)
-            if touched:
+            try:
+                touched, at, g = self._feel(gcmd, [None, in_y, low], 5.0, grams)
+                if touched:
+                    raise gcmd.error(f"[key posts] {g:+.0f} g going in at Y{at[1]:.1f} Z{low:g}: the rack meets the "
+                                     f"screw that low (the post sits low, or the screw is too far out); out at "
+                                     f"Y{out_y:g}. LOW= lower finds where it passes")
+                touched, at, g = self._feel(gcmd, [None, None, top], 0.5, grams)
+                z = round(at[2], 3) if touched else None
+            finally:
+                # out the way it came in: down to the entry height (it passed there), back along Y
+                toolhead.wait_moves()
+                if toolhead.get_position()[2] > low:
+                    toolhead.manual_move([None, None, low], 2.0)
                 toolhead.manual_move([None, out_y, None], 10.0)
                 toolhead.wait_moves()
                 if kind == UNLOCK:
                     run("K_UNLOCK")
-                raise gcmd.error(f"[key posts] {g:+.0f} g going in at Y{at[1]:.1f} Z{low:g}: the rack meets the screw "
-                                 f"that low (the post sits low, or the screw is too far out). Out at Y{out_y:g}"
-                                 f"{', K open again' if kind == UNLOCK else ''}; LOW= lower finds where it passes")
-            touched, at, g = self._feel(gcmd, [x, in_y, top], 0.5, grams)
-            z = round(at[2], 3) if touched else None
-            toolhead.manual_move([None, None, low], 2.0)
-            toolhead.manual_move([None, out_y, None], 20.0)
-            toolhead.wait_moves()
-            if kind == UNLOCK:
-                run("K_UNLOCK")
             self.posts_check[step] = z
             dock = (self._vars().get('dock_holders') or {}).get('45', {}).get('z')
             zmax = toolhead.get_status(self.reactor.monotonic())['axis_maximum'][2]
