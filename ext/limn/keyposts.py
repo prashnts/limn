@@ -14,13 +14,18 @@
 from dataclasses import dataclass
 
 LOCK, UNLOCK = 'lock', 'unlock'
+# From a first touch (the rack's top on the screw head, KEY_POSTS_CHECK) to its flat end face 0.5 on it:
+# the left end's top is chamfered ~0.5, the right one's 1.7 tall (2.5 back). Model numbers, v105.
+CLEAN_ABOVE = {UNLOCK: 1.0, LOCK: 2.2}
+MARGIN = 0.3            # free_z this much under the touch
 
 
 @dataclass
 class Posts:
     left_y: float = 9.0         # zones: Y under left_y, over right_y
     right_y: float = 168.0
-    free_z: float = 8.0         # the rack passes under the screws up to here (Z homes to 8)
+    free_left: float = 8.0      # the rack passes under the left / right screw up to here (Z homes to 8)
+    free_right: float = 8.0
     push_z: float = 10.0        # the rack's flat face on the screws
     unlock_touch: float = 8.0   # Y where the locked rack meets the left screw
     unlock_end: float = 0.5     #   and the unlocked one (the push ends there)
@@ -40,7 +45,8 @@ class Posts:
             return v[0], v[1]
         p = cls()
         p.left_y, p.right_y = pair('key_posts_zones', p.left_y, p.right_y)
-        p.free_z = float(get('key_posts_free_z', p.free_z))
+        free = [float(s) for s in str(get('key_posts_free_z', '8.0')).split(',')]
+        p.free_left, p.free_right = free[0], free[-1]
         p.push_z = float(get('key_posts_push_z', p.push_z))
         p.unlock_touch, p.unlock_end = pair('key_posts_unlock', p.unlock_touch, p.unlock_end)
         p.lock_touch, p.lock_end = pair('key_posts_lock', p.lock_touch, p.lock_end)
@@ -50,33 +56,39 @@ class Posts:
     def check(self):
         if not (self.unlock_end < self.unlock_touch < self.left_y < self.right_y < self.lock_touch < self.lock_end):
             raise ValueError("key_posts: needs unlock end < touch < left zone < right zone < lock touch < end")
-        if not self.free_z < self.push_z:
+        if not max(self.free_left, self.free_right) < self.push_z:
             raise ValueError("key_posts: free_z must be under push_z")
 
     def zone(self, y):
         '''LOCK / UNLOCK: the post that end (Y over right_y: the lock one), None: between.'''
         return UNLOCK if y < self.left_y else LOCK if y > self.right_y else None
 
+    def free(self, kind):
+        return self.free_left if kind == UNLOCK else self.free_right
+
     def z_max(self, y):
-        return self.free_z if self.zone(y) else float('inf')
+        kind = self.zone(y)
+        return self.free(kind) if kind else float('inf')
 
     def move_error(self, start, end, eps=0.01):
-        '''A move from start to end (x, y, z) that is in a zone above free_z on the way, else None.'''
-        lim = self.free_z + eps
-        if self.zone(end[1]) and end[2] > lim:
-            return f"Y{end[1]:.1f} is next to a key post: Z{end[2]:.2f} there, {self.free_z:g} at most"
-        for b in (self.left_y, self.right_y):
+        '''A move from start to end (x, y, z) that is in a zone above its free_z on the way, else None.'''
+        top = self.z_max(end[1])
+        if end[2] > top + eps:
+            return f"Y{end[1]:.1f} is next to a key post: Z{end[2]:.2f} there, {top:g} at most"
+        for b, kind in ((self.left_y, UNLOCK), (self.right_y, LOCK)):
             (y0, z0), (y1, z1) = start[1:3], end[1:3]
             if (y0 - b) * (y1 - b) < 0:
                 z = z0 + (z1 - z0) * (b - y0) / (y1 - y0)
-                if z > lim:
-                    return f"the move enters a key post's zone (Y{b:g}) at Z{z:.2f}: {self.free_z:g} at most there"
+                if z > self.free(kind) + eps:
+                    return (f"the move enters a key post's zone (Y{b:g}) at Z{z:.2f}: {self.free(kind):g} "
+                            f"at most there")
         return None
 
     def k_error(self, pos, eps=0.01):
-        '''K moving with the head in a zone above free_z (the rack would grind on a screw), else None.'''
-        if self.zone(pos[1]) and pos[2] > self.free_z + eps:
-            return (f"K at Y{pos[1]:.1f} Z{pos[2]:.2f}: the rack is at a key post's height, Z{self.free_z:g} "
+        '''K moving with the head in a zone above its free_z (the rack would grind on a screw), else None.'''
+        top = self.z_max(pos[1])
+        if pos[2] > top + eps:
+            return (f"K at Y{pos[1]:.1f} Z{pos[2]:.2f}: the rack is at a key post's height, Z{top:g} "
                     f"or lower here (or K_PUSH_LOCK / K_PUSH_UNLOCK)")
         return None
 
@@ -90,15 +102,15 @@ class Posts:
         x, y, z = pos
         if x > self.x_max + 1e-6:
             raise ValueError(f"X{x:.1f}: out of the dock first (X{self.x_max:g} or less)")
-        if self.zone(y) and z > self.free_z + 0.01:
-            raise ValueError(f"Y{y:.1f} Z{z:.2f}: next to a key post above Z{self.free_z:g}")
+        if z > self.z_max(y) + 0.01:
+            raise ValueError(f"Y{y:.1f} Z{z:.2f}: next to a key post above Z{self.z_max(y):g}")
         if kind == UNLOCK:
             stage, start, end = self.left_y + 1.0, self.unlock_touch + self.lead, self.unlock_end
         elif kind == LOCK:
             stage, start, end = self.right_y - 1.0, self.lock_touch - self.lead, self.lock_end
         else:
             raise ValueError(kind)
-        low = min(z, self.free_z)
+        low = min(z, self.free(self.zone(y)) if self.zone(y) else z, self.free(kind))
         steps = []
         if self.zone(y):
             steps.append(('move', x, y, low, self.travel))      # (it is already low there)
@@ -123,3 +135,28 @@ def homing_push(k, carried, all_home):
     if all_home:
         return UNLOCK               # every tool home: the head is empty, open the key
     return LOCK if k is None else None
+
+
+# KEY_POSTS_CHECK: the rack's first touch on a screw, going up -> what it means for the config.
+CHECK_Y = {UNLOCK: (20.0, 5.0), LOCK: (160.0, 172.0)}   # (out of the zone, in it: the rack under the screw)
+CHECK_LOW = 7.0                                         # the way in, under both screws
+
+
+def touch_report(kind, z, top, z_limit, dock_z=None):
+    """The check's verdict: (free_z, push_z, [lines]). z: the touch's Z, None: none up to top."""
+    side = 'left (unlock)' if kind == UNLOCK else 'right (lock)'
+    if z is None:
+        return None, None, [f"{side}: no touch up to Z{top:g}: the post sits high (lower it on its slots), "
+                            f"or the cell didn't feel it (look while it rises)"]
+    free, push = round(z - MARGIN, 2), round(z + CLEAN_ABOVE[kind], 2)
+    lines = [f"{side}: touched at Z{z:.2f}: key_posts_free_z {free:g} here, a clean push from ~Z{push:g} "
+             f"(model: +{CLEAN_ABOVE[kind]:g} to the flat face)"]
+    if push > z_limit:
+        lines.append(f"  the push needs Z{push:g}, over Z{z_limit:g}: lower the post {push - z_limit:.1f} "
+                     f"(the free height drops with it)")
+    if kind == LOCK and dock_z is not None and free < dock_z:
+        lines.append(f"  free Z{free:g} is under T4's dock Z{dock_z:g}: raise the post {dock_z - free:.1f}")
+    if kind == UNLOCK and free < 8.0:
+        lines.append(f"  free Z{free:g} is under Z8 (where Z homes): G28 lowers Z before X/Y, fine; Z homes "
+                     f"in place, so never park next to this post")
+    return free, push, lines

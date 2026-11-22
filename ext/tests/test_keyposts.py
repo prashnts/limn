@@ -1,6 +1,6 @@
 # uv run python ext/tests/test_keyposts.py
 from fakes import run_tests
-from limn.keyposts import Posts, homing_push, LOCK, UNLOCK
+from limn.keyposts import Posts, homing_push, touch_report, LOCK, UNLOCK
 
 
 def test_zones_and_heights():
@@ -62,8 +62,10 @@ def test_pushes_refused_where_they_cannot_start():
 
 
 def test_config_and_its_order():
-    p = Posts.from_config(lambda name, d: {'key_posts_free_z': '7.7', 'key_posts_lock': '170, 176.5'}.get(name, d))
-    assert p.free_z == 7.7 and (p.lock_touch, p.lock_end) == (170.0, 176.5)
+    p = Posts.from_config(lambda name, d: {'key_posts_free_z': '8.4, 7.7', 'key_posts_lock': '170, 176.5'}.get(name, d))
+    assert (p.free_left, p.free_right) == (8.4, 7.7) and (p.lock_touch, p.lock_end) == (170.0, 176.5)
+    assert p.z_max(5) == 8.4 and p.z_max(176.5) == 7.7
+    assert Posts.from_config(lambda name, d: {'key_posts_free_z': '7.9'}.get(name, d)).free_right == 7.9
     try:
         Posts.from_config(lambda name, d: {'key_posts_zones': '9, 171'}.get(name, d))
     except ValueError:
@@ -81,6 +83,16 @@ def test_homing_leaves_k_known():
     assert homing_push(None, 43, True) == LOCK          # carried: lock
     assert homing_push(0, 43, False) is None
 
+
+
+def test_the_check_says_the_config():
+    free, push, lines = touch_report(UNLOCK, 8.7, 8.9, 10.0)
+    assert (free, push) == (8.4, 9.7) and len(lines) == 1
+    free, push, lines = touch_report(LOCK, 8.25, 8.9, 10.0, dock_z=7.4)
+    assert (free, push) == (7.95, 10.45) and 'over Z10' in lines[1]
+    free, push, lines = touch_report(LOCK, 7.5, 8.9, 10.0, dock_z=7.4)
+    assert 'raise the post 0.2' in lines[1]                                  # T4 would hit it
+    assert touch_report(LOCK, None, 8.9, 10.0)[0] is None
 
 if __name__ == '__main__':
     run_tests(globals())

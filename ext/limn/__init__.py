@@ -73,7 +73,7 @@ from .boop import Boop
 from .buzzer import Buzzers, parse_voice
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
-from .keyposts import Posts, homing_push, LOCK, UNLOCK
+from .keyposts import Posts, homing_push, touch_report, LOCK, UNLOCK, CHECK_Y, CHECK_LOW
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
 STAGE_LEDS = ('ui_tool_', 'ui_icon', 'ui_progress')
@@ -214,6 +214,8 @@ class Limn:
         # low (the guard), K_PUSH_LOCK / K_PUSH_UNLOCK push the rack on them, G28 leaves K known
         posts = Posts.from_config(config.get)      # read either way: Klipper refuses options never read
         self.posts = posts if str(config.get('key_posts', 'false')).strip().lower() in ('1', 'true', 'yes') else None
+        self._posts_cfg = posts         # KEY_POSTS_CHECK works with them off (setting them up)
+        self.posts_check = {}           # its touches: {'left'|'right': Z, None: no touch}
         # LIT guard during a push (shuts down past it), 0: off; under crash_g to count; K alone reads ~-131 g
         self.posts_guard_g = float(config.get('key_posts_guard_g', 0.0))
         self._pushing = False
@@ -414,6 +416,12 @@ class Limn:
              "K_PUSH_UNLOCK: open the key on the left key post (Y0 end), K stepping along; empty head only"),
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
+            ('KEY_POSTS_CHECK', self.cmd_KEY_POSTS_CHECK,
+             "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [TOP=8.9] [G=20]: setting the key posts up, empty "
+             "head: stroke locks K at mid-Y (measure the rack's left stick-out), stroke_open opens it (again); "
+             "left/right raise the rack under that screw until the cell feels it, then say the config"),
+            ('_KEY_POSTS_LOW', self.cmd__KEY_POSTS_LOW,
+             "G28's: Z under both key posts before X/Y home (raw, offsets aside); nothing with them off"),
             ('_KEY_POSTS_K_CHECK', self.cmd__KEY_POSTS_K_CHECK,
              "Fails when K would move with the rack at a key post's height (K_LOCK / K_UNLOCK run it)"),
             ('BOOP_CHECK', self.cmd_BOOP_CHECK,
@@ -2813,8 +2821,8 @@ class Limn:
             if low is not None:
                 raise move.move_error(f"The pointer's tip at X{low[0]:.1f} Y{low[1]:.1f} is outside pointer_low_area: "
                                       f"Z{low[2]:.2f} too low, Z{self.safe_z - self.pointer[2]:g} or higher there")
-            if self.posts and not self._pushing:
-                err = self.posts.move_error(move.start_pos, move.end_pos)
+            if self.posts and not self._pushing and 'y' in kin.get_status(self.reactor.monotonic()).get('homed_axes', ''):
+                err = self.posts.move_error(move.start_pos, move.end_pos)     # (unhomed Y reads 0: next to one)
                 if err:
                     raise move.move_error(f"[key posts] {err}")
             low = self._low_outside(move.end_pos)
@@ -3056,6 +3064,120 @@ class Limn:
             gcmd.respond_info("[key posts] K unknown and a holder empty (or unread): locking, a tool may be on "
                               "(RFID_READ says)")
         self._key_push(gcmd, kind)
+
+    def cmd__KEY_POSTS_LOW(self, gcmd):
+        if self.posts is None:
+            return
+        toolhead = self.printer.lookup_object('toolhead')
+        z = min(self.posts.free_left, self.posts.free_right) - 1.0
+        if toolhead.get_position()[2] > z:
+            toolhead.manual_move([None, None, z], 5.0)
+            toolhead.wait_moves()
+
+    def _feel(self, gcmd, target, speed, grams):
+        '''A move LIT's touch line stops, all axes (PROBE_XY's way), over `grams` either way from a tare at
+        its start: (touched, end [x, y, z], grams). The probe's threshold back after.'''
+        es = self._probe_endstop()
+        if es is None:
+            raise gcmd.error("[key posts] no probe pin")
+        lit = self._lit(gcmd)
+        toolhead = self.printer.lookup_object('toolhead')
+        self.gcode.run_script_from_command('M400')
+        self._wait_lit(gcmd, 'the check')
+        start = toolhead.get_position()
+        full = list(start)
+        full[:3] = target
+        kin = toolhead.get_kinematics()
+        have = es.get_steppers()
+        added = [s for s in kin.get_steppers()
+                 if (s.is_active_axis('x') or s.is_active_axis('y')) and s not in have]
+        try:
+            self.gcode.run_script_from_command('LIT_ARM')
+            lit.threshold(grams, grams * 0.7, grams)
+            for s in added:
+                es.add_stepper(s)
+            epos = self.printer.lookup_object('homing').manual_home(
+                toolhead, [(es, 'probe')], full, speed, True, True, False)
+        finally:
+            self._drop_steppers(es, added)
+            g = lit.grams
+            try:
+                lit.threshold(*self.lit_threshold)
+            except (ValueError,) + ROUTINE_ERRORS as e:
+                gcmd.respond_info(f"[key posts] the probe's threshold not set back: {e} (LIT_THRESHOLD)")
+        gm = self.printer.lookup_object('gcode_move', None)
+        if gm is not None:
+            gm.reset_last_position()
+        whole = sum((b - a) ** 2 for a, b in zip(start[:3], target)) ** 0.5
+        done = sum((b - a) ** 2 for a, b in zip(start[:3], epos[:3])) ** 0.5
+        return whole - done > 0.005, list(epos[:3]), g
+
+    def cmd_KEY_POSTS_CHECK(self, gcmd):
+        '''Setting the posts up (2026-11-22): the steps the user runs once they are on, guarded.'''
+        step = gcmd.get('STEP').lower()
+        if step not in ('stroke', 'stroke_open', 'left', 'right'):
+            raise gcmd.error("KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right")
+        posts = self._posts_cfg
+        toolhead = self.printer.lookup_object('toolhead')
+        if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
+            raise gcmd.error("[key posts] home first (K_UNLOCK, then G28)")
+        carried = self._carried()
+        if carried or self.manual or self._all_home() is not True:
+            raise gcmd.error("[key posts] the head must be empty, every tool in its holder (K locks and opens "
+                             "here): UNDOCK first")
+        x = toolhead.get_position()[0]
+        if x > posts.x_max:
+            raise gcmd.error(f"[key posts] X{x:.1f}: out of the dock first (X{posts.x_max:g} or less)")
+        grams = gcmd.get_float('G', 20.0, minval=5., maxval=100.)
+        top = gcmd.get_float('TOP', 8.9, minval=CHECK_LOW + 0.5, maxval=9.5)
+        run = self.gcode.run_script_from_command
+        self._pushing = True        # its own moves: the zones' guard steps aside
+        try:
+            toolhead.wait_moves()
+            if toolhead.get_position()[2] > CHECK_LOW:
+                toolhead.manual_move([None, None, CHECK_LOW], 5.0)
+            if step == 'stroke':
+                toolhead.manual_move([None, 88.0, None], 50.0)
+                toolhead.wait_moves()
+                run("K_LOCK")
+                gcmd.respond_info("[key posts] K locked at Y88: measure how far the rack sticks out on the Y0 "
+                                  "(left) side, then KEY_POSTS_CHECK STEP=stroke_open")
+                return
+            if step == 'stroke_open':
+                if posts.zone(toolhead.get_position()[1]):
+                    toolhead.manual_move([None, 88.0, None], 50.0)
+                    toolhead.wait_moves()
+                run("K_UNLOCK")
+                gcmd.respond_info("[key posts] K open: measure the left stick-out again. The difference is the "
+                                  "stroke (the model: 7.5)")
+                return
+            kind = UNLOCK if step == 'left' else LOCK
+            out_y, in_y = CHECK_Y[kind]
+            toolhead.manual_move([None, out_y, None], 50.0)
+            toolhead.wait_moves()
+            run("K_LOCK" if kind == UNLOCK else "K_UNLOCK")     # the rack out on that side
+            touched, at, g = self._feel(gcmd, [x, in_y, CHECK_LOW], 5.0, grams)
+            if touched:
+                toolhead.manual_move([None, out_y, None], 10.0)
+                raise gcmd.error(f"[key posts] {g:+.0f} g going in at Y{at[1]:.1f} Z{CHECK_LOW:g}: the screw sticks "
+                                 f"out too far, or the post sits low. Out at Y{out_y:g}")
+            touched, at, g = self._feel(gcmd, [x, in_y, top], 0.5, grams)
+            z = round(at[2], 3) if touched else None
+            toolhead.manual_move([None, None, CHECK_LOW], 2.0)
+            toolhead.manual_move([None, out_y, None], 20.0)
+            toolhead.wait_moves()
+            if kind == UNLOCK:
+                run("K_UNLOCK")
+            self.posts_check[step] = z
+            dock = (self._vars().get('dock_holders') or {}).get('45', {}).get('z')
+            zmax = toolhead.get_status(self.reactor.monotonic())['axis_maximum'][2]
+            _, _, lines = touch_report(kind, z, top, zmax, dock)
+            gcmd.respond_info("[key posts] " + "\n".join(lines) + ("" if z is None else f" ({g:+.0f} g)"))
+        finally:
+            self._pushing = False
+            gm = self.printer.lookup_object('gcode_move', None)
+            if gm is not None:
+                gm.reset_last_position()
 
     def cmd__KEY_POSTS_K_CHECK(self, gcmd):
         if self.posts is None or self._pushing:
@@ -3332,8 +3454,10 @@ class Limn:
             # the key posts (keyposts.py) for the macros: _TRAVEL_Z keeps Z at free_z or lower in the zones
             'key_posts': {'enabled': bool(self.posts), 'pushing': self._pushing,
                           **({'left_y': self.posts.left_y, 'right_y': self.posts.right_y,
-                              'free_z': self.posts.free_z, 'push_z': self.posts.push_z} if self.posts else
-                             {'left_y': -1e9, 'right_y': 1e9, 'free_z': 1e9, 'push_z': 1e9})},
+                              'free_left': self.posts.free_left, 'free_right': self.posts.free_right,
+                              'push_z': self.posts.push_z} if self.posts else
+                             {'left_y': -1e9, 'right_y': 1e9, 'free_left': 1e9, 'free_right': 1e9, 'push_z': 1e9})},
+            'key_posts_check': self.posts_check,     # KEY_POSTS_CHECK's touches {left, right: Z or None}
         }
 
 
