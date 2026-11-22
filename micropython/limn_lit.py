@@ -433,8 +433,10 @@ _avg = array('i', [0] * AVG)
 # 21 band lo / pierce min  22 band hi / pierce drop  23 pierce flat samples (0: no plateau trip)
 # 24 lo / min reached  25 pierce rise reference  26 samples since the last rise  27 tripped (latched)
 # 28 pierce rise counts  29 pierce max so far  30 pierce hard max (0: none)
+# 31 band: out-of-band samples in a row  32 band sustain (samples out in a row that trip, >= 1)
+# 33 band ramp (counts per sample << 10: hi rises by it)  34 the ramp's fraction (<< 10)  35 hi's rise (counts)
 _iv = array('i', [0, 0, 0, 0, 0, CELL.sign, 1 << 28, 1 << 28, 1, 0, 0, 0, 1 << 28, 0, 0, 0, 0, 0, 0, 0,
-                  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+                  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0])
 TRIP_MODES = ('off', 'band', 'pierce')
 LOAD_TRIP = 0x80        # flags: the trip latched (link.py's LOAD_* end at 0x40)
 _read = 0               # next ring sample the main loop takes
@@ -504,15 +506,21 @@ def _on_sample(pin):
         if v[27]:
             now = 1
         elif v[20] == 1:
-            # band: over hi; under lo once lo was reached (lo 0: no low side)
-            if f > v[22]:
-                now = 1
+            # band: over hi; under lo once lo was reached (lo 0: no low side). hi rises by the ramp
+            # (a descent's cable drift, 2026-11-22); out for `sustain` samples in a row trips (a knock rings)
+            if v[33]:
+                r = v[34] + v[33]
+                v[35] += r >> 10
+                v[34] = r & 1023
+            out = 0
+            if f > v[22] + v[35]:
+                out = 1
             elif v[24]:
-                now = 1 if f < v[21] else 0
-            else:
-                if v[21] and f >= v[21]:
-                    v[24] = 1
-                now = 0
+                out = 1 if f < v[21] else 0
+            elif v[21] and f >= v[21]:
+                v[24] = 1
+            v[31] = v[31] + 1 if out else 0
+            now = 1 if v[31] >= v[32] else 0
         else:
             # pierce: from min on, a drop from the highest, or no rise of v[28] for v[23] samples; over max
             now = 0
@@ -949,20 +957,22 @@ def i2c_scan(rid):
         host('i2c', {'id': rid, 'ok': False, 'error': repr(e), 'scan': []})
 
 
-def trip_set(mode, a=0, b=0, flat=0, rise=0, top=0):
+def trip_set(mode, a=0, b=0, flat=0, rise=0, top=0, sustain=1, ramp=0):
     '''The IRQ's trip mode and its state, all at once.'''
     v = _iv
     state = disable_irq()
     v[21], v[22], v[23], v[28], v[30] = a, b, flat, rise, top
-    v[24] = v[25] = v[26] = v[27] = v[29] = 0
+    v[32], v[33] = max(1, sustain), ramp
+    v[24] = v[25] = v[26] = v[27] = v[29] = v[31] = v[34] = v[35] = 0
     v[20] = mode
     enable_irq(state)
 
 def trip(args):
-    '''trip(off) | trip(band,<lo g>,<hi g>) | trip(pierce,<min g>,<drop g>,<flat ms>[,<rise g>[,<max g>]]):
+    '''trip(off) | trip(band,<lo g>,<hi g>[,<sustain ms>[,<ramp g/s>]]) |
+    trip(pierce,<min g>,<drop g>,<flat ms>[,<rise g>[,<max g>]]):
     the touch line's rule instead of the threshold (the knife, 2026-11-20), latched once it trips, until
     trip(off) or an arm. band, a cut's guard: touched over hi, and under lo once lo was reached (lo 0: no
-    low side). pierce, a dig: from min on, touched on a drop of `drop` from the highest, or when the force
+    low side); out of band for `sustain` ms in a row (0: at once), hi rising by `ramp` g/s from now. pierce, a dig: from min on, touched on a drop of `drop` from the highest, or when the force
     has not risen by `rise` (drop / 2) for `flat` ms (0: no plateau trip), or over max (0: none).'''
     k = CELL.k
     try:
@@ -973,9 +983,14 @@ def trip(args):
     if mode == 'off' and not a:
         trip_set(0)
         log('trip>>off')
-    elif mode == 'band' and a is not None and len(a) == 2 and 0 <= a[0] < a[1]:
-        trip_set(1, int(a[0] * k), int(a[1] * k))
-        log('trip>>band %.2f..%.2f g' % (a[0], a[1]))
+    elif mode == 'band' and a is not None and 2 <= len(a) <= 4 and 0 <= a[0] < a[1] \
+            and (len(a) < 3 or a[2] >= 0) and (len(a) < 4 or 0 <= a[3] <= 1000):
+        sustain = a[2] if len(a) > 2 else 0.0
+        ramp = a[3] if len(a) > 3 else 0.0
+        trip_set(1, int(a[0] * k), int(a[1] * k), sustain=int(sustain * adc.sps / 1000),
+                 ramp=int(ramp * k * 1024 / adc.sps))
+        log('trip>>band %.2f..%.2f g' % (a[0], a[1])
+            + (', sustain %d ms, ramp %.2f g/s' % (sustain, ramp) if len(a) > 2 else ''))
     elif mode == 'pierce' and a is not None and 3 <= len(a) <= 5 and a[0] > 0 and a[1] > 0 and a[2] >= 0 \
             and (len(a) < 4 or a[3] >= 0) and (len(a) < 5 or a[4] == 0 or a[4] > a[0]):
         rise = a[3] if len(a) > 3 else a[1] / 2

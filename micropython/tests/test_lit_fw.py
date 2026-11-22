@@ -636,6 +636,45 @@ def test_band_trips_over_hi_and_under_lo_only_once_lo_was_reached():
     assert rig.touched
 
 
+def test_band_sustain_rides_out_a_knock_but_not_a_push():
+    rig = Rig()
+    rig.cmd('trip(band,0,6)', 20)
+    rig.adc.grams = 20                          # a 10 ms knock (2026-11-22: a holder rang +-20 g)
+    rig.run(10)
+    rig.adc.grams = 0
+    rig.run(60)
+    assert rig.touched                          # no sustain: the knock trips
+    rig.cmd('trip(band,0,6,30)', 20)
+    assert rig.logs('trip')[-1] == 'band 0.00..6.00 g, sustain 30 ms, ramp 0.00 g/s'
+    assert not rig.touched
+    rig.adc.grams = 20
+    rig.run(10)
+    rig.adc.grams = 0
+    rig.run(60)
+    assert not rig.touched                      # 30 ms: the knock rides through
+    rig.adc.grams = 8                           # a push that stays
+    rig.run(30)
+    assert not rig.touched
+    rig.run(40)
+    assert rig.touched
+
+
+def test_band_ramp_follows_a_slow_drift_and_trips_on_contact():
+    rig = Rig()
+    rig.cmd('trip(band,0,6,0,3)', 20)           # hi rises 3 g/s: a descent's cable drift
+    ramp(rig, 0, 10, 4000)                      # 2.5 g/s for 4 s: under hi + 12 g
+    assert not rig.touched
+    ramp(rig, 10, 20, 100)                      # contact: +10 g in 0.1 s
+    assert rig.touched
+    rig.adc.grams = 0
+    rig.run(60)
+    rig.cmd('trip(band,0,6)', 20)               # a new band: the ramp starts from 0 again
+    rig.run(60)
+    assert not rig.touched
+    ramp(rig, 0, 10, 4000)
+    assert rig.touched                          # no ramp: the drift trips at 6 g
+
+
 def test_pierce_trips_on_a_plateau_or_a_drop_from_min_on_and_over_max():
     rig = Rig()
     rig.cmd('trip(pierce,5,1.5,300,0.5,60)', 20)
@@ -676,7 +715,8 @@ def test_an_arm_puts_the_threshold_back():
     assert rig.touched                          # the 5 g threshold again
 
 
-@pytest.mark.parametrize('args', ['band,5', 'band,25,6', 'band,-1,5', 'pierce,0,1,100', 'pierce,5,0,100',
+@pytest.mark.parametrize('args', ['band,5', 'band,25,6', 'band,-1,5', 'band,0,6,-1', 'band,0,6,0,-1',
+                                  'band,0,6,0,2000', 'band,0,6,0,1,1', 'pierce,0,1,100', 'pierce,5,0,100',
                                   'pierce,5,1,-1', 'pierce,5,1,100,0.5,4', 'what', 'band,a,b', 'off,1'])
 def test_trip_refuses_nonsense(args):
     rig = Rig()
