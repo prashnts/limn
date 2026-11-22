@@ -420,7 +420,8 @@ class Limn:
              "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [LOW=7] [TOP=8.9] [G=20] [EMPTY=1]: setting the key "
              "posts up, empty head (EMPTY=1: you looked, a holder reads empty): stroke locks K at mid-Y "
              "(measure the rack's left stick-out), stroke_open opens it (again); "
-             "left/right raise the rack under that screw until the cell feels it, then say the config"),
+             "left/right raise the rack under that screw until the cell feels it, then say the config; "
+             "find_left/find_right [Z=9]: along Y to where the rack meets that screw: how far to turn it"),
             ('_KEY_POSTS_LOW', self.cmd__KEY_POSTS_LOW,
              "G28's: Z under both key posts before X/Y home (raw, offsets aside); nothing with them off"),
             ('_KEY_POSTS_K_CHECK', self.cmd__KEY_POSTS_K_CHECK,
@@ -3000,6 +3001,13 @@ class Limn:
             n = -1
         return None if n < 0 else n
 
+    def _k_to(self, kind):
+        '''K_LOCK / K_UNLOCK unless _K_STATE says it is there already (another stroke stalls K at its end).'''
+        k = self._k_unlocks()
+        if (k == 0) if kind == LOCK else (k is not None and k >= 1):
+            return
+        self.gcode.run_script_from_command("K_LOCK" if kind == LOCK else "K_UNLOCK")
+
     def _set_k_state(self, n):
         self.gcode.run_script_from_command(f"SET_GCODE_VARIABLE MACRO=_K_STATE VARIABLE=unlocks VALUE={n}")
 
@@ -3014,6 +3022,10 @@ class Limn:
         if kind == UNLOCK and (carried or self.manual):
             raise gcmd.error(f"[key posts] tool {carried} is on: the unlock push only with an empty head "
                              f"(UNDOCK first)")
+        k = self._k_unlocks()
+        if (k == 0) if kind == LOCK else (k is not None and k >= 1):
+            raise gcmd.error(f"[key posts] K is {'locked' if k == 0 else 'open'} already: another stroke stalls it "
+                             f"at its end")
         toolhead.wait_moves()
         try:
             steps = posts.plan(kind, toolhead.get_position()[:3])
@@ -3117,8 +3129,8 @@ class Limn:
     def cmd_KEY_POSTS_CHECK(self, gcmd):
         '''Setting the posts up (2026-11-22): the steps the user runs once they are on, guarded.'''
         step = gcmd.get('STEP').lower()
-        if step not in ('stroke', 'stroke_open', 'left', 'right'):
-            raise gcmd.error("KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right")
+        if step not in ('stroke', 'stroke_open', 'left', 'right', 'find_left', 'find_right'):
+            raise gcmd.error("KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right|find_left|find_right")
         posts = self._posts_cfg
         toolhead = self.printer.lookup_object('toolhead')
         if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
@@ -3144,7 +3156,7 @@ class Limn:
             if step == 'stroke':
                 toolhead.manual_move([None, 88.0, None], 50.0)
                 toolhead.wait_moves()
-                run("K_LOCK")
+                self._k_to(LOCK)
                 gcmd.respond_info("[key posts] K locked at Y88: measure how far the rack sticks out on the Y0 "
                                   "(left) side, then KEY_POSTS_CHECK STEP=stroke_open")
                 return
@@ -3152,15 +3164,18 @@ class Limn:
                 if posts.zone(toolhead.get_position()[1]):
                     toolhead.manual_move([None, 88.0, None], 50.0)
                     toolhead.wait_moves()
-                run("K_UNLOCK")
+                self._k_to(UNLOCK)
                 gcmd.respond_info("[key posts] K open: measure the left stick-out again. The difference is the "
                                   "stroke (the model: 7.5)")
+                return
+            if step.startswith('find_'):
+                self._posts_find(gcmd, posts, LOCK if step == 'find_right' else UNLOCK, low, grams)
                 return
             kind = UNLOCK if step == 'left' else LOCK
             out_y, in_y = CHECK_Y[kind]
             toolhead.manual_move([None, out_y, None], 50.0)
             toolhead.wait_moves()
-            run("K_LOCK" if kind == UNLOCK else "K_UNLOCK")     # the rack out on that side
+            self._k_to(LOCK if kind == UNLOCK else UNLOCK)     # the rack out on that side
             try:
                 touched, at, g = self._feel(gcmd, [None, in_y, low], 5.0, grams)
                 if touched:
@@ -3177,7 +3192,7 @@ class Limn:
                 toolhead.manual_move([None, out_y, None], 10.0)
                 toolhead.wait_moves()
                 if kind == UNLOCK:
-                    run("K_UNLOCK")
+                    self._k_to(UNLOCK)
             self.posts_check[step] = z
             dock = (self._vars().get('dock_holders') or {}).get('45', {}).get('z')
             zmax = toolhead.get_status(self.reactor.monotonic())['axis_maximum'][2]
@@ -3188,6 +3203,37 @@ class Limn:
             gm = self.printer.lookup_object('gcode_move', None)
             if gm is not None:
                 gm.reset_last_position()
+
+    def _posts_find(self, gcmd, posts, kind, low, grams):
+        '''A post as an endstop: at Z= (the rack's end face on the screw) the head feels along Y to where the
+        rack meets it: the rack out on that side (left: locked, right: open), K still. -> how far the screw
+        is off: the locked rack should meet the left one at unlock_touch, the open one the right at lock_touch.'''
+        toolhead = self.printer.lookup_object('toolhead')
+        z = gcmd.get_float('Z', 9.0, minval=low, maxval=9.5)
+        out_y, end_y, want = ((posts.left_y + 12.0, posts.unlock_end, posts.unlock_touch) if kind == UNLOCK else
+                              (posts.right_y - 18.0, posts.lock_end, posts.lock_touch))
+        toolhead.manual_move([None, out_y, None], 50.0)
+        toolhead.manual_move([None, None, z], 5.0)
+        toolhead.wait_moves()
+        self._k_to(LOCK if kind == UNLOCK else UNLOCK)
+        try:
+            touched, at, g = self._feel(gcmd, [None, end_y, None], 3.0, grams)
+        finally:
+            toolhead.manual_move([None, out_y, None], 10.0)
+            toolhead.manual_move([None, None, low], 5.0)
+            toolhead.wait_moves()
+            if kind == UNLOCK:
+                self._k_to(UNLOCK)
+        side, what = ('left', 'the locked') if kind == UNLOCK else ('right', 'the open')
+        if not touched:
+            raise gcmd.error(f"[key posts] {side}: nothing up to Y{end_y:g} at Z{z:g}: the screw is in too far, or "
+                             f"the rack passes under it (Z= higher)")
+        y = round(at[1], 2)
+        off = (y - want) if kind == UNLOCK else (want - y)      # + : the screw sticks out that much too far
+        self.posts_check[f'find_{side}'] = y
+        turn = 'screw it in' if off > 0 else 'unscrew it'
+        gcmd.respond_info(f"[key posts] {side}: {what} rack meets the screw at Y{y:.2f} ({g:+.0f} g, Z{z:g}); "
+                          f"wanted Y{want:g}: {turn} {abs(off):.1f} mm (~{abs(off) / 0.8:.1f} turns of a BT2)")
 
     def cmd__KEY_POSTS_K_CHECK(self, gcmd):
         if self.posts is None or self._pushing:
