@@ -389,13 +389,13 @@ class Limn:
              "LIT's touch line triggers at G grams (at most DIST mm, then an error), backs off BACK; the contact in "
              "printer.limn.probe_xy"),
             ('GUARDED_MOVE', self.cmd_GUARDED_MOVE,
-             "GUARDED_MOVE [X=] [Y=] [Z=] [F=120] [MODE=band|pierce|above] [LO=0] [HI=40] [MIN=5] [DROP=1.5] "
+             "GUARDED_MOVE [X=] [Y=] [Z=] [F=120] [MODE=band|pierce|above] [LO=0] [HI=40] [SUSTAIN=0 ms] [DRIFT=0 g/mm] [MIN=5] [DROP=1.5] "
              "[FLAT=300] [RISE=] [MAX=0] [ARM=0]: a move (machine mm, mm/min) LIT's touch line stops, all axes, "
              "within ms: band over HI, or under LO once it got there; pierce from MIN on a DROP from the highest, "
              "no RISE for FLAT ms, or over MAX; above over HI. ARM=1 tares first (still, nothing touching). The "
              "result in printer.limn.guard"),
             ('LIT_TRIP', self.cmd_LIT_TRIP,
-             "LIT_TRIP MODE=off|band|pierce [LO= HI=] [MIN= DROP= FLAT= RISE= MAX=]: LIT's touch line rule instead "
+             "LIT_TRIP MODE=off|band|pierce [LO= HI= SUSTAIN= RAMP=] [MIN= DROP= FLAT= RISE= MAX=]: LIT's touch line rule instead "
              "of the threshold, latched once it trips, until MODE=off or an arm (a probe's)"),
             ('LIT_GUARD', self.cmd_LIT_GUARD,
              "LIT_GUARD [G=40] [S=60]: the crash watch shuts down past G grams for guard_s (a snag, not a tap), "
@@ -1706,7 +1706,13 @@ class Limn:
             return 'off', ()
         if mode in ('band', 'above'):
             lo = 0.0 if mode == 'above' else gcmd.get_float('LO', 0.0, minval=0.)
-            return 'band', (lo, gcmd.get_float('HI', 40.0, above=lo))
+            values = (lo, gcmd.get_float('HI', 40.0, above=lo))
+            # out for SUSTAIN ms in a row (a knock rings, 2026-11-22); hi rising by RAMP g/s (a drift)
+            sustain = gcmd.get_float('SUSTAIN', 0.0, minval=0.)
+            ramp = gcmd.get_float('RAMP', 0.0, minval=0., maxval=1000.)
+            if sustain or ramp:
+                values += (sustain, ramp)
+            return 'band', values
         if mode == 'pierce':
             low = gcmd.get_float('MIN', 5.0, above=0.)
             drop = gcmd.get_float('DROP', 1.5, above=0.)
@@ -1738,6 +1744,9 @@ class Limn:
         if mode == 'off':
             raise gcmd.error("GUARDED_MOVE: MODE=band, pierce or above")
         speed = gcmd.get_float('F', 120.0, above=0., maxval=3000.) / 60.0
+        drift = gcmd.get_float('DRIFT', 0.0, minval=0.)        # g/mm the move adds by itself (the cable)
+        if drift and mode == 'band':
+            values = values[:2] + (values[2] if len(values) > 2 else 0.0, drift * speed)
         self.gcode.run_script_from_command('M400')
         start = toolhead.get_position()
         target = list(start)

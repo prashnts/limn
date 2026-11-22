@@ -1515,6 +1515,23 @@ def test_guarded_move_says_where_it_tripped_and_takes_the_trip_off_on_errors():
             pass
 
 
+def test_guarded_move_sends_sustain_and_drift_as_lit_band_extras():
+    # 2026-11-22: a holder's knock rang +-20 g (SUSTAIN), the cable adds ~2-3 g/mm going down (DRIFT)
+    ext, printer, es, z, calls, trips = guarded()
+    gcode = printer.objects['gcode']
+    gcode.run('GUARDED_MOVE', Z=-1, F=30, MODE='above', HI=6, SUSTAIN=30, DRIFT=3)
+    assert trips == [('band', 0.0, 6.0, 30.0, 1.5), ('off',)]          # 3 g/mm at 0.5 mm/s
+    trips.clear()
+    gcode.run('GUARDED_MOVE', Z=-1, F=60, MODE='above', HI=6, DRIFT=2)
+    assert trips == [('band', 0.0, 6.0, 0.0, 2.0), ('off',)]
+    trips.clear()
+    gcode.run('GUARDED_MOVE', Z=-1, MODE='band', LO=5, HI=25, SUSTAIN=20)
+    assert trips == [('band', 5.0, 25.0, 20.0, 0.0), ('off',)]
+    trips.clear()
+    gcode.run('GUARDED_MOVE', Z=-1, MODE='above', HI=6)                   # none: the old two values
+    assert trips == [('band', 0.0, 6.0), ('off',)]
+
+
 def test_a_force_while_idle_is_a_hand_not_a_crash():
     # 2026-11-21: the head moved by hand, nothing queued: the knife's limit shut Klipper down
     ext, printer = make()
