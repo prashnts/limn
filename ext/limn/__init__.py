@@ -200,7 +200,7 @@ class Limn:
         self.dry_pens = PENS_FILE
         self.fsr_map_dir = os.path.expanduser("~/printer_data/logs/fsr-maps")   # LRT_FSR_MAP writes there (fsr_map_dir)
         # (mtime, {pen key: dry minutes}, keys with no ink, {pen key: press}) of the pen library
-        self._pens = (None, {}, set(), {}, {})
+        self._pens = (None, {}, set(), {}, {}, {})
         self.manual = None          # the tool docked by hand: its tool_tags entry, None: none
         self.swap = None            # TOOL_SWAP waiting: {holder, pen, color, name, calibrate, since}
         self._calibrate_next = set()    # holders whose pen is probed once picked up (TOOL_PREPARE)
@@ -216,6 +216,10 @@ class Limn:
         self.posts = posts if str(config.get('key_posts', 'false')).strip().lower() in ('1', 'true', 'yes') else None
         self._posts_cfg = posts         # KEY_POSTS_CHECK works with them off (setting them up)
         self.posts_check = {}           # its touches: {'left'|'right': Z, None: no touch}
+        # G28 arms LIT's guard this many grams (0: off; under crash_g to count): a homing into something
+        # (2026-11-22: the rack into a key post, belts skipping) shuts down instead of grinding
+        self.homing_guard_g = float(config.get('homing_guard_g', 0.0))
+        self._homing_guard = False
         self._k_fraction = None         # the rack's place sensed on a post (0 open .. 1 locked); any K macro
                                         #   forgets it (_KEY_POSTS_K_CHECK)
         # LIT guard during a push (shuts down past it), 0: off; under crash_g to count; K alone reads ~-131 g
@@ -420,6 +424,11 @@ class Limn:
             ('KEY_POSTS_SENSE', self.cmd_KEY_POSTS_SENSE,
              "KEY_POSTS_SENSE [SIDE=auto|left|right] [EMPTY=1]: feel where the K rack is on a key post (K still): "
              "0 open .. 1 locked, sets _K_STATE when it's clear; left (the whole range) only with an empty head"),
+            ('KEY_LOCK_CHECK', self.cmd_KEY_LOCK_CHECK,
+             "KEY_LOCK_CHECK [MIN=]: with a tool on, feel how far the key is locked on the right key post; under "
+             "the tool's `lock` (pens.toml, or MIN=) push the rest and feel again; fails if still short"),
+            ('_HOMING_GUARD', self.cmd__HOMING_GUARD,
+             "G28's: ON=1 arms LIT's guard at homing_guard_g for the homing, ON=0 takes it off"),
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
             ('KEY_POSTS_CHECK', self.cmd_KEY_POSTS_CHECK,
@@ -2888,7 +2897,7 @@ class Limn:
             return
         if not guarded and not self._plotting():
             return      # only in a plot or a guard (2026-11-22); docking has its own guards
-        if not (self.pointer or self._carried() or self._key_locked()):
+        if not (self.pointer or self._carried() or self._key_locked() or (guarded and self._homing_guard)):
             return
         hold = self.guard_s if guarded else (self.crash_neg_s if grams < 0 else 0.0)
         if hold:
@@ -2912,7 +2921,8 @@ class Limn:
         self._crashed = True
         what = f"a knife on (knife_crash_g {limit:g}): a jam?" if knife else f"a tool on (crash_g {limit:g}): a crash?"
         if guarded:
-            what = f"the guard on (LIT_GUARD G={limit:g}): caught on something?"
+            what = (f"homing (homing_guard_g {limit:g}): into something (a key post?)" if self._homing_guard
+                    else f"the guard on (LIT_GUARD G={limit:g}): caught on something?")
         self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with {what} Look, then FIRMWARE_RESTART")
 
     def _k_tick(self, eventtime):
@@ -3087,6 +3097,47 @@ class Limn:
 
     def cmd_K_PUSH_UNLOCK(self, gcmd):
         self._key_push(gcmd, UNLOCK)
+
+    def cmd__HOMING_GUARD(self, gcmd):
+        on = gcmd.get_int('ON', 1)
+        if not self.homing_guard_g or not self.lit:
+            return
+        if on:
+            self._homing_guard = True
+            self._guard_g = min(self.homing_guard_g, self.crash_g - 1.0)
+            self._guard_until = self.reactor.monotonic() + 120.0
+        elif self._homing_guard:
+            self._homing_guard = False
+            self._guard_g = 0.0
+
+    def _pen_lock(self, pen):
+        '''How far locked the pen's tool must be (pens.toml `lock`, 0..1); 1: fully.'''
+        self._pen_dry()
+        return float(self._pens[5].get(pen or '', 1.0))
+
+    def cmd_KEY_LOCK_CHECK(self, gcmd):
+        '''After a pick (2026-11-23, the T0 knife holder that won't close): the right post reads how far the
+        rack is locked (up to 86%: past that "86% or more"), pushes the rest when it's under the tool's `lock`.'''
+        if self.posts is None:
+            raise gcmd.error("[key posts] off: key_posts: True in [limn]")
+        carried = self._carried()
+        tag = self._tags().get(str(carried), {}) if carried else {}
+        need = gcmd.get_float('MIN', None, minval=0., maxval=1.)
+        need = self._pen_lock(tag.get('pen')) if need is None else need
+        f = self._key_sense(gcmd, LOCK)
+        reach = self.posts.fraction(LOCK, self.posts.lock_end)
+        if f is not None and f < need:
+            gcmd.respond_info(f"[key posts] {f:.0%} locked, the tool needs {need:.0%}: pushing the rest")
+            self._key_push(gcmd, LOCK)
+            f = self._key_sense(gcmd, LOCK)
+        if f is None:
+            note = "" if need <= reach else f" (it needs {need:.0%}: past what this post can tell; K's own lock is it)"
+            gcmd.respond_info(f"[key posts] locked {reach:.0%} or more{note}")
+            return
+        if f < need:
+            raise gcmd.error(f"[key posts] only {f:.0%} locked after the push, the tool needs {need:.0%}: the tool may "
+                             f"be loose. Back to its holder, or by hand")
+        gcmd.respond_info(f"[key posts] {f:.0%} locked: enough (the tool needs {need:.0%})")
 
     def cmd__KEY_POSTS_HOMED(self, gcmd):
         if self.posts is None:
@@ -3433,11 +3484,12 @@ class Limn:
                 self._pens = (mtime, {k: float(v['dry']) for k, v in lib.items() if v.get('dry')},
                               {k for k, v in lib.items() if v.get('kind', 'pen') not in INKY},
                               {k: float(v['press_max']) for k, v in lib.items() if v.get('press_max')},
-                              {k: v.get('kind', 'pen') for k, v in lib.items()})
+                              {k: v.get('kind', 'pen') for k, v in lib.items()},
+                              {k: float(v['lock']) for k, v in lib.items() if v.get('lock') is not None})
         except (OSError, ImportError, ValueError) as e:
             if self._pens[0] != 'missing':
                 logging.info("[Tool holder] no pen library for drying times (%s): %s", self.dry_pens, e)
-            self._pens = ('missing', {}, set(), {}, {})
+            self._pens = ('missing', {}, set(), {}, {}, {})
         return self._pens[1]
 
     def _plot_progress(self):

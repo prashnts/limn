@@ -17,6 +17,9 @@
 # and the lift after each stroke grows with it (limn.toml [play], GEOMETRY.md).
 # The FSR calibration taps 0.2 past contact at most (ext/limn TAP_PRESS), less for a
 # pen whose press_max is less; PRESS= by hand.
+# lock: how far locked the key must hold its tool, 0..1 (default 1: fully). Under 1 the tool may sit
+# in holder 45 (T4: the last one); KEY_LOCK_CHECK reads it on the right key post after a pick and pushes
+# the rest (that post tells up to 86%: past that it says "86% or more").
 # dry: minutes it may stay out of its cap in the machine before the dock's LEDs
 # go red and it beeps (twice that while printing; ext/limn/drying.py).
 
