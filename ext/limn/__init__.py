@@ -73,7 +73,7 @@ from .boop import Boop
 from .buzzer import Buzzers, parse_voice
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
-from .keyposts import Posts, homing_push, touch_report, LOCK, UNLOCK, CHECK_Y, CHECK_LOW
+from .keyposts import Posts, homing_action, sensed_state, touch_report, LOCK, UNLOCK, CHECK_Y, CHECK_LOW
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
 STAGE_LEDS = ('ui_tool_', 'ui_icon', 'ui_progress')
@@ -216,6 +216,8 @@ class Limn:
         self.posts = posts if str(config.get('key_posts', 'false')).strip().lower() in ('1', 'true', 'yes') else None
         self._posts_cfg = posts         # KEY_POSTS_CHECK works with them off (setting them up)
         self.posts_check = {}           # its touches: {'left'|'right': Z, None: no touch}
+        self._k_fraction = None         # the rack's place sensed on a post (0 open .. 1 locked); any K macro
+                                        #   forgets it (_KEY_POSTS_K_CHECK)
         # LIT guard during a push (shuts down past it), 0: off; under crash_g to count; K alone reads ~-131 g
         self.posts_guard_g = float(config.get('key_posts_guard_g', 0.0))
         self._pushing = False
@@ -411,9 +413,13 @@ class Limn:
              "LIT_GUARD [G=40] [S=60]: the crash watch shuts down past G grams for guard_s (a snag, not a tap), "
              "either sign, in travel too, for S s at most (or until a BOOP_CHECK); no G: back to crash_g"),
             ('K_PUSH_LOCK', self.cmd_K_PUSH_LOCK,
-             "K_PUSH_LOCK: lock the key on the right key post (Y177 end), K stepping along; safe with a tool on"),
+             "K_PUSH_LOCK [DRY=1]: lock the key on the right key post (Y177 end), K stepping along (only the rest "
+             "of the stroke when KEY_POSTS_SENSE read it); safe with a tool on. DRY=1: the moves, not done"),
             ('K_PUSH_UNLOCK', self.cmd_K_PUSH_UNLOCK,
-             "K_PUSH_UNLOCK: open the key on the left key post (Y0 end), K stepping along; empty head only"),
+             "K_PUSH_UNLOCK [DRY=1]: open the key on the left key post (Y0 end), K stepping along; empty head only"),
+            ('KEY_POSTS_SENSE', self.cmd_KEY_POSTS_SENSE,
+             "KEY_POSTS_SENSE [SIDE=auto|left|right] [EMPTY=1]: feel where the K rack is on a key post (K still): "
+             "0 open .. 1 locked, sets _K_STATE when it's clear; left (the whole range) only with an empty head"),
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
             ('KEY_POSTS_CHECK', self.cmd_KEY_POSTS_CHECK,
@@ -421,7 +427,8 @@ class Limn:
              "posts up, empty head (EMPTY=1: you looked, a holder reads empty): stroke locks K at mid-Y "
              "(measure the rack's left stick-out), stroke_open opens it (again); "
              "left/right raise the rack under that screw until the cell feels it, then say the config; "
-             "find_left/find_right [Z=9]: along Y to where the rack meets that screw: how far to turn it"),
+             "find_left/find_right [Z=9]: along Y to where the rack meets that screw: how far to turn it; "
+             "base: T4's margin (the head's base on the right screw at T4's Z)"),
             ('_KEY_POSTS_LOW', self.cmd__KEY_POSTS_LOW,
              "G28's: Z under both key posts before X/Y home (raw, offsets aside); nothing with them off"),
             ('_KEY_POSTS_K_CHECK', self.cmd__KEY_POSTS_K_CHECK,
@@ -3022,17 +3029,32 @@ class Limn:
         if kind == UNLOCK and (carried or self.manual):
             raise gcmd.error(f"[key posts] tool {carried} is on: the unlock push only with an empty head "
                              f"(UNDOCK first)")
-        k = self._k_unlocks()
-        if (k == 0) if kind == LOCK else (k is not None and k >= 1):
-            raise gcmd.error(f"[key posts] K is {'locked' if k == 0 else 'open'} already: another stroke stalls it "
-                             f"at its end")
+        # how far K goes: from the sensed place, else the whole stroke from the other end, never from unknown
+        # (a full stroke from the wrong end stalls K at it: the motor of 2026-11-22)
+        f, k = self._k_fraction, self._k_unlocks()
+        if f is None:
+            if k is None:
+                raise gcmd.error("[key posts] K's place is unknown: KEY_POSTS_SENSE first")
+            if (k == 0) if kind == LOCK else (k >= 1):
+                raise gcmd.error(f"[key posts] K is {'locked' if k == 0 else 'open'} already: another stroke "
+                                 f"stalls it at its end")
+            f = 0.0 if kind == LOCK else 1.0
+        units = posts.k_units(kind, f)
+        if units < 0.5:
+            gcmd.respond_info(f"[key posts] the rack is {f:.0%} locked: nothing to push")
+            return
         toolhead.wait_moves()
         try:
-            steps = posts.plan(kind, toolhead.get_position()[:3])
+            steps = posts.plan(kind, toolhead.get_position()[:3], f)
         except ValueError as e:
             raise gcmd.error(f"[key posts] {e}")
-        a, b = (0.0, posts.k_move) if kind == LOCK else (posts.k_move, 0.0)
+        a, b = (posts.k_move - units, posts.k_move) if kind == LOCK else (units, 0.0)
+        if gcmd.get_int('DRY', 0):
+            gcmd.respond_info(f"[key posts] {kind} push from {f:.0%} locked, K {a:g} -> {b:g}:\n" + "\n".join(
+                f"  K {kind}" if s[0] == 'k' else f"  Y{s[2]:.2f} Z{s[3]:.2f} at {s[4]:.1f} mm/s" for s in steps))
+            return
         self._set_k_state(-1)       # unknown until it ends
+        self._k_fraction = None
         guard = self.posts_guard_g if self.lit else 0.0
         if guard:
             self._guard_g, self._guard_until = guard, self.reactor.monotonic() + 60.0
@@ -3056,7 +3078,8 @@ class Limn:
             if gm is not None:
                 gm.reset_last_position()
         self._set_k_state(0 if kind == LOCK else 1)
-        gcmd.respond_info(f"[key posts] {'locked' if kind == LOCK else 'open'} (the {kind} post)")
+        self._k_fraction = 1.0 if kind == LOCK else 0.0
+        gcmd.respond_info(f"[key posts] {'locked' if kind == LOCK else 'open'} (the {kind} post, K {units:.1f} units)")
         self._beep("_BUZZ_K_LOCK" if kind == LOCK else "_BUZZ_K_UNLOCK")
 
     def cmd_K_PUSH_LOCK(self, gcmd):
@@ -3069,14 +3092,61 @@ class Limn:
         if self.posts is None:
             return
         k, carried, home = self._k_unlocks(), self._carried(), self._all_home()
-        kind = homing_push(k, carried, home)
-        if kind is None:
-            gcmd.respond_info(f"[key posts] K {'locked' if k == 0 else 'open'}: no push")
+        act = homing_action(k, carried, home)
+        if act is None:
+            gcmd.respond_info(f"[key posts] K {'locked' if k == 0 else 'open'}: nothing to do")
             return
-        if kind == LOCK and not carried:
-            gcmd.respond_info("[key posts] K unknown and a holder empty (or unread): locking, a tool may be on "
-                              "(RFID_READ says)")
+        what, kind = act
+        if what == 'sense':
+            f = self._key_sense(gcmd, kind)
+            if f is None or (kind == UNLOCK and f <= 0.05) or (kind == LOCK and f >= 0.95):
+                return
         self._key_push(gcmd, kind)
+
+    def _key_sense(self, gcmd, kind):
+        '''Feel where the rack meets the `kind` post (K still): -> its fraction locked, None: no touch (the
+        right post: locked as far as it reaches). Sets _K_STATE when that's clear.'''
+        posts = self.posts or self._posts_cfg
+        toolhead = self.printer.lookup_object('toolhead')
+        toolhead.wait_moves()
+        try:
+            before, end, after = posts.sense_plan(kind, toolhead.get_position()[:3])
+        except ValueError as e:
+            raise gcmd.error(f"[key posts] {e}")
+        self._pushing = True
+        try:
+            for s in before:
+                toolhead.manual_move(list(s[1:4]), s[4])
+            touched, at, g = self._feel(gcmd, [None, end, None], 5.0, 20.0)
+        finally:
+            for s in after:
+                toolhead.manual_move(list(s[1:4]), s[4])
+            toolhead.wait_moves()
+            self._pushing = False
+        f = min(1.0, max(0.0, posts.fraction(kind, at[1]))) if touched else None
+        self._k_fraction = f if touched else (1.0 if kind == LOCK else 0.0)
+        state = sensed_state(kind, f)
+        self._set_k_state(state)
+        where = (f"the rack met it at Y{at[1]:.2f} ({g:+.0f} g): {f:.0%} locked" if touched else
+                 f"no touch to Y{end:g}: {'locked (86% or more)' if kind == LOCK else 'open'}")
+        gcmd.respond_info(f"[key posts] the {'right' if kind == LOCK else 'left'} post: {where}; K "
+                          f"{({1: 'open', 0: 'locked', -1: 'between'})[state]}")
+        return f
+
+    def cmd_KEY_POSTS_SENSE(self, gcmd):
+        toolhead = self.printer.lookup_object('toolhead')
+        if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
+            raise gcmd.error("[key posts] home first (G28)")
+        side = gcmd.get('SIDE', 'auto').lower()
+        empty = not (self._carried() or self.manual) and (self._all_home() is True or gcmd.get_int('EMPTY', 0))
+        if side == 'auto':
+            side = 'left' if empty else 'right'
+        if side == 'left' and not empty:
+            raise gcmd.error("[key posts] the left post opens the key: only with the head empty (EMPTY=1 once "
+                             "you looked); SIDE=right is safe with a tool on")
+        if side not in ('left', 'right'):
+            raise gcmd.error("[key posts] SIDE=auto|left|right")
+        self._key_sense(gcmd, UNLOCK if side == 'left' else LOCK)
 
     def cmd__KEY_POSTS_LOW(self, gcmd):
         if self.posts is None:
@@ -3129,8 +3199,8 @@ class Limn:
     def cmd_KEY_POSTS_CHECK(self, gcmd):
         '''Setting the posts up (2026-11-22): the steps the user runs once they are on, guarded.'''
         step = gcmd.get('STEP').lower()
-        if step not in ('stroke', 'stroke_open', 'left', 'right', 'find_left', 'find_right'):
-            raise gcmd.error("KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right|find_left|find_right")
+        if step not in ('stroke', 'stroke_open', 'left', 'right', 'find_left', 'find_right', 'base'):
+            raise gcmd.error("KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right|find_left|find_right|base")
         posts = self._posts_cfg
         toolhead = self.printer.lookup_object('toolhead')
         if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
@@ -3168,6 +3238,9 @@ class Limn:
                 gcmd.respond_info("[key posts] K open: measure the left stick-out again. The difference is the "
                                   "stroke (the model: 7.5)")
                 return
+            if step == 'base':
+                self._posts_base(gcmd, posts, low, grams)
+                return
             if step.startswith('find_'):
                 self._posts_find(gcmd, posts, LOCK if step == 'find_right' else UNLOCK, low, grams)
                 return
@@ -3204,6 +3277,31 @@ class Limn:
             if gm is not None:
                 gm.reset_last_position()
 
+    def _posts_base(self, gcmd, posts, low, grams):
+        '''T4's margin: at its dock Z the rack passes under the right arm; the head's base meets the right
+        screw's head near the Y end (v3 sweep: Y176.78, T4 at 176.5). Feel toward Y177 there.'''
+        toolhead = self.printer.lookup_object('toolhead')
+        h45 = (self._vars().get('dock_holders') or {}).get('45', {})
+        z, t4 = float(h45.get('z', 7.4)), float(h45.get('y', 176.5))
+        y_max = toolhead.get_status(self.reactor.monotonic())['axis_maximum'][1]
+        toolhead.manual_move([None, 165.0, None], 50.0)
+        toolhead.manual_move([None, None, z], 5.0)
+        try:
+            touched, at, g = self._feel(gcmd, [None, y_max, None], 3.0, grams)
+        finally:
+            toolhead.manual_move([None, 165.0, None], 10.0)
+            toolhead.manual_move([None, None, low], 5.0)
+            toolhead.wait_moves()
+        if not touched:
+            gcmd.respond_info(f"[key posts] base: clear to Y{y_max:g} at Z{z:g} (T4 docks at Y{t4:g})")
+            return
+        y = round(at[1], 2)
+        self.posts_check['base'] = y
+        gcmd.respond_info(f"[key posts] base: meets the right screw at Y{y:.2f} ({g:+.0f} g, Z{z:g}); T4 docks at "
+                          f"Y{t4:g}: {y - t4:+.2f} mm"
+                          + ("" if y - t4 >= 0.2 else " -- too close: screw the right pusher in that much more "
+                             "(the lock push ends earlier with it)"))
+
     def _posts_find(self, gcmd, posts, kind, low, grams):
         '''A post as an endstop: at Z= (the rack's end face on the screw) the head feels along Y to where the
         rack meets it: the rack out on that side (left: locked, right: open), K still. -> how far the screw
@@ -3236,6 +3334,8 @@ class Limn:
                           f"wanted Y{want:g}: {turn} {abs(off):.1f} mm (~{abs(off) / 0.8:.1f} turns of a BT2)")
 
     def cmd__KEY_POSTS_K_CHECK(self, gcmd):
+        if not self._pushing:
+            self._k_fraction = None     # a K macro moves it: the sensed place is gone
         if self.posts is None or self._pushing:
             return
         toolhead = self.printer.lookup_object('toolhead')
@@ -3513,7 +3613,8 @@ class Limn:
                               'free_left': self.posts.free_left, 'free_right': self.posts.free_right,
                               'push_z': self.posts.push_z} if self.posts else
                              {'left_y': -1e9, 'right_y': 1e9, 'free_left': 1e9, 'free_right': 1e9, 'push_z': 1e9})},
-            'key_posts_check': self.posts_check,     # KEY_POSTS_CHECK's touches {left, right: Z or None}
+            'key_posts_check': self.posts_check,
+            'k_fraction': self._k_fraction,     # the rack's place as KEY_POSTS_SENSE read it (or a push left it)     # KEY_POSTS_CHECK's touches {left, right: Z or None}
         }
 
 

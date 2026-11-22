@@ -1,6 +1,6 @@
 # uv run python ext/tests/test_keyposts.py
 from fakes import run_tests
-from limn.keyposts import Posts, homing_push, touch_report, LOCK, UNLOCK
+from limn.keyposts import Posts, homing_action, sensed_state, touch_report, LOCK, UNLOCK
 
 
 def test_zones_and_heights():
@@ -39,7 +39,7 @@ def test_the_unlock_push_from_homing():
     assert steps[2][2:4] == (13.0, 9.8)                                   # up there
     assert steps[3][2] == 11.0 and steps[4] == ('k', UNLOCK)
     end = steps[5]
-    assert end[2:4] == (0.5, 9.8) and abs(end[4] - 10.5 / 3.2) < 1e-9     # the rack's pace
+    assert end[2:4] == (0.5, 9.8) and abs(end[4] - 10 / 3.2) < 1e-9       # the rack's pace
     assert steps[-1][2:4] == (13.0, 8.0)
     for a, b in zip(steps, steps[1:]):                                    # never up inside a zone
         if a[0] == b[0] == 'move' and p.zone(b[2]) and b[3] > a[3]:
@@ -77,15 +77,40 @@ def test_config_and_its_order():
 
 
 def test_homing_leaves_k_known():
-    assert homing_push(None, 0, True) == UNLOCK         # restart, every tool home: open
-    assert homing_push(0, 0, True) == UNLOCK            # locked empty head: open
-    assert homing_push(1, 0, False) is None             # open already
-    assert homing_push(None, 0, False) == LOCK          # a tool may be on: lock, it can't fall
-    assert homing_push(None, 0, None) == LOCK           # holders unreadable: same
-    assert homing_push(0, 0, False) is None             # locked, maybe a tool: leave it
-    assert homing_push(None, 43, True) == LOCK          # carried: lock
-    assert homing_push(0, 43, False) is None
+    assert homing_action(None, 0, True) == ('sense', UNLOCK)    # restart, every tool home: feel, then open
+    assert homing_action(0, 0, True) == ('push', UNLOCK)        # locked empty head: open
+    assert homing_action(1, 0, False) is None                   # open already
+    assert homing_action(None, 0, False) == ('sense', LOCK)     # a tool may be on: feel on the lock post
+    assert homing_action(None, 0, None) == ('sense', LOCK)      # holders unreadable: same
+    assert homing_action(0, 0, False) is None                   # locked, maybe a tool: leave it
+    assert homing_action(None, 43, True) == ('sense', LOCK)     # carried: the lock side only
+    assert homing_action(0, 43, False) is None
 
+
+def test_the_posts_say_where_the_rack_is():
+    p = Posts()
+    assert p.fraction(UNLOCK, 0.5) == 0 and p.fraction(UNLOCK, 10.5) == 1 and p.fraction(UNLOCK, 5.5) == 0.5
+    assert p.fraction(LOCK, 168.3) == 0 and abs(p.fraction(LOCK, 173.3) - 0.5) < 1e-9
+    assert p.k_units(UNLOCK, 0.25) == 4 and p.k_units(LOCK, 0.25) == 12
+    assert sensed_state(UNLOCK, 0.02) == 1 and sensed_state(UNLOCK, 0.97) == 0 and sensed_state(UNLOCK, 0.4) == -1
+    assert sensed_state(LOCK, None) == 0 and sensed_state(UNLOCK, None) == 1
+    before, end, after = p.sense_plan(UNLOCK, (0.0, 0.0, 6.7))
+    assert before[-1][2:4] == (13.0, 9.8) and end == 0.2 and after[-1][3] == 6.7
+    before, end, after = p.sense_plan(LOCK, (60.0, 90.0, 9.2))
+    assert before[-1][2:4] == (165.5, 9.8) and end == 176.9
+
+
+def test_a_push_from_partway():
+    p = Posts()
+    steps = p.plan(UNLOCK, (0.0, 20.0, 7.0), f=0.4)                      # sensed 40% locked
+    assert steps[2][2] == p.touch_y(UNLOCK, 0.4) + p.lead == 5.0
+    assert steps[4][2] == 0.5 and abs(steps[4][4] - 10 / 3.2) < 1e-9
+    try:
+        p.plan(LOCK, (0.0, 90.0, 7.0), f=0.99)                            # nothing left to push on this post
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('a push past its end')
 
 
 def test_the_check_says_the_config():

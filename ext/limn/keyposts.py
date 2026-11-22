@@ -36,8 +36,9 @@ class Posts:
                                 #   locked (K does the rest)
     low_y_max: float = 176.6    # under low_z the base meets the right screw's head from Y176.78 (T4: 176.5)
     low_z: float = 9.0
-    k_move: float = 16.0        # K_LOCK's stroke (units) and speed (units/s)
+    k_move: float = 16.0        # K_LOCK's stroke (units) and speed (units/s): the rack's 10 mm
     k_speed: float = 5.0
+    stroke: float = 10.0        # mm, measured 2026-11-22
     lead: float = 0.5           # mm short of the touch the head waits before K starts
     travel: float = 20.0        # mm/s to and from the push
     x_max: float = 125.0        # pushes only out of the dock (the holders' approach X)
@@ -104,21 +105,60 @@ class Posts:
     def k_time(self):
         return self.k_move / self.k_speed
 
-    def plan(self, kind, pos):
-        '''The push from pos (x, y, z): [('move', x, y, z, speed) | ('k', kind)]. To the stage (out of the
-        zone, at most free_z while in one), up to push_z, to `lead` before the touch, K starts and the head
-        follows to the end at the rack's own pace (it presses only if K lags), back to the stage, down.'''
+    def rack_speed(self):
+        return self.stroke / self.k_time()
+
+    def touch_y(self, kind, f):
+        '''Head Y where a rack f locked (0 open .. 1 locked) meets the `kind` post.'''
+        if kind == UNLOCK:
+            return self.unlock_end + f * (self.unlock_touch - self.unlock_end)
+        return self.lock_touch + f * self.stroke
+
+    def fraction(self, kind, y):
+        '''Where the rack met the `kind` post (head Y) -> how far locked it is, 0 open .. 1 locked.'''
+        if kind == UNLOCK:
+            return (y - self.unlock_end) / (self.unlock_touch - self.unlock_end)
+        return (y - self.lock_touch) / self.stroke
+
+    def k_units(self, kind, f):
+        '''K's move (units) from a rack f locked to the `kind` end.'''
+        return (1.0 - f) * self.k_move if kind == LOCK else f * self.k_move
+
+    def sense_plan(self, kind, pos):
+        '''Feeling where the rack is (KEY_POSTS_SENSE): to the stage, up to push_z, then the feel along Y to
+        `end` (the caller's move, LIT stops it), back. -> (before, end, after).'''
         x, y, z = pos
         if x > self.x_max + 1e-6:
             raise ValueError(f"X{x:.1f}: out of the dock first (X{self.x_max:g} or less)")
         if z > self.z_max(y) + 0.01:
             raise ValueError(f"Y{y:.1f} Z{z:.2f}: next to a key post above Z{self.z_max(y):g}")
-        if kind == UNLOCK:
-            stage, start, end = self.left_y + 1.0, self.unlock_touch + self.lead, self.unlock_end
-        elif kind == LOCK:
-            stage, start, end = self.right_y - 1.0, self.lock_touch - self.lead, self.lock_end
-        else:
+        stage = self.left_y + 1.0 if kind == UNLOCK else self.right_y - 1.0
+        end = self.unlock_end - 0.3 if kind == UNLOCK else self.lock_end
+        low = min(z, self.free(self.zone(y)) if self.zone(y) else z, self.free(kind))
+        before = ([('move', x, y, low, self.travel)] if self.zone(y) else []) + [
+            ('move', x, stage, low if self.zone(y) else z, self.travel * 3), ('move', x, stage, self.push_z, 5.0)]
+        after = [('move', x, stage, self.push_z, self.travel), ('move', x, stage, low, 5.0)]
+        return before, end, after
+
+    def plan(self, kind, pos, f=None):
+        '''The push from pos (x, y, z), the rack f locked (None: the whole stroke): [('move', x, y, z, speed) |
+        ('k', kind)]. To the stage (out of the zone, at most free_z while in one), up to push_z, to `lead`
+        before where the rack meets the post, K starts and the head follows to the end at the rack's own
+        pace (it presses only if K lags), back to the stage, down.'''
+        x, y, z = pos
+        if x > self.x_max + 1e-6:
+            raise ValueError(f"X{x:.1f}: out of the dock first (X{self.x_max:g} or less)")
+        if z > self.z_max(y) + 0.01:
+            raise ValueError(f"Y{y:.1f} Z{z:.2f}: next to a key post above Z{self.z_max(y):g}")
+        if kind not in (LOCK, UNLOCK):
             raise ValueError(kind)
+        f = (1.0 if kind == UNLOCK else 0.0) if f is None else min(1.0, max(0.0, f))
+        if kind == UNLOCK:
+            stage, start, end = self.left_y + 1.0, self.touch_y(UNLOCK, f) + self.lead, self.unlock_end
+        else:
+            stage, start, end = self.right_y - 1.0, self.touch_y(LOCK, f) - self.lead, self.lock_end
+        if (end - start) * (1 if kind == LOCK else -1) <= 0:
+            raise ValueError(f"the rack is past the push's end already ({f:.0%} locked)")
         low = min(z, self.free(self.zone(y)) if self.zone(y) else z, self.free(kind))
         steps = []
         if self.zone(y):
@@ -127,23 +167,37 @@ class Posts:
         steps += [('move', x, stage, self.push_z, 5.0),
                   ('move', x, start, self.push_z, self.travel),
                   ('k', kind),
-                  ('move', x, end, self.push_z, abs(end - start) / self.k_time()),
+                  ('move', x, end, self.push_z, self.rack_speed()),
                   ('move', x, stage, self.push_z, self.travel),
                   ('move', x, stage, low, 5.0)]
         return steps
 
 
-def homing_push(k, carried, all_home):
-    '''After G28: which push leaves K known. k: K_UNLOCKs since the last K_LOCK (None: unknown, 0: locked);
+def homing_action(k, carried, all_home):
+    '''After G28: what leaves K known. k: K_UNLOCKs since the last K_LOCK (None: unknown, 0: locked);
     carried: the tool saved as on (0: none); all_home: every holder has its tool (None: unreadable).
-    Locking is always safe (a tool on stays on); unlocking only with the head surely empty.'''
+    -> None | ('push', kind) | ('sense', kind): feel where the rack is on that post first (an unknown K
+    never strokes in full: into its end it stalls). The left post opens: only with the head surely empty;
+    the right one locks: safe with a tool on.'''
     if carried:
-        return LOCK if k != 0 else None
+        return None if k == 0 else ('sense', LOCK)
     if k is not None and k >= 1:
-        return None                 # unlocked: nothing hangs on (the pogos push a tool off)
+        return None                 # open: nothing hangs on (the pogos push a tool off)
     if all_home:
-        return UNLOCK               # every tool home: the head is empty, open the key
-    return LOCK if k is None else None
+        return ('push', UNLOCK) if k == 0 else ('sense', UNLOCK)
+    return None if k == 0 else ('sense', LOCK)
+
+
+def sensed_state(kind, f, f_max=None):
+    '''KEY_POSTS_SENSE's reading -> _K_STATE.unlocks: 1 open, 0 locked, -1 between. f: the rack's fraction
+    locked; None: no touch up to the feel's end (the right post: f_max or more).'''
+    if f is None:
+        return 0 if kind == LOCK else 1     # right: locked as far as this post can tell; left: open
+    if f <= 0.05:
+        return 1
+    if f >= 0.95:
+        return 0
+    return -1
 
 
 # KEY_POSTS_CHECK: the rack's first touch on a screw, going up -> what it means for the config.
