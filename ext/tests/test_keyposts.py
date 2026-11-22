@@ -6,20 +6,23 @@ from limn.keyposts import Posts, homing_push, touch_report, LOCK, UNLOCK
 def test_zones_and_heights():
     p = Posts()
     assert p.zone(3) == UNLOCK and p.zone(176.5) == LOCK and p.zone(88) is None
-    assert p.z_max(176.5) == 8.0 and p.z_max(100) == float('inf')
+    assert p.z_max(176.5) == 7.7 and p.z_max(5) == 8.3 and p.z_max(100) == float('inf')
 
 
 def test_moves_near_the_posts():
     p = Posts()
     assert p.move_error((125, 100, 9.2), (125, 150, 9.2)) is None          # travel between the zones
     assert p.move_error((125, 100, 9.2), (125, 176.5, 9.2))                # T4 at the old SAFE_Z
-    assert p.move_error((125, 100, 8.0), (125, 176.5, 8.0)) is None        # at free_z
+    assert p.move_error((125, 100, 7.4), (125, 176.5, 7.4)) is None        # T4 low
+    assert p.move_error((125, 100, 8.0), (125, 176.5, 8.0))                # over the right's free 7.7
     assert p.move_error((0, 3, 7.0), (0, 3, 9.2))                          # rising at the tag reader
-    assert p.move_error((125, 160, 9.2), (125, 176.5, 7.4))                # dives in: Z8.3 at Y168
+    assert p.move_error((125, 160, 9.2), (125, 176.5, 7.4))                # dives in: Z8.1 at Y166.5
     assert p.move_error((125, 100, 9.2), (125, 176.5, 7.4)) is None        # long enough: Z7.6 there
     assert p.move_error((125, 176.5, 7.4), (125, 160, 9.2))                # climbs out too early
-    assert p.move_error((0, 265.5, 8.0), (0, 0, 8.0)) is None              # G28 Y at the homed Z8
-    assert p.move_error((88, 176, -8.5), (88, 176, 8.0)) is None           # G28 Z in the zone
+    assert p.move_error((0, 265.5, 7.3), (0, 0, 7.3)) is None              # G28 Y, Z lowered first
+    assert p.move_error((88, 176, -8.5), (88, 176, 7.0)) is None           # Z rising in the zone, low
+    assert p.move_error((125, 170, 7.4), (125, 177, 7.4))                  # the base on the right screw
+    assert p.move_error((125, 170, 9.8), (125, 176.9, 9.8))                # a push's end, outside a push
 
 
 def test_k_only_low_next_to_a_post():
@@ -32,12 +35,12 @@ def test_the_unlock_push_from_homing():
     p = Posts()
     steps = p.plan(UNLOCK, (0.0, 0.0, 8.0))                               # where G28 leaves it
     assert steps[0] == ('move', 0.0, 0.0, 8.0, p.travel)
-    assert steps[1][2:4] == (10.0, 8.0)                                   # out of the zone, low
-    assert steps[2][2:4] == (10.0, 10.0)                                  # up there
-    assert steps[3][2] == 8.5 and steps[4] == ('k', UNLOCK)
+    assert steps[1][2:4] == (13.0, 8.0)                                   # out of the zone, low
+    assert steps[2][2:4] == (13.0, 9.8)                                   # up there
+    assert steps[3][2] == 11.0 and steps[4] == ('k', UNLOCK)
     end = steps[5]
-    assert end[2:4] == (0.5, 10.0) and abs(end[4] - 8.0 / 3.2) < 1e-9      # the rack's pace
-    assert steps[-1][2:4] == (10.0, 8.0)
+    assert end[2:4] == (0.5, 9.8) and abs(end[4] - 10.5 / 3.2) < 1e-9     # the rack's pace
+    assert steps[-1][2:4] == (13.0, 8.0)
     for a, b in zip(steps, steps[1:]):                                    # never up inside a zone
         if a[0] == b[0] == 'move' and p.zone(b[2]) and b[3] > a[3]:
             raise AssertionError((a, b))
@@ -46,9 +49,9 @@ def test_the_unlock_push_from_homing():
 def test_the_lock_push_from_mid_bed():
     p = Posts()
     steps = p.plan(LOCK, (60.0, 90.0, 9.2))
-    assert steps[0][2:4] == (167.0, 9.2) and steps[1][2:4] == (167.0, 10.0)
-    assert steps[2][2] == 168.8 and steps[3] == ('k', LOCK) and steps[4][2] == 176.9
-    assert steps[-1][2:4] == (167.0, 8.0)
+    assert steps[0][2:4] == (165.5, 9.2) and steps[1][2:4] == (165.5, 9.8)
+    assert steps[2][2] == 167.8 and steps[3] == ('k', LOCK) and steps[4][2] == 176.9
+    assert steps[-1][2:4] == (165.5, 7.7)
 
 
 def test_pushes_refused_where_they_cannot_start():
@@ -86,11 +89,11 @@ def test_homing_leaves_k_known():
 
 
 def test_the_check_says_the_config():
-    free, push, lines = touch_report(UNLOCK, 8.7, 8.9, 10.0)
-    assert (free, push) == (8.4, 9.7) and len(lines) == 1
-    free, push, lines = touch_report(LOCK, 8.25, 8.9, 10.0, dock_z=7.4)
-    assert (free, push) == (7.95, 10.45) and 'over Z10' in lines[1]
-    free, push, lines = touch_report(LOCK, 7.5, 8.9, 10.0, dock_z=7.4)
+    free, push, lines = touch_report(UNLOCK, 8.6, 9.3, 10.0)
+    assert (free, push) == (8.3, 9.3) and len(lines) == 1
+    free, push, lines = touch_report(LOCK, 9.5, 9.3, 10.0, dock_z=7.4)
+    assert push == 10.2 and 'over Z10' in lines[1]
+    free, push, lines = touch_report(LOCK, 7.5, 9.3, 10.0, dock_z=7.4)
     assert 'raise the post 0.2' in lines[1]                                  # T4 would hit it
     assert touch_report(LOCK, None, 8.9, 10.0)[0] is None
 

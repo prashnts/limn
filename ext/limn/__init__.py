@@ -417,7 +417,7 @@ class Limn:
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
             ('KEY_POSTS_CHECK', self.cmd_KEY_POSTS_CHECK,
-             "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [LOW=7] [TOP=8.9] [G=20] [EMPTY=1]: setting the key "
+             "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [LOW=7] [TOP=9.3] [G=20] [EMPTY=1]: setting the key "
              "posts up, empty head (EMPTY=1: you looked, a holder reads empty): stroke locks K at mid-Y "
              "(measure the rack's left stick-out), stroke_open opens it (again); "
              "left/right raise the rack under that screw until the cell feels it, then say the config; "
@@ -3146,7 +3146,7 @@ class Limn:
             raise gcmd.error(f"[key posts] X{x:.1f}: out of the dock first (X{posts.x_max:g} or less)")
         grams = gcmd.get_float('G', 20.0, minval=5., maxval=100.)
         low = gcmd.get_float('LOW', CHECK_LOW, minval=4.0, maxval=8.0)     # the way in
-        top = gcmd.get_float('TOP', 8.9, minval=low + 0.5, maxval=9.5)
+        top = gcmd.get_float('TOP', 9.3, minval=low + 0.5, maxval=9.5)
         run = self.gcode.run_script_from_command
         self._pushing = True        # its own moves: the zones' guard steps aside
         try:

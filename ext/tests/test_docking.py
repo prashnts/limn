@@ -315,7 +315,7 @@ def test_t4_next_to_the_key_post_is_reached_low():
     sim.move = lambda x=None, y=None, z=None, speed=50.0: (moves.append(tuple(sim.pos)), move(x, y, z, speed))
     Docking(sim)._to_holder(Holder(45, 125.0, 176.5, 7.4, 50.25, 7.4), 7.4)
     moves.append(tuple(sim.pos))
-    assert max(m[2] for m in moves[1:]) == 8.0 and sim.pos == [125.0, 176.5, 7.4]
+    assert max(m[2] for m in moves[1:]) == 7.7 and sim.pos == [125.0, 176.5, 7.4]
     for a, b in zip(moves, moves[1:]):
         assert posts.move_error(a, b) is None, (a, b)
     sim.pos = [125.0, 56.5, 8.05]

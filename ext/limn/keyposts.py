@@ -14,23 +14,28 @@
 from dataclasses import dataclass
 
 LOCK, UNLOCK = 'lock', 'unlock'
-# From a first touch (the rack's top on the screw head, KEY_POSTS_CHECK) to its flat end face 0.5 on it:
-# the left end's top is chamfered ~0.5, the right one's 1.7 tall (2.5 back). Model numbers, v105.
-CLEAN_ABOVE = {UNLOCK: 1.0, LOCK: 2.2}
+# From a first touch (the rack's top on the arm or screw, KEY_POSTS_CHECK) to its end face 0.5 on the
+# screw: the stem is flat-topped to its end, 0.7 rounded (v105 slices, 2026-11-22; the 1.7 chamfer of the
+# notes is the rack's wider part, not the stem the screws push).
+CLEAN_ABOVE = {UNLOCK: 0.7, LOCK: 0.7}
 MARGIN = 0.3            # free_z this much under the touch
 
 
 @dataclass
 class Posts:
-    left_y: float = 9.0         # zones: Y under left_y, over right_y
-    right_y: float = 168.0
-    free_left: float = 8.0      # the rack passes under the left / right screw up to here (Z homes to 8)
-    free_right: float = 8.0
-    push_z: float = 10.0        # the rack's flat face on the screws
-    unlock_touch: float = 8.0   # Y where the locked rack meets the left screw
-    unlock_end: float = 0.5     #   and the unlocked one (the push ends there)
-    lock_touch: float = 169.3   # Y where the unlocked rack meets the right screw
-    lock_end: float = 176.9     #   and the locked one
+    # v3 posts (cad/key-posts/key_posts_v3_fc.py, 2026-11-22): stroke 10, numbers from the fit
+    left_y: float = 12.0        # zones: Y under left_y, over right_y
+    right_y: float = 166.5
+    free_left: float = 8.3      # the rack passes under the left / right arm up to here (Z homes to 8, T4 7.4)
+    free_right: float = 7.7
+    push_z: float = 9.8         # the rack's end face on the screws
+    unlock_touch: float = 10.5  # Y where the locked rack meets the left screw
+    unlock_end: float = 0.5     #   and the open one (the push ends there)
+    lock_touch: float = 168.3   # Y where the open rack meets the right screw
+    lock_end: float = 176.9     # the push's end: the base 0.3 from the screw at push_z, the rack ~1.3 short of
+                                #   locked (K does the rest)
+    low_y_max: float = 176.6    # under low_z the base meets the right screw's head from Y176.78 (T4: 176.5)
+    low_z: float = 9.0
     k_move: float = 16.0        # K_LOCK's stroke (units) and speed (units/s)
     k_speed: float = 5.0
     lead: float = 0.5           # mm short of the touch the head waits before K starts
@@ -71,7 +76,11 @@ class Posts:
         return self.free(kind) if kind else float('inf')
 
     def move_error(self, start, end, eps=0.01):
-        '''A move from start to end (x, y, z) that is in a zone above its free_z on the way, else None.'''
+        '''A move from start to end (x, y, z) that is in a zone above its free_z on the way, or past
+        low_y_max low (the base on the right screw), else None.'''
+        if end[1] > self.low_y_max + eps and end[2] < self.low_z:
+            return (f"Y{end[1]:.2f} at Z{end[2]:.2f}: the head's base meets the right key post's screw past "
+                    f"Y{self.low_y_max:g} under Z{self.low_z:g}")
         top = self.z_max(end[1])
         if end[2] > top + eps:
             return f"Y{end[1]:.1f} is next to a key post: Z{end[2]:.2f} there, {top:g} at most"
