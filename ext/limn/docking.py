@@ -493,7 +493,11 @@ class Docking:
         # the angle: the slope going in deepest with the least drag (straight: the tools brush)
         a, best_a = 0.0, results.get(y) or at(y, z, 'angle 0')
         for cand in ANGLES:
-            r = self.profile(Holder(h.tool, h.x, y, z, h.dx, h.zc, cand), y, z, x_guess)
+            tilted = Holder(h.tool, h.x, y, z, h.dx, h.zc, cand)
+            if not lo <= tilted.y_at(h.x) <= hi:       # T4 next to Y max: its approach point out of range
+                io.say(f"[Dock] {h.tool} angle {cand:+.3f}: approach Y{tilted.y_at(h.x):.2f} out of range, skipped")
+                continue
+            r = self.profile(tilted, y, z, x_guess)
             io.say(f"[Dock] {h.tool} angle {cand:+.3f}: to X{r['reach']:g}, score {r['score']:.2f}, "
                    f"first contact {r['drag']:+.0f} g")
             if better(r, best_a):
