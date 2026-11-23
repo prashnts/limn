@@ -456,10 +456,13 @@ class Docking:
             return r
         # coarse Y at the given Z: the deepest of ±2 by 1
         lo, hi = io.y_limits()
+        # the line in, at the saved angle, from the approach point: both ends in range (T4 at Y176, a -0.01:
+        # Y177 started at Y177.49, 2026-11-23)
+        ok = lambda y: lo <= y <= hi and lo <= y + h.a * (h.x - h.lock_x) <= hi
         coarse = {}
         for k in (0, -1, 1, -2, 2):
             y = round(h.y + k, 3)
-            if lo <= y <= hi:
+            if ok(y):
                 coarse[y] = at(y, h.z, 'Y')
         y0 = h.y
         for y, r in coarse.items():
@@ -485,7 +488,7 @@ class Docking:
         n = int(round(y_span / 0.5))
         for k in sorted(range(-n, n + 1), key=abs):
             y = round(y0 + 0.5 * k, 3)
-            if y not in results and lo <= y <= hi:
+            if y not in results and ok(y):
                 results[y] = at(y, z, 'band')
         y = band_centre(results)
         if y is None:
