@@ -255,6 +255,9 @@ class Limn:
         # LIT_GUARD G=: a low limit, either sign, travel too (BOOP_PARK), past it for guard_s: a snag lasts,
         # a tap (a boop during the park, 2026-11-21: -148 g shut it down) doesn't
         self.guard_s = float(config.get('guard_s', 0.15))
+        # homing's own hold (2026-11-23): no taps there, only slow cable drift and single-sample spikes
+        # (<= 16 g); at 0.15 s the right post reached -222 g before the stop, the left -79 g
+        self.homing_guard_s = float(config.get('homing_guard_s', 0.05))
         self._guard_g = 0.0
         self._guard_until = 0.0     # until then (S=): a macro that fails half way can't leave it on
         # Boop (boop.py): a double tap on the head. In a live plot it pauses at the next piece of a stroke
@@ -535,6 +538,7 @@ class Limn:
             self.gcode.register_command(name, handler, desc=desc)
         self.printer.register_event_handler("klippy:connect", self._on_connect)
         self.printer.register_event_handler("klippy:ready", self._on_ready)
+        self.printer.register_event_handler("klippy:shutdown", self._on_shutdown)
         self.night_when_idle = str(config.get('night_when_idle', 'true')).strip().lower() in ('1', 'true', 'yes')
         self.printer.register_event_handler("idle_timeout:idle", lambda pt: self._night_later(True))
         self.printer.register_event_handler("idle_timeout:printing", lambda pt: self._night_later(False))
@@ -603,6 +607,15 @@ class Limn:
             self.holder.start()
         if self.dock.connect():
             self.dock.send('read_bed_id()')
+
+    def _on_shutdown(self):
+        # A LIT_LOG running through a shutdown: FIRMWARE_RESTART then hung ~5 min (2026-11-23, the homing
+        # guard's left-post test; the same test without a log restarted in 8 s). Close it
+        if self.lit and self.lit.log:
+            try:
+                self.lit.log_stop()
+            except Exception:
+                logging.exception("[LIT] log not closed at shutdown")
 
     def _on_ready(self):
         self._guard_moves()
@@ -2912,7 +2925,8 @@ class Limn:
             return      # only in a plot or a guard (2026-11-22); docking has its own guards
         if not (guarded or self.pointer or self._carried() or self._key_locked()):
             return
-        hold = self.guard_s if guarded else (self.crash_neg_s if grams < 0 else 0.0)
+        hold = ((self.homing_guard_s if self._homing_guard else self.guard_s) if guarded
+                else (self.crash_neg_s if grams < 0 else 0.0))
         if hold:
             now = self.reactor.monotonic()
             if self._over_since is None:
