@@ -39,7 +39,7 @@ def test_the_unlock_push_from_homing():
     assert steps[2][2:4] == (13.0, 9.8)                                   # up there
     assert steps[3][2] == 11.0 and steps[4] == ('k', UNLOCK)
     end = steps[5]
-    assert end[2:4] == (0.5, 9.8) and abs(end[4] - 10 / 3.2) < 1e-9       # the rack's pace
+    assert end[2:4] == (0.5, 9.8) and abs(end[4] - p.stroke / 3.2) < 1e-9       # the rack's pace
     assert steps[-1][2:4] == (13.0, 8.0)
     for a, b in zip(steps, steps[1:]):                                    # never up inside a zone
         if a[0] == b[0] == 'move' and p.zone(b[2]) and b[3] > a[3]:
@@ -90,7 +90,7 @@ def test_homing_leaves_k_known():
 def test_the_posts_say_where_the_rack_is():
     p = Posts()
     assert p.fraction(UNLOCK, 0.5) == 0 and p.fraction(UNLOCK, 10.5) == 1 and p.fraction(UNLOCK, 5.5) == 0.5
-    assert p.fraction(LOCK, 168.3) == 0 and abs(p.fraction(LOCK, 173.3) - 0.5) < 1e-9
+    assert p.fraction(LOCK, 168.3) == 0 and abs(p.fraction(LOCK, 168.3 + p.stroke / 2) - 0.5) < 1e-9
     assert p.k_units(UNLOCK, 0.25) == 4 and p.k_units(LOCK, 0.25) == 12
     assert sensed_state(UNLOCK, 0.02) == 1 and sensed_state(UNLOCK, 0.97) == 0 and sensed_state(UNLOCK, 0.4) == -1
     assert sensed_state(LOCK, None) == 0 and sensed_state(UNLOCK, None) == 1
@@ -104,9 +104,9 @@ def test_a_push_from_partway():
     p = Posts()
     steps = p.plan(UNLOCK, (0.0, 20.0, 7.0), f=0.4)                      # sensed 40% locked
     assert steps[2][2] == p.touch_y(UNLOCK, 0.4) + p.lead == 5.0
-    assert steps[4][2] == 0.5 and abs(steps[4][4] - 10 / 3.2) < 1e-9
+    assert steps[4][2] == 0.5 and abs(steps[4][4] - p.stroke / 3.2) < 1e-9
     try:
-        p.plan(LOCK, (0.0, 90.0, 7.0), f=0.99)                            # nothing left to push on this post
+        Posts(stroke=10.0).plan(LOCK, (0.0, 90.0, 7.0), f=0.99)          # nothing left to push on this post
     except ValueError:
         pass
     else:
@@ -128,13 +128,13 @@ def test_the_survey_says_the_numbers():
          'lock_touch': 170.0, 'lock_locked': None, 'base': None, 'flat_left': 8.4, 'flat_right': 9.2}
     v, lines = survey_params(m, Posts(), 177.0, (176.5, 7.4))
     assert v['stroke'] == 8.9 and v['left_y'] == 10.45 and v['right_y'] == 168.5
-    assert v['free_left'] == 7.05 and v['free_right'] == 6.85 and v['lock_end'] == 176.9
+    assert v['free_left'] == 7.0 and v['free_right'] == 6.8 and v['lock_end'] == 176.9
     assert any('T4' in l for l in lines) and not any('lower the post' in l for l in lines)
     v, lines = survey_params(dict(m, unlock_end=None, flat_right=9.6), Posts(), 177.0, (176.5, 6.4))
     assert v['unlock_end'] == 0.3 and any('screw the left pusher out' in l for l in lines)
     assert any('right: the end face' in l for l in lines) and not any('T4 docks' in l for l in lines)
     p = Posts().apply({k: v[k] for k in v} | {'bogus': 1})
-    assert p.free_right == 6.85 and p.stroke == 10.0
+    assert p.free_right == 6.8 and p.stroke == 9.0
 
 
 if __name__ == '__main__':

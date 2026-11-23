@@ -434,7 +434,7 @@ class Limn:
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
             ('KEY_POSTS_SURVEY', self.cmd_KEY_POSTS_SURVEY,
-             "KEY_POSTS_SURVEY [SAVE=1] [CLEAR=1] [EMPTY=1] [LOW=6] [G=20]: feel both key posts (empty head, K locked "
+             "KEY_POSTS_SURVEY [SAVE=1] [CLEAR=1] [EMPTY=1] [LOW=6] [G=20] [GF=10]: feel both key posts (empty head, K locked "
              "then open) and say their numbers (free Z, push Z, where the rack meets each screw, the zones, the "
              "stroke, the base's limit); SAVE=1 saves them over printer.cfg's key_posts_* (now and after restarts), "
              "CLEAR=1 drops the saved ones"),
@@ -3397,6 +3397,7 @@ class Limn:
         if toolhead.get_position()[0] > posts.x_max:
             raise gcmd.error(f"[key posts] out of the dock first (X{posts.x_max:g} or less)")
         grams = gcmd.get_float('G', 20.0, minval=5., maxval=100.)
+        g_free = gcmd.get_float('GF', 10.0, minval=5., maxval=grams)    # the free height's feel: a graze
         low = gcmd.get_float('LOW', 6.0, minval=4.0, maxval=8.0)
         y_max, z_max = st['axis_maximum'][1], st['axis_maximum'][2]
         top = round(z_max - 0.2, 2)
@@ -3405,28 +3406,31 @@ class Limn:
         l_out, r_out = 25.0, y_max - 25.0
         say = lambda msg: gcmd.respond_info(f"[key posts] survey: {msg}")
 
-        def feel(out_y, z, end_y):
+        def feel(out_y, z, end_y, g=grams):
             """Along Y at Z from out of the zone toward end_y: where the head met something, None: clear."""
             toolhead.manual_move([None, out_y, None], 50.0)
             toolhead.manual_move([None, None, z], 5.0)
-            touched, at, g = self._feel(gcmd, [None, end_y, None], 3.0, grams)
+            touched, at, g = self._feel(gcmd, [None, end_y, None], 3.0, g)
             toolhead.manual_move([None, out_y, None], 10.0)
             return round(at[1], 2) if touched else None
 
         def clear_z(out_y, end_y, side):
-            """The highest Z the rack passes at (0.05), between low (clear) and top (met)."""
-            if feel(out_y, low, end_y) is not None:
-                raise gcmd.error(f"[key posts] {side}: met at Z{low:g} already: the post sits low (LOW= lower)")
-            lo, hi = low, top
-            if feel(out_y, hi, end_y) is None:
-                raise gcmd.error(f"[key posts] {side}: clear at Z{top:g}: the post sits high, or its screw is in")
-            while hi - lo > 0.05:
-                mid = round((lo + hi) / 2, 3)
-                if feel(out_y, mid, end_y) is None:
-                    lo = mid
+            """The highest Z the rack passes at (0.1), at g_free. Rising only: the rack's top grazes the arm
+            softly near there (-20 g at 20 g's edge: a bisection read 7.69 where it met from 7.3, 2026-11-23)."""
+            last, z, step = None, low, 0.4
+            while True:
+                if feel(out_y, z, end_y, g_free) is None:
+                    last = z
+                elif last is None:
+                    raise gcmd.error(f"[key posts] {side}: met at Z{low:g} already: the post sits low (LOW= lower)")
+                elif step > 0.1:
+                    toolhead.manual_move([None, None, low], 5.0)      # back under, rising again in 0.1s
+                    z, step = last, 0.1
                 else:
-                    hi = mid
-            return round(lo, 2)
+                    return round(last, 2)
+                if z >= top:
+                    raise gcmd.error(f"[key posts] {side}: clear at Z{top:g}: the post sits high, or its screw is in")
+                z = round(min(z + step, top), 2)
 
         def face(out_y, end_y, side):
             """Where the end face meets the screw at top, and the lowest Z it still meets it flat (0.2)."""

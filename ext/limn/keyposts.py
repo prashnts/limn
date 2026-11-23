@@ -38,7 +38,7 @@ class Posts:
     low_z: float = 9.0
     k_move: float = 16.0        # K_LOCK's stroke (units) and speed (units/s): the rack's 10 mm
     k_speed: float = 5.0
-    stroke: float = 10.0        # mm, measured 2026-11-22
+    stroke: float = 9.0         # mm: the rack between K's ends (K's 10, 8.9 met on the posts 2026-11-23)
     lead: float = 0.5           # mm short of the touch the head waits before K starts
     travel: float = 20.0        # mm/s to and from the push
     x_max: float = 125.0        # pushes only out of the dock (the holders' approach X)
@@ -237,7 +237,7 @@ def touch_report(kind, z, top, z_limit, dock_z=None):
 # KEY_POSTS_SURVEY (2026-11-23): both posts felt, the numbers derived and (SAVE=1) saved over the config's.
 SURVEY_KEYS = ('left_y', 'right_y', 'free_left', 'free_right', 'push_z', 'unlock_touch', 'unlock_end',
                'lock_touch', 'lock_end', 'low_y_max', 'stroke')
-FREE_MARGIN = 0.15      # free_z under the highest Z the rack passed at
+FREE_MARGIN = 0.2       # free_z under the highest Z the rack passed at (0.1 steps; homing repeats to 0.1)
 ZONE_PAST = 1.5         # a zone starts this far past where the rack meets the screw
 BITE_MIN = 0.3          # push_z at least this far over where the end face meets the screw flat
 LOCK_SHORT = 0.3        # the lock push stops this far before what it met with K locked (the base or the rack)
