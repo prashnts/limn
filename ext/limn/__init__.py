@@ -3109,7 +3109,7 @@ class Limn:
                         f"MANUAL_STEPPER STEPPER=axis_k ENABLE=1 SET_POSITION={a:g} MOVE={b:g} "
                         f"SPEED={posts.k_speed:g} SYNC=0")
                 else:
-                    toolhead.manual_move(list(step[1:4]), step[4])
+                    self._post_move(toolhead, step)
             toolhead.wait_moves()
         finally:
             self._pushing = False
@@ -3192,6 +3192,13 @@ class Limn:
                              f"be loose. Back to its holder, or by hand")
         gcmd.respond_info(f"[key posts] {f:.0%} locked: enough (the tool needs {need:.0%})")
 
+    @staticmethod
+    def _post_move(toolhead, step):
+        '''A planned key post move: coordinates it doesn't change go as None (X homes at -0.01, under
+        position_min: float noise read as an X move out of range failed G28's sense, 2026-11-23).'''
+        cur = toolhead.get_position()
+        toolhead.manual_move([None if abs(v - c) < 1e-6 else v for v, c in zip(step[1:4], cur)], step[4])
+
     def cmd__KEY_POSTS_HOMED(self, gcmd):
         if self.posts is None:
             return
@@ -3220,11 +3227,11 @@ class Limn:
         self._pushing = True
         try:
             for s in before:
-                toolhead.manual_move(list(s[1:4]), s[4])
+                self._post_move(toolhead, s)
             touched, at, g = self._feel(gcmd, [None, end, None], 5.0, 20.0)
         finally:
             for s in after:
-                toolhead.manual_move(list(s[1:4]), s[4])
+                self._post_move(toolhead, s)
             toolhead.wait_moves()
             self._pushing = False
         f = min(1.0, max(0.0, posts.fraction(kind, at[1]))) if touched else None
