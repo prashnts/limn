@@ -422,7 +422,8 @@ class Limn:
              "K_PUSH_LOCK [DRY=1]: lock the key on the right key post (Y177 end), K stepping along (only the rest "
              "of the stroke when KEY_POSTS_SENSE read it); safe with a tool on. DRY=1: the moves, not done"),
             ('K_PUSH_UNLOCK', self.cmd_K_PUSH_UNLOCK,
-             "K_PUSH_UNLOCK [DRY=1]: open the key on the left key post (Y0 end), K stepping along; empty head only"),
+             "K_PUSH_UNLOCK [DRY=1] [EMPTY=1]: open the key on the left key post (Y0 end), K stepping along; empty head "
+             "only: EMPTY=1 once you looked, unless every holder has its tool"),
             ('KEY_POSTS_SENSE', self.cmd_KEY_POSTS_SENSE,
              "KEY_POSTS_SENSE [SIDE=auto|left|right] [EMPTY=1]: feel where the K rack is on a key post (K still): "
              "0 open .. 1 locked, sets _K_STATE when it's clear; left (the whole range) only with an empty head"),
@@ -3048,6 +3049,11 @@ class Limn:
         if kind == UNLOCK and (carried or self.manual):
             raise gcmd.error(f"[key posts] tool {carried} is on: the unlock push only with an empty head "
                              f"(UNDOCK first)")
+        # A tool docked by hand is neither carried nor manual: opening K would let it go. Only when every
+        # holder has its tool is the head surely empty; else the user looks (2026-11-23)
+        if kind == UNLOCK and self._all_home() is not True and not gcmd.get_int('EMPTY', 0):
+            raise gcmd.error("[key posts] a holder reads empty (or unread): a tool may be on the head and opening K "
+                             "lets it go. Look; K_PUSH_UNLOCK EMPTY=1 when the head is empty")
         # how far K goes: from the sensed place, else the whole stroke from the other end, never from unknown
         # (a full stroke from the wrong end stalls K at it: the motor of 2026-11-22)
         f, k = self._k_fraction, self._k_unlocks()
