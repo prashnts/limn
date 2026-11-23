@@ -73,7 +73,8 @@ from .boop import Boop
 from .buzzer import Buzzers, parse_voice
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
-from .keyposts import Posts, homing_action, sensed_state, touch_report, LOCK, UNLOCK, CHECK_Y, CHECK_LOW
+from .keyposts import (Posts, homing_action, sensed_state, survey_params, touch_report, LOCK, UNLOCK, CHECK_Y,
+                       CHECK_LOW, SURVEY_KEYS)
 
 # What the UI matrix shows while these run (leds.py ACTIVITIES: an icon, the tool's digit by turns)
 STAGE_LEDS = ('ui_tool_', 'ui_icon', 'ui_progress')
@@ -215,6 +216,7 @@ class Limn:
         posts = Posts.from_config(config.get)      # read either way: Klipper refuses options never read
         self.posts = posts if str(config.get('key_posts', 'false')).strip().lower() in ('1', 'true', 'yes') else None
         self._posts_cfg = posts         # KEY_POSTS_CHECK works with them off (setting them up)
+        self._posts_config = dict(vars(posts))     # printer.cfg's, under KEY_POSTS_SURVEY's saved numbers
         self.posts_check = {}           # its touches: {'left'|'right': Z, None: no touch}
         # G28 arms LIT's guard this many grams (0: off; under crash_g to count): a homing into something
         # (2026-11-22: the rack into a key post, belts skipping) shuts down instead of grinding
@@ -431,6 +433,11 @@ class Limn:
              "G28's: ON=1 arms LIT's guard at homing_guard_g for the homing, ON=0 takes it off"),
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
+            ('KEY_POSTS_SURVEY', self.cmd_KEY_POSTS_SURVEY,
+             "KEY_POSTS_SURVEY [SAVE=1] [CLEAR=1] [EMPTY=1] [LOW=6] [G=20]: feel both key posts (empty head, K locked "
+             "then open) and say their numbers (free Z, push Z, where the rack meets each screw, the zones, the "
+             "stroke, the base's limit); SAVE=1 saves them over printer.cfg's key_posts_* (now and after restarts), "
+             "CLEAR=1 drops the saved ones"),
             ('KEY_POSTS_CHECK', self.cmd_KEY_POSTS_CHECK,
              "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [LOW=7] [TOP=9.3] [G=20] [EMPTY=1]: setting the key "
              "posts up, empty head (EMPTY=1: you looked, a holder reads empty): stroke locks K at mid-Y "
@@ -580,6 +587,7 @@ class Limn:
     # Dock lines
     def _on_connect(self):
         self._load_saved_profile()
+        self._posts_load_survey()
         self._find_probe_tips()
         self._restore_meshes()
         if self.lit:
@@ -3355,6 +3363,134 @@ class Limn:
                           f"Y{t4:g}: {y - t4:+.2f} mm"
                           + ("" if y - t4 >= 0.2 else " -- too close: screw the right pusher in that much more "
                              "(the lock push ends earlier with it)"))
+
+    def _posts_load_survey(self):
+        saved = self._vars().get('key_posts_survey') or {}
+        if not saved:
+            return
+        try:
+            self._posts_cfg.apply(saved)
+        except (ValueError, TypeError) as e:
+            self._posts_cfg.apply(self._posts_config)
+            self.gcode.respond_info(f"[key posts] the saved survey is not used: {e} (printer.cfg's numbers)")
+
+    def cmd_KEY_POSTS_SURVEY(self, gcmd):
+        """Both posts felt (2026-11-23): their numbers, saved over printer.cfg's with SAVE=1."""
+        posts = self._posts_cfg
+        if gcmd.get_int('CLEAR', 0):
+            self._save_vars({'key_posts_survey': {}})
+            posts.apply(self._posts_config)
+            gcmd.respond_info("[key posts] the saved survey dropped: printer.cfg's numbers")
+            return
+        toolhead = self.printer.lookup_object('toolhead')
+        st = toolhead.get_status(self.reactor.monotonic())
+        if st.get('homed_axes') != 'xyz':
+            raise gcmd.error("[key posts] home first (G28)")
+        carried = self._carried()
+        if carried or self.manual:
+            raise gcmd.error(f"[key posts] tool {carried} is on (K locks and opens here): UNDOCK first")
+        if self._all_home() is not True and not gcmd.get_int('EMPTY', 0):
+            raise gcmd.error("[key posts] a holder reads empty (or unread): that tool may be on the head. Look; "
+                             "EMPTY=1 when the head is empty")
+        if self._k_unlocks() is None:
+            raise gcmd.error("[key posts] K's place unknown: set _K_STATE (or KEY_POSTS_SENSE) first")
+        if toolhead.get_position()[0] > posts.x_max:
+            raise gcmd.error(f"[key posts] out of the dock first (X{posts.x_max:g} or less)")
+        grams = gcmd.get_float('G', 20.0, minval=5., maxval=100.)
+        low = gcmd.get_float('LOW', 6.0, minval=4.0, maxval=8.0)
+        y_max, z_max = st['axis_maximum'][1], st['axis_maximum'][2]
+        top = round(z_max - 0.2, 2)
+        h45 = (self._vars().get('dock_holders') or {}).get('45')
+        t4 = (float(h45['y']), float(h45['z'])) if h45 else None
+        l_out, r_out = 25.0, y_max - 25.0
+        say = lambda msg: gcmd.respond_info(f"[key posts] survey: {msg}")
+
+        def feel(out_y, z, end_y):
+            """Along Y at Z from out of the zone toward end_y: where the head met something, None: clear."""
+            toolhead.manual_move([None, out_y, None], 50.0)
+            toolhead.manual_move([None, None, z], 5.0)
+            touched, at, g = self._feel(gcmd, [None, end_y, None], 3.0, grams)
+            toolhead.manual_move([None, out_y, None], 10.0)
+            return round(at[1], 2) if touched else None
+
+        def clear_z(out_y, end_y, side):
+            """The highest Z the rack passes at (0.05), between low (clear) and top (met)."""
+            if feel(out_y, low, end_y) is not None:
+                raise gcmd.error(f"[key posts] {side}: met at Z{low:g} already: the post sits low (LOW= lower)")
+            lo, hi = low, top
+            if feel(out_y, hi, end_y) is None:
+                raise gcmd.error(f"[key posts] {side}: clear at Z{top:g}: the post sits high, or its screw is in")
+            while hi - lo > 0.05:
+                mid = round((lo + hi) / 2, 3)
+                if feel(out_y, mid, end_y) is None:
+                    lo = mid
+                else:
+                    hi = mid
+            return round(lo, 2)
+
+        def face(out_y, end_y, side):
+            """Where the end face meets the screw at top, and the lowest Z it still meets it flat (0.2)."""
+            y = feel(out_y, top, end_y)
+            if y is None:
+                raise gcmd.error(f"[key posts] {side}: nothing at Z{top:g}")
+            flat, z = top, round(top - 0.2, 2)
+            while z > low:
+                at = feel(out_y, z, end_y)
+                if at is None or abs(at - y) > 0.15:
+                    break
+                flat, z = z, round(z - 0.2, 2)
+            return y, flat
+
+        def to(out_y):
+            toolhead.manual_move([None, None, low], 5.0)
+            toolhead.manual_move([None, out_y, None], 50.0)
+            toolhead.wait_moves()
+
+        m = {'push_z': top}
+        self._pushing = True
+        try:
+            to(l_out)
+            self._k_to(LOCK)
+            m['clear_left'] = clear_z(l_out, 0.0, 'left')
+            m['unlock_touch'], m['flat_left'] = face(l_out, 0.0, 'left')
+            say(f"left (K locked): clear to Z{m['clear_left']:g}, the face at Y{m['unlock_touch']:g} "
+                f"flat from Z{m['flat_left']:g}")
+            to(r_out)
+            m['lock_locked'] = feel(r_out, top, y_max)
+            to(r_out)
+            self._k_to(UNLOCK)
+            m['clear_right'] = clear_z(r_out, min(y_max, t4[0] + 0.3) if t4 else y_max, 'right')
+            m['lock_touch'], m['flat_right'] = face(r_out, y_max, 'right')
+            bz = min(t4[1], m['clear_right']) if t4 else m['clear_right']
+            m['base'] = feel(r_out, bz, y_max)
+            say(f"right (K open): clear to Z{m['clear_right']:g}, the face at Y{m['lock_touch']:g} flat from "
+                f"Z{m['flat_right']:g}; K locked at Z{top:g}: "
+                + (f"met at Y{m['lock_locked']:g}" if m['lock_locked'] is not None else f"clear to Y{y_max:g}")
+                + f"; at Z{bz:g}: " + (f"the base at Y{m['base']:g}" if m['base'] is not None else "clear"))
+            to(l_out)
+            m['unlock_end'] = feel(l_out, top, 0.0)
+            say("left (K open): " + (f"met at Y{m['unlock_end']:g}" if m['unlock_end'] is not None else "clear to Y0"))
+        finally:
+            self._pushing = False
+            toolhead.wait_moves()
+            if toolhead.get_position()[2] > low:
+                toolhead.manual_move([None, None, low], 2.0)
+            toolhead.wait_moves()
+            gm = self.printer.lookup_object('gcode_move', None)
+            if gm is not None:
+                gm.reset_last_position()
+        v, lines = survey_params(m, posts, y_max, t4)
+        self.posts_check['survey'] = m
+        now = ', '.join(f"{k} {v[k]:g} (now {getattr(posts, k):g})" for k in SURVEY_KEYS)
+        gcmd.respond_info("[key posts] survey: " + now + ("\n" + "\n".join(lines) if lines else ""))
+        if not gcmd.get_int('SAVE', 0):
+            gcmd.respond_info("[key posts] survey: SAVE=1 to use them (KEY_POSTS_SURVEY SAVE=1 runs it again)")
+            return
+        if any(l.lstrip().startswith('!!') for l in lines):
+            raise gcmd.error("[key posts] survey: not saved, see the !! lines")
+        posts.apply(v)
+        self._save_vars({'key_posts_survey': dict(v)})
+        gcmd.respond_info("[key posts] survey: saved, in use now and after restarts (CLEAR=1 drops them)")
 
     def _posts_survey(self, gcmd, posts, low, grams):
         '''A post's shape as the head meets it (2026-11-23, for the next posts): K set once (K=lock|open; left

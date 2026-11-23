@@ -1,6 +1,6 @@
 # uv run python ext/tests/test_keyposts.py
 from fakes import run_tests
-from limn.keyposts import Posts, homing_action, sensed_state, touch_report, LOCK, UNLOCK
+from limn.keyposts import Posts, homing_action, sensed_state, survey_params, touch_report, LOCK, UNLOCK
 
 
 def test_zones_and_heights():
@@ -121,6 +121,21 @@ def test_the_check_says_the_config():
     free, push, lines = touch_report(LOCK, 7.5, 9.3, 10.0, dock_z=7.4)
     assert 'raise the post 0.2' in lines[1]                                  # T4 would hit it
     assert touch_report(LOCK, None, 8.9, 10.0)[0] is None
+
+def test_the_survey_says_the_numbers():
+    # the 2026-11-23 survey of left v4 / right v3 (the open rack reached the left screw at Y0.05)
+    m = {'clear_left': 7.2, 'clear_right': 7.0, 'push_z': 9.8, 'unlock_touch': 8.95, 'unlock_end': 0.05,
+         'lock_touch': 170.0, 'lock_locked': None, 'base': None, 'flat_left': 8.4, 'flat_right': 9.2}
+    v, lines = survey_params(m, Posts(), 177.0, (176.5, 7.4))
+    assert v['stroke'] == 8.9 and v['left_y'] == 10.45 and v['right_y'] == 168.5
+    assert v['free_left'] == 7.05 and v['free_right'] == 6.85 and v['lock_end'] == 176.9
+    assert any('T4' in l for l in lines) and not any('lower the post' in l for l in lines)
+    v, lines = survey_params(dict(m, unlock_end=None, flat_right=9.6), Posts(), 177.0, (176.5, 6.4))
+    assert v['unlock_end'] == 0.3 and any('screw the left pusher out' in l for l in lines)
+    assert any('right: the end face' in l for l in lines) and not any('T4 docks' in l for l in lines)
+    p = Posts().apply({k: v[k] for k in v} | {'bogus': 1})
+    assert p.free_right == 6.85 and p.stroke == 10.0
+
 
 if __name__ == '__main__':
     run_tests(globals())

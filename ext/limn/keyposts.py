@@ -11,7 +11,7 @@
 #   the locked rack meets the left screw from Y8, the unlocked one the right screw from Y169.3.
 # So near the ends (the zones) Z stays at free_z or lower, except in a push; K moves there only low.
 # Off unless [limn] key_posts: True. Numbers: the lab note limn/Tool system#Key posts.
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 LOCK, UNLOCK = 'lock', 'unlock'
 # From a first touch (the rack's top on the arm or screw, KEY_POSTS_CHECK) to its end face 0.5 on the
@@ -58,6 +58,15 @@ class Posts:
         p.lock_touch, p.lock_end = pair('key_posts_lock', p.lock_touch, p.lock_end)
         p.check()
         return p
+
+    def apply(self, values):
+        '''Saved numbers (KEY_POSTS_SURVEY SAVE=1) over the config's: the known fields only, then the order.'''
+        names = {f.name for f in fields(self)}
+        for k, v in (values or {}).items():
+            if k in names:
+                setattr(self, k, float(v))
+        self.check()
+        return self
 
     def check(self):
         if not (self.unlock_end < self.unlock_touch < self.left_y < self.right_y < self.lock_touch < self.lock_end):
@@ -223,3 +232,61 @@ def touch_report(kind, z, top, z_limit, dock_z=None):
         lines.append(f"  free Z{free:g} is under Z8 (where Z homes): G28 lowers Z before X/Y, fine; Z homes "
                      f"in place, so never park next to this post")
     return free, push, lines
+
+
+# KEY_POSTS_SURVEY (2026-11-23): both posts felt, the numbers derived and (SAVE=1) saved over the config's.
+SURVEY_KEYS = ('left_y', 'right_y', 'free_left', 'free_right', 'push_z', 'unlock_touch', 'unlock_end',
+               'lock_touch', 'lock_end', 'low_y_max', 'stroke')
+FREE_MARGIN = 0.15      # free_z under the highest Z the rack passed at
+ZONE_PAST = 1.5         # a zone starts this far past where the rack meets the screw
+BITE_MIN = 0.3          # push_z at least this far over where the end face meets the screw flat
+LOCK_SHORT = 0.3        # the lock push stops this far before what it met with K locked (the base or the rack)
+BASE_MARGIN = 0.2       # low_y_max under where the base met the right screw
+
+
+def survey_params(m, cfg, y_max, t4=None):
+    """Measurements -> ({field: value}, [lines]). m: clear_left / clear_right (highest Z passed, K locked /
+    open), unlock_touch (the locked rack at push_z), unlock_end (the open rack there, None: passed to Y0),
+    lock_touch (the open rack on the right at push_z), lock_locked (K locked there toward the end: the base
+    or the rack, None: clear), base (the base at T4's Z, None: clear), flat_left / flat_right (lowest Z of the
+    flat end face), push_z. t4: (y, z) of holder 45."""
+    lines = []
+    stroke = cfg.stroke
+    if m.get('unlock_end') is not None:
+        stroke = round(m['unlock_touch'] - m['unlock_end'], 2)
+        unlock_end = m['unlock_end']
+    else:
+        unlock_end = round(m['unlock_touch'] - stroke, 2)
+        lines.append(f"left: the open rack passed to Y0 (stroke {stroke:g} from the config)")
+        if unlock_end < 0.3:
+            lines.append(f"  !! the unlock push would end at Y{unlock_end:g}: screw the left pusher out "
+                         f"{0.3 - unlock_end:.1f} mm")
+            unlock_end = 0.3
+    lock_end = min(y_max - 0.1, m['lock_touch'] + stroke)
+    if m.get('lock_locked') is not None:
+        lock_end = min(lock_end, m['lock_locked'] - LOCK_SHORT)
+    v = {'free_left': round(m['clear_left'] - FREE_MARGIN, 2), 'free_right': round(m['clear_right'] - FREE_MARGIN, 2),
+         'push_z': m['push_z'], 'unlock_touch': m['unlock_touch'], 'unlock_end': unlock_end,
+         'left_y': round(m['unlock_touch'] + ZONE_PAST, 2), 'lock_touch': m['lock_touch'],
+         'right_y': round(m['lock_touch'] - ZONE_PAST, 2), 'lock_end': round(lock_end, 2),
+         'low_y_max': round(m['base'] - BASE_MARGIN, 2) if m.get('base') is not None else y_max,
+         'stroke': stroke}
+    for side, flat in (('left', m.get('flat_left')), ('right', m.get('flat_right'))):
+        if flat is not None and m['push_z'] - flat < BITE_MIN:
+            lines.append(f"  !! {side}: the end face meets the screw flat only from Z{flat:g}: "
+                         f"{m['push_z'] - flat:.1f} under push_z {m['push_z']:g}, lower the post")
+    if t4 is not None:
+        if v['free_right'] < t4[1]:
+            lines.append(f"  !! T4 docks at Z{t4[1]:g}, over free_right {v['free_right']:g}: raise the right post "
+                         f"or lower T4")
+        if v['low_y_max'] < t4[0] + BASE_MARGIN:
+            lines.append(f"  !! the base meets the right screw at Y{m['base']:g}, T4 docks at Y{t4[0]:g}: "
+                         f"screw the right pusher in")
+    if v['free_left'] < 8.0:
+        lines.append(f"  free_left {v['free_left']:g} under Z8 (Z homes in place): never park next to the left post")
+    p = Posts(**{k: getattr(cfg, k) for k in (f.name for f in fields(cfg))})
+    try:
+        p.apply(v)
+    except ValueError as e:
+        lines.append(f"  !! {e}")
+    return v, lines
