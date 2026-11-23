@@ -3250,8 +3250,8 @@ class Limn:
     def cmd_KEY_POSTS_CHECK(self, gcmd):
         '''Setting the posts up (2026-11-22): the steps the user runs once they are on, guarded.'''
         step = gcmd.get('STEP').lower()
-        if step not in ('stroke', 'stroke_open', 'left', 'right', 'find_left', 'find_right', 'base'):
-            raise gcmd.error("KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right|find_left|find_right|base")
+        if step not in ('stroke', 'stroke_open', 'left', 'right', 'find_left', 'find_right', 'base', 'survey'):
+            raise gcmd.error("KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right|find_left|find_right|base|survey")
         posts = self._posts_cfg
         toolhead = self.printer.lookup_object('toolhead')
         if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
@@ -3291,6 +3291,9 @@ class Limn:
                 return
             if step == 'base':
                 self._posts_base(gcmd, posts, low, grams)
+                return
+            if step == 'survey':
+                self._posts_survey(gcmd, posts, low, grams)
                 return
             if step.startswith('find_'):
                 self._posts_find(gcmd, posts, LOCK if step == 'find_right' else UNLOCK, low, grams)
@@ -3352,6 +3355,61 @@ class Limn:
                           f"Y{t4:g}: {y - t4:+.2f} mm"
                           + ("" if y - t4 >= 0.2 else " -- too close: screw the right pusher in that much more "
                              "(the lock push ends earlier with it)"))
+
+    def _posts_survey(self, gcmd, posts, low, grams):
+        '''A post's shape as the head meets it (2026-11-23, for the next posts): K set once (K=lock|open; left
+        default lock, right open), then per Z from Z0 to Z1 by DZ a feel along Y from out of the zone to the
+        end, and per Y in YS= a feel up from LOW to Z1. One line each: where it met, or clear.'''
+        toolhead = self.printer.lookup_object('toolhead')
+        side = gcmd.get('SIDE').lower()
+        if side not in ('left', 'right'):
+            raise gcmd.error("[key posts] survey: SIDE=left|right")
+        k = gcmd.get('K', 'lock' if side == 'left' else 'open').lower()
+        if k not in ('lock', 'open'):
+            raise gcmd.error("[key posts] survey: K=lock|open")
+        z0 = gcmd.get_float('Z0', low, minval=4.0, maxval=9.8)
+        z1 = gcmd.get_float('Z1', 9.6, minval=z0, maxval=9.8)
+        dz = gcmd.get_float('DZ', 0.2, minval=0.05)
+        ys = [float(v) for v in gcmd.get('YS', '').split(',') if v.strip()]
+        y_max = toolhead.get_status(self.reactor.monotonic())['axis_maximum'][1]
+        out_y, end_y = (posts.left_y + 12.0, 0.0) if side == 'left' else (posts.right_y - 18.0, y_max)
+        if any((y > out_y) if side == 'left' else (y < out_y) for y in ys):
+            raise gcmd.error(f"[key posts] survey: YS= between Y{out_y:g} and the end")
+        toolhead.manual_move([None, out_y, None], 50.0)
+        toolhead.manual_move([None, None, low], 5.0)
+        toolhead.wait_moves()
+        self._k_to(LOCK if k == 'lock' else UNLOCK)
+        rows, x = [], toolhead.get_position()[0]
+        try:
+            n = int(round((z1 - z0) / dz))
+            for i in range(n + 1):
+                z = round(z0 + i * dz, 3)
+                toolhead.manual_move([None, None, z], 5.0)
+                touched, at, g = self._feel(gcmd, [None, end_y, None], 3.0, grams)
+                toolhead.manual_move([None, out_y, None], 10.0)
+                rows.append(f"Z{z:.2f} along Y: " + (f"met at Y{at[1]:.2f} ({g:+.0f} g)" if touched
+                                                     else f"clear to Y{end_y:g}"))
+                gcmd.respond_info(f"[key posts] survey {side} K {k}: {rows[-1]}")
+            for y in ys:
+                toolhead.manual_move([None, None, low], 5.0)
+                touched, at, g = self._feel(gcmd, [None, y, None], 3.0, grams)
+                if touched:
+                    rows.append(f"Y{y:g} going in at Z{low:g}: met at Y{at[1]:.2f} ({g:+.0f} g)")
+                else:
+                    touched, at, g = self._feel(gcmd, [None, None, z1], 0.5, grams)
+                    rows.append(f"Y{y:g} going up: " + (f"met at Z{at[2]:.2f} ({g:+.0f} g)" if touched
+                                                        else f"clear to Z{z1:g}"))
+                    toolhead.manual_move([None, None, low], 2.0)
+                toolhead.manual_move([None, out_y, None], 10.0)
+                gcmd.respond_info(f"[key posts] survey {side} K {k}: {rows[-1]}")
+        finally:
+            toolhead.wait_moves()
+            if toolhead.get_position()[2] > low:
+                toolhead.manual_move([None, None, low], 2.0)
+            toolhead.manual_move([None, out_y, None], 10.0)
+            toolhead.wait_moves()
+        self.posts_check[f'survey_{side}_{k}_x{x:.0f}'] = rows
+        gcmd.respond_info(f"[key posts] survey {side} K {k} X{x:.1f} done: {len(rows)} feels")
 
     def _posts_find(self, gcmd, posts, kind, low, grams):
         '''A post as an endstop: at Z= (the rack's end face on the screw) the head feels along Y to where the
