@@ -434,9 +434,10 @@ class Limn:
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
             ('KEY_POSTS_SURVEY', self.cmd_KEY_POSTS_SURVEY,
-             "KEY_POSTS_SURVEY [SAVE=1] [CLEAR=1] [EMPTY=1] [LOW=6] [G=20] [GF=10]: feel both key posts (empty head, K locked "
+             "KEY_POSTS_SURVEY [SAVE=1 [FORCE=1]] [CLEAR=1] [EMPTY=1] [LOW=6] [G=20] [GF=10]: feel both key posts (empty head, K locked "
              "then open) and say their numbers (free Z, push Z, where the rack meets each screw, the zones, the "
-             "stroke, the base's limit); SAVE=1 saves them over printer.cfg's key_posts_* (now and after restarts), "
+             "stroke, the base's limit); SAVE=1 saves them over printer.cfg's key_posts_* (now and after restarts; "
+             "FORCE=1 with !! problems, e.g. T4 too high while its holder is empty: the move guard refuses those moves), "
              "CLEAR=1 drops the saved ones"),
             ('KEY_POSTS_CHECK', self.cmd_KEY_POSTS_CHECK,
              "KEY_POSTS_CHECK STEP=stroke|stroke_open|left|right [LOW=7] [TOP=9.3] [G=20] [EMPTY=1]: setting the key "
@@ -3491,8 +3492,8 @@ class Limn:
         if not gcmd.get_int('SAVE', 0):
             gcmd.respond_info("[key posts] survey: SAVE=1 to use them (KEY_POSTS_SURVEY SAVE=1 runs it again)")
             return
-        if any(l.lstrip().startswith('!!') for l in lines):
-            raise gcmd.error("[key posts] survey: not saved, see the !! lines")
+        if any(l.lstrip().startswith('!!') for l in lines) and not gcmd.get_int('FORCE', 0):
+            raise gcmd.error("[key posts] survey: not saved, see the !! lines (FORCE=1 saves anyway)")
         posts.apply(v)
         self._save_vars({'key_posts_survey': dict(v)})
         gcmd.respond_info("[key posts] survey: saved, in use now and after restarts (CLEAR=1 drops them)")
