@@ -19,6 +19,8 @@ def test_moves_near_the_posts():
     assert p.move_error((125, 160, 9.2), (125, 176.5, 7.4))                # dives in: Z8.1 at Y166.5
     assert p.move_error((125, 100, 9.2), (125, 176.5, 7.4)) is None        # long enough: Z7.6 there
     assert p.move_error((125, 176.5, 7.4), (125, 160, 9.2))                # climbs out too early
+    assert p.move_error((0, 170.3, 9.8), (0, 165.5, 9.8)) is None         # backs out level at the push Z
+    assert p.move_error((0, 3, 9.8), (0, 13, 9.8)) is None                 # same, left post
     assert p.move_error((0, 265.5, 7.3), (0, 0, 7.3)) is None              # G28 Y, Z lowered first
     assert p.move_error((88, 176, -8.5), (88, 176, 7.0)) is None           # Z rising in the zone, low
     assert p.move_error((125, 170, 7.4), (125, 177, 7.4))                  # the base on the right screw

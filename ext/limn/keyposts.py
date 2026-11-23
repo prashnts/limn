@@ -96,7 +96,10 @@ class Posts:
             return f"Y{end[1]:.1f} is next to a key post: Z{end[2]:.2f} there, {top:g} at most"
         for b, kind in ((self.left_y, UNLOCK), (self.right_y, LOCK)):
             (y0, z0), (y1, z1) = start[1:3], end[1:3]
-            if (y0 - b) * (y1 - b) < 0:
+            # leaving level or lower goes away from the post (back out after a restart at the push Z);
+            # climbing out still lifts the rack into the arm
+            leaving_flat = (y1 > b if kind == UNLOCK else y1 < b) and z1 <= z0 + eps
+            if (y0 - b) * (y1 - b) < 0 and not leaving_flat:
                 z = z0 + (z1 - z0) * (b - y0) / (y1 - y0)
                 if z > self.free(kind) + eps:
                     return (f"the move enters a key post's zone (Y{b:g}) at Z{z:.2f}: {self.free(kind):g} "
