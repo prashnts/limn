@@ -3188,7 +3188,8 @@ class Limn:
         state = sensed_state(kind, f)
         self._set_k_state(state)
         where = (f"the rack met it at Y{at[1]:.2f} ({g:+.0f} g): {f:.0%} locked" if touched else
-                 f"no touch to Y{end:g}: {'locked (86% or more)' if kind == LOCK else 'open'}")
+                 f"no touch to Y{end:g}: "
+                 + (f"locked ({posts.fraction(LOCK, end):.0%} or more)" if kind == LOCK else 'open'))
         gcmd.respond_info(f"[key posts] the {'right' if kind == LOCK else 'left'} post: {where}; K "
                           f"{({1: 'open', 0: 'locked', -1: 'between'})[state]}")
         return f

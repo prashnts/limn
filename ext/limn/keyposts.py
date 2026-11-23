@@ -258,7 +258,7 @@ def survey_params(m, cfg, y_max, t4=None):
     else:
         unlock_end = round(m['unlock_touch'] - stroke, 2)
         lines.append(f"left: the open rack passed to Y0 (stroke {stroke:g} from the config)")
-        if unlock_end < 0.3:
+        if unlock_end < 0.25:
             lines.append(f"  !! the unlock push would end at Y{unlock_end:g}: screw the left pusher out "
                          f"{0.3 - unlock_end:.1f} mm")
             unlock_end = 0.3
