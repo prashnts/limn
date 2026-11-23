@@ -446,7 +446,7 @@ class Limn:
              "find_left/find_right [Z=9]: along Y to where the rack meets that screw: how far to turn it; "
              "base: T4's margin (the head's base on the right screw at T4's Z)"),
             ('_KEY_POSTS_LOW', self.cmd__KEY_POSTS_LOW,
-             "G28's: Z under both key posts before X/Y home (raw, offsets aside); nothing with them off"),
+             "G28's: Z under both key posts once X homed, before Y homes (raw, offsets aside), the posts on or off"),
             ('_KEY_POSTS_K_CHECK', self.cmd__KEY_POSTS_K_CHECK,
              "Fails when K would move with the rack at a key post's height (K_LOCK / K_UNLOCK run it)"),
             ('BOOP_CHECK', self.cmd_BOOP_CHECK,
@@ -3208,10 +3208,11 @@ class Limn:
         self._key_sense(gcmd, UNLOCK if side == 'left' else LOCK)
 
     def cmd__KEY_POSTS_LOW(self, gcmd):
-        if self.posts is None:
-            return
+        # The posts are on the machine with key_posts off too (2026-11-23: Y no longer homes at Z8). After
+        # X homed: lowering before that, at any X, could press an empty head onto a docked tool
+        posts = self.posts or self._posts_cfg
         toolhead = self.printer.lookup_object('toolhead')
-        z = min(self.posts.free_left, self.posts.free_right) - 1.0
+        z = min(posts.free_left, posts.free_right) - 1.0
         if toolhead.get_position()[2] > z:
             toolhead.manual_move([None, None, z], 5.0)
             toolhead.wait_moves()
