@@ -448,6 +448,8 @@ class Limn:
              "left/right raise the rack under that screw until the cell feels it, then say the config; "
              "find_left/find_right [Z=9]: along Y to where the rack meets that screw: how far to turn it; "
              "base: T4's margin (the head's base on the right screw at T4's Z)"),
+            ('_KEY_POSTS_CLEAR', self.cmd__KEY_POSTS_CLEAR,
+             "G28's: a homed head next to a key post goes along Y out of its zone before Z homes up"),
             ('_KEY_POSTS_LOW', self.cmd__KEY_POSTS_LOW,
              "G28's: Z under both key posts once X homed, before Y homes (raw, offsets aside), the posts on or off"),
             ('_KEY_POSTS_K_CHECK', self.cmd__KEY_POSTS_K_CHECK,
@@ -3236,6 +3238,24 @@ class Limn:
         if side not in ('left', 'right'):
             raise gcmd.error("[key posts] SIDE=auto|left|right")
         self._key_sense(gcmd, UNLOCK if side == 'left' else LOCK)
+
+    def cmd__KEY_POSTS_CLEAR(self, gcmd):
+        '''G28's, before Z homes up: the head homed and next to a post -> along Y out of its zone at this Z
+        (at or under free_z there: the move guard keeps it so). Z homing up there met the post or was refused
+        (G28 from T4's dock, 2026-11-23). Unknown position: nothing to do here, LIT's homing guard watches.'''
+        posts = self.posts
+        toolhead = self.printer.lookup_object('toolhead')
+        if posts is None or toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
+            return
+        x, y, z = toolhead.get_position()[:3]
+        kind = posts.zone(y)
+        if kind is None:
+            return
+        edge = posts.left_y + 1.0 if kind == UNLOCK else posts.right_y - 1.0
+        gcmd.respond_info(f"[key posts] next to the {'left' if kind == UNLOCK else 'right'} post: to Y{edge:g} before "
+                          f"Z homes")
+        toolhead.manual_move([None, edge, None], 20.0)
+        toolhead.wait_moves()
 
     def cmd__KEY_POSTS_LOW(self, gcmd):
         # The posts are on the machine with key_posts off too (2026-11-23: Y no longer homes at Z8). After
