@@ -3265,11 +3265,29 @@ class Limn:
         kind = posts.zone(y)
         if kind is None:
             return
+        h = self._dock_slot(x, y)
+        if h is not None:
+            # In a holder's slot: out along it first, Y only there (2026-11-23: Y from X169.75 in T4's
+            # slot dragged its tool out sideways, then Z homing jammed it: -648 g)
+            gcmd.respond_info(f"[key posts] in holder {h.tool}'s slot: out along it to X{h.x:g} first")
+            toolhead.manual_move([h.x, round(h.y_at(h.x), 4), None], 5.0)
+            toolhead.wait_moves()
         edge = posts.left_y + 1.0 if kind == UNLOCK else posts.right_y - 1.0
         gcmd.respond_info(f"[key posts] next to the {'left' if kind == UNLOCK else 'right'} post: to Y{edge:g} before "
                           f"Z homes")
         toolhead.manual_move([None, edge, None], 20.0)
         toolhead.wait_moves()
+
+    def _dock_slot(self, x, y, reach=10.0):
+        '''The holder whose slot (X past its approach point, Y within `reach` of its line) has the head, or None.'''
+        macro = self.printer.lookup_object('gcode_macro _DOCK_HOME', None)
+        tools = sorted(int(k[5:-2]) for k in (macro.variables if macro else {})
+                       if k.startswith('tool_') and k.endswith('_x') and k[5:-2].isdigit())
+        for tool in tools:
+            h, _ = self._holder_geometry(tool)
+            if x > h.x + 0.5 and abs(y - h.y_at(x)) < reach:
+                return h
+        return None
 
     def cmd__KEY_POSTS_LOW(self, gcmd):
         # The posts are on the machine with key_posts off too (2026-11-23: Y no longer homes at Z8). After
