@@ -3124,6 +3124,17 @@ class Limn:
             if not st or not st['connected'] or st['age'] is None or st['age'] > 1.0 or st['railed']:
                 raise gcmd.error("[LIT] not reading the cell: G28 not started (the head would home blind). "
                                  "LIT_STATUS / LIT_RESET; G28 UNGUARDED=1 to home anyway, watching")
+            # From zero here, still: a push leaves the printed cell a step off (+40 g after K_PUSH_UNLOCK,
+            # 2026-11-23), past LIT's idle tracking. Already pressed on something: the first move changes it
+            g = st['grams'] or 0.0
+            self.gcode.run_script_from_command('M400')
+            try:
+                self.lit.tare()
+            except ROUTINE_ERRORS as e:
+                raise gcmd.error(f"[LIT] no tare before homing ({e}): G28 not started. G28 UNGUARDED=1 to home anyway")
+            if abs(g) > 15.0:
+                gcmd.respond_info(f"[LIT] {g:+.0f} g before homing, tared here (a pen or a post pressing? the "
+                                  f"first move tells)")
             if not self.homing_guard_g:
                 gcmd.respond_info("[LIT] homing_guard_g 0: homing unguarded")
         if not self.homing_guard_g or not self.lit:
