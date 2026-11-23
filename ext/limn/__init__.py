@@ -431,7 +431,8 @@ class Limn:
              "KEY_LOCK_CHECK [MIN=]: with a tool on, feel how far the key is locked on the right key post; under "
              "the tool's `lock` (pens.toml, or MIN=) push the rest and feel again; fails if still short"),
             ('_HOMING_GUARD', self.cmd__HOMING_GUARD,
-             "G28's: ON=1 arms LIT's guard at homing_guard_g for the homing, ON=0 takes it off"),
+             "G28's: ON=1 arms LIT's guard at homing_guard_g for the homing (refuses with no cell reading, unless "
+             "UNGUARDED=1), ON=0 takes it off"),
             ('_KEY_POSTS_HOMED', self.cmd__KEY_POSTS_HOMED,
              "After G28: the key post push that leaves K known (unlock with every tool home, else lock)"),
             ('KEY_POSTS_SURVEY', self.cmd_KEY_POSTS_SURVEY,
@@ -2907,7 +2908,7 @@ class Limn:
             return
         if not guarded and not self._plotting():
             return      # only in a plot or a guard (2026-11-22); docking has its own guards
-        if not (self.pointer or self._carried() or self._key_locked() or (guarded and self._homing_guard)):
+        if not (guarded or self.pointer or self._carried() or self._key_locked()):
             return
         hold = self.guard_s if guarded else (self.crash_neg_s if grams < 0 else 0.0)
         if hold:
@@ -3114,13 +3115,23 @@ class Limn:
         self._key_push(gcmd, UNLOCK)
 
     def cmd__HOMING_GUARD(self, gcmd):
+        '''G28 under LIT's watch (2026-11-23, user: homing must be absolutely safe; positions after a reboot
+        are a guess, so the cell judges): past homing_guard_g either way, for guard_s, while moving -> shutdown.
+        No cell reading -> no homing, unless G28 UNGUARDED=1.'''
         on = gcmd.get_int('ON', 1)
+        if on and not gcmd.get_int('UNGUARDED', 0):
+            st = self.lit.status(self.reactor.monotonic()) if self.lit else None
+            if not st or not st['connected'] or st['age'] is None or st['age'] > 1.0 or st['railed']:
+                raise gcmd.error("[LIT] not reading the cell: G28 not started (the head would home blind). "
+                                 "LIT_STATUS / LIT_RESET; G28 UNGUARDED=1 to home anyway, watching")
+            if not self.homing_guard_g:
+                gcmd.respond_info("[LIT] homing_guard_g 0: homing unguarded")
         if not self.homing_guard_g or not self.lit:
             return
         if on:
             self._homing_guard = True
             self._guard_g = min(self.homing_guard_g, self.crash_g - 1.0)
-            self._guard_until = self.reactor.monotonic() + 120.0
+            self._guard_until = self.reactor.monotonic() + 300.0
         elif self._homing_guard:
             self._homing_guard = False
             self._guard_g = 0.0
