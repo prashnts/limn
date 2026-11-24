@@ -1204,17 +1204,21 @@ class Live:
     def purge(self, step, lines=None):
         '''The pen primed on the job's purge box (a scrap board, run 3 2026-11-24): purge_lines (or
         `lines`) straight lines along its long side, at the step's press and feed, each purge further on
-        (sheet.json's `purged`), round again when the box is full.'''
+        (sheet.json's `purged`): across the box, then the next stretch along it (2026-11-24: one 12 mm
+        stretch, purged over 5 times, scraped instead of priming), round again when the box is full.'''
         x0, y0, x1, y1 = step['purge']
         x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
         along_x = x1 - x0 >= y1 - y0
         (a0, a1), (b0, b1) = ((x0, x1), (y0, y1)) if along_x else ((y0, y1), (x0, x1))
         n = max(1, int((b1 - b0 - 1) / self.s.purge_gap))
         ln = min(self.s.purge_len, a1 - a0 - 1)
+        m = max(1, int((a1 - a0 - 1) // (ln + 1)))     # stretches along the box, 1 mm apart
         out = []
         for k in range(lines or self.s.purge_lines):
-            b = b0 + 0.5 + (self.purged % n) * self.s.purge_gap
-            a = (a0 + 0.5, a0 + 0.5 + ln)[::1 - 2 * (k % 2)]
+            slot = self.purged % (n * m)
+            b = b0 + 0.5 + (slot % n) * self.s.purge_gap
+            s0 = a0 + 0.5 + (slot // n) * (ln + 1)
+            a = (s0, s0 + ln)[::1 - 2 * (k % 2)]
             out.append([(a[0], b), (a[1], b)] if along_x else [(b, a[0]), (b, a[1])])
             self.purged += 1
         phase = self.phase

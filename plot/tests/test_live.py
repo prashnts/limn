@@ -770,6 +770,21 @@ def test_purge_box_primes_instead_of_prime_pen():
     assert again.purged == s.purge_lines
 
 
+def test_purge_walks_the_box():
+    '''Purges fill the box across, then the next stretch along it (not one stretch over and over).'''
+    s = Settings()
+    live = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s)
+    box = [76.0, 35.0, 98.0, 88.0]                 # 22 across, 53 along: 42 lines a stretch, 4 stretches
+    starts = []
+    for purged in (0, 41, 42, 167, 168):
+        live.purged = purged
+        live.stroke = lambda pts: starts.append(pts[0])
+        live.length = 0.0
+        live.purge({'purge': box, 'tool': 'T4'}, 1)
+    assert [round(y, 1) for _, y in starts] == [35.5, 35.5, 48.5, 74.5, 35.5]
+    assert [round(x, 1) for x, _ in starts] == [76.5, 97.0, 76.5, 97.0, 76.5]
+
+
 def test_mesh_first_then_no_touches_while_drawing():
     '''mesh_pitch: after the pick a grid of touches over all the run draws; the strokes then ride it,
     no touch among them; the drawing is as deep as when touched as it goes.'''
