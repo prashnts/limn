@@ -356,6 +356,7 @@ class Live:
             self.xy_ref = sheet.get('xy_ref')
         self.log = log
         self.touches = 0
+        self.seeks = 0              # touches again after a long fall (Settings.seek): not in `touches`
         self.pending = []           # moves sent with the next PROBE or stroke: one request
         self.length = None          # the carried pen's length over the sheet's surface (None: not touched)
         self.lengths = []           # (tool, length) per pick
@@ -781,7 +782,10 @@ class Live:
                     if 'prior to movement' not in str(e) or k == 2:
                         raise
                     self.note(kind='early', x=round(x, 3), y=round(y, 3), frm=round(start, 3))
-            self.touches += 1
+            if n:
+                self.seeks += 1
+            else:
+                self.touches += 1
             r = raw - m
             if not self.s.seek or start - r <= self.s.seek:
                 break

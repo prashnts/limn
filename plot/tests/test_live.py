@@ -411,7 +411,7 @@ def test_one_request_a_touch_and_one_tap_at_the_pen_down():
     # moves go with the PROBE; a scout touch lifts in its own script; a pen-down's stroke goes on
     # from its touch
     sim, live = run(bowl, s=Settings(ui=False), strokes=[[(20, 60), (60, 60)], [(20, 80), (24, 80)]])
-    assert len(sim.scripts) <= live.touches + 2 + 3          # + the strokes, + the end (the pen home, the park)
+    assert len(sim.scripts) <= live.touches + live.seeks + 2 + 3     # + the strokes, + the end (the pen home, the park)
     # the first stroke's pen-down is the length's touch (dabbed); the second's is touched, not lifted
     assert sim.lifts[-1] == 0.0 and sim.lifts[:-1] == [Settings().dab_lift] * (len(sim.lifts) - 1)
     assert sim.scripts[-3].startswith('BOOP_CHECK\nG1 Z-0.19')     # its stroke: straight down to press
@@ -794,7 +794,7 @@ def test_mesh_first_then_no_touches_while_drawing():
     lines = [[(20.0 + 0.5 * k, 50.0), (20.0 + 0.5 * k, 90.0)] for k in range(40)]
     live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'paths': lines[:20]},
                {'tool': 'T4@2', 'call': 'T4', 'feed': 800, 'paths': lines[20:]}])
-    assert live.meshed and 10 <= live.touches <= 50         # a 20 x 40 mm area at 10 mm: ~15 points (+ seeks)
+    assert live.meshed and 10 <= live.touches <= 40         # a 20 x 40 mm area at 10 mm: ~15 points
     assert sim.press_error() < 0.05
 
 
@@ -877,7 +877,7 @@ def test_a_long_fall_is_touched_again_from_just_over_it():
     sim.probe = probe
     live = Live(sim, s)
     r = live.touch(50.0, 80.0, 4.0)
-    assert abs(r - 0.3) < 0.05 and live.touches == 4         # 4.0 -> 2.9 (fell 1.1), 3.3 -> 1.8, 2.2 -> 0.3, 0.7 -> 0.3
+    assert abs(r - 0.3) < 0.05 and (live.touches, live.seeks) == (1, 3)   # 4.0 -> 2.9, 3.3 -> 1.8, 2.2 -> 0.3, 0.7 -> 0.3
     n = live.touches
     live.touch(50.0, 80.0, 0.7)
     assert live.touches == n + 1
