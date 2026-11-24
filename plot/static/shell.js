@@ -296,7 +296,7 @@ const LIVE_SET = [['spacing', 'Touch every', 'mm'], ['press', 'Press past the to
                   ['approach', 'Approach', 'mm'], ['clamp', 'Never deeper than touches by', 'mm'], ['reject', 'Touch again when off by', 'mm'],
                   ['safe_z', 'Safe Z', 'mm'], ['xy_max', 'Largest XY offset', 'mm'], ['feed', 'Draw speed', 'mm/min'],
                   ['feed_travel', 'Travel speed', 'mm/min'], ['feed_z', 'Z speed', 'mm/min']];
-let liveSet = null;
+let liveSet = null, livePresets = null;
 async function renderSettings() {
   $$('#set-font button').forEach((b) => b.classList.toggle('on', b.dataset.v === UI.font));
   $('#set-two').checked = twoPresses();
@@ -304,6 +304,8 @@ async function renderSettings() {
   $('#set-rotate').checked = rotated();
   $('#paper-hex').textContent = $('#paper-color').value;
   if (!liveSet) { try { liveSet = await api('GET', '/api/settings'); } catch { return; } }
+  if (!livePresets) { try { livePresets = await api('GET', '/api/settings/live-presets'); } catch { livePresets = {}; } }
+  fill($('#live-presets'), `<span class="note">Preset:</span> ${Object.keys(livePresets).map((n) => `<button class="small" data-preset="${esc(n)}">${esc(n)}</button>`).join(' ')}`);
   fill($('#live-set'), LIVE_SET.map(([k, label, unit]) => `<label for="ls-${k}">${label}</label>
     <div class="row nowrap"><input id="ls-${k}" data-ls="${k}" type="number" min="0" step="any" value="${liveSet.live[k] ?? ''}" placeholder="${liveSet.live_defaults[k]}">
     <span class="note">${unit}</span></div>`).join(''));
@@ -320,6 +322,15 @@ $('#live-set').addEventListener('change', async (e) => {
   liveSet = { ...liveSet, live: r.live };
   touchesFor = null;
   toast('Saved: the next run uses it');
+});
+$('#live-presets').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-preset]');
+  if (!b) return;
+  const r = await api('POST', '/api/settings/live-preset', { name: b.dataset.preset });
+  liveSet = { ...liveSet, live: r.live };
+  touchesFor = null;
+  renderSettings();
+  toast(`Live settings: ${r.preset}`);
 });
 applyUi(true);
 // What to do next, in a line

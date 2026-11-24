@@ -1269,6 +1269,33 @@ def create_app(data=None):
         from . import live as lv
         return {**ws.settings(), 'live_defaults': asdict(lv.Settings())}
 
+    def live_presets():
+        import tomllib
+        return tomllib.loads((Path(__file__).parent / 'profiles' / 'live.toml').read_text())
+
+    @app.post('/api/settings/live-preset')
+    def live_preset(body: dict = Body(...)):
+        '''{name}: the live settings set to a preset of profiles/live.toml (paper, clad), the rest
+        their defaults.'''
+        from dataclasses import asdict
+        from . import live as lv
+        presets = live_presets()
+        name = body.get('name')
+        if name not in presets:
+            raise HTTPException(400, f'no live preset {name!r}: {", ".join(presets)}')
+        known = asdict(lv.Settings())
+        bad = [k for k in presets[name] if k not in known]
+        if bad:
+            raise HTTPException(500, f'preset {name}: no live setting {", ".join(bad)}')
+        cur = ws.settings()
+        cur['live'] = {k: type(known[k])(v) for k, v in presets[name].items()}
+        ws.settings_path.write_text(json.dumps(cur, indent=2) + '\n')
+        return {**cur, 'preset': name}
+
+    @app.get('/api/settings/live-presets')
+    def live_presets_get():
+        return live_presets()
+
     @app.put('/api/settings')
     def settings_put(body: dict = Body(...)):
         '''{printer_url}: where Fluidd (and its cameras' relative URLs) is, as this browser

@@ -1,0 +1,23 @@
+# Live plot presets (plot/live.py Settings): POST /api/settings/live-preset {"name": ...} sets the
+# live settings to exactly these (the rest back to their defaults). The settings page has a button each.
+
+# Paper on the bed: Settings' own defaults.
+[paper]
+
+# Marker resist on copper clad taped on paper (PCB runs 4-6, 2026-11-24): the paper gives under the
+# pen (~30 g/mm), touches right after a Z move trip in the air, a 0.5 hop dragged ~8 g on the clad.
+# Mesh first over all the run draws (two touches a point, until they agree), then no touches while
+# drawing; plot again on the same sheet ("same sheet") and the mesh is reused: no new dots.
+[clad]
+hop = 1.2               # pen up between strokes: over the clad's spring-back
+travel_clear = 2.5
+approach = 0.4
+first_from = 1.8        # descents stay short: a probe from > ~1.5 mm over contact trips in the air
+length_from = 0.8
+spacing = 15.0
+skip_near = 4.0
+verify_unknown = false
+mesh_pitch = 10.0       # 6 worked but is dense (user: "way too dense"); 10 with mesh_fill for a new clad
+mesh_fill = true        # the whole box, the unclamped middle too
+probe_settle = 0.3      # LIT tares as the probe arms: still first
+squish = 0.12           # the paper gives: deeper than the touches (0.07 press + 0.12)

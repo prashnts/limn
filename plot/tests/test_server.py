@@ -503,6 +503,15 @@ def test_live_settings_are_kept_and_checked(client):
     assert client.put('/api/settings', json={'live': {'verify_unknown': 1}}).status_code == 400
 
 
+def test_live_presets(client):
+    presets = client.get('/api/settings/live-presets').json()
+    assert {'paper', 'clad'} <= set(presets)
+    r = client.post('/api/settings/live-preset', json={'name': 'clad'}).json()
+    assert r['live']['mesh_fill'] is True and r['live']['hop'] == 1.2 and r['live']['squish'] == 0.12
+    assert client.post('/api/settings/live-preset', json={'name': 'paper'}).json()['live'] == {}
+    assert client.post('/api/settings/live-preset', json={'name': 'nope'}).status_code == 400
+
+
 def test_a_moved_pen_is_found_where_it_is():
     from plot.job import PlanPen
     from plot.profile import load_machine, load_pens, load_tools, matching, with_tags
