@@ -631,14 +631,24 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
     return Result(text, problems + e.problems, st, bad, sim, plan, steps=steps, calls=calls)
 
 
+def _near(job, name):
+    p = job.root / name
+    return str(p) if p.suffix == '.toml' and p.exists() else name
+
+
+def job_machine(job):
+    '''The job's machine with its overrides, no tools (2026-11-24: load() without the tags read the
+    profile's T1, a pen, while a knife's tag made it T1@8g: every call wanting the machine failed).'''
+    return load_machine(_near(job, job.machine), job.machine_overrides)
+
+
 def load(job, tags=None):
     '''The job's machine and tools, with its overrides. tags: printer.limn.tools, what the
     tools' tags say they are (with_tags). Then the job's own pens (plan_pens): one a holder
     has is that holder's tool as it is, tuning and all.'''
     def near(name):
-        p = job.root / name
-        return str(p) if p.suffix == '.toml' and p.exists() else name
-    machine = load_machine(near(job.machine), job.machine_overrides)
+        return _near(job, name)
+    machine = job_machine(job)
     tools = load_tools(near(job.tools))
     pens = load_pens()
     if tags:

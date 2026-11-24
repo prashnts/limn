@@ -30,7 +30,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import pens as pen_library
 from . import cuts, kicad, poster, profile, svg
-from .emit import ink_boxes, load, plot
+from .emit import ink_boxes, job_machine, load, plot
 from .fonts import HERSHEY, FontStore
 from .job import Group, Job, Obj, Pcb, PlanPen, Placement, Poster, ProgramStep, ShapePaint
 from .preview import parse
@@ -184,7 +184,7 @@ class Workspace:
 
     def fetch_tags(self, timeout=2):
         '''The tags from Klipper, when it can be reached -> whether they changed.'''
-        machine, _ = load(self.job)
+        machine = job_machine(self.job)
         try:
             r = requests.get(f'{machine.moonraker.rstrip("/")}/printer/objects/query', params={'limn': 'tools,tool_holder', 'save_variables': 'variables'},
                              timeout=timeout)
@@ -338,7 +338,7 @@ class Workspace:
         by the sheet that line is in (its travels between sheets: where the sheet before left off).'''
         if not job.poster or not result.layout:
             return lambda n, pts: pts
-        machine, _ = load(job)
+        machine = job_machine(job)
         by_n = {s.n: s for s in result.layout.sheets}
         spans = [(x['first'], x['last'], by_n[x['n']]) for x in result.sheets]
         turned = job.poster.sheet == 'landscape'
@@ -389,7 +389,7 @@ def create_app(data=None):
 
     @app.get('/api/bed-art')
     def bed_art():
-        machine, _ = load(ws.job)
+        machine = job_machine(ws.job)
         if not machine.bed_art or not Path(machine.bed_art).exists():
             raise HTTPException(404)
         return FileResponse(machine.bed_art)
@@ -464,7 +464,7 @@ def create_app(data=None):
         '''A new drawing of the file at `path`: fitted onto the paper, in its middle (ink: by what is
         drawn, not its page: a KiCad page is mostly empty); on a poster as big as it is, beside what
         is on it already. after: (x, top) where it goes, its top left (a schematic's next sheet).'''
-        machine, _ = load(ws.job)
+        machine = job_machine(ws.job)
         x0, y0, x1, y1 = machine.draw_area
         bx0, by0, bx1, by1 = (poster.ink_box(d, 1.0) if ink else None) or (0.0, 0.0, *d.size)
         w, h = bx1 - bx0, by1 - by0
@@ -823,7 +823,7 @@ def create_app(data=None):
         '''{index, target: stroke|fill|both, scope: shape|colour, to: <tool>|mask|skip|reset}'''
         with ws.lock:
             o = ws.obj(oid)
-            _, tools = load(ws.job)
+            _, tools = load(ws.job, ws.tags)
             d = ws.drawing(o)
             index, to = int(body['index']), body['to']
             target, scope = body.get('target', 'both'), body.get('scope', 'shape')
@@ -865,7 +865,7 @@ def create_app(data=None):
         with ws.lock:
             job = ws.job
             plan = dict(job.pens)
-            machine, _ = load(job)
+            machine = job_machine(job)
             for pid, spec in (body.get('pens') or {}).items():
                 m = re.fullmatch(r'T(\d+)', pid or '')
                 if not m or int(m.group(1)) < len(machine.holders):
@@ -1060,7 +1060,7 @@ def create_app(data=None):
             return ws.state()
 
     def moonraker():
-        machine, _ = load(ws.job)
+        machine = job_machine(ws.job)
         return machine.moonraker.rstrip('/')
 
     @app.get('/api/printer')
@@ -1229,7 +1229,7 @@ def create_app(data=None):
         Their URLs may be relative to Fluidd: fluidd '' means the page's own host.'''
         from urllib.parse import urlsplit
         with ws.lock:
-            machine, _ = load(ws.job)
+            machine = job_machine(ws.job)
         set_url = ws.settings()['printer_url']
         fluidd = set_url or machine.fluidd
         guessed = False
@@ -1379,7 +1379,7 @@ def create_app(data=None):
     @app.post('/api/holders/{holder}/tag')
     def write_tag(holder: int, body: dict = Body(...)):
         '''{pen, color, name}: onto the tag of the tool in `holder` (TOOL_TAG_SET).'''
-        machine, _ = load(ws.job)
+        machine = job_machine(ws.job)
         if holder not in machine.holders:
             raise HTTPException(404, f'no holder {holder}')
         pens = load_pens()
@@ -2128,7 +2128,7 @@ def create_app(data=None):
     @app.put('/api/rack/{holder}')
     def rack_put(holder: int, body: dict = Body(...)):
         '''{pen, color, name}: what is in the holder now, whatever its tag says. No move, no tag written.'''
-        machine, _ = load(ws.job)
+        machine = job_machine(ws.job)
         if holder not in machine.holders:
             raise HTTPException(404, f'no holder {holder}')
         pens = load_pens()
