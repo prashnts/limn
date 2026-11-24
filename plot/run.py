@@ -249,5 +249,6 @@ class Run:
         out = {k: v for k, v in m.items() if k != 'held'}
         if live:
             out.update(op=live.op, done=live.done, touches=live.touches, waiting=live.paused,
-                       error=live.problem or m.get('error'), swaps=list(live.swaps.values()), tool=live.tool)
+                       error=live.problem or m.get('error'), swaps=list(live.swaps.values()), tool=live.tool,
+                       phase=live.phase, dry_left=live.dry_left)
         return out

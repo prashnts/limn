@@ -744,9 +744,11 @@ def test_pcb_passes_dab_dry_dwell_slow():
     long_lines = [[(20.0, 40.0 + 2 * k), (60.0, 40.0 + 2 * k)] for k in range(3)]     # 40 mm each
     live.plot([{**ink, 'tool': 'T4@pcb', 'paths': long_lines},
                {**ink, 'tool': 'T4@pcb2', 'dry': 90, 'paths': long_lines}])
-    # pick: 8 lines; pass 1: a redab after 2 strokes (80 mm); pass 2: 8 again, a redab after 2
-    assert live.purged == 2 * s.purge_lines + 2 * s.redab_lines
-    assert 85 < sum(slept) <= 90
+    # pick: 8 lines; pass 1: a redab after 2 strokes (80 mm); the dry wait: a dab at 30 s and 60 s;
+    # pass 2: 8 again, a redab after 2
+    assert live.purged == 2 * s.purge_lines + 2 * s.redab_lines + 2 * s.redab_lines
+    assert 85 < sum(slept) <= 90 and live.dry_left is None
+    assert any('VALUE=\'"dry"\'' in c for c in sim.ui)
     sent = '\n'.join(sim.scripts)
     assert 'G4 P200' in sent and ' F600' in sent and ' F800' in sent
 

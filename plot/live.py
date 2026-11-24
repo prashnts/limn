@@ -61,6 +61,7 @@ class Settings:
     purge_gap: float = 0.5
     purge_len: float = 12.0     # mm at most
     redab_lines: int = 2        # a purge mid-pass (a step's redab: every so many mm drawn): this many lines
+    dry_dab: float = 30.0       # s: while a pass's ink dries (a step's dry), a purge this often (0: none)
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
     park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
@@ -361,6 +362,7 @@ class Live:
         self.pass_end = None        # time.monotonic() its last step ended (a step's dry)
         self.dwell, self.slow = 0.0, None   # the step's rest at a pen-down (s), (mm, x feed) on long strokes
         self.sleep = time.sleep
+        self.dry_left = None        # s of a dry wait left (the UI), None: not waiting
         self.purged = (sheet or {}).get('purged', 0)    # purge lines drawn on this sheet's box
         self.done = self.total = 0
         self.paused = None          # why it waits (a pause, a pen to swap by hand), None: it doesn't
@@ -654,7 +656,7 @@ class Live:
             path.write_text(json.dumps(allp, indent=1) + '\n')
 
     def ui(self, phase):
-        '''The plot's phase on the UI matrix (start, pick, prime, xy, draw, pause, swap, home; '' none):
+        '''The plot's phase on the UI matrix (start, pick, prime, xy, draw, dry, pause, swap, home; '' none):
         leds.cfg's _UI live and live_p, which dipanel shows. Best effort: a refused set (an older
         leds.cfg) turns it off, the plot goes on.'''
         if phase == self.phase:
@@ -1091,17 +1093,30 @@ class Live:
         if self.length is None:
             self.find_length(paths)
 
-    def dry_wait(self, sec):
-        '''The last pass's ink drying (a PCB's coats, Pcb.dry) for `sec` s, the pen up where it is; a
-        stop or a pause cuts it short.'''
+    def dry_wait(self, sec, step=None):
+        '''The last pass's ink drying (a PCB's coats, Pcb.dry) for `sec` s, said as the 'dry' phase; the
+        pen kept wet meanwhile: redab_lines on the step's purge box every dry_dab s (an idle nib dries in
+        the air). A stop or a pause cuts it short.'''
         if sec <= 0:
             return
         self.note(kind='dry', s=round(sec, 1))
-        while sec > 0 and not self.want_pause:
-            if self.stop:
-                raise Stopped('stopped')
-            self.sleep(min(1.0, sec))
-            sec -= 1.0
+        self.ui('dry')
+        dab = step if step and self.s.prime and self.s.dry_dab and step.get('purge') else None
+        since = 0.0
+        try:
+            while sec > 0 and not self.want_pause:
+                if self.stop:
+                    raise Stopped('stopped')
+                self.dry_left = sec
+                if dab and since >= self.s.dry_dab:
+                    t = time.monotonic()
+                    self.purge(dab, self.s.redab_lines)
+                    sec, since = sec - (time.monotonic() - t), 0.0
+                    continue
+                self.sleep(min(1.0, sec))
+                sec, since = sec - 1.0, since + 1.0
+        finally:
+            self.dry_left = None
 
     def purge(self, step, lines=None):
         '''The pen primed on the job's purge box (a scrap board, run 3 2026-11-24): purge_lines (or
@@ -1158,7 +1173,7 @@ class Live:
         prev, fresh = self.tool, self.done == starts[i]
         self.tool = step.get('tool')
         if fresh and step.get('dry') and self.pass_end is not None:
-            self.dry_wait(step['dry'] - (time.monotonic() - self.pass_end))
+            self.dry_wait(step['dry'] - (time.monotonic() - self.pass_end), step)
         self.get_pen(i, step, fresh)
         self.knife = step.get('inks', True) is False
         self.force = step.get('force') if self.knife else None      # a knife cutting by force (ride)

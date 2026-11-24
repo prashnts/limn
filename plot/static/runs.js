@@ -19,7 +19,8 @@ function renderLive() {
   pill.hidden = !r || r.status === 'done';
   if (r && !pill.hidden) {
     const pct = r.total ? Math.floor(100 * r.done / r.total) : 0;
-    const word = r.error ? r.error.title : r.waiting ? 'waiting' : going ? r.tool || 'running' : r.status;
+    const drying = going && r.phase === 'dry' ? `ink drying${r.dry_left ? ` ${Math.round(r.dry_left)} s` : ''}` : '';
+    const word = r.error ? r.error.title : r.waiting ? 'waiting' : drying || (going ? r.tool || 'running' : r.status);
     pill.textContent = `${word} ${pct}%`;
     pill.className = `pill ${r.error || ['failed', 'interrupted'].includes(r.status) ? 'bad' : r.waiting ? 'wait' : going ? 'busy' : ''}`;
   }
