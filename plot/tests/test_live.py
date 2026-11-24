@@ -794,7 +794,7 @@ def test_mesh_first_then_no_touches_while_drawing():
     lines = [[(20.0 + 0.5 * k, 50.0), (20.0 + 0.5 * k, 90.0)] for k in range(40)]
     live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'paths': lines[:20]},
                {'tool': 'T4@2', 'call': 'T4', 'feed': 800, 'paths': lines[20:]}])
-    assert live.meshed and 10 <= live.touches <= 40         # a 20 x 40 mm area at 10 mm: ~15 points
+    assert live.meshed and 10 <= live.touches <= 50         # a 20 x 40 mm area at 10 mm: ~15 points (+ seeks)
     assert sim.press_error() < 0.05
 
 
@@ -857,3 +857,27 @@ def test_unhomed_empty_head_homes_first_and_parks_off_the_holders():
     sim2.homed, sim2.carried = (lambda: ''), (lambda: 42)
     with pytest.raises(PlotError, match='not homed'):
         Live(sim2, s).plot([{'tool': 'T4', 'call': 'T4', 'paths': big_a()}])
+
+
+def test_a_long_fall_is_touched_again_from_just_over_it():
+    '''2026-11-24: LIT drifts ~1.2 g a mm of Z travel in the air: a 4 mm fall tripped 2-3.5 mm high. A touch
+    that fell over `seek` is touched again from approach over it until one falls less: the air trip steps down
+    to the surface; a short fall costs nothing.'''
+    s = Settings()
+    sim = Sim(lambda x, y: 0.3, grid_mesh(lambda x, y: 0.0), s)
+    air = iter([2.9, 1.8])                  # the first two trip in the air, then the surface (0.3)
+    real = sim.probe
+
+    def probe(pre='', args='', lift=0.0):
+        z = next(air, None)
+        if z is None:
+            return real(pre, args, lift)
+        sim.run(pre) if pre else None
+        return z
+    sim.probe = probe
+    live = Live(sim, s)
+    r = live.touch(50.0, 80.0, 4.0)
+    assert abs(r - 0.3) < 0.05 and live.touches == 4         # 4.0 -> 2.9 (fell 1.1), 3.3 -> 1.8, 2.2 -> 0.3, 0.7 -> 0.3
+    n = live.touches
+    live.touch(50.0, 80.0, 0.7)
+    assert live.touches == n + 1

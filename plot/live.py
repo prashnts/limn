@@ -33,6 +33,9 @@ class Settings:
     spacing: float = 10.0       # mm between touches along a stroke
     press: float = 0.15         # mm past the touch while drawing (a tool's own press wins)
     approach: float = 0.4       # fast down to the model + this, then PROBE (from 1.5+: 35-100 um high)
+    seek: float = 1.0           # a touch that fell further than this is touched again from approach over it,
+    seek_max: int = 12          #   until one falls less: LIT reads ~1.2 g a mm of Z travel in the air (2026-11-24,
+                                #   tared at the start), so a long fall trips in the air (the knife's 4 mm: 2-3.5 high)
     hop: float = 0.8            # pen-up over the model between touches and strokes
     travel_clear: float = 1.5   # long travels: this much more over the highest touch (2026-11-21: the knife ran into a
                                 # glass slide ~1 mm over all it had touched)
@@ -764,20 +767,30 @@ class Live:
         in the paper) is tried again retry_up higher, twice. dab: up dab_lift right after it.
         -> r of the touch.'''
         lift = self.s.dab_lift if dab else 0.0
-        for k in range(3):
-            self.lift(frm + k * self.s.retry_up)
-            settle = [f'G4 P{self.s.probe_settle * 1000:.0f}'] if self.s.probe_settle else []
-            pre, self.pending = '\n'.join(['G90', *self.pending, *settle]), []
-            try:
-                raw = self.p.probe(pre, lift=lift)
-                break
-            except PlotError as e:
-                if 'prior to movement' not in str(e) or k == 2:
-                    raise
-                self.note(kind='early', x=round(x, 3), y=round(y, 3), frm=round(frm + k * self.s.retry_up, 3))
-        self.touches += 1
         m = self.mesh.z(x, y)
-        r = raw - m
+        for n in range(self.s.seek_max + 1):
+            for k in range(3):
+                start = frm + k * self.s.retry_up
+                self.lift(start)
+                settle = [f'G4 P{self.s.probe_settle * 1000:.0f}'] if self.s.probe_settle else []
+                pre, self.pending = '\n'.join(['G90', *self.pending, *settle]), []
+                try:
+                    raw = self.p.probe(pre, lift=lift)
+                    break
+                except PlotError as e:
+                    if 'prior to movement' not in str(e) or k == 2:
+                        raise
+                    self.note(kind='early', x=round(x, 3), y=round(y, 3), frm=round(start, 3))
+            self.touches += 1
+            r = raw - m
+            if not self.s.seek or start - r <= self.s.seek:
+                break
+            self.note(kind='seek', x=round(x, 3), y=round(y, 3), frm=round(start, 3), r=round(r, 4))
+            self.z = self.gz(r) + lift
+            frm = r + self.s.approach       # a long fall: again from just over it (in the air: further down)
+        else:
+            raise PlotError(f'touch at {x:.2f}, {y:.2f}: still falling {self.s.seek} mm+ after {self.s.seek_max} '
+                            f'touches (last at {r:.3f})')
         pred = self.r(x, y) if self.model.pts and self.length is not None else None
         self.note(kind='touch', x=round(x, 3), y=round(y, 3), raw=round(raw, 4), mesh=round(m, 4), r=round(r, 4),
                   pred=None if pred is None else round(pred, 4))
