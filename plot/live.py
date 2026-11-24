@@ -36,6 +36,9 @@ class Settings:
     seek: float = 1.0           # a touch that fell further than this is touched again from approach over it,
     seek_max: int = 12          #   until one falls less: LIT reads ~1.2 g a mm of Z travel in the air (2026-11-24,
                                 #   tared at the start), so a long fall trips in the air (the knife's 4 mm: 2-3.5 high)
+    verify: float = 0.1         # a touch the model can't vouch for is pressed this much further: ground pushes back
+    verify_g: float = 1.0       #   >= verify_g more (kapton ~7 g, the strip 20, clad on paper ~3), air ~0.1 (the
+    verify_ms: int = 250        #   drift): air -> the search goes on from there (user's idea, 2026-11-24). 0: off
     hop: float = 0.8            # pen-up over the model between touches and strokes
     travel_clear: float = 1.5   # long travels: this much more over the highest touch (2026-11-21: the knife ran into a
                                 # glass slide ~1 mm over all it had touched)
@@ -357,6 +360,7 @@ class Live:
         self.log = log
         self.touches = 0
         self.seeks = 0              # touches again after a long fall (Settings.seek): not in `touches`
+        self.felts = 0              # touches pressed further to tell ground from air (Settings.verify)
         self.pending = []           # moves sent with the next PROBE or stroke: one request
         self.length = None          # the carried pen's length over the sheet's surface (None: not touched)
         self.lengths = []           # (tool, length) per pick
@@ -787,6 +791,11 @@ class Live:
             else:
                 self.touches += 1
             r = raw - m
+            pred = self.r(x, y) if self.model.pts and self.length is not None else None
+            if self.s.verify and (pred is None or abs(r - pred) > self.s.reject) and self.felt(x, y, r, lift) is False:
+                self.note(kind='air', x=round(x, 3), y=round(y, 3), frm=round(start, 3), r=round(r, 4))
+                frm = r                         # it tripped in the air: on down from where it stopped
+                continue
             if not self.s.seek or start - r <= self.s.seek:
                 break
             self.note(kind='seek', x=round(x, 3), y=round(y, 3), frm=round(start, 3), r=round(r, 4))
@@ -1105,6 +1114,25 @@ class Live:
             ink['since'], ink['pumps'] = 0.0, ink.get('pumps', 0) + 1
             self.save_ink()
         self.note(kind='pump', holder=h, x=x, y=y, z=z, depth=d, g=g, pumps=n, ink=self.ink_key)
+
+    def felt(self, x, y, r, lift):
+        '''The tip pressed `verify` past its touch at r: does the ground push back (LIT >= verify_g more)? A trip in
+        the air (the cable's drift) reads ~0.1 g more. Leaves the tip at r + lift. -> True, False, None (no LIT).'''
+        read = getattr(self.p, 'lit_grams', None)
+        if read is None:
+            return None
+        z, wait = self.gz(r), f'M400\nG4 P{self.s.verify_ms}'
+        self.p.run(f'G90\nG1 Z{z:.3f} F{self.s.feed_z:.0f}\n{wait}')
+        g0 = read()
+        self.p.run(f'G1 Z{z - self.s.verify:.3f} F60\n{wait}')
+        g1 = read()
+        self.p.run(f'G1 Z{z + lift:.3f} F{self.s.feed_z:.0f}')
+        self.z = z + lift
+        self.felts += 1
+        if g0 is None or g1 is None:
+            return None
+        self.note(kind='felt', x=round(x, 3), y=round(y, 3), r=round(r, 4), g=[round(g0, 2), round(g1, 2)])
+        return g1 - g0 >= self.s.verify_g
 
     def grams(self):
         '''LIT's force now (from its tare at the last touch), None: not known (no LIT, the sim).'''
@@ -1492,6 +1520,13 @@ class Moonraker:
         except (OSError, ValueError, KeyError):
             pass
         return float(self.query('probe')['probe']['last_z_result'])
+
+    def lit_grams(self):
+        '''LIT's force now (from the last tare), g; None: no reading.'''
+        try:
+            return (self.query('limn')['limn'].get('lit') or {}).get('grams')
+        except Exception:
+            return None
 
     def occupied(self):
         got = (self.query('limn=tool_holder')['limn'].get('tool_holder') or {}).get('occupied')

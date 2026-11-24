@@ -116,6 +116,11 @@ class Sim:
         k = self.stiff(x, y, depth) if callable(self.stiff) else self.stiff
         return max(0.0, depth) * k
 
+    def lit_grams(self):
+        '''LIT now, with the tip where the head is: 0 in the air.'''
+        x, y = self.g[:2]
+        return self.grams(x, y, self.raw(x, y, self.g[2]))
+
     def guarded(self, a):
         '''GUARDED_MOVE: toolhead X Y Z (raw), stopped where the grams leave the mode's band.'''
         start = [self.g[0], self.g[1], self.raw(*self.g)]

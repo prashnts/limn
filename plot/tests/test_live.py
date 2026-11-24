@@ -411,7 +411,7 @@ def test_one_request_a_touch_and_one_tap_at_the_pen_down():
     # moves go with the PROBE; a scout touch lifts in its own script; a pen-down's stroke goes on
     # from its touch
     sim, live = run(bowl, s=Settings(ui=False), strokes=[[(20, 60), (60, 60)], [(20, 80), (24, 80)]])
-    assert len(sim.scripts) <= live.touches + live.seeks + 2 + 3     # + the strokes, + the end (the pen home, the park)
+    assert len(sim.scripts) <= live.touches + live.seeks + 3 * live.felts + 2 + 3   # + presses, strokes, the end
     # the first stroke's pen-down is the length's touch (dabbed); the second's is touched, not lifted
     assert sim.lifts[-1] == 0.0 and sim.lifts[:-1] == [Settings().dab_lift] * (len(sim.lifts) - 1)
     assert sim.scripts[-3].startswith('BOOP_CHECK\nG1 Z-0.19')     # its stroke: straight down to press
@@ -881,3 +881,24 @@ def test_a_long_fall_is_touched_again_from_just_over_it():
     n = live.touches
     live.touch(50.0, 80.0, 0.7)
     assert live.touches == n + 1
+
+
+def test_a_touch_in_the_air_is_pressed_and_goes_on_down():
+    '''The user's idea (2026-11-24): a touch the model can't vouch for is pressed 0.1 further; the ground
+    pushes back, the air doesn't (the cable's drift tripped it): then on down from there.'''
+    s = Settings()
+    sim = Sim(lambda x, y: 0.3, grid_mesh(lambda x, y: 0.0), s)
+    air = iter([0.9])                       # one trip 0.6 over the paper, a short fall (seek can't see it)
+    real = sim.probe
+
+    def probe(pre='', args='', lift=0.0):
+        z = next(air, None)
+        if z is None:
+            return real(pre, args, lift)
+        sim.run(pre) if pre else None
+        sim.g[2] = z - sim.off - sim.m.z(*sim.g[:2])
+        return z
+    sim.probe = probe
+    live = Live(sim, s)
+    r = live.touch(50.0, 80.0, 1.4)
+    assert abs(r - 0.3) < 0.05 and live.felts == 2 and live.seeks == 1
