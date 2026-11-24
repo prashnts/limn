@@ -813,3 +813,15 @@ def test_mesh_travels_clear_of_a_rising_surface():
     live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'paths': lines}])
     assert not sim.drags
     assert sim.press_error() < 0.05
+
+
+def test_mesh_touch_until_two_agree():
+    '''2026-11-24, X46 Y62: 2.82 (in the air), 1.36, 0.80: on until two in a row agree, their mean.'''
+    s = Settings()
+    live = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s)
+    live.length = 0.0
+    seq = iter([2.82, 1.36, 0.80, 0.81])
+    live.touch = lambda x, y, frm, dab=True: next(seq)
+    assert live.mesh_touch(46.0, 62.0, 3.0) == pytest.approx(0.805)
+    seq = iter([0.70, 0.72])
+    assert live.mesh_touch(40.0, 62.0, 1.0) == pytest.approx(0.71)

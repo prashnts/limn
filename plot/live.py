@@ -1161,14 +1161,16 @@ class Live:
         self.meshed = True
         self.ui('draw')
 
-    def mesh_touch(self, x, y, frm):
-        '''A mesh point: a touch from `frm`, again from just over it (0.15: a real touch repeats, one in
-        the air lands lower), a third when they disagree; the median, into the model. -> r'''
+    def mesh_touch(self, x, y, frm, tries=5):
+        '''A mesh point: a touch from `frm`, then again from just over the last (0.15: a real touch
+        repeats, one in the air lands lower next time) until two in a row agree; their mean, into the
+        model (2026-11-24: 2.82, 1.36, 0.80 took the median 1.36, its neighbours 0.8). -> r'''
         rs = [self.touch(x, y, frm)]
-        rs.append(self.touch(x, y, rs[0] + 0.15))
-        if abs(rs[1] - rs[0]) > self.s.agree:
-            rs.append(self.touch(x, y, min(rs) + 0.15))
-        r = st.median(rs)
+        while len(rs) < tries:
+            rs.append(self.touch(x, y, rs[-1] + 0.15))
+            if abs(rs[-1] - rs[-2]) <= self.s.agree:
+                break
+        r = (rs[-1] + rs[-2]) / 2 if abs(rs[-1] - rs[-2]) <= self.s.agree else min(rs[-2:])
         if len(rs) > 2:
             self.note(kind='retouch', x=round(x, 3), y=round(y, 3), r=round(r, 4), rs=[round(v, 4) for v in rs])
         self.model.add(x, y, r - self.length)
