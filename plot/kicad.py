@@ -18,7 +18,7 @@ from .job import Group
 
 KINDS = {'.kicad_sch': 'schematic', '.kicad_pcb': 'board', '.zip': 'project'}
 LAYERS = ['F.Cu', 'B.Cu', 'F.Silkscreen', 'B.Silkscreen', 'F.Mask', 'B.Mask', 'F.Fab', 'B.Fab',
-          'F.Courtyard', 'B.Courtyard', 'Edge.Cuts', 'User.Drawings', 'User.Comments']
+          'F.Courtyard', 'B.Courtyard', 'Edge.Cuts', 'User.Drawings', 'User.Comments', 'User.1', 'User.2']
 DEFAULT_LAYERS = ['F.Cu', 'Edge.Cuts']
 TIMEOUT = 120
 

@@ -2,15 +2,17 @@
 # part's pads further than PART apart = separate windows, e.g. the Zero's two rows); where two windows would leave a
 # slit < STRIP a bridge rectangle joins them (rectangles may overlap: their inner cuts fall in kapton that comes
 # off; merging into boxes cascaded over whole areas); squares for vias (link pads), fiducials, holes;
-# plus the outlines and the Zero's window. The old User.1 drawings go first, as text (pcbnew's Remove crashes
-# under 3.14). Run it with the system python (pcbnew), -I:  python3 -I tools/kapton.py camera_board.kicad_pcb
+# the knife cuts User.1 (the plot tool loads it); User.2 "Kapton trim" = the outlines and the Zero's window, for
+# reference (the knife never runs along the board's edge; the window goes with its cut-out). The old User.1/2
+# drawings go first, as text (pcbnew's Remove crashes under 3.14).
+# Run it with the system python (pcbnew), -I:  python3 -I tools/kapton.py camera_board.kicad_pcb
 import os, re, sys, pcbnew
 F, M = pcbnew.FromMM, pcbnew.ToMM
 MARGIN, PART, STRIP, HOLE = 0.1, 2.0, 0.8, 0.3
 
 
 def strip_user1(p):
-    '''The board's top-level drawings on User.1 out of its file.'''
+    '''The board's top-level drawings on User.1 and User.2 out of its file.'''
     t, out, i = open(p).read(), [], 0
     while True:
         k = t.find('\n\t(gr_', i)
@@ -21,9 +23,16 @@ def strip_user1(p):
         while depth or j == k + 2:
             depth += (t[j] == '(') - (t[j] == ')')
             j += 1
-        out.append(t[i:k] if '(layer "User.1")' in t[k:j] else t[i:j])
+        out.append(t[i:k] if '(layer "User.1")' in t[k:j] or '(layer "User.2")' in t[k:j] else t[i:j])
         i = j
-    open(p, 'w').write(''.join(out))
+    t = ''.join(out)
+    a = t.index('\n\t(layers')
+    end = t.index('\n\t)', a)
+    for num, name in ((39, 'User.1'), (41, 'User.2')):     # KiCad hides drawings on layers the board lacks
+        if f'"{name}"' not in t[a:end]:
+            t = t[:end] + f'\n\t\t({num} "{name}" user)' + t[end:]
+            end = t.index('\n\t)', a)
+    open(p, 'w').write(t)
 
 
 strip_user1(sys.argv[1])
@@ -81,24 +90,22 @@ for i, a in enumerate(rects):
 windows = len(rects)
 rects += bridges
 print('bridges', len(bridges))
-for d in b.GetDrawings():
-    if d.GetLayer() == pcbnew.Edge_Cuts:
-        rects.append(box(d.GetBoundingBox(), 0))
-for f in b.GetFootprints():            # the Zero's window
-    for g in f.GraphicalItems():
-        if g.GetLayer() == pcbnew.Edge_Cuts:
-            rects.append(box(g.GetBoundingBox(), 0))
-for x1, y1, x2, y2 in rects:
-    s = pcbnew.PCB_SHAPE(b)
-    s.SetShape(pcbnew.SHAPE_T_RECT)
-    s.SetStart(pcbnew.VECTOR2I(F(round(x1, 2)), F(round(y1, 2))))
-    s.SetEnd(pcbnew.VECTOR2I(F(round(x2, 2)), F(round(y2, 2))))
-    s.SetLayer(pcbnew.User_1)
-    s.SetWidth(F(0.1))
-    b.Add(s)
+trim = [box(d.GetBoundingBox(), 0) for d in b.GetDrawings() if d.GetLayer() == pcbnew.Edge_Cuts]
+trim += [box(g.GetBoundingBox(), 0) for f in b.GetFootprints() for g in f.GraphicalItems()   # the Zero's window
+         if g.GetLayer() == pcbnew.Edge_Cuts]
+for layer, rs in ((pcbnew.User_1, rects), (pcbnew.User_2, trim)):
+    for x1, y1, x2, y2 in rs:
+        s = pcbnew.PCB_SHAPE(b)
+        s.SetShape(pcbnew.SHAPE_T_RECT)
+        s.SetStart(pcbnew.VECTOR2I(F(round(x1, 2)), F(round(y1, 2))))
+        s.SetEnd(pcbnew.VECTOR2I(F(round(x2, 2)), F(round(y2, 2))))
+        s.SetLayer(layer)
+        s.SetWidth(F(0.1))
+        b.Add(s)
 b.Save(sys.argv[1])
 t = open(sys.argv[1]).read()
 t = re.sub(r'\((\d+) "User\.1" user( "[^"]*")?\)', r'(\1 "User.1" user "Kapton")', t, count=1)
+t = re.sub(r'\((\d+) "User\.2" user( "[^"]*")?\)', r'(\1 "User.2" user "Kapton trim")', t, count=1)
 open(sys.argv[1], 'w').write(t)
-print('windows', windows, 'rects', len(rects), flush=True)
+print('windows', windows, 'cut rects', len(rects), 'trim', len(trim), flush=True)
 os._exit(0)
