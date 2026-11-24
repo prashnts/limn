@@ -1820,8 +1820,12 @@ function renderObjectPanel() {
 
 // PCB (Obj.pcb, slicer.slice_pcb): the drawing as copper, each pen's paint one area filled to its
 // edge, nothing too small; the clad it goes on (POST /api/objects/{id}/clad) an outline in its group
-const PCB_FILLS = [['concentric', 'Rings', 'Rings from the edge in: the cleanest edges'], ['hatch', 'Hatch', 'A ring, then lines inside'],
+const PCB_FILLS = [['scan', 'Lines', 'Straight lines, each its own stroke (the pen lifts at both ends, never turns on the copper), then the edges, cut at corners (run 3)'],
+  ['concentric', 'Rings', 'Rings from the edge in'], ['hatch', 'Hatch', 'A ring, then lines inside'],
   ['crosshatch', 'Cross', 'A ring, then lines both ways']];
+const PCB_NUMS = [['press', 'Press', 'The fill, mm past the touch (empty: the pen\'s)', 0.01], ['edge_press', 'Edge press', 'The edges (empty: the fill\'s + 0.02)', 0.01],
+  ['feed', 'Feed', 'The fill, mm/min (on copper: 800 or less)', 50], ['edge_feed', 'Edge feed', 'The edges, mm/min', 50],
+  ['pitch', 'Pitch', 'Lines apart, mm (empty: 0.6 x the pen\'s width)', 0.01]];
 function pcbHtml(o) {
   if (o.id.endsWith('-clad')) return `<p class="note">The clad's outline: place it where the clad goes (the board moves with it), plot it alone, stick the clad on it, then plot the board.</p>`;
   const P = o.pcb, clad = obj(`${o.id}-clad`), I = info(o.id) || {}, sz = I.size || [0, 0];
@@ -1832,10 +1836,18 @@ function pcbHtml(o) {
     <label></label><label class="check" title="Each pen's paint one area, filled to its edge, nothing too small left out; the holes bare (Shift+B)"><input type="checkbox" id="f-pcb"${P ? ' checked' : ''}> as copper</label>
     ${P ? `<label>Coats</label>${seg('coats', P.coats, [[1, '1'], [2, '2'], [3, '3']])}
     <label>Fill</label>${seg('fill', P.fill, PCB_FILLS)}
+    ${P.fill === 'scan' ? `${PCB_NUMS.map(([k, l, tt, st]) => `<label for="f-pcb-${k}" title="${esc(tt)}">${l}</label><input id="f-pcb-${k}" data-pcbnum="${k}" type="number" min="0" step="${st}" value="${P[k] ?? ''}" placeholder="auto">`).join('')}
+    <label></label><label class="check" title="The outlines last, a pass of their own"><input type="checkbox" id="f-pcb-edges"${P.edges ? ' checked' : ''}> edges last</label>` : ''}
     <label for="f-spread" title="How far the ink runs past the line on copper: the line kept that far in">Spread mm</label><input id="f-spread" type="number" min="0" max="0.5" step="0.05" value="${num(P.spread, 2)}">
     <label>Clad</label><div class="row"><input id="f-cw" type="number" min="1" step="1" value="${num(cw ? cw[0] - 2 : Math.ceil(sz[0] + 4), 1)}" title="Width, mm"> × <input id="f-ch" type="number" min="1" step="1" value="${num(cw ? cw[1] - 2 : Math.ceil(sz[1] + 4), 1)}" title="Height, mm">
       <button data-act="clad" title="An outline of the clad round the board: plot it alone, stick the clad on it, then plot the board">${clad ? 'Resize' : 'Outline'}</button></div>
-    ${clad ? `<label></label><p class="note">Move <b>${esc(clad.id)}</b> to where the clad goes: the board moves with it. Plot its pen alone, stick the clad on the outline, lock both, then plot the board (again for more coats).</p>` : ''}` : ''}
+    <label title="The clad is on the bed already: its low corner, bed mm (the overhead camera or a ruler)">On the bed at</label><div class="row"><input id="f-cx" type="number" step="0.1" placeholder="X" title="X of its low corner"> , <input id="f-cy" type="number" step="0.1" placeholder="Y" title="Y of its low corner">
+      <button data-act="clad-at" title="The outline there, not drawn; the board centred in it less the tape">Place</button></div>
+    <label title="mm of tape over the clad from each side: low X, high X, low Y, high Y (bed axes)">Tape</label><div class="row">${[0, 1, 2, 3].map((i) => `<input data-tape="${i}" type="number" min="0" step="0.5" value="${num((P.tape || [0, 0, 0, 0])[i], 1)}" title="${['low X', 'high X', 'low Y', 'high Y'][i]}" style="width:3.5em">`).join('')}
+      ${clad ? '<button data-act="pcb-fit" title="The board centred in the clad less the tape, turned when that leaves more room">Fit</button>' : ''}</div>
+    ${clad ? `<label></label><p class="note">Move <b>${esc(clad.id)}</b> to where the clad goes: the board moves with it. Plot its pen alone, stick the clad on the outline, lock both, then plot the board (again for more coats).</p>` : ''}
+    <label title="A scrap board to prime each pen on (straight lines after its pick), bed mm x0 y0 x1 y1; empty: PRIME_PEN">Purge</label><div class="row">${[0, 1, 2, 3].map((i) => `<input data-purge="${i}" type="number" step="0.5" value="${S.job.purge ? num(S.job.purge[i], 1) : ''}" title="${['x0', 'y0', 'x1', 'y1'][i]}" style="width:3.5em">`).join('')}
+      <button data-act="purge" title="Prime on this box">Set</button>${S.job.purge ? '<button data-act="purge-off" title="Back to PRIME_PEN">Clear</button>' : ''}</div>` : ''}
   </div></details>`;
 }
 async function setPcb(o, patch) { return patchObj(o.id, { pcb: patch === null ? null : { ...(o.pcb || {}), ...patch } }); }
@@ -1911,6 +1923,10 @@ $('#object-panel').addEventListener('change', async (e) => {
   if (t.id === 'f-occ') return patchObj(o.id, { occlude: t.checked });
   if (t.id === 'f-pcb') return setPcb(o, t.checked ? {} : null);
   if (t.id === 'f-spread') return setPcb(o, { spread: Math.max(0, Math.min(0.5, +t.value || 0)) });
+  if (t.dataset.pcbnum) return setPcb(o, { [t.dataset.pcbnum]: t.value === '' ? null : +t.value });
+  if (t.id === 'f-pcb-edges') return setPcb(o, { edges: t.checked });
+  if (t.dataset.tape) return setPcb(o, { tape: [...document.querySelectorAll('[data-tape]')].map((x) => +x.value || 0) });
+  if (t.dataset.purge || t.id === 'f-cx' || t.id === 'f-cy') return;
   if (t.id === 'f-cw' || t.id === 'f-ch') return;
   const rk = t.dataset.r;
   if (rk) {
@@ -2098,6 +2114,22 @@ $('#object-panel').addEventListener('click', async (e) => {
       setState(r.state);
       toast(`${r.id}: move it where the clad goes, the board follows. Plot its pen alone first`);
     } catch (err) { /* api() says what went wrong */ }
+  } else if (act === 'clad-at') {
+    try {
+      const r = await api('POST', `/api/objects/${o.id}/clad`, { w: +$('#f-cw').value, h: +$('#f-ch').value, x: +$('#f-cx').value, y: +$('#f-cy').value });
+      setState(r.state);
+      toast(r.room < 0 ? `${o.id} doesn't fit the clad less the tape: ${(-r.room).toFixed(1)} mm short` : `${o.id} in the clad, ${r.room.toFixed(1)} mm to spare`);
+    } catch (err) { /* api() says what went wrong */ }
+  } else if (act === 'pcb-fit') {
+    try {
+      const r = await api('POST', `/api/objects/${o.id}/fit`);
+      setState(r.state);
+      toast(`${o.id} in the clad, ${r.room.toFixed(1)} mm to spare`);
+    } catch (err) { /* api() says what went wrong */ }
+  } else if (act === 'purge' || act === 'purge-off') {
+    const v = [...document.querySelectorAll('[data-purge]')].map((x) => x.value);
+    if (act === 'purge' && v.some((x) => x === '')) return toast('the purge box: x0 y0 x1 y1, bed mm');
+    try { setState(await api('PATCH', '/api/job', { purge: act === 'purge' ? v.map(Number) : null })); } catch (err) { /* said */ }
   } else if (act === 'rot90') {
     const [w, h] = info(o.id).size, c = { x: w / 2, y: h / 2 };
     const wc = toWorld(o.placement, c), a = (o.placement.rotate + 90) % 360, r = rot(c, a);

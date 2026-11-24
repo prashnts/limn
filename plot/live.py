@@ -55,7 +55,11 @@ class Settings:
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
     feed_travel: float = 6000
     feed_z: float = 300         # max_z_velocity 5
-    prime: bool = True          # each pen primed after its pick (PRIME_PEN: a zigzag above the strip's notch)
+    prime: bool = True          # each pen primed after its pick (PRIME_PEN: a zigzag above the strip's notch;
+                                # a job's purge box: straight lines there, Live.purge)
+    purge_lines: int = 8        # a purge: this many lines, purge_gap apart, along the box's long side
+    purge_gap: float = 0.5
+    purge_len: float = 12.0     # mm at most
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
     park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
@@ -351,6 +355,8 @@ class Live:
         self.dxy = (0.0, 0.0)       # the carried pen's tip against the reference pen's: commands go to X - dx
         self.stop = False           # set from another thread: stops before the next stroke
         self.on_progress = None     # f(live) after every stroke
+        self.purge_due = None       # the step whose pen is to be primed on its purge box before it draws
+        self.purged = (sheet or {}).get('purged', 0)    # purge lines drawn on this sheet's box
         self.done = self.total = 0
         self.paused = None          # why it waits (a pause, a pen to swap by hand), None: it doesn't
         self.problem = None         # the trouble it waits on (run.classify), None: none
@@ -374,7 +380,8 @@ class Live:
 
     def dump(self):
         return {'prior': self.prior, 'pts': [[round(v, 4) for v in p] for p in self.model.pts],
-                'lengths': self.lengths, 'xy_ref': self.xy_ref, 'done': self.done, 'saved': round(time.time(), 1)}
+                'lengths': self.lengths, 'xy_ref': self.xy_ref, 'done': self.done, 'purged': self.purged,
+                'saved': round(time.time(), 1)}
 
     def wait(self, why, until=None, soft=False):
         '''Pen up, then wait until resume() (or on_pause returns, or until() says so); stop() still
@@ -976,7 +983,9 @@ class Live:
         if step.get('pump'):            # a valve pen (Posca): paint down to the tip first
             self.ui('prime')
             self.pump(step)
-        if self.s.prime and step.get('inks', True):     # a knife: no ink (PRIME_PEN clears the mesh, loaded after)
+        if self.s.prime and step.get('inks', True) and step.get('purge'):
+            self.purge_due = step       # on the purge box, once the pen is measured (Live.ready)
+        elif self.s.prime and step.get('inks', True):   # a knife: no ink (PRIME_PEN clears the mesh, loaded after)
             self.ui('prime')
             self.send('PRIME_PEN')
             self.note(kind='prime', holder=step.get('holder'))
@@ -1064,6 +1073,37 @@ class Live:
             self.ink_path.write_text(json.dumps({k: {**v, 'since': round(v['since'], 1), 'mm': round(v['mm'], 1)}
                                                  for k, v in self.ink.items()}, indent=1) + '\n')
 
+    def ready(self, paths):
+        '''Before drawing `paths`: a purge due (the pen just picked), the pen's length when not known.'''
+        if self.purge_due is not None:
+            step, self.purge_due = self.purge_due, None
+            self.purge(step)
+        if self.length is None:
+            self.find_length(paths)
+
+    def purge(self, step):
+        '''The pen primed on the job's purge box (a scrap board, run 3 2026-11-24): purge_lines straight
+        lines along its long side, at the step's press and feed, each purge further on (sheet.json's
+        `purged`), round again when the box is full.'''
+        x0, y0, x1, y1 = step['purge']
+        x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+        along_x = x1 - x0 >= y1 - y0
+        (a0, a1), (b0, b1) = ((x0, x1), (y0, y1)) if along_x else ((y0, y1), (x0, x1))
+        n = max(1, int((b1 - b0 - 1) / self.s.purge_gap))
+        ln = min(self.s.purge_len, a1 - a0 - 1)
+        lines = []
+        for k in range(self.s.purge_lines):
+            b = b0 + 0.5 + (self.purged % n) * self.s.purge_gap
+            a = (a0 + 0.5, a0 + 0.5 + ln)[::1 - 2 * (k % 2)]
+            lines.append([(a[0], b), (a[1], b)] if along_x else [(b, a[0]), (b, a[1])])
+            self.purged += 1
+        self.ui('prime')
+        if self.length is None:
+            self.find_length(lines)
+        for pts in lines:
+            self.stroke(pts)
+        self.note(kind='prime', holder=step.get('holder'), purge=[round(v, 2) for v in (x0, y0, x1, y1)])
+
     def get_pen(self, i, step, first):
         '''The step's pen on the head; first: nothing of the step is drawn yet. The holder can be
         changed while this waits for a hand (Run.set_holder): it then goes by the new one.'''
@@ -1096,8 +1136,7 @@ class Live:
         self.length_from = step.get('length_from')
         self.feed = step.get('feed') or self.s.feed
         self.ui('draw')
-        if self.length is None:
-            self.find_length(paths)
+        self.ready(paths)
         for n, pts in enumerate(paths):
             if self.stop:
                 raise Stopped('stopped')
@@ -1105,8 +1144,7 @@ class Live:
                 self.want_pause = False
                 self.wait('paused')
                 self.get_pen(i, step, False)
-                if self.length is None:
-                    self.find_length(paths[n:])
+                self.ready(paths[n:])
             mm = sum(math.dist(a[:2], b[:2]) for a, b in zip(pts, pts[1:]))     # before: stroke() takes points off
             rest = pts
             while rest:
@@ -1114,8 +1152,7 @@ class Live:
                 if rest:
                     self.boop_pause(step)
                     self.get_pen(i, step, False)
-                    if self.length is None:
-                        self.find_length([rest] + paths[n + 1:])
+                    self.ready([rest] + paths[n + 1:])
             self.done += 1
             self.drew(step, mm)
             self.ui_progress()

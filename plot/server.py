@@ -577,16 +577,55 @@ def create_app(data=None):
             ws.save()
             return {'id': nid, 'state': ws.state()}
 
+    def clad_box(clad):
+        return poster.placed_box(clad, poster.ink_box(svg.load_cached(ws.data / clad.svg), clad.scale))
+
+    def fit_in_clad(o, clad):
+        '''The board centred in its clad less the tape (Pcb.tape: mm over the clad from its low-X,
+        high-X, low-Y, high-Y sides), as it is turned or 90 more: the one with more room.
+        -> (placement, room: mm to spare on its tightest side)'''
+        cx0, cy0, cx1, cy1 = clad_box(clad)
+        t = o.pcb.tape if o.pcb else (0, 0, 0, 0)
+        ux0, ux1, uy0, uy1 = cx0 + t[0], cx1 - t[1], cy0 + t[2], cy1 - t[3]
+        box = poster.ink_box(svg.load_cached(ws.data / o.svg, o.tolerance), o.scale)
+        best = None
+        for turn in (o.placement.rotate, (o.placement.rotate + 90) % 360):
+            bx0, by0, bx1, by1 = poster.placed_box(o.model_copy(update={'placement': Placement(rotate=turn)}), box)
+            room = min((ux1 - ux0) - (bx1 - bx0), (uy1 - uy0) - (by1 - by0)) / 2
+            at = Placement(x=round((ux0 + ux1 - bx0 - bx1) / 2, 3), y=round((uy0 + uy1 - by0 - by1) / 2, 3), rotate=turn)
+            if best is None or room > best[1] + 1e-6:
+                best = (at, room)
+        return best
+
+    @app.post('/api/objects/{oid}/fit')
+    def fit(oid: str):
+        '''The board centred in its clad (its `-clad` outline) less the tape, turned 90 when that
+        leaves more room. 409: it doesn't fit.'''
+        with ws.lock:
+            o = ws.obj(oid)
+            clad = next((x for x in ws.job.objects if x.id == f'{oid}-clad'), None)
+            if clad is None:
+                raise HTTPException(400, f'{oid} has no clad: give its size and where it is first')
+            at, room = fit_in_clad(o, clad)
+            if room < 0:
+                raise HTTPException(409, f'{oid} doesn\'t fit its clad less the tape: {-room:.1f} mm short a side')
+            ws.remember()
+            ws.job.objects[ws.job.objects.index(o)] = o.model_copy(update={'placement': at})
+            ws.save()
+            return {'room': round(room, 2), 'state': ws.state()}
+
     @app.post('/api/objects/{oid}/clad')
     def clad(oid: str, body: dict = Body(...)):
         '''The copper clad a board goes on, {w, h} mm: its outline round the board's ink, a drawing of
         its own in the board's group (they move together: place the clad, the board follows). Plot the
         outline alone, stick the clad on it, then plot the board, as often as wanted. Asked again: the
-        same outline resized, centred on the board.'''
+        same outline resized, centred on the board. {x, y}: the clad is on the bed already, its low
+        corner there (bed mm): the outline goes there, isn't drawn, and the board is fitted in it.'''
         try:
             w, h = float(body['w']), float(body['h'])
+            at_xy = None if body.get('x') is None else (float(body['x']), float(body['y']))
         except (KeyError, TypeError, ValueError):
-            raise HTTPException(400, 'the clad\'s size: {"w": mm, "h": mm}')
+            raise HTTPException(400, 'the clad\'s size: {"w": mm, "h": mm}, and where: {"x": mm, "y": mm}')
         if not (1 <= w <= 300 and 1 <= h <= 300):
             raise HTTPException(400, f'a clad {w:g} x {h:g} mm? 1 to 300 mm a side')
         with ws.lock:
@@ -598,7 +637,8 @@ def create_app(data=None):
                 raise HTTPException(400, f'{oid} draws nothing to put a clad round')
             bx0, by0, bx1, by1 = poster.placed_box(o, box)
             cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
-            if w < bx1 - bx0 - 0.01 or h < by1 - by0 - 0.01:
+            bw, bh = bx1 - bx0, by1 - by0
+            if (w < bw - 0.01 or h < bh - 0.01) and (at_xy is None or w < bh - 0.01 or h < bw - 0.01):
                 raise HTTPException(400, f'{oid} is {bx1 - bx0:.1f} x {by1 - by0:.1f} mm: a {w:g} x {h:g} clad is too '
                                          'small for it (turn the board, or a bigger clad)')
             cid = f'{oid}-clad'
@@ -609,18 +649,28 @@ def create_app(data=None):
             d = svg.load_cached(path)
             ix0, iy0, ix1, iy1 = poster.ink_box(d, 1.0)
             at = Placement(x=round(cx - (ix0 + ix1) / 2, 3), y=round(cy - (iy0 + iy1) / 2, 3))
+            groups = None
+            if at_xy is not None:       # on the bed already: there, not drawn
+                at = Placement(x=round(at_xy[0] - ix0, 3), y=round(at_xy[1] - iy0, 3))
+                groups = {f'stroke {CLAD}': Group(tool=None)}
             group = o.group or f'pcb-{oid}'
             ws.remember()
             old = next((x for x in ws.job.objects if x.id == cid), None)
             new = Obj(id=cid, svg=str(path.relative_to(ws.data)), placement=at, group=group,
-                      groups=old.groups if old else {})
+                      groups=groups if groups is not None else old.groups if old else {})
             if old:
                 ws.job.objects[ws.job.objects.index(old)] = new
             else:
                 ws.job.objects.insert(ws.job.objects.index(o), new)        # under the board
-            ws.job.objects[ws.job.objects.index(o)] = o.model_copy(update={'group': group})
+            i, o = ws.job.objects.index(o), o.model_copy(update={'group': group})
+            out = {'id': cid}
+            if at_xy is not None:
+                place, out['room'] = fit_in_clad(o, new)
+                o = o.model_copy(update={'placement': place})
+                out['room'] = round(out['room'], 2)
+            ws.job.objects[i] = o
             ws.save()
-            return {'id': cid, 'state': ws.state()}
+            return {**out, 'state': ws.state()}
 
     def knife_of(to):
         '''A cut's tool: a knife, by force ('T3@copper-tape', 'T3@25g') or as it is ('T3').'''
@@ -821,6 +871,17 @@ def create_app(data=None):
                         post = post.model_copy(update={'origin': lay.origin, 'cols': lay.cols, 'rows': lay.rows})
                     elif not post.locked:
                         post = post.model_copy(update={'origin': None, 'cols': None, 'rows': None})
+            purge = job.purge
+            if 'purge' in body:                 # [x0, y0, x1, y1] bed mm, a scrap board to prime on; null: PRIME_PEN
+                try:
+                    purge = None if body['purge'] is None else tuple(float(v) for v in body['purge'])
+                except (TypeError, ValueError):
+                    raise HTTPException(400, 'purge: [x0, y0, x1, y1] bed mm, or null')
+                if purge is not None:
+                    x0, y0, x1, y1 = machine.draw_area
+                    if len(purge) != 4 or min(abs(purge[2] - purge[0]), abs(purge[3] - purge[1])) < 2 \
+                            or not all(x0 <= v <= x1 for v in purge[::2]) or not all(y0 <= v <= y1 for v in purge[1::2]):
+                        raise HTTPException(400, f'purge: a box 2 mm a side at least, inside the draw area {machine.draw_area}')
             for key in ('machine', 'tools'):     # profile names only, no paths
                 if body.get(key) and not re.fullmatch(r'[\w-]+', body[key]):
                     raise HTTPException(400, f'{key}: a profile name (plot/profiles), not {body[key]!r}')
@@ -841,7 +902,7 @@ def create_app(data=None):
                         cur[k] = v
             new = job.model_copy(update={'machine_overrides': mo, 'draw': draw, 'tool_overrides': {k: v for k, v in to.items() if v},
                                          'tool_order': body.get('tool_order', job.tool_order), 'pens': plan, 'poster': post,
-                                         'program': program,
+                                         'program': program, 'purge': purge,
                                          'machine': body.get('machine') or job.machine,
                                          'tools': body.get('tools') or job.tools})
             new._root = ws.data

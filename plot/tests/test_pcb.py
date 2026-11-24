@@ -127,3 +127,22 @@ def test_clad(tmp_path):
     assert objs['b']['pcb']['coats'] == 2
     r = c.post('/api/objects/b/clad', json={'w': 42, 'h': 20})          # again: the same outline, resized
     assert [o['id'] for o in r.json()['state']['job']['objects']].count('b-clad') == 1
+
+
+def test_clad_on_the_bed_fits_the_board(tmp_path):
+    '''A clad already on the bed: its size and low corner; the outline goes there undrawn and the board
+    is centred in it less the tape, turned when that leaves more room; a purge box for the job.'''
+    c = TestClient(server.create_app(tmp_path / 'ws'))
+    assert c.post('/api/objects', files={'file': ('b.svg', BOARD.encode(), 'image/svg+xml')}).status_code == 200
+    assert c.patch('/api/objects/b', json={'pcb': {'tape': [0, 0, 8, 8]}}).status_code == 200
+    r = c.post('/api/objects/b/clad', json={'w': 20, 'h': 50, 'x': 30, 'y': 40})     # 20 wide: the board turns
+    assert r.status_code == 200, r.text
+    assert r.json()['room'] > 0
+    objs = {o['id']: o for o in r.json()['state']['job']['objects']}
+    assert objs['b-clad']['groups']['stroke #3a4fb8']['tool'] is None
+    assert objs['b']['placement']['rotate'] % 180 == 90
+    assert c.patch('/api/objects/b', json={'pcb': {'tape': [0, 0, 20, 20]}}).status_code == 200
+    assert c.post('/api/objects/b/fit').status_code == 409          # 10 mm left for a 30 mm board
+    assert c.patch('/api/job', json={'purge': [70, 60, 82, 66]}).json()['job']['purge'] == [70, 60, 82, 66]
+    assert c.patch('/api/job', json={'purge': [70, 60, 70.5, 66]}).status_code == 400
+    assert c.patch('/api/job', json={'purge': None}).json()['job']['purge'] is None

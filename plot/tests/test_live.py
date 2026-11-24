@@ -729,3 +729,19 @@ def test_a_boop_parks_the_head_and_goes_on_overlapping():
     drawn = sorted(set(round(x, 3) for x in xs))
     assert len(xs) > len(drawn)                     # the overlap drew some again
     assert live.done == 1
+
+
+def test_purge_box_primes_instead_of_prime_pen():
+    '''A step with a purge box (a scrap board): straight lines there after the pick, its length touched
+    there, no PRIME_PEN; the next purge on the sheet goes further on (sheet.json's purged).'''
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    live = Live(sim, s)
+    box = [70.0, 60.0, 82.0, 66.0]
+    live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'purge': box, 'paths': big_a()}])
+    assert 'PRIME_PEN' not in sim.cmds and live.purged == s.purge_lines
+    assert sim.press_error() < 0.05         # the box is away from the drawing: ground of its own
+    inside = [(x, y) for x, y, _ in sim.drawn if 70 <= x <= 82 and 60 <= y <= 66]
+    assert len(inside) >= s.purge_lines * 2
+    again = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s, sheet=live.dump())
+    assert again.purged == s.purge_lines
