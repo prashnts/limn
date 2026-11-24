@@ -186,3 +186,23 @@ def test_clad_on_the_bed_fits_the_board(tmp_path):
     assert c.patch('/api/job', json={'purge': [70, 60, 82, 66]}).json()['job']['purge'] == [70, 60, 82, 66]
     assert c.patch('/api/job', json={'purge': [70, 60, 70.5, 66]}).status_code == 400
     assert c.patch('/api/job', json={'purge': None}).json()['job']['purge'] is None
+
+
+def test_fit_two_copies(tmp_path):
+    '''copies 2: the board and b-2 in a row in the clad less the tape, the gaps all the same; back to
+    one, the copy goes.'''
+    c = TestClient(server.create_app(tmp_path / 'ws'))
+    assert c.post('/api/objects', files={'file': ('b.svg', BOARD.encode(), 'image/svg+xml')}).status_code == 200
+    assert c.post('/api/objects/b/clad', json={'w': 70, 'h': 100, 'x': 0, 'y': 33}).status_code == 200
+    r = c.post('/api/objects/b/fit', json={'copies': 2})
+    assert r.status_code == 200, r.text
+    objs = {o['id']: o for o in r.json()['state']['job']['objects']}
+    assert {'b', 'b-2', 'b-clad'} <= set(objs) and objs['b-2']['group'] == objs['b']['group']
+    a, b = objs['b']['placement'], objs['b-2']['placement']
+    assert a['rotate'] == b['rotate'] and (a['x'], a['y']) != (b['x'], b['y'])
+    assert r.json()['room'] > 0
+    assert c.post('/api/objects/b/fit', json={'copies': 9}).status_code == 400
+    assert c.patch('/api/objects/b', json={'pcb': {'tape': [10, 10, 20, 20]}}).status_code == 200
+    assert c.post('/api/objects/b/fit', json={'copies': 8}).status_code == 409    # ink 23 x 8: 8 need 64 mm, 50 x 60 left
+    one = c.post('/api/objects/b/fit').json()['state']['job']['objects']
+    assert 'b-2' not in {o['id'] for o in one}

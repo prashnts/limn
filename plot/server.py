@@ -580,10 +580,11 @@ def create_app(data=None):
     def clad_box(clad):
         return poster.placed_box(clad, poster.ink_box(svg.load_cached(ws.data / clad.svg), clad.scale))
 
-    def fit_in_clad(o, clad):
-        '''The board centred in its clad less the tape (Pcb.tape: mm over the clad from its low-X,
-        high-X, low-Y, high-Y sides), as it is turned or 90 more: the one with more room.
-        -> (placement, room: mm to spare on its tightest side)'''
+    def fit_in_clad(o, clad, n=1):
+        '''n copies of the board in a row in its clad less the tape (Pcb.tape: mm over the clad from its
+        low-X, high-X, low-Y, high-Y sides), the gaps between them and to the tape all the same, as it
+        is turned or 90 more, the row along X or Y: the one with more room.
+        -> (placements, room: mm to spare on its tightest side)'''
         cx0, cy0, cx1, cy1 = clad_box(clad)
         t = o.pcb.tape if o.pcb else (0, 0, 0, 0)
         ux0, ux1, uy0, uy1 = cx0 + t[0], cx1 - t[1], cy0 + t[2], cy1 - t[3]
@@ -591,28 +592,54 @@ def create_app(data=None):
         best = None
         for turn in (o.placement.rotate, (o.placement.rotate + 90) % 360):
             bx0, by0, bx1, by1 = poster.placed_box(o.model_copy(update={'placement': Placement(rotate=turn)}), box)
-            room = min((ux1 - ux0) - (bx1 - bx0), (uy1 - uy0) - (by1 - by0)) / 2
-            at = Placement(x=round((ux0 + ux1 - bx0 - bx1) / 2, 3), y=round((uy0 + uy1 - by0 - by1) / 2, 3), rotate=turn)
-            if best is None or room > best[1] + 1e-6:
-                best = (at, room)
+            w, h = bx1 - bx0, by1 - by0
+            for along_x in (True, False):
+                if along_x:
+                    gap, side = ((ux1 - ux0) - n * w) / (n + 1), ((uy1 - uy0) - h) / 2
+                    at = [(ux0 + gap + k * (w + gap), uy0 + side) for k in range(n)]
+                else:
+                    gap, side = ((uy1 - uy0) - n * h) / (n + 1), ((ux1 - ux0) - w) / 2
+                    at = [(ux0 + side, uy0 + gap + k * (h + gap)) for k in range(n)]
+                room = min(gap, side)
+                if best is None or room > best[1] + 1e-6:
+                    best = ([Placement(x=round(x - bx0, 3), y=round(y - by0, 3), rotate=turn) for x, y in at], room)
         return best
 
     @app.post('/api/objects/{oid}/fit')
-    def fit(oid: str):
+    def fit(oid: str, body: dict | None = Body(None)):
         '''The board centred in its clad (its `-clad` outline) less the tape, turned 90 when that
-        leaves more room. 409: it doesn't fit.'''
+        leaves more room; {copies: n}: n of it in a row (oid-2, oid-3 ..: copies of it in its group, made
+        or made again; more of them than n go). 409: it doesn't fit.'''
+        try:
+            n = int((body or {}).get('copies') or 1)
+        except (TypeError, ValueError):
+            raise HTTPException(400, 'copies: a number')
+        if not 1 <= n <= 8:
+            raise HTTPException(400, f'{n} copies? 1 to 8')
         with ws.lock:
             o = ws.obj(oid)
             clad = next((x for x in ws.job.objects if x.id == f'{oid}-clad'), None)
             if clad is None:
                 raise HTTPException(400, f'{oid} has no clad: give its size and where it is first')
-            at, room = fit_in_clad(o, clad)
+            ats, room = fit_in_clad(o, clad, n)
             if room < 0:
-                raise HTTPException(409, f'{oid} doesn\'t fit its clad less the tape: {-room:.1f} mm short a side')
+                raise HTTPException(409, f'{n} of {oid} don\'t fit its clad less the tape: {-room:.1f} mm short a side')
             ws.remember()
-            ws.job.objects[ws.job.objects.index(o)] = o.model_copy(update={'placement': at})
+            objs = ws.job.objects
+            objs[objs.index(o)] = o = o.model_copy(update={'placement': ats[0], 'group': o.group or clad.group})
+            for k in range(2, 9):
+                cid = f'{oid}-{k}'
+                old = next((x for x in objs if x.id == cid), None)
+                if k <= n:
+                    new = o.model_copy(deep=True, update={'id': cid, 'placement': ats[k - 1]})
+                    if old:
+                        objs[objs.index(old)] = new
+                    else:
+                        objs.insert(objs.index(o) + k - 1, new)
+                elif old is not None and old.svg == o.svg:
+                    objs.remove(old)
             ws.save()
-            return {'room': round(room, 2), 'state': ws.state()}
+            return {'room': round(room, 2), 'copies': n, 'state': ws.state()}
 
     @app.post('/api/objects/{oid}/clad')
     def clad(oid: str, body: dict = Body(...)):
@@ -666,7 +693,7 @@ def create_app(data=None):
             out = {'id': cid}
             if at_xy is not None:
                 place, out['room'] = fit_in_clad(o, new)
-                o = o.model_copy(update={'placement': place})
+                o = o.model_copy(update={'placement': place[0]})
                 out['room'] = round(out['room'], 2)
             ws.job.objects[i] = o
             ws.save()
