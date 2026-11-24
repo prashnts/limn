@@ -877,7 +877,7 @@ def test_a_long_fall_is_touched_again_from_just_over_it():
     sim.probe = probe
     live = Live(sim, s)
     r = live.touch(50.0, 80.0, 4.0)
-    assert abs(r - 0.3) < 0.05 and (live.touches, live.seeks) == (1, 3)   # 4.0 -> 2.9, 3.3 -> 1.8, 2.2 -> 0.3, 0.7 -> 0.3
+    assert abs(r - 0.3) < 0.05 and live.touches == 1 and live.seeks <= 3   # air trips: felt down to the paper
     n = live.touches
     live.touch(50.0, 80.0, 0.7)
     assert live.touches == n + 1
@@ -902,3 +902,24 @@ def test_a_touch_in_the_air_is_pressed_and_goes_on_down():
     live = Live(sim, s)
     r = live.touch(50.0, 80.0, 1.4)
     assert abs(r - 0.3) < 0.05 and live.felts == 2 and live.seeks == 1
+
+
+def test_a_touch_in_the_air_feels_its_way_down():
+    '''00:xx: re-touching from an air trip crept 0.07-0.25 mm a touch (LIT trips that early): after an air
+    verdict the tip steps down feel_step at a time reading LIT until a step jumps (ground), then one short touch.'''
+    s = Settings()
+    sim = Sim(lambda x, y: 0.3, grid_mesh(lambda x, y: 0.0), s)
+    real, trips = sim.probe, iter([3.0])    # one air trip 2.7 mm over the paper
+
+    def probe(pre='', args='', lift=0.0):
+        z = next(trips, None)
+        if z is None:
+            return real(pre, args, lift)
+        sim.run(pre) if pre else None
+        sim.g[2] = z - sim.off - sim.m.z(*sim.g[:2])
+        return z
+    sim.probe = probe
+    live = Live(sim, s)
+    r = live.touch(50.0, 80.0, 3.2)
+    assert abs(r - 0.3) < 0.05 and live.seeks == 1
+    assert sim.cmds.count('LIT_TARE') >= 3          # one at the start, one a mm

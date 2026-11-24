@@ -39,6 +39,9 @@ class Settings:
     verify: float = 0.1         # a touch the model can't vouch for is pressed this much further: ground pushes back
     verify_g: float = 1.0       #   >= verify_g more (kapton ~7 g, the strip 20, clad on paper ~3), air ~0.1 (the
     verify_ms: int = 250        #   drift): air -> the search goes on from there (user's idea, 2026-11-24). 0: off
+    feel_step: float = 0.1      # after a touch in the air: down this a step, LIT read each, re-tared every mm, until
+    feel_max: float = 6.0       #   a step jumps verify_g (ground), then touched again from feel_over over it (00:xx:
+    feel_over: float = 0.15     #   re-touching from the trip only crept 0.07-0.25 a touch, 12 got 1.8 of 3.3 mm)
     hop: float = 0.8            # pen-up over the model between touches and strokes
     travel_clear: float = 1.5   # long travels: this much more over the highest touch (2026-11-21: the knife ran into a
                                 # glass slide ~1 mm over all it had touched)
@@ -794,7 +797,7 @@ class Live:
             pred = self.r(x, y) if self.model.pts and self.length is not None else None
             if self.s.verify and (pred is None or abs(r - pred) > self.s.reject) and self.felt(x, y, r, lift) is False:
                 self.note(kind='air', x=round(x, 3), y=round(y, 3), frm=round(start, 3), r=round(r, 4))
-                frm = r                         # it tripped in the air: on down from where it stopped
+                frm = self.feel_down(x, y, r - self.s.verify) + self.s.feel_over    # then a short touch onto it
                 continue
             if not self.s.seek or start - r <= self.s.seek:
                 break
@@ -1133,6 +1136,31 @@ class Live:
             return None
         self.note(kind='felt', x=round(x, 3), y=round(y, 3), r=round(r, 4), g=[round(g0, 2), round(g1, 2)])
         return g1 - g0 >= self.s.verify_g
+
+    def feel_down(self, x, y, r):
+        '''From r (in the air, known) down feel_step at a time, LIT read after each, re-tared every mm (its drift in
+        Z ~1.2 g/mm): the first step that jumps verify_g has met the ground. -> r just over it (the step before).'''
+        read = self.p.lit_grams
+        wait = f'M400\nG4 P{self.s.verify_ms}'
+        self.p.run(f'G90\nG1 Z{self.gz(r):.3f} F{self.s.feed_z:.0f}\n{wait}\nLIT_TARE\nG4 P300')
+        prev, tared, start = read(), r, r
+        while start - r < self.s.feel_max:
+            r -= self.s.feel_step
+            self.p.run(f'G1 Z{self.gz(r):.3f} F60\n{wait}')
+            g = read()
+            if g is not None and prev is not None and g - prev >= self.s.verify_g:
+                self.note(kind='feel', x=round(x, 3), y=round(y, 3), frm=round(start, 3), r=round(r, 4),
+                          g=[round(prev, 2), round(g, 2)])
+                r += self.s.feel_step
+                self.p.run(f'G1 Z{self.gz(r):.3f} F{self.s.feed_z:.0f}')
+                self.z = self.gz(r)
+                return r
+            prev = g
+            if tared - r >= 1.0 - 1e-9:
+                self.p.run('LIT_TARE\nG4 P300')
+                prev, tared = read(), r
+        self.z = self.gz(r)
+        raise PlotError(f'touch at {x:.2f}, {y:.2f}: felt nothing {self.s.feel_max} mm down from {start:.3f}')
 
     def grams(self):
         '''LIT's force now (from its tare at the last touch), None: not known (no LIT, the sim).'''
