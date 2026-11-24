@@ -694,6 +694,19 @@ class Live:
             self.s.ui = False
             self.note(kind='ui', error=str(e)[:200])
 
+    def wet(self, step):
+        '''The pen's dry clock (ext drying.py) back to 0: it just inked. Klipper resets it itself only
+        while it prints a file, never in a live plot (2026-11-24: overdue after an hour of drawing).'''
+        h = step.get('holder') if step.get('inks', True) else None
+        if h is None:
+            return
+        try:
+            self.p.run(f'TOOL_DRY RESET=1 T={int(h)}')
+        except Stopped:
+            raise
+        except Exception as e:
+            self.note(kind='wet', error=str(e)[:200])
+
     def send(self, script):
         '''G-code after the moves queued (go, lift), one request.'''
         self.p.run('\n'.join(['G90', *self.pending, script]) if self.pending else script)
@@ -1177,6 +1190,7 @@ class Live:
         for pts in out:
             self.stroke(pts)
         self.since_dab = 0.0
+        self.wet(step)
         self.note(kind='prime', holder=step.get('holder'), purge=[round(v, 2) for v in (x0, y0, x1, y1)],
                   lines=len(out))
         if phase:
@@ -1250,6 +1264,7 @@ class Live:
             if self.on_progress:
                 self.on_progress(self)
         self.pass_end = time.monotonic()
+        self.wet(step)
         if 'each' in pauses or self.tool in pauses:
             self.wait(f'after {self.tool}')
 

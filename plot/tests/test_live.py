@@ -740,7 +740,7 @@ def test_pcb_passes_dab_dry_dwell_slow():
     slept = []
     live.sleep = slept.append
     box = [70.0, 60.0, 82.0, 66.0]
-    ink = {'call': 'T4', 'feed': 800, 'purge': box, 'dwell': 0.2, 'redab': 50, 'slow_after': 30, 'slow': 0.75}
+    ink = {'call': 'T4', 'holder': 44, 'feed': 800, 'purge': box, 'dwell': 0.2, 'redab': 50, 'slow_after': 30, 'slow': 0.75}
     long_lines = [[(20.0, 40.0 + 2 * k), (60.0, 40.0 + 2 * k)] for k in range(3)]     # 40 mm each
     live.plot([{**ink, 'tool': 'T4@pcb', 'paths': long_lines},
                {**ink, 'tool': 'T4@pcb2', 'dry': 90, 'paths': long_lines}])
@@ -749,6 +749,7 @@ def test_pcb_passes_dab_dry_dwell_slow():
     assert live.purged == 2 * s.purge_lines + 2 * s.redab_lines + 2 * s.redab_lines
     assert 85 < sum(slept) <= 90 and live.dry_left is None
     assert any('VALUE=\'"dry"\'' in c for c in sim.ui)
+    assert 'TOOL_DRY RESET=1 T=44' in sim.scripts           # its dry clock: it just inked
     sent = '\n'.join(sim.scripts)
     assert 'G4 P200' in sent and ' F600' in sent and ' F800' in sent
 
