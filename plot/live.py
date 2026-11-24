@@ -16,6 +16,7 @@
 import json
 import math
 import re
+import socket
 import statistics as st
 import threading
 import time
@@ -1202,23 +1203,40 @@ class Live:
         self.plot([{'paths': strokes}])
 
 
+def unsent(e):
+    '''A request that never reached the printer (the name didn't resolve, the connection was
+    refused): sending it again can't run anything twice.'''
+    r = getattr(e, 'reason', None)
+    return isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError) \
+        and isinstance(r, (socket.gaierror, ConnectionRefusedError))
+
+
 class Moonraker:
     PROBED = re.compile(r'estimate contact at z=(-?[0-9.]+)')    # Klipper 0.13 PROBE's answer
+    RETRY_S = 120               # a network blip (2026-11-24: DNS gone twice for a moment mid-plot): waited out
 
     def __init__(self, url):
         self.url = url.rstrip('/')
         self.seen = None            # time (Pi's clock) of the newest G-code store line read
 
+    def _open(self, req, timeout):
+        end = time.monotonic() + self.RETRY_S
+        while True:
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    return json.load(r)
+            except urllib.error.URLError as e:
+                if not unsent(e) or time.monotonic() > end:
+                    raise
+                time.sleep(2)
+
     def _post(self, path, body, timeout=600):
-        req = urllib.request.Request(self.url + path, json.dumps(body).encode(),
-                                     {'Content-Type': 'application/json'})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.load(r)
+        return self._open(urllib.request.Request(self.url + path, json.dumps(body).encode(),
+                                                 {'Content-Type': 'application/json'}), timeout)
 
     def query(self, *objs):
         q = '&'.join(objs)
-        with urllib.request.urlopen(f'{self.url}/printer/objects/query?{q}', timeout=10) as r:
-            return json.load(r)['result']['status']
+        return self._open(f'{self.url}/printer/objects/query?{q}', 10)['result']['status']
 
     def run(self, script):
         try:
@@ -1236,8 +1254,7 @@ class Moonraker:
             raise PlotError(f'{script.splitlines()[0]}: {text[:300]}') from e
 
     def store(self, count):
-        with urllib.request.urlopen(f'{self.url}/server/gcode_store?count={count}', timeout=10) as r:
-            return json.load(r)['result']['gcode_store']
+        return self._open(f'{self.url}/server/gcode_store?count={count}', 10)['result']['gcode_store']
 
     def probe(self, pre='', args='', lift=0.0):
         '''PROBE `args` after `pre` (G-code: the moves to it), up `lift` mm right after it, one
