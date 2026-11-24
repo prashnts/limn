@@ -789,3 +789,14 @@ def test_squish_presses_every_pen_deeper():
     live = Live(sim, s)
     live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'press': 0.07, 'paths': big_a()}])
     assert live.press == pytest.approx(0.19)
+
+
+def test_mesh_fill_covers_the_whole_box():
+    lines = [[(20.0, 50.0), (60.0, 50.0)], [(20.0, 90.0), (60.0, 90.0)]]     # an empty middle
+    counts = []
+    for fill in (False, True):
+        s = Settings(mesh_pitch=10.0, mesh_fill=fill)
+        live = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s)
+        live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'paths': lines}])
+        counts.append(live.touches)
+    assert counts[1] > counts[0] + 10          # 5 x 5 instead of two rows

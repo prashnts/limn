@@ -66,6 +66,7 @@ class Settings:
     dry_dab: float = 30.0       # s: while a pass's ink dries (a step's dry), a purge this often (0: none)
     squish: float = 0.0         # mm more press for every pen (the classic bed-mesh squish: paper under a clad gives,
                                 # a mesh between its touches guesses high; 2026-11-24: 0.12)
+    mesh_fill: bool = False     # mesh first over the whole box of what it draws, not only near the ink
     mesh_pitch: float = 0.0     # mm, > 0: mesh first (a clad, 2026-11-24): a grid of touches this far apart over
                                 # all the run still draws, after the first pick; then strokes ride it, touched
                                 # only where no touch is within this (0: touched as they go)
@@ -1131,7 +1132,8 @@ class Live:
         grid = []
         for i, x in enumerate(xs):
             for y in (ys if i % 2 == 0 else ys[::-1]):
-                if np.hypot(pts[:, 0] - x, pts[:, 1] - y).min() <= 0.75 * p and self.model.predict(x, y)[1] > p / 2:
+                near_ink = self.s.mesh_fill or np.hypot(pts[:, 0] - x, pts[:, 1] - y).min() <= 0.75 * p
+                if near_ink and self.model.predict(x, y)[1] > p / 2:
                     grid.append((float(x), float(y)))
         self.ui('xy')
         self.note(kind='mesh', pitch=p, points=len(grid))
