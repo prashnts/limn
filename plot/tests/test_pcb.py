@@ -1,11 +1,14 @@
 # PCB mode (Obj.pcb, slicer.slice_pcb): copper filled with nothing left bare, shorts told; the clad outline
+import numpy as np
+import pytest
 import shapely
 from fastapi.testclient import TestClient
 from shapely.geometry import LineString, Point, box
 
 from plot import server
-from plot.geometry import resist
-from plot.job import Obj, Pcb
+from plot.emit import pcb_tools, plot
+from plot.geometry import resist, split_corners
+from plot.job import Group, Job, Obj, Pcb
 from plot.slicer import slice_object
 from plot.tools import Pen
 
@@ -47,8 +50,60 @@ def test_slice_pcb(tmp_path):
         assert got.contains(Point(x, y)), (x, y)
     assert not got.contains(Point(24, 6))
     assert any('thinner than' in p for p in s.problems)
-    two = slice_object(obj.model_copy(update={'pcb': Pcb(coats=2)}), tools, tmp_path)
-    assert len(two.paths['T0']) == 2 * len(paths)
+    rings = slice_object(obj.model_copy(update={'pcb': Pcb(fill='concentric')}), tools, tmp_path).paths['T0']
+    two = slice_object(obj.model_copy(update={'pcb': Pcb(fill='concentric', coats=2)}), tools, tmp_path)
+    assert len(two.paths['T0']) == 2 * len(rings)
+
+
+def test_scan_passes(tmp_path):
+    '''scan: the fill straight lines (two points each), the edges after them never turning more than
+    the corner limit, nothing bare; as presses of the pen when the job has them (emit.pcb_tools).'''
+    (tmp_path / 'b.svg').write_text(BOARD)
+    groups = {'fill #000000': {'tool': 'T0'}, 'stroke #000000': {'tool': 'T0'}, 'fill #ffffff': {'mask': True}}
+    obj = Obj(id='b', svg='b.svg', groups=groups, pcb=Pcb(fill='scan', press=0.07))
+    job = Job(objects=[obj])
+    tools = pcb_tools({'T0': Pen(id='T0', width=0.5, color='#000000', press=0.1)}, job)
+    assert tools['T0@pcb'].press == 0.07 and tools['T0@pcb-edge'].press == pytest.approx(0.09)
+    assert tools['T0@pcb'].rank < tools['T0@pcb-edge'].rank and not tools['T0@pcb-edge'].joins
+    s = slice_object(obj, tools, tmp_path)
+    fill, edge = s.paths['T0@pcb'], s.paths['T0@pcb-edge']
+    assert fill and edge and 'T0' not in s.paths
+    assert all(len(p) == 2 for p in fill)
+    for p in edge:
+        v = np.diff(p[:, :2], axis=0)
+        if len(v) > 1:
+            turn = np.degrees(np.abs(np.arctan2(v[:-1, 0] * v[1:, 1] - v[:-1, 1] * v[1:, 0], (v[:-1] * v[1:]).sum(1))))
+            assert turn.max() <= 60 + 1e-6
+    got = ink(fill + edge, 0.5)
+    for x, y in ((2.3, 12 - 2.8), (4.6, 12 - 3.5), (12, 12 - 5), (12, 12 - 8), (12, 12 - 10), (24.8, 12 - 6)):
+        assert got.contains(Point(x, y)), (x, y)
+    assert not got.contains(Point(24, 6))
+    two = slice_object(obj.model_copy(update={'pcb': Pcb(fill='scan', coats=2)}), tools, tmp_path)
+    assert len(two.paths['T0@pcb']) == 2 * len(fill) and len(two.paths['T0@pcb-edge']) == len(edge)
+
+
+def test_split_corners():
+    sq = np.array([(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)], float)
+    parts = split_corners(sq)
+    assert len(parts) == 4 and all(len(p) == 2 for p in parts)
+    assert sum(np.hypot(*np.diff(p, axis=0).T).sum() for p in parts) == pytest.approx(40)
+    arc = np.array([(np.cos(t), np.sin(t)) for t in np.linspace(0, np.pi, 30)]) * 5
+    assert len(split_corners(arc)) == 1
+    assert len(split_corners(np.array([(0, 0), (130, 0)]), cap=60)) == 3
+
+
+def test_scan_emits_fill_then_edges(write_svg, job_of):
+    '''Live steps: the fill's press and feed, then the edges' (no tool change), the edges' pieces not
+    joined back at their corners; the purge box goes with each pen's step.'''
+    p = write_svg('<rect x="2" y="2" width="8" height="5" fill="#000000"/>', 20, 20)
+    job = job_of(p, groups={'fill #000000': Group(tool='T1')}, pcb=Pcb(press=0.07, feed=800, edge_feed=600))
+    job.purge = (70, 60, 80, 70)
+    r, _ = plot(job)
+    st = [s for s in r.steps if s['paths']]
+    assert [s['tool'] for s in st] == ['T1@pcb', 'T1@pcb-edge']
+    assert (st[0]['press'], st[0]['feed'], st[1]['press'], st[1]['feed']) == (0.07, 800, pytest.approx(0.09), 600)
+    assert len(st[1]['paths']) >= 4 and r.stats['tool_changes'] <= 1
+    assert st[0]['purge'] == [70, 60, 80, 70]
 
 
 def test_short_told(tmp_path):

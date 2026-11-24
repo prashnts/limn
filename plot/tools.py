@@ -107,6 +107,8 @@ class Tool(BaseModel):
     # (press, grams) as measured drawing on paper (pens.toml): a colour can ask for grams (T2@15g)
     force: list[tuple[float, float]] = []
     of: str | None = None       # a press of another tool (T2@0.06, T2@15g): drawn by it, no tool change
+    rank: int = 0               # among a tool's presses: drawn in this order first (PCB passes: fill, edges)
+    joins: bool = True          # paths that meet are drawn as one (False: PCB edges, cut at corners on purpose)
     # How it draws, whatever the pen: the job's `draw` sets them for every tool, its
     # tool_overrides for one (DRAW). A colour's own fill/stroke settings win over these.
     fill: Literal['hatch', 'crosshatch', 'concentric', 'none'] = 'hatch'

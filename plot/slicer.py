@@ -561,12 +561,15 @@ def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> S
                   sorted(set().union(*small.values())) if small else [], sorted(dense))
 
 
+PCB_FILL, PCB_EDGE = '@pcb', '@pcb-edge'     # a scan PCB's passes, presses of its pen (emit.pcb_tools)
+
+
 def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
     '''A drawing as copper (obj.pcb): each pen's fills and strokes (a stroke as its width) one area,
     less what is masked (the holes: drill guides); filled to its edge, what the pen is too wide for
     on its centre line. Shapes don't hide each other (a trace over a pad is the same copper) and
     none is too small. Told: where the pen's line joins copper that isn't joined (a short).'''
-    from .geometry import resist, thin
+    from .geometry import bare, edges, resist, scan, thin
     spec = obj.pcb
     groups = groups_for(obj, d, tools)
     height, s = d.size[1], obj.scale
@@ -612,10 +615,17 @@ def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
             cu = cu.difference(hole)
         if masked is not None:
             cu = cu.difference(masked)
+        drawn = cu
         if spec.spread > 0:         # the ink runs: the line kept that much further in, a thin part kept
             cu = unary_union([q if (r := q.buffer(-spec.spread, join_style='mitre')).is_empty else r
                               for q in shapely.get_parts(cu)])
-        paths = resist(cu, t.width, t.spacing, spec.fill, t.angle)
+        if spec.fill == 'scan':
+            fill = scan(cu, t.width, spec.pitch or round(0.6 * t.width, 3), spec.angle)
+            edge = edges(drawn, t.width, spec.edge_in, spec.corner, spec.cap) if spec.edges else []
+            edge += bare(cu, fill + edge, t.width)      # what neither reaches: on its centre line, last
+            paths = fill + edge
+        else:
+            paths = resist(cu, t.width, t.spacing, spec.fill, t.angle)
         # Shorts: the ink of one piece of copper reaching another
         pieces = [q for q in shapely.get_parts(cu) if q.area > 1e-4]
         if paths and len(pieces) > 1:
@@ -632,8 +642,15 @@ def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
                 problems.append(f'{obj.id}: {len(shorts)} place{"s" if len(shorts) > 1 else ""} where {tid}\'s '
                                 f'{t.width:g} mm line joins copper that isn\'t joined (a short): at {at} '
                                 f'(drawing mm){"…" if len(shorts) > 4 else ""}: a finer pen, or more clearance')
-        coats = [paths] + [[p[::-1] for p in paths[::-1]] for _ in range(spec.coats - 1)]
-        out[tid] = [np.asarray(p, dtype=float) for c in coats for p in c]
+        if spec.fill == 'scan':     # the passes as presses of the pen (emit.pcb_tools), when the job has them
+            fid = tid + PCB_FILL if tid + PCB_FILL in tools else tid
+            eid = tid + PCB_EDGE if tid + PCB_EDGE in tools else tid
+            coats = [fill] + [[p[::-1] for p in fill[::-1]] for _ in range(spec.coats - 1)]
+            out[fid] = [np.asarray(p, dtype=float) for c in coats for p in c]
+            out.setdefault(eid, []).extend(np.asarray(p, dtype=float) for p in edge)
+        else:
+            coats = [paths] + [[p[::-1] for p in paths[::-1]] for _ in range(spec.coats - 1)]
+            out[tid] = [np.asarray(p, dtype=float) for c in coats for p in c]
         thin_mm = sum(shapely.LineString(p).length for p in thin(cu, cu.buffer(-t.width / 2, join_style='mitre'),
                                                                      t.width) if len(p) > 1)
         if thin_mm > 0.5:

@@ -117,11 +117,25 @@ class Placement(BaseModel):
 
 class Pcb(BaseModel):
     '''A drawing as copper (slicer.slice_pcb): each pen's paint one area, its holes (masks) left
-    bare, filled to the edge; what is thinner than the pen on its centre line. Marker resist.'''
+    bare, filled to the edge; what is thinner than the pen on its centre line. Marker resist.
+    scan (run 3, 2026-11-24): passes, each a press of the pen (no tool change): the fill as straight
+    lines, each its own stroke (a turn drags the marker's ink off), then the edges, cut at corners.'''
     model_config = ConfigDict(extra='forbid')
-    coats: int = Field(1, ge=1, le=4)   # times over the copper; each coat after the first runs backwards
+    coats: int = Field(1, ge=1, le=4)   # times over the copper (scan: the fill); each after the first backwards
     spread: float = Field(0.0, ge=0, le=0.5)    # mm the ink runs past the line on this copper: kept in by it
-    fill: Literal['concentric', 'hatch', 'crosshatch'] = 'concentric'
+    fill: Literal['scan', 'concentric', 'hatch', 'crosshatch'] = 'scan'
+    pitch: float | None = Field(None, gt=0, le=2)   # scan: lines apart; None: 0.6 x the pen's width
+    angle: float | None = None          # scan: degrees, the drawing's frame; None: each piece along its long side
+    press: float | None = Field(None, ge=0, le=1)   # scan's fill, mm past the touch; None: the pen's
+    feed: float | None = Field(800, gt=0)           # scan's fill, mm/min (on copper: <= 800)
+    edges: bool = True                  # scan: the outlines last, a pass of their own
+    edge_in: float = Field(0.15, ge=0, le=1)        # mm the edge line's centre is in from the copper
+    edge_press: float | None = Field(None, ge=0, le=1)  # None: the fill's + 0.02
+    edge_feed: float | None = Field(600, gt=0)
+    corner: float = Field(60, ge=10, le=180)        # degrees: an edge turning more lifts there
+    cap: float = Field(60, ge=5)                    # mm: strokes no longer (a long one starves the nib)
+    tape: tuple[float, float, float, float] = (0, 0, 0, 0)  # mm of tape over the clad from its low-X, high-X, low-Y,
+                                        # high-Y sides (bed axes): the board is fitted inside (server fit)
 
 
 class Obj(BaseModel):
@@ -199,6 +213,8 @@ class Job(BaseModel):
     program: list[ProgramStep] = [] # the run's order, passes and pauses; empty: each pen once, in tool order
     objects: list[Obj] = []
     poster: Poster | None = None    # None: the drawings are on the bed, one sheet
+    purge: tuple[float, float, float, float] | None = None  # bed mm x0 y0 x1 y1 (a scrap board): each pen
+                                    # primed there by straight lines after its pick, not PRIME_PEN (live)
     _root: Path = PrivateAttr(default_factory=lambda: Path('.'))
 
     @classmethod

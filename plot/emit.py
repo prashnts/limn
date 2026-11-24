@@ -35,7 +35,7 @@ from .order import improve, join, order
 from . import ink, knife, poster, svg
 from .preview import parse, stats
 from .profile import clear_area, holder_tools, load_machine, load_pens, load_tools, plan_pens, press_variants, reach, with_tags
-from .slicer import Cache, cut, goes_under, lightness, slice_object
+from .slicer import PCB_EDGE, PCB_FILL, Cache, cut, goes_under, lightness, slice_object
 from .tools import DRAW
 
 KEEP_OUT = math.inf
@@ -528,7 +528,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
     # a tool's presses (T2@0.06) right after it, lightest first (a knife's forces too): drawn by it, no tool change
     bases = list(dict.fromkeys(tools[t].of or t for t in used))
     used = [t for b in bases for t in sorted((u for u in used if (tools[u].of or u) == b),
-                                             key=lambda u: (tools[u].of is not None, tools[u].pressed or 0,
+                                             key=lambda u: (tools[u].of is not None, tools[u].rank, tools[u].pressed or 0,
                                                             getattr(tools[u], 'dig_g', 0) if getattr(tools[u], 'cut', '') == 'force' else 0))]
     used = [t for t in used if tools[t].inks] + [t for t in used if not tools[t].inks]     # the knife after every pen
     tools, used = swaps(machine, tools, used, problems)
@@ -585,12 +585,14 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
         start = (g.x, g.y) if same and g.x is not None else machine.park[:2]
         step = {'tool': tid, 'call': pick.call, 'holder': pick.swap or home.get(b) or pick.holder, 'press': tool.pressed, 'feed': getattr(tool, 'feed', None),
                 'tip': tool.tip, 'drop': tool.drop, 'pump': tool.pump, 'pumps': tool.pumps, 'pump_every': tool.pump_every, 'swap': pick.swap, 'name': pick.name, 'kind': tool.kind, 'z': 0.0, 'paths': [],
-                'base': b, 'aliases': [p for p, t in tools.items() if t.alias == b], 'pen': pick.pen, 'color': pick.color}
+                'base': b, 'aliases': [p for p, t in tools.items() if t.alias == b], 'pen': pick.pen, 'color': pick.color,
+                'purge': list(job.purge) if job.purge and tool.inks else None}
         if not tool.inks:
             cut_passes(e, tool, step, steps, by_tool[tid], start)
         else:
             steps.append(step)
-            for p in join(chain(by_tool[tid], start), link=tool.link_gap):
+            ordered = chain(by_tool[tid], start)
+            for p in (join(ordered, link=tool.link_gap) if tool.joins else ordered):
                 e.stroke(tool, p)
                 drawn.append((tid, p))
                 step['paths'].append(np.round(p[:, :2], 4).tolist())
@@ -658,7 +660,29 @@ def load(job, tags=None):
     if job.pens:
         tools = plan_pens(tools, pens, job.pens, machine.holders)
         tools = tuned(tools, {pid for pid in job.pens if not tools[pid].alias})
-    return machine, press_variants(tools, used_ids(job))
+    return machine, pcb_tools(press_variants(tools, used_ids(job)), job)
+
+
+def pcb_tools(tools, job):
+    '''A scan PCB's passes as presses of its pens (T1@pcb its fill, T1@pcb-edge its edges): no tool
+    change between them, in that order, each its own press and feed; the edges aren't joined back
+    where they are cut at corners, the fill's lines aren't linked.'''
+    out = dict(tools)
+    for obj in job.objects:
+        spec = obj.pcb
+        if spec is None or spec.fill != 'scan':
+            continue
+        for tid in {g.tool for g in obj.groups.values() if g.tool and g.tool in tools and '@' not in g.tool}:
+            t = tools[tid]
+            press = t.pressed if spec.press is None else spec.press
+            out[tid + PCB_FILL] = t.model_copy(update={
+                'id': tid + PCB_FILL, 'of': tid, 'press': press, 'feed': spec.feed or t.feed, 'rank': 1, 'link': 0.0})
+            if spec.edges:
+                ep = spec.edge_press if spec.edge_press is not None else None if press is None else round(press + 0.02, 4)
+                out[tid + PCB_EDGE] = t.model_copy(update={
+                    'id': tid + PCB_EDGE, 'of': tid, 'press': ep, 'feed': spec.edge_feed or t.feed, 'rank': 2,
+                    'link': 0.0, 'joins': False})
+    return out
 
 
 def used_ids(job):

@@ -253,3 +253,102 @@ def resist(area, width, spacing, pattern='concentric', angle=45, corner=None):
             else:
                 out += centerline(q, width / 8) or lines_of(q.representative_point())
     return out
+
+
+def long_axis(area):
+    '''Degrees along an area's longer side (its smallest turned box), 0-180.'''
+    r = np.asarray(shapely.minimum_rotated_rectangle(area).exterior.coords)
+    a, b = r[1] - r[0], r[2] - r[1]
+    v = a if np.hypot(*a) >= np.hypot(*b) else b
+    return math.degrees(math.atan2(v[1], v[0])) % 180
+
+
+def scan(area, width, pitch, angle=None, keep_in=0.05, least=0.6):
+    '''PCB fill by straight lines (run 3, 2026-11-24): each its own stroke, the pen lifts at both ends
+    and never turns on the copper (a turn drags the marker's ink off). `pitch` apart, the ends
+    width/2 + keep_in in (the dot a pen-down leaves stays inside, no stairs on a slanted edge), along
+    `angle` or each piece's long side; lines under `least` mm are left to the edges.'''
+    out = []
+    for piece in sorted(polygons(area), key=lambda q: (-q.centroid.y, q.centroid.x)):
+        core = inset(piece, width / 2 + keep_in)
+        if core.is_empty:
+            continue
+        a = long_axis(piece) if angle is None else angle
+        lines = [p for p in hatch(core, pitch, a) if len(p) > 1 and np.hypot(*(p[-1] - p[0])) >= least]
+        out += [p if k % 2 == 0 else p[::-1] for k, p in enumerate(lines)]
+    return out
+
+
+def split_corners(p, corner=60.0, cap=60.0):
+    '''A path cut where it turns more than `corner` degrees (each piece drawn alone: the pen lifts
+    there, it doesn't turn in place), a closed one starting at a corner; pieces `cap` mm at most.'''
+    p = np.asarray(p, float)[:, :2]
+    if len(p) > 1:
+        p = np.vstack([p[:1], p[1:][np.hypot(*np.diff(p, axis=0).T) > 1e-6]])
+    if len(p) < 3:
+        return _capped(p, cap) if len(p) > 1 else [p] if len(p) else []
+    v = np.diff(p, axis=0)
+    turn = np.degrees(np.abs(np.arctan2(v[:-1, 0] * v[1:, 1] - v[:-1, 1] * v[1:, 0], (v[:-1] * v[1:]).sum(1))))
+    cuts = [i + 1 for i in np.flatnonzero(turn > corner)]
+    if np.allclose(p[0], p[-1]):
+        w = np.diff(p[[-2, 0, 1]], axis=0)       # the seam's own turn
+        seam = abs(math.degrees(math.atan2(w[0, 0] * w[1, 1] - w[0, 1] * w[1, 0], (w[0] * w[1]).sum())))
+        if cuts and seam <= corner:              # start at a corner, not across the seam
+            k = cuts[0]
+            p = np.vstack([p[k:-1], p[:k + 1]])
+            cuts = sorted(c - k + (len(p) - 1 if c < k else 0) for c in cuts[1:])
+    out, a = [], 0
+    for k in cuts + [len(p) - 1]:
+        if k > a:
+            out += _capped(p[a:k + 1], cap)
+        a = k
+    return out
+
+
+def _capped(p, cap):
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+    n = math.ceil(s[-1] / cap) if cap else 1
+    if n <= 1:
+        return [p]
+    out = []
+    for a, b in zip(np.linspace(0, s[-1], n + 1)[:-1], np.linspace(0, s[-1], n + 1)[1:]):
+        ends = [[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])] for t in (a, b)]
+        out.append(np.vstack([ends[0], p[(s > a) & (s < b)], ends[1]]))
+    return out
+
+
+def edges(area, width, inset_by=0.15, corner=60.0, cap=60.0):
+    '''PCB edges, the last pass: each piece's outline `inset_by` in (split_corners), the parts too thin
+    for it on their centre line.'''
+    out = []
+    for piece in polygons(area):
+        ring = inset(piece, inset_by)
+        rings = [r for q in polygons(ring) for r in (q.exterior, *q.interiors)]
+        reach = unary_union([r.buffer(width / 2) for r in rings]) if rings else Polygon()
+        opened = piece.buffer(-width, join_style='mitre').buffer(width, join_style='mitre')
+        lines = [np.asarray(r.coords) for r in rings]
+        for q in polygons(piece.difference(opened).difference(reach.buffer(width * 0.1))):
+            if q.area > width * width / 2:
+                lines += centerline(q, width / 8) or []
+        out += [s for r in lines for s in split_corners(r, corner, cap)]
+    return out
+
+
+def bare(area, paths, width, corner=None):
+    '''What `paths` leave of `area`, drawn on its centre line, a dot when it is small (resist's mending).'''
+    corner = width * width * 0.08 if corner is None else corner
+    out = []
+    for _ in range(2):
+        drawn = list(paths) + out
+        ink = shapely.union_all([shapely.buffer(LineString(p) if len(p) > 1 and np.ptp(p, axis=0).any()
+                                                else shapely.Point(p[0]), width / 2, quad_segs=6) for p in drawn]) \
+            if drawn else Polygon()
+        left = [q for q in shapely.get_parts(area.difference(ink)) if q.area > corner]
+        if not left:
+            break
+        for q in left:
+            if q.area < width * width / 2 or max(q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]) < width:
+                out += lines_of(q.representative_point())
+            else:
+                out += centerline(q, width / 8) or lines_of(q.representative_point())
+    return out
