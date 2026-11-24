@@ -50,7 +50,7 @@ def test_slice_pcb(tmp_path):
         assert got.contains(Point(x, y)), (x, y)
     assert not got.contains(Point(24, 6))
     assert any('thinner than' in p for p in s.problems)
-    rings = slice_object(obj.model_copy(update={'pcb': Pcb(fill='concentric')}), tools, tmp_path).paths['T0']
+    rings = slice_object(obj.model_copy(update={'pcb': Pcb(fill='concentric', coats=1)}), tools, tmp_path).paths['T0']
     two = slice_object(obj.model_copy(update={'pcb': Pcb(fill='concentric', coats=2)}), tools, tmp_path)
     assert len(two.paths['T0']) == 2 * len(rings)
 
@@ -60,7 +60,7 @@ def test_scan_passes(tmp_path):
     the corner limit, nothing bare; as presses of the pen when the job has them (emit.pcb_tools).'''
     (tmp_path / 'b.svg').write_text(BOARD)
     groups = {'fill #000000': {'tool': 'T0'}, 'stroke #000000': {'tool': 'T0'}, 'fill #ffffff': {'mask': True}}
-    obj = Obj(id='b', svg='b.svg', groups=groups, pcb=Pcb(fill='scan', press=0.07))
+    obj = Obj(id='b', svg='b.svg', groups=groups, pcb=Pcb(fill='scan', press=0.07, coats=1))
     job = Job(objects=[obj])
     tools = pcb_tools({'T0': Pen(id='T0', width=0.5, color='#000000', press=0.1)}, job)
     assert tools['T0@pcb'].press == 0.07 and tools['T0@pcb-edge'].press == pytest.approx(0.09 - 0.015)    # lifted
@@ -82,7 +82,7 @@ def test_scan_passes(tmp_path):
     t2 = pcb_tools({'T0': Pen(id='T0', width=0.5, color='#000000', press=0.1)}, Job(objects=[two]))
     assert t2['T0@pcb'].rank < t2['T0@pcb2'].rank < t2['T0@pcb-edge'].rank
     assert (t2['T0@pcb'].dry, t2['T0@pcb2'].dry, t2['T0@pcb-edge'].dry) == (0, 90, 90)
-    assert (t2['T0@pcb'].press, t2['T0@pcb2'].press, t2['T0@pcb-edge'].press) == (0.1, 0.085, pytest.approx(0.09))
+    assert (t2['T0@pcb'].press, t2['T0@pcb2'].press, t2['T0@pcb-edge'].press) == (0.07, 0.055, pytest.approx(0.06))
     s2 = slice_object(two, t2, tmp_path)
     assert len(s2.paths['T0@pcb']) == len(fill) and len(s2.paths['T0@pcb-edge']) == len(edge)
     a, b = s2.paths['T0@pcb'][0], s2.paths['T0@pcb2'][0]     # the second coat crosses the first
@@ -119,7 +119,7 @@ def test_scan_emits_fill_then_edges(write_svg, job_of):
     '''Live steps: the fill's press and feed, then the edges' (no tool change), the edges' pieces not
     joined back at their corners; the purge box goes with each pen's step.'''
     p = write_svg('<rect x="2" y="2" width="8" height="5" fill="#000000"/>', 20, 20)
-    job = job_of(p, groups={'fill #000000': Group(tool='T1')}, pcb=Pcb(press=0.07, feed=800, edge_feed=600))
+    job = job_of(p, groups={'fill #000000': Group(tool='T1')}, pcb=Pcb(press=0.07, feed=800, edge_feed=600, coats=1))
     job.purge = (70, 60, 80, 70)
     r, _ = plot(job)
     st = [s for s in r.steps if s['paths']]
@@ -141,7 +141,7 @@ def test_two_copies_coat_by_coat(write_svg, job_of):
     for s in st[:2]:
         xs = [q[0] for p in s['paths'] for q in p]
         assert min(xs) < 25 < max(xs)       # both copies in each coat
-    assert [s['dry'] for s in st] == [0, 90, 90] and all(s['dwell'] == 0.15 and s['redab'] == 200 for s in st)
+    assert [s['dry'] for s in st] == [0, 90, 90] and all(s['dwell'] == 0.3 and s['redab'] == 80 for s in st)
     assert (st[0]['slow_after'], st[0]['slow']) == (30, 0.75)
     ys = [round(p[0][1], 2) for p in st[0]['paths']]
     assert len(ys) > 4 and all(abs(a - b) > 0.3 for a, b in zip(ys, ys[1:]) if abs(a - b) < 1)   # never a neighbour next

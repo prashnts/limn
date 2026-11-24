@@ -121,18 +121,18 @@ class Pcb(BaseModel):
     scan (run 3, 2026-11-24): passes, each a press of the pen (no tool change): the fill as straight
     lines, each its own stroke (a turn drags the marker's ink off), then the edges, cut at corners.'''
     model_config = ConfigDict(extra='forbid')
-    coats: int = Field(1, ge=1, le=4)   # times over the copper (scan: the fill, a pass each, every copy's coat
+    coats: int = Field(2, ge=1, le=4)   # times over the copper (scan: the fill, a pass each, every copy's coat
                                         # before the next coat); others: each after the first backwards
-    spread: float = Field(0.0, ge=0, le=0.5)    # mm the ink runs past the line on this copper: kept in by it
+    spread: float = Field(0.05, ge=0, le=0.5)    # mm the ink runs past the line on this copper: kept in by it
     fill: Literal['scan', 'concentric', 'hatch', 'crosshatch'] = 'scan'
     pitch: float | None = Field(None, gt=0, le=2)   # scan: lines apart; None: 0.6 x the pen's width
     angle: float | None = None          # scan: degrees, the drawing's frame; None: each piece along its long side
-    press: float | None = Field(None, ge=0, le=1)   # scan's fill, mm past the touch; None: the pen's
-    feed: float | None = Field(800, gt=0)           # scan's fill, mm/min (on copper: <= 800)
+    press: float | None = Field(0.07, ge=0, le=1)   # scan's fill, mm past the touch; None: the pen's
+    feed: float | None = Field(600, gt=0)           # scan's fill, mm/min (on copper: <= 800; 600 runs 4-6)
     edges: bool = True                  # scan: the outlines last, a pass of their own
     edge_in: float = Field(0.15, ge=0, le=1)        # mm the edge line's centre is in from the copper
     edge_press: float | None = Field(None, ge=0, le=1)  # None: the fill's + 0.02
-    edge_feed: float | None = Field(600, gt=0)
+    edge_feed: float | None = Field(500, gt=0)
     corner: float = Field(60, ge=10, le=180)        # degrees: an edge turning more lifts there
     cap: float = Field(60, ge=5)                    # mm: strokes no longer (a long one starves the nib)
     tape: tuple[float, float, float, float] = (0, 0, 0, 0)  # mm of tape over the clad from its low-X, high-X, low-Y,
@@ -140,8 +140,8 @@ class Pcb(BaseModel):
     # Run 3's lessons (2026-11-24: thin spots where the nib ran dry, a dry nib scratching old ink):
     cross: bool = True                  # scan: each coat after the first turned 90 (it fills the first's gaps)
     interlace: int = Field(2, ge=1, le=4)   # scan: every nth line, then the next set (neighbours overlap wet)
-    dwell: float = Field(0.15, ge=0, le=2)  # s the pen rests at each pen-down: ink into the nib
-    redab: float | None = Field(200, gt=0)  # mm drawn between primes on the job's purge box (None: at each pass only)
+    dwell: float = Field(0.3, ge=0, le=2)  # s the pen rests at each pen-down: ink into the nib
+    redab: float | None = Field(80, gt=0)  # mm drawn between primes on the job's purge box (None: at each pass only)
     slow_after: float | None = Field(30, gt=0)  # mm into a stroke, then slow x its feed (the nib empties on long ones)
     slow: float = Field(0.75, gt=0, le=1)
     dry: float = Field(90, ge=0, le=900)    # s from a pass's end to the next's start (coats, edges): the ink dries
