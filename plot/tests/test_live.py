@@ -781,3 +781,11 @@ def test_mesh_first_then_no_touches_while_drawing():
                {'tool': 'T4@2', 'call': 'T4', 'feed': 800, 'paths': lines[20:]}])
     assert live.meshed and 10 <= live.touches <= 40         # a 20 x 40 mm area at 10 mm: ~15 points
     assert sim.press_error() < 0.05
+
+
+def test_squish_presses_every_pen_deeper():
+    s = Settings(squish=0.12)
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    live = Live(sim, s)
+    live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'press': 0.07, 'paths': big_a()}])
+    assert live.press == pytest.approx(0.19)

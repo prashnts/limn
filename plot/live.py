@@ -64,6 +64,8 @@ class Settings:
     purge_len: float = 12.0     # mm at most
     redab_lines: int = 2        # a purge mid-pass (a step's redab: every so many mm drawn): this many lines
     dry_dab: float = 30.0       # s: while a pass's ink dries (a step's dry), a purge this often (0: none)
+    squish: float = 0.0         # mm more press for every pen (the classic bed-mesh squish: paper under a clad gives,
+                                # a mesh between its touches guesses high; 2026-11-24: 0.12)
     mesh_pitch: float = 0.0     # mm, > 0: mesh first (a clad, 2026-11-24): a grid of touches this far apart over
                                 # all the run still draws, after the first pick; then strokes ride it, touched
                                 # only where no touch is within this (0: touched as they go)
@@ -1228,6 +1230,8 @@ class Live:
         self.knife = step.get('inks', True) is False
         self.force = step.get('force') if self.knife else None      # a knife cutting by force (ride)
         self.press = self.s.press if step.get('press') is None else step['press']
+        if not self.knife:
+            self.press += self.s.squish
         self.length_from = step.get('length_from')
         self.feed = step.get('feed') or self.s.feed
         self.dwell = 0.0 if self.knife else step.get('dwell') or 0.0
