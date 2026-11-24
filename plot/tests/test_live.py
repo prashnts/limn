@@ -182,7 +182,7 @@ def test_two_pens_share_the_sheet():
     live.plot(two_pens(big_a(), place(big_a(), (28, 62))))
     assert sim.press_error() < 0.03
     assert live.lengths[1][1] - live.lengths[0][1] == pytest.approx(0.9, abs=0.02)
-    assert sim.cmds.count('UNDOCK') == 1 and sim.cmds[-1] == 'LRT_PROBE_TIP TIP=probe'
+    assert sim.cmds.count('UNDOCK') == 1 and sim.cmds[-2:] == ['LRT_PROBE_TIP TIP=probe', 'G90']   # then the park
     alone = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s)
     alone.run(place(big_a(), (28, 62)))
     assert live.touches - 24 < alone.touches        # the second pen touched less than alone
@@ -411,10 +411,10 @@ def test_one_request_a_touch_and_one_tap_at_the_pen_down():
     # moves go with the PROBE; a scout touch lifts in its own script; a pen-down's stroke goes on
     # from its touch
     sim, live = run(bowl, s=Settings(ui=False), strokes=[[(20, 60), (60, 60)], [(20, 80), (24, 80)]])
-    assert len(sim.scripts) <= live.touches + 2 + 2          # + the strokes, + the end
+    assert len(sim.scripts) <= live.touches + 2 + 3          # + the strokes, + the end (the pen home, the park)
     # the first stroke's pen-down is the length's touch (dabbed); the second's is touched, not lifted
     assert sim.lifts[-1] == 0.0 and sim.lifts[:-1] == [Settings().dab_lift] * (len(sim.lifts) - 1)
-    assert sim.scripts[-2].startswith('BOOP_CHECK\nG1 Z-0.19')     # its stroke: straight down to press
+    assert sim.scripts[-3].startswith('BOOP_CHECK\nG1 Z-0.19')     # its stroke: straight down to press
 
 
 def test_moonraker_reads_the_probe_from_the_gcode_store(monkeypatch):
@@ -840,3 +840,20 @@ def test_mesh_touch_until_two_agree():
     assert live.mesh_touch(46.0, 62.0, 3.0) == pytest.approx(0.805)
     seq = iter([0.70, 0.72])
     assert live.mesh_touch(40.0, 62.0, 1.0) == pytest.approx(0.71)
+
+
+def test_unhomed_empty_head_homes_first_and_parks_off_the_holders():
+    '''Klipper's idle timeout unhomes it between runs: an empty head homes before anything moves, and
+    ends at X0 Y0 (not at the dock); with a tool on, it stops instead.'''
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    sim.homed = lambda: ''
+    sim.carried = lambda: None
+    live = Live(sim, s)
+    live.plot([{'tool': 'T4', 'call': 'T4', 'paths': big_a()}])
+    assert 'G28' in sim.cmds[:3]
+    assert any('X0.00 Y0.00' in sc for sc in sim.scripts[-3:])
+    sim2 = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    sim2.homed, sim2.carried = (lambda: ''), (lambda: 42)
+    with pytest.raises(PlotError, match='not homed'):
+        Live(sim2, s).plot([{'tool': 'T4', 'call': 'T4', 'paths': big_a()}])

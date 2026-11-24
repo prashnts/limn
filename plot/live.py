@@ -78,7 +78,8 @@ class Settings:
                                 # only where no touch is within this (0: touched as they go)
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
-    park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
+    park_end: tuple | None = None   # X, Y the empty head goes to at the end; None: 0, 0 (off the sheet, away from
+                                    #   the holders: 2026-11-24 it stayed at the dock, then idled out unhomed)
     jam_max: int = 3            # a knife's jams (LIT past knife_crash_g, 110 g: Klipper shuts down) recovered in a run;
                                 # one more stops it. A jammed stroke is left for this pass, the next goes on
     keep_knife: bool = True     # a knife stays on at the end, a stop and pauses (docked by hand, 2026-11-20)
@@ -514,6 +515,19 @@ class Live:
     def carried(self):
         f = getattr(self.p, 'carried', None)
         return f() if f else None
+
+    def ensure_homed(self):
+        '''Homed before anything moves: Klipper's idle timeout (motors off) unhomes it between runs. Only an
+        empty head homes by itself (G28 lifts Z first, then X, Y); with a tool on, a hand first.'''
+        f = getattr(self.p, 'homed', None)
+        if f is None or set('xyz') <= set(f()):
+            return
+        tool = self.carried()
+        if tool:
+            raise PlotError(f'not homed and holder {tool}\'s tool on the head: put it home by hand, then home')
+        self.ui('home')
+        self.p.run('G28')
+        self.note(kind='home')
 
     def update_swaps(self, force=False):
         '''Swaps to come: a holder is free for one once its pen is home and nothing needs it before
@@ -1330,6 +1344,7 @@ class Live:
             self.ui_run('M117')         # cleared: 'plot done' at the end is news again
         self.ui('start')
         try:
+            self.ensure_homed()
             while self.op < len(steps):
                 try:
                     self.do_step(self.op, starts, pauses)
@@ -1363,8 +1378,8 @@ class Live:
         if self.picked and not self.keeps():
             self.ui('home')
             self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')
-        park = self.s.park_end or ((0.0, 0.0) if self.s.demo else None)
-        if park:                        # the empty head off the sheet: the reveal
+        park = self.s.park_end or (0.0, 0.0)
+        if not self.picked or not self.keeps():     # the empty head off the sheet and the holders
             self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}\nG1 X{park[0]:.2f} Y{park[1]:.2f} F{self.s.feed_travel:.0f}')
         if self.s.demo:
             self.ui_run(f'M400\nG4 P800\n{DEMO_END}')
@@ -1464,6 +1479,9 @@ class Moonraker:
     def occupied(self):
         got = (self.query('limn=tool_holder')['limn'].get('tool_holder') or {}).get('occupied')
         return None if got is None else set(got)
+
+    def homed(self):
+        return self.query('toolhead=homed_axes')['toolhead']['homed_axes']
 
     def carried(self):
         v = self.query('save_variables')['save_variables']['variables']
