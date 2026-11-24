@@ -12,7 +12,8 @@ def _font(size=1.0):
 
 # castellated pads (kind: dx, dy, w, h): 1.5 wide on 2.54 (1.04 gaps for the 0.5 pen), 1.0 under the module's edge
 CAST = {'castL': (-0.9, 0, 3.0, 1.5), 'castR': (0.9, 0, 3.0, 1.5), 'castB': (0, 0.9, 1.5, 3.0),
-        'castL5': (-1.9, 0, 5.0, 1.5), 'castR5': (1.9, 0, 5.0, 1.5), 'castB5': (0, 1.9, 1.5, 5.0)}   # 3 mm out
+        'castL5': (-1.9, 0, 5.0, 1.5), 'castR5': (1.9, 0, 5.0, 1.5), 'castB5': (0, 1.9, 1.5, 5.0),   # 3 mm out
+        'castL35': (-1.15, 0, 3.5, 1.5), 'castR35': (1.15, 0, 3.5, 1.5)}                               # 1.5 mm out
 
 
 def _fp(name, descr, ref_at, pads, outline, texts=(), smd=False, model=None, extra=()):
@@ -165,6 +166,24 @@ def rp2040_zero_smd():
                texts, smd=True, model=('Waveshare_RP2040_Zero.stpZ', (-1.33, -22.01, 0)), extra=[window])
 
 
+def rp2040_zero_flat():
+    # 2026-11-24 (two-piece camera): the Zero soldered flat on the copper side over a window (parts under it), only
+    # the pins the camera uses on pads (1-4, 17-23), 1.5 mm out past the module
+    right = [(str(i + 1), round(6 * P, 2), round(i * P, 2), 'castR35') for i in range(4)]
+    left = [(str(23 - i), 0, round(i * P, 2), 'castL35') for i in range(7)]
+    names = ['5V', 'GND', '3V3', 'GP29', 'GP28', 'GP27', 'GP26']
+    texts = [(1.9, round(i * P, 2), n, 0.6) for i, n in enumerate(names)]
+    texts += [(round(6 * P - 2.0, 2), round(i * P, 2), f'GP{i}', 0.6) for i in range(4)]
+    texts += [(round(3 * P, 2), 0.6, 'USB-C', 0.8), (round(3 * P, 2), round(4 * P, 2), 'window: cut out', 0.6)]
+    pads = right + left
+    window = '\t(fp_rect (start 1.6 1.0) (end 13.64 18.5) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
+    usb = f'\t(pad "24" smd rect (at {round(3 * P, 2)} -0.5) (size 0.5 0.5) (layers "B.Cu"))'      # a marker, not etched
+    return _fp('Waveshare_RP2040_Zero_flat', 'Waveshare RP2040-Zero / RP2350A-Zero soldered flat over a window: the '
+               'used castellated holes (1-4, 17-23) on SMD pads 1.5 mm out, top view; 24 = the USB (a marker)',
+               (7.62, -3.0), pads, (-1.33, -1.49, 16.67, round(8 * P + 1.69, 2)),
+               texts, smd=True, model=('Waveshare_RP2040_Zero.stpZ', (-1.33, -22.01, 0)), extra=[window, usb])
+
+
 def _smd_fp(name, descr, pads, body, court, texts=()):
     # small SMD parts for hand soldering (2026-11-21): body on F.Fab/F.SilkS, courtyard around the pads too;
     # pads (num, x, y, w, h, paste)
@@ -209,6 +228,57 @@ def wire_pads_smd(n, pitch=P):
                    (round(-end / 2 - 0.85, 2), -1.75, round(end / 2 + 0.85, 2), 1.75),
                    (round(-end / 2 - 1.1, 2), -2.0, round(end / 2 + 1.1, 2), 2.0),
                    [(round(i * pitch - end / 2, 2), 2.6, str(i + 1), 0.6) for i in range(n)])
+
+
+def fine_pads(n, hole=None, pitch=1.5, hole_x=0.0, below=False):
+    # 2026-11-24 (the camera in two pieces): n fine wires on 0.8 x 3.0 pads, 1.5 apart (0.7 gaps: a 0.8 track runs
+    # straight in), pin 1 left. A ribbon: its wires split apart at the end, any pitch. hole: a cable hole (D)
+    # above the pads at hole_x: the copper side faces the bed, a bare tip's wires come down through it
+    # (below: under the pads instead)
+    end = round((n - 1) * pitch, 2)
+    name = f'Fine_pads_1x{n:02d}' + (f'_P{pitch}' if pitch != 1.5 else '') + ('_hole' if hole else '') \
+        + ('_below' if hole and below else '')
+    pads = [(str(i + 1), round(i * pitch - end / 2, 2), 0, 0.8, 3.0, False) for i in range(n)]
+    cable = f'up through a {hole} hole below them' if below else f'down through a {hole} hole above them'
+    court = (-1.75, hole + 2.6) if hole and below else (-(hole + 2.6) if hole else -1.75, 2.55)
+    fp = _smd_fp(name, f'{n} fine wires on 0.8 x 3.0 SMD pads, {pitch} apart (pin 1 left)'
+                 + (f', the cable {cable}' if hole else ''), pads,
+                 (round(-end / 2 - 0.4, 2), -1.5, round(end / 2 + 0.4, 2), 1.5),
+                 (round(-end / 2 - 0.65, 2), court[0], round(end / 2 + 0.65, 2), court[1]),
+                 [(round(i * pitch - end / 2, 2), -3.0 if below else 3.0, str(i + 1), 0.5) for i in range(n)])
+    if hole:
+        y = (hole / 2 + 2.1) * (1 if below else -1)
+        fp = fp.replace('\n)\n', f'\n\t(pad "" np_thru_hole circle (at {hole_x} {y:.2f}) (size {hole} {hole}) '
+                        f'(drill {hole}) (layers "*.Cu" "*.Mask"))\n)\n')
+    return fp
+
+
+def rp2040_zero_back():
+    # 2026-11-24 (user): the Zero flat on the BARE side of a plotted board, wired from behind: a short wire through
+    # each of its holes and a drilled 0.8 hole under it, soldered on both sides. Seen from the copper side, so
+    # mirrored (5V column on the right). Only the pins the camera uses (3/5/7/9, 17-23): GND runs between them
+    pads = [(str(i + 1), 0, round(i * P, 2)) for i in (2, 4, 6, 8)] + \
+           [(str(23 - i), round(6 * P, 2), round(i * P, 2)) for i in range(7)]
+    x1, y1, x2, y2 = -1.43, -1.49, 16.57, round(8 * P + 1.69, 2)
+    out = [f'(footprint "Waveshare_RP2040_Zero_back"', '\t(version 20241229)', '\t(generator "limn_gen")',
+           '\t(layer "F.Cu")', '\t(descr "Waveshare RP2040-Zero / RP2350A-Zero on the bare side, seen from the copper '
+           'side (mirrored), wired through 0.8 holes; the used pins only (3/5/7/9, 17-23); 24 = the USB (a marker, B.Cu)")',
+           f'\t(property "Reference" "REF**" (at 7.62 -3.0 0) (layer "F.SilkS") {_font()})',
+           f'\t(property "Value" "Waveshare_RP2040_Zero_back" (at 7.62 {y2 + 1.5:.2f} 0) (layer "F.Fab") {_font()})',
+           '\t(attr through_hole)',
+           f'\t(fp_rect (start {x1} {y1}) (end {x2} {y2}) (stroke (width 0.1) (type dash)) (fill no) (layer "F.Fab"))',
+           f'\t(fp_rect (start {x1 - 0.25:.2f} {y1 - 0.25:.2f}) (end {x2 + 0.25:.2f} {y2 + 0.25:.2f}) '
+           '(stroke (width 0.05) (type solid)) (fill no) (layer "B.CrtYd"))',
+           f'\t(fp_text user "Zero behind, USB up" (at 7.62 {y2 - 1.0:.2f} 0) (layer "F.Fab") {_font(0.7)})']
+    names = {'3': 'GP2', '5': 'GP4', '7': 'GP6', '9': 'GP8', '17': 'GP26', '18': 'GP27', '19': 'GP28', '20': 'GP29',
+             '21': '3V3', '22': 'GND', '23': '5V'}
+    for num, x, y in pads:
+        shape = 'rect' if num == '23' else 'circle'
+        out.append(f'\t(pad "{num}" thru_hole {shape} (at {x} {y}) (size 1.8 1.8) (drill 0.8) (layers "*.Cu" "*.Mask"))')
+        out.append(f'\t(fp_text user "{names[num]}" (at {x + (1.8 if x == 0 else -1.8)} {y} 0) (layer "F.Fab") {_font(0.5)})')
+    out.append(f'\t(pad "24" smd rect (at 7.62 -0.5) (size 0.5 0.5) (layers "B.Cu"))')
+    out.append(')')
+    return '\n'.join(out) + '\n'
 
 
 def wire_pads(n, pitch=P):
@@ -360,6 +430,10 @@ def stepper_slider():
 ALL = {'FPC20_breakout': fpc20_breakout, 'Pogo_pin_D2.0_L5.0': pogo_pin, 'Micro_limit_sw_inline': micro_limit_sw_inline,
        'Stepper_slider_5mm_flex4': stepper_slider,
        'Waveshare_RP2040_Zero': rp2040_zero, 'Waveshare_RP2040_Zero_SMD': rp2040_zero_smd,
+       'Waveshare_RP2040_Zero_back': rp2040_zero_back, 'Waveshare_RP2040_Zero_flat': rp2040_zero_flat, 'Fine_pads_1x10': lambda: fine_pads(10),
+       'Fine_pads_1x05_hole': lambda: fine_pads(5, hole=1.5, hole_x=2.25), 'Fine_pads_1x05': lambda: fine_pads(5),
+       'Fine_pads_1x05_hole_below': lambda: fine_pads(5, hole=1.5, below=True),
+       'Fine_pads_1x05_P3.8': lambda: fine_pads(5, pitch=3.8),
        'Wire_pads_1x04_strong': lambda: wire_pads(4), 'Wire_pads_1x04_SMD': lambda: wire_pads_smd(4),
        'SOT-23_HandSolder': sot23_hand, 'LED_3528_PLCC2_HandSolder': led3528_hand,'Waveshare_RP2040_Tiny': lambda: rp2040_zero(tiny=True),
        'Adafruit_USB_C_breakout': usb_c_breakout, 'USB_cable_pads': usb_cable, 'FE1.1s_USB_hub_breakout': fe11s_hub,
