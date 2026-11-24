@@ -670,7 +670,7 @@ def pcb_tools(tools, job):
     '''A scan PCB's passes as presses of its pens (T1@pcb its fill, T1@pcb2 a second coat, T1@pcb-edge
     its edges): no tool change between them, in that order (every copy's pass before the next pass),
     each its own press and feed; the edges aren't joined back where they are cut at corners, the fill's
-    lines aren't linked. Each pass after the first waits for the ink to dry (Pcb.dry).'''
+    lines aren't linked. Each pass after the first waits for the ink to dry (Pcb.dry), Pcb.lift higher.'''
     out = dict(tools)
     for obj in job.objects:
         spec = obj.pcb
@@ -679,16 +679,18 @@ def pcb_tools(tools, job):
         for tid in {g.tool for g in obj.groups.values() if g.tool and g.tool in tools and '@' not in g.tool}:
             t = tools[tid]
             press = t.pressed if spec.press is None else spec.press
+            def lifted(pr, k):          # the kth pass after the first: k lifts higher
+                return None if pr is None else round(max(0.0, pr - k * spec.lift), 4)
             ink = {'of': tid, 'link': 0.0, 'dwell': spec.dwell, 'redab': spec.redab, 'slow_after': spec.slow_after,
                    'slow': spec.slow}
             for c in range(spec.coats):
                 fid = pcb_fill(tid, c)
-                out[fid] = t.model_copy(update={**ink, 'id': fid, 'press': press, 'feed': spec.feed or t.feed,
+                out[fid] = t.model_copy(update={**ink, 'id': fid, 'press': lifted(press, c), 'feed': spec.feed or t.feed,
                                                 'rank': 1 + c, 'dry': spec.dry if c else 0.0})
             if spec.edges:
                 ep = spec.edge_press if spec.edge_press is not None else None if press is None else round(press + 0.02, 4)
                 out[tid + PCB_EDGE] = t.model_copy(update={
-                    **ink, 'id': tid + PCB_EDGE, 'press': ep, 'feed': spec.edge_feed or t.feed, 'rank': 1 + spec.coats,
+                    **ink, 'id': tid + PCB_EDGE, 'press': lifted(ep, spec.coats), 'feed': spec.edge_feed or t.feed, 'rank': 1 + spec.coats,
                     'joins': False, 'dry': spec.dry})
     return out
 

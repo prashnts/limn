@@ -25,6 +25,8 @@ import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import numpy as np
+
 
 @dataclass
 class Settings:
@@ -62,6 +64,9 @@ class Settings:
     purge_len: float = 12.0     # mm at most
     redab_lines: int = 2        # a purge mid-pass (a step's redab: every so many mm drawn): this many lines
     dry_dab: float = 30.0       # s: while a pass's ink dries (a step's dry), a purge this often (0: none)
+    mesh_pitch: float = 0.0     # mm, > 0: mesh first (a clad, 2026-11-24): a grid of touches this far apart over
+                                # all the run still draws, after the first pick; then strokes ride it, touched
+                                # only where no touch is within this (0: touched as they go)
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
     park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
@@ -363,6 +368,7 @@ class Live:
         self.dwell, self.slow = 0.0, None   # the step's rest at a pen-down (s), (mm, x feed) on long strokes
         self.sleep = time.sleep
         self.dry_left = None        # s of a dry wait left (the UI), None: not waiting
+        self.meshed = False         # mesh first (Settings.mesh_pitch): the grid is touched
         self.purged = (sheet or {}).get('purged', 0)    # purge lines drawn on this sheet's box
         self.done = self.total = 0
         self.paused = None          # why it waits (a pause, a pen to swap by hand), None: it doesn't
@@ -827,7 +833,8 @@ class Live:
     def approach(self, pts):
         '''The touches a stroke needs ahead of it (scout_points), then over its start (queued).'''
         s = self.s
-        targets = scout_points(pts, self.model, s.spacing, s.skip_near)
+        spacing, skip = (2 * s.mesh_pitch, 1.5 * s.mesh_pitch) if self.meshed else (s.spacing, s.skip_near)
+        targets = scout_points(pts, self.model, spacing, skip)
         for i, (x, y) in enumerate(targets):
             up = self.r(x, y) + s.hop
             if i == 0 or math.dist(targets[i - 1], (x, y)) > 2 * s.spacing:
@@ -1092,6 +1099,35 @@ class Live:
             self.purge(step)
         if self.length is None:
             self.find_length(paths)
+        if self.s.mesh_pitch and not self.meshed:
+            self.mesh_first(paths)
+
+    def mesh_first(self, paths):
+        '''Mesh first: touches on a mesh_pitch grid over what the run still draws (`paths`, the step's
+        rest, and the later steps'), each grid point near ink, in rows back and forth; once, then
+        strokes ride it (approach). Grid points with a touch within pitch / 2 are known already.'''
+        p = self.s.mesh_pitch
+        later = [q for st_ in self.steps[self.op + 1:] for q in st_.get('paths') or []]
+        pts = np.vstack([np.asarray(densify([tuple(q[:2]) for q in path], p / 2)) for path in list(paths) + later])
+        x0, y0 = pts.min(axis=0)
+        x1, y1 = pts.max(axis=0)
+        nx, ny = max(1, math.ceil((x1 - x0) / p)), max(1, math.ceil((y1 - y0) / p))
+        xs, ys = np.linspace(x0, x1, nx + 1), np.linspace(y0, y1, ny + 1)
+        grid = []
+        for i, x in enumerate(xs):
+            for y in (ys if i % 2 == 0 else ys[::-1]):
+                if np.hypot(pts[:, 0] - x, pts[:, 1] - y).min() <= 0.75 * p and self.model.predict(x, y)[1] > p / 2:
+                    grid.append((float(x), float(y)))
+        self.ui('xy')
+        self.note(kind='mesh', pitch=p, points=len(grid))
+        for k, (x, y) in enumerate(grid):
+            up = self.r(x, y) + self.s.hop
+            if k == 0 or math.dist(grid[k - 1], (x, y)) > 2 * p:
+                up = max(up, self.model.high() + self.length + self.s.hop + 0.2 + self.s.travel_clear)
+            self.go(x, y, self.gz(up))
+            self.scout(x, y)
+        self.meshed = True
+        self.ui('draw')
 
     def dry_wait(self, sec, step=None):
         '''The last pass's ink drying (a PCB's coats, Pcb.dry) for `sec` s, said as the 'dry' phase; the

@@ -145,6 +145,7 @@ class Pcb(BaseModel):
     slow_after: float | None = Field(30, gt=0)  # mm into a stroke, then slow x its feed (the nib empties on long ones)
     slow: float = Field(0.75, gt=0, le=1)
     dry: float = Field(90, ge=0, le=900)    # s from a pass's end to the next's start (coats, edges): the ink dries
+    lift: float = Field(0.015, ge=0, le=0.1)  # mm each pass after the first rides higher (on the ink: no scraping)
 
 
 class Obj(BaseModel):

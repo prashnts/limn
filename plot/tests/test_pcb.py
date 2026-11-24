@@ -63,7 +63,7 @@ def test_scan_passes(tmp_path):
     obj = Obj(id='b', svg='b.svg', groups=groups, pcb=Pcb(fill='scan', press=0.07))
     job = Job(objects=[obj])
     tools = pcb_tools({'T0': Pen(id='T0', width=0.5, color='#000000', press=0.1)}, job)
-    assert tools['T0@pcb'].press == 0.07 and tools['T0@pcb-edge'].press == pytest.approx(0.09)
+    assert tools['T0@pcb'].press == 0.07 and tools['T0@pcb-edge'].press == pytest.approx(0.09 - 0.015)    # lifted
     assert tools['T0@pcb'].rank < tools['T0@pcb-edge'].rank and not tools['T0@pcb-edge'].joins
     s = slice_object(obj, tools, tmp_path)
     fill, edge = s.paths['T0@pcb'], s.paths['T0@pcb-edge']
@@ -82,6 +82,7 @@ def test_scan_passes(tmp_path):
     t2 = pcb_tools({'T0': Pen(id='T0', width=0.5, color='#000000', press=0.1)}, Job(objects=[two]))
     assert t2['T0@pcb'].rank < t2['T0@pcb2'].rank < t2['T0@pcb-edge'].rank
     assert (t2['T0@pcb'].dry, t2['T0@pcb2'].dry, t2['T0@pcb-edge'].dry) == (0, 90, 90)
+    assert (t2['T0@pcb'].press, t2['T0@pcb2'].press, t2['T0@pcb-edge'].press) == (0.1, 0.085, pytest.approx(0.09))
     s2 = slice_object(two, t2, tmp_path)
     assert len(s2.paths['T0@pcb']) == len(fill) and len(s2.paths['T0@pcb-edge']) == len(edge)
     a, b = s2.paths['T0@pcb'][0], s2.paths['T0@pcb2'][0]     # the second coat crosses the first
@@ -123,7 +124,7 @@ def test_scan_emits_fill_then_edges(write_svg, job_of):
     r, _ = plot(job)
     st = [s for s in r.steps if s['paths']]
     assert [s['tool'] for s in st] == ['T1@pcb', 'T1@pcb-edge']
-    assert (st[0]['press'], st[0]['feed'], st[1]['press'], st[1]['feed']) == (0.07, 800, pytest.approx(0.09), 600)
+    assert (st[0]['press'], st[0]['feed'], st[1]['press'], st[1]['feed']) == (0.07, 800, pytest.approx(0.075), 600)
     assert len(st[1]['paths']) >= 4 and r.stats['tool_changes'] <= 1
     assert st[0]['purge'] == [70, 60, 80, 70]
 

@@ -767,3 +767,16 @@ def test_purge_box_primes_instead_of_prime_pen():
     assert len(inside) >= s.purge_lines * 2
     again = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s, sheet=live.dump())
     assert again.purged == s.purge_lines
+
+
+def test_mesh_first_then_no_touches_while_drawing():
+    '''mesh_pitch: after the pick a grid of touches over all the run draws; the strokes then ride it,
+    no touch among them; the drawing is as deep as when touched as it goes.'''
+    s = Settings(mesh_pitch=10.0)
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    live = Live(sim, s)
+    lines = [[(20.0 + 0.5 * k, 50.0), (20.0 + 0.5 * k, 90.0)] for k in range(40)]
+    live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'paths': lines[:20]},
+               {'tool': 'T4@2', 'call': 'T4', 'feed': 800, 'paths': lines[20:]}])
+    assert live.meshed and 10 <= live.touches <= 40         # a 20 x 40 mm area at 10 mm: ~15 points
+    assert sim.press_error() < 0.05
