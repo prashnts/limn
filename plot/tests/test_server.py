@@ -499,6 +499,8 @@ def test_live_settings_are_kept_and_checked(client):
     assert client.get('/api/settings').json()['live_defaults']['spacing'] == 10.0
     assert client.put('/api/settings', json={'live': {'nope': 1}}).status_code == 400
     assert client.put('/api/settings', json={'live': {'spacing': None}}).json()['live'] == {}
+    assert client.put('/api/settings', json={'live': {'verify_unknown': True}}).json()['live'] == {'verify_unknown': True}
+    assert client.put('/api/settings', json={'live': {'verify_unknown': 1}}).status_code == 400
 
 
 def test_a_moved_pen_is_found_where_it_is():

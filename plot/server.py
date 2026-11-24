@@ -1277,15 +1277,19 @@ def create_app(data=None):
         for k, v in body.items():
             if k not in SETTINGS:
                 raise HTTPException(400, f'no setting {k}')
-            if k == 'live':                 # {key: number, null: its default}
+            if k == 'live':                 # {key: number or true/false, null: its default}
                 from dataclasses import asdict
                 from . import live as lv
                 known, now = asdict(lv.Settings()), dict(cur['live'])
                 for key, x in (v or {}).items():
-                    if not isinstance(known.get(key), (int, float)) or isinstance(known[key], bool):
+                    if not isinstance(known.get(key), (int, float)):
                         raise HTTPException(400, f'no live setting {key}')
                     if x is None:
                         now.pop(key, None)
+                    elif isinstance(known[key], bool):
+                        if not isinstance(x, bool):
+                            raise HTTPException(400, f'{key}: true or false')
+                        now[key] = x
                     elif not isinstance(x, (int, float)) or x < 0:
                         raise HTTPException(400, f'{key}: a number, 0 or more')
                     else:
