@@ -90,7 +90,7 @@ drop = 0.8
 [std-perm]
 short = "Staedtler perm"
 name = "Staedtler Lumocolor permanent S"
-width = 0.4                 # S: 0.4 mm (to measure on paper)
+width = 0.37                # S: measured ~0.37 on copper (PCB runs 2-3, 2026-11-24)
 feed = 3000
 press = 0.15                # a fibre tip in a cone, like the Stabilo
 press_max = 0.25            # std-: the fineliners' cap
