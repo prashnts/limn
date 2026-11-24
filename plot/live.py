@@ -60,6 +60,7 @@ class Settings:
     purge_lines: int = 8        # a purge: this many lines, purge_gap apart, along the box's long side
     purge_gap: float = 0.5
     purge_len: float = 12.0     # mm at most
+    redab_lines: int = 2        # a purge mid-pass (a step's redab: every so many mm drawn): this many lines
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
     park_end: tuple | None = None   # X, Y the empty head goes to at the end (demo: 0, 0: off the sheet for the shot)
@@ -356,6 +357,10 @@ class Live:
         self.stop = False           # set from another thread: stops before the next stroke
         self.on_progress = None     # f(live) after every stroke
         self.purge_due = None       # the step whose pen is to be primed on its purge box before it draws
+        self.since_dab = 0.0        # mm drawn since the last purge (a step's redab)
+        self.pass_end = None        # time.monotonic() its last step ended (a step's dry)
+        self.dwell, self.slow = 0.0, None   # the step's rest at a pen-down (s), (mm, x feed) on long strokes
+        self.sleep = time.sleep
         self.purged = (sheet or {}).get('purged', 0)    # purge lines drawn on this sheet's box
         self.done = self.total = 0
         self.paused = None          # why it waits (a pause, a pen to swap by hand), None: it doesn't
@@ -782,11 +787,16 @@ class Live:
         pts = [(p[0], p[1], p[2] if len(p) > 2 else 0.0) for p in pts]
         self.approach(pts)
         dense = densify(pts, s.seg)
-        lines, zs = [], []
+        lines, zs, run = [], [], 0.0
         for k, (x, y, lift) in enumerate(dense):
             z = self.gz(self.r(x, y) - self.press + lift)
             zs.append(round(z, 4))
-            lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' if k == 0 else f'G1 {self.at(x, y)} Z{z:.3f} F{self.feed:.0f}')
+            if k == 0:      # down, and the pass's rest there (ink into the nib)
+                lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' + (f'\nG4 P{self.dwell * 1000:.0f}' if self.dwell else ''))
+                continue
+            run += math.dist(dense[k - 1][:2], (x, y))
+            feed = self.feed * self.slow[1] if self.slow and run > self.slow[0] else self.feed
+            lines.append(f'G1 {self.at(x, y)} Z{z:.3f} F{feed:.0f}')
         ex, ey = pts[-1][:2]
         up = self.gz(self.r(ex, ey) + s.hop)
         lines.append(f'G1 Z{up:.3f} F{s.feed_z:.0f}')
@@ -1081,28 +1091,45 @@ class Live:
         if self.length is None:
             self.find_length(paths)
 
-    def purge(self, step):
-        '''The pen primed on the job's purge box (a scrap board, run 3 2026-11-24): purge_lines straight
-        lines along its long side, at the step's press and feed, each purge further on (sheet.json's
-        `purged`), round again when the box is full.'''
+    def dry_wait(self, sec):
+        '''The last pass's ink drying (a PCB's coats, Pcb.dry) for `sec` s, the pen up where it is; a
+        stop or a pause cuts it short.'''
+        if sec <= 0:
+            return
+        self.note(kind='dry', s=round(sec, 1))
+        while sec > 0 and not self.want_pause:
+            if self.stop:
+                raise Stopped('stopped')
+            self.sleep(min(1.0, sec))
+            sec -= 1.0
+
+    def purge(self, step, lines=None):
+        '''The pen primed on the job's purge box (a scrap board, run 3 2026-11-24): purge_lines (or
+        `lines`) straight lines along its long side, at the step's press and feed, each purge further on
+        (sheet.json's `purged`), round again when the box is full.'''
         x0, y0, x1, y1 = step['purge']
         x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
         along_x = x1 - x0 >= y1 - y0
         (a0, a1), (b0, b1) = ((x0, x1), (y0, y1)) if along_x else ((y0, y1), (x0, x1))
         n = max(1, int((b1 - b0 - 1) / self.s.purge_gap))
         ln = min(self.s.purge_len, a1 - a0 - 1)
-        lines = []
-        for k in range(self.s.purge_lines):
+        out = []
+        for k in range(lines or self.s.purge_lines):
             b = b0 + 0.5 + (self.purged % n) * self.s.purge_gap
             a = (a0 + 0.5, a0 + 0.5 + ln)[::1 - 2 * (k % 2)]
-            lines.append([(a[0], b), (a[1], b)] if along_x else [(b, a[0]), (b, a[1])])
+            out.append([(a[0], b), (a[1], b)] if along_x else [(b, a[0]), (b, a[1])])
             self.purged += 1
+        phase = self.phase
         self.ui('prime')
         if self.length is None:
-            self.find_length(lines)
-        for pts in lines:
+            self.find_length(out)
+        for pts in out:
             self.stroke(pts)
-        self.note(kind='prime', holder=step.get('holder'), purge=[round(v, 2) for v in (x0, y0, x1, y1)])
+        self.since_dab = 0.0
+        self.note(kind='prime', holder=step.get('holder'), purge=[round(v, 2) for v in (x0, y0, x1, y1)],
+                  lines=len(out))
+        if phase:
+            self.ui(phase)
 
     def get_pen(self, i, step, first):
         '''The step's pen on the head; first: nothing of the step is drawn yet. The holder can be
@@ -1128,13 +1155,22 @@ class Live:
         paths = step['paths'][max(0, self.done - starts[i]):]
         if not paths:
             return
+        prev, fresh = self.tool, self.done == starts[i]
         self.tool = step.get('tool')
-        self.get_pen(i, step, self.done == starts[i])
+        if fresh and step.get('dry') and self.pass_end is not None:
+            self.dry_wait(step['dry'] - (time.monotonic() - self.pass_end))
+        self.get_pen(i, step, fresh)
         self.knife = step.get('inks', True) is False
         self.force = step.get('force') if self.knife else None      # a knife cutting by force (ride)
         self.press = self.s.press if step.get('press') is None else step['press']
         self.length_from = step.get('length_from')
         self.feed = step.get('feed') or self.s.feed
+        self.dwell = 0.0 if self.knife else step.get('dwell') or 0.0
+        slow = step.get('slow') or 1.0
+        self.slow = (step['slow_after'], slow) if step.get('slow_after') and slow < 1 and not self.knife else None
+        dab = self.s.prime and not self.knife and step.get('purge')
+        if dab and fresh and prev not in (None, self.tool) and self.purge_due is None:
+            self.purge_due = step       # the same pen's next pass: primed again (a dry nib scratches old ink)
         self.ui('draw')
         self.ready(paths)
         for n, pts in enumerate(paths):
@@ -1155,10 +1191,14 @@ class Live:
                     self.ready([rest] + paths[n + 1:])
             self.done += 1
             self.drew(step, mm)
+            self.since_dab += mm
+            if dab and step.get('redab') and self.since_dab >= step['redab'] and n + 1 < len(paths):
+                self.purge(step, self.s.redab_lines)        # ink down again before the nib runs dry
             self.ui_progress()
             self.update_swaps()
             if self.on_progress:
                 self.on_progress(self)
+        self.pass_end = time.monotonic()
         if 'each' in pauses or self.tool in pauses:
             self.wait(f'after {self.tool}')
 

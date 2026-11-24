@@ -68,6 +68,7 @@ class Sliced:
     small: list[int] = field(default_factory=list)  # shapes too small or dense for their tool
     dense: list[int] = field(default_factory=list)  # shapes merged with others, or cut where they'd go over ink
     orders: dict = field(default_factory=dict)  # emit's: (tool, order_time) -> its paths in drawing order, object mm
+    keep: set = field(default_factory=set)      # tools whose paths go in the order made (a PCB's interlaced fill)
 
 
 def lost_detail(paths, width, ink=None):
@@ -564,6 +565,11 @@ def slice_object(obj: Obj, tools, root=Path('.'), drawing=None, fonts=None) -> S
 PCB_FILL, PCB_EDGE = '@pcb', '@pcb-edge'     # a scan PCB's passes, presses of its pen (emit.pcb_tools)
 
 
+def pcb_fill(tid, coat):
+    '''A scan PCB's fill pass for a coat (0 on): T1@pcb, T1@pcb2, ..'''
+    return tid + PCB_FILL + (str(coat + 1) if coat else '')
+
+
 def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
     '''A drawing as copper (obj.pcb): each pen's fills and strokes (a stroke as its width) one area,
     less what is masked (the holes: drill guides); filled to its edge, what the pen is too wide for
@@ -607,7 +613,7 @@ def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
                 areas.setdefault(g.tool, []).append(a)
     hole = unary_union(holes) if holes else None
     masked = mask_area(obj)
-    out = {}
+    out, keep = {}, set()
     for tid, parts in sorted(areas.items()):
         t = tools[tid]
         cu = unary_union(parts).buffer(0)
@@ -620,7 +626,10 @@ def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
             cu = unary_union([q if (r := q.buffer(-spec.spread, join_style='mitre')).is_empty else r
                               for q in shapely.get_parts(cu)])
         if spec.fill == 'scan':
-            fill = scan(cu, t.width, spec.pitch or round(0.6 * t.width, 3), spec.angle)
+            pitch = spec.pitch or round(0.6 * t.width, 3)
+            fills = [scan(cu, t.width, pitch, spec.angle, turn=90.0 * (c % 2) if spec.cross else 0.0,
+                          interlace=spec.interlace) for c in range(spec.coats)]
+            fill = fills[0]
             edge = edges(drawn, t.width, spec.edge_in, spec.corner, spec.cap) if spec.edges else []
             edge += bare(cu, fill + edge, t.width)      # what neither reaches: on its centre line, last
             paths = fill + edge
@@ -643,10 +652,12 @@ def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
                                 f'{t.width:g} mm line joins copper that isn\'t joined (a short): at {at} '
                                 f'(drawing mm){"…" if len(shorts) > 4 else ""}: a finer pen, or more clearance')
         if spec.fill == 'scan':     # the passes as presses of the pen (emit.pcb_tools), when the job has them
-            fid = tid + PCB_FILL if tid + PCB_FILL in tools else tid
             eid = tid + PCB_EDGE if tid + PCB_EDGE in tools else tid
-            coats = [fill] + [[p[::-1] for p in fill[::-1]] for _ in range(spec.coats - 1)]
-            out[fid] = [np.asarray(p, dtype=float) for c in coats for p in c]
+            for c, f in enumerate(fills):       # a coat a pass, its lines in the order made (interlaced)
+                fid = next((f for f in (pcb_fill(tid, c), pcb_fill(tid, 0)) if f in tools), tid)
+                out.setdefault(fid, []).extend(np.asarray(p, dtype=float) for p in f)
+                if fid != tid:
+                    keep.add(fid)
             out.setdefault(eid, []).extend(np.asarray(p, dtype=float) for p in edge)
         else:
             coats = [paths] + [[p[::-1] for p in paths[::-1]] for _ in range(spec.coats - 1)]
@@ -664,7 +675,7 @@ def slice_pcb(obj: Obj, d, tools, root=Path('.')) -> Sliced:
         a = np.vstack(pts)
         bounds = (*a[:, :2].min(axis=0), *a[:, :2].max(axis=0))
     cover = {tid: unary_union(ps) for tid, ps in areas.items()} if obj.occlude else {}
-    return Sliced(draped, surface, bounds, len(d.texts), problems, cover)
+    return Sliced(draped, surface, bounds, len(d.texts), problems, cover, keep=keep)
 
 
 class Cache:

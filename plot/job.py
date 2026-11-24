@@ -121,7 +121,8 @@ class Pcb(BaseModel):
     scan (run 3, 2026-11-24): passes, each a press of the pen (no tool change): the fill as straight
     lines, each its own stroke (a turn drags the marker's ink off), then the edges, cut at corners.'''
     model_config = ConfigDict(extra='forbid')
-    coats: int = Field(1, ge=1, le=4)   # times over the copper (scan: the fill); each after the first backwards
+    coats: int = Field(1, ge=1, le=4)   # times over the copper (scan: the fill, a pass each, every copy's coat
+                                        # before the next coat); others: each after the first backwards
     spread: float = Field(0.0, ge=0, le=0.5)    # mm the ink runs past the line on this copper: kept in by it
     fill: Literal['scan', 'concentric', 'hatch', 'crosshatch'] = 'scan'
     pitch: float | None = Field(None, gt=0, le=2)   # scan: lines apart; None: 0.6 x the pen's width
@@ -136,6 +137,14 @@ class Pcb(BaseModel):
     cap: float = Field(60, ge=5)                    # mm: strokes no longer (a long one starves the nib)
     tape: tuple[float, float, float, float] = (0, 0, 0, 0)  # mm of tape over the clad from its low-X, high-X, low-Y,
                                         # high-Y sides (bed axes): the board is fitted inside (server fit)
+    # Run 3's lessons (2026-11-24: thin spots where the nib ran dry, a dry nib scratching old ink):
+    cross: bool = True                  # scan: each coat after the first turned 90 (it fills the first's gaps)
+    interlace: int = Field(2, ge=1, le=4)   # scan: every nth line, then the next set (neighbours overlap wet)
+    dwell: float = Field(0.15, ge=0, le=2)  # s the pen rests at each pen-down: ink into the nib
+    redab: float | None = Field(200, gt=0)  # mm drawn between primes on the job's purge box (None: at each pass only)
+    slow_after: float | None = Field(30, gt=0)  # mm into a stroke, then slow x its feed (the nib empties on long ones)
+    slow: float = Field(0.75, gt=0, le=1)
+    dry: float = Field(90, ge=0, le=900)    # s from a pass's end to the next's start (coats, edges): the ink dries
 
 
 class Obj(BaseModel):

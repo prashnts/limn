@@ -731,6 +731,26 @@ def test_a_boop_parks_the_head_and_goes_on_overlapping():
     assert live.done == 1
 
 
+def test_pcb_passes_dab_dry_dwell_slow():
+    '''A PCB's passes, the same pen: primed on the purge box after the pick, again before the next pass
+    (after its dry wait) and every `redab` mm; a rest at each pen-down; slower past slow_after mm.'''
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    live = Live(sim, s)
+    slept = []
+    live.sleep = slept.append
+    box = [70.0, 60.0, 82.0, 66.0]
+    ink = {'call': 'T4', 'feed': 800, 'purge': box, 'dwell': 0.2, 'redab': 50, 'slow_after': 30, 'slow': 0.75}
+    long_lines = [[(20.0, 40.0 + 2 * k), (60.0, 40.0 + 2 * k)] for k in range(3)]     # 40 mm each
+    live.plot([{**ink, 'tool': 'T4@pcb', 'paths': long_lines},
+               {**ink, 'tool': 'T4@pcb2', 'dry': 90, 'paths': long_lines}])
+    # pick: 8 lines; pass 1: a redab after 2 strokes (80 mm); pass 2: 8 again, a redab after 2
+    assert live.purged == 2 * s.purge_lines + 2 * s.redab_lines
+    assert 85 < sum(slept) <= 90
+    sent = '\n'.join(sim.scripts)
+    assert 'G4 P200' in sent and ' F600' in sent and ' F800' in sent
+
+
 def test_purge_box_primes_instead_of_prime_pen():
     '''A step with a purge box (a scrap board): straight lines there after the pick, its length touched
     there, no PRIME_PEN; the next purge on the sheet goes further on (sheet.json's purged).'''

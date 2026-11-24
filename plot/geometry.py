@@ -263,20 +263,23 @@ def long_axis(area):
     return math.degrees(math.atan2(v[1], v[0])) % 180
 
 
-def scan(area, width, pitch, angle=None, keep_in=0.05, least=0.6):
+def scan(area, width, pitch, angle=None, keep_in=0.05, least=0.6, turn=0.0, interlace=1):
     '''PCB fill by straight lines (run 3, 2026-11-24): each its own stroke, the pen lifts at both ends
     and never turns on the copper (a turn drags the marker's ink off). `pitch` apart, the ends
     width/2 + keep_in in (the dot a pen-down leaves stays inside, no stairs on a slanted edge), along
-    `angle` or each piece's long side; lines under `least` mm are left to the edges.'''
-    out = []
+    `angle` or each piece's long side, `turn` more (a crossing coat: 90); lines under `least` mm are
+    left to the edges. interlace n: every nth line over the whole area, then the next set (neighbours
+    overlap: one is dry before the other goes next to it).'''
+    sets = [[] for _ in range(interlace)]
     for piece in sorted(polygons(area), key=lambda q: (-q.centroid.y, q.centroid.x)):
         core = inset(piece, width / 2 + keep_in)
         if core.is_empty:
             continue
-        a = long_axis(piece) if angle is None else angle
+        a = (long_axis(piece) if angle is None else angle) + turn
         lines = [p for p in hatch(core, pitch, a) if len(p) > 1 and np.hypot(*(p[-1] - p[0])) >= least]
-        out += [p if k % 2 == 0 else p[::-1] for k, p in enumerate(lines)]
-    return out
+        for k in range(interlace):
+            sets[k] += [p if j % 2 == 0 else p[::-1] for j, p in enumerate(lines[k::interlace])]
+    return [p for s in sets for p in s]
 
 
 def split_corners(p, corner=60.0, cap=60.0):

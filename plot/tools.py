@@ -109,6 +109,13 @@ class Tool(BaseModel):
     of: str | None = None       # a press of another tool (T2@0.06, T2@15g): drawn by it, no tool change
     rank: int = 0               # among a tool's presses: drawn in this order first (PCB passes: fill, edges)
     joins: bool = True          # paths that meet are drawn as one (False: PCB edges, cut at corners on purpose)
+    # Live, a marker's ink on copper (PCB passes, Pcb's): the rest at a pen-down (s), mm drawn between primes
+    # on the purge box, a stroke slow x its feed after slow_after mm, s from the last pass's end before this one
+    dwell: float = 0.0
+    redab: float | None = None
+    slow_after: float | None = None
+    slow: float = 1.0
+    dry: float = 0.0
     # How it draws, whatever the pen: the job's `draw` sets them for every tool, its
     # tool_overrides for one (DRAW). A colour's own fill/stroke settings win over these.
     fill: Literal['hatch', 'crosshatch', 'concentric', 'none'] = 'hatch'

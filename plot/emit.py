@@ -35,7 +35,7 @@ from .order import improve, join, order
 from . import ink, knife, poster, svg
 from .preview import parse, stats
 from .profile import clear_area, holder_tools, load_machine, load_pens, load_tools, plan_pens, press_variants, reach, with_tags
-from .slicer import PCB_EDGE, PCB_FILL, Cache, cut, goes_under, lightness, slice_object
+from .slicer import PCB_EDGE, Cache, cut, goes_under, lightness, pcb_fill, slice_object
 from .tools import DRAW
 
 KEEP_OUT = math.inf
@@ -377,6 +377,8 @@ def drawing_order(s, tid, budget):
     slice (cached with it), as moving or turning a drawing doesn't change how far apart
     its paths are. Nearest next from its corner, then improved for `budget` seconds.'''
     k = (tid, budget)
+    if tid in s.keep:
+        return s.paths[tid]
     if k not in s.orders:
         start = s.bounds[:2] if s.bounds else (0, 0)
         s.orders[k] = improve(order(s.paths[tid], start), start, budget)
@@ -586,7 +588,8 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
         step = {'tool': tid, 'call': pick.call, 'holder': pick.swap or home.get(b) or pick.holder, 'press': tool.pressed, 'feed': getattr(tool, 'feed', None),
                 'tip': tool.tip, 'drop': tool.drop, 'pump': tool.pump, 'pumps': tool.pumps, 'pump_every': tool.pump_every, 'swap': pick.swap, 'name': pick.name, 'kind': tool.kind, 'z': 0.0, 'paths': [],
                 'base': b, 'aliases': [p for p, t in tools.items() if t.alias == b], 'pen': pick.pen, 'color': pick.color,
-                'purge': list(job.purge) if job.purge and tool.inks else None}
+                'purge': list(job.purge) if job.purge and tool.inks else None,
+                'dwell': tool.dwell, 'redab': tool.redab, 'slow_after': tool.slow_after, 'slow': tool.slow, 'dry': tool.dry}
         if not tool.inks:
             cut_passes(e, tool, step, steps, by_tool[tid], start)
         else:
@@ -664,9 +667,10 @@ def load(job, tags=None):
 
 
 def pcb_tools(tools, job):
-    '''A scan PCB's passes as presses of its pens (T1@pcb its fill, T1@pcb-edge its edges): no tool
-    change between them, in that order, each its own press and feed; the edges aren't joined back
-    where they are cut at corners, the fill's lines aren't linked.'''
+    '''A scan PCB's passes as presses of its pens (T1@pcb its fill, T1@pcb2 a second coat, T1@pcb-edge
+    its edges): no tool change between them, in that order (every copy's pass before the next pass),
+    each its own press and feed; the edges aren't joined back where they are cut at corners, the fill's
+    lines aren't linked. Each pass after the first waits for the ink to dry (Pcb.dry).'''
     out = dict(tools)
     for obj in job.objects:
         spec = obj.pcb
@@ -675,13 +679,17 @@ def pcb_tools(tools, job):
         for tid in {g.tool for g in obj.groups.values() if g.tool and g.tool in tools and '@' not in g.tool}:
             t = tools[tid]
             press = t.pressed if spec.press is None else spec.press
-            out[tid + PCB_FILL] = t.model_copy(update={
-                'id': tid + PCB_FILL, 'of': tid, 'press': press, 'feed': spec.feed or t.feed, 'rank': 1, 'link': 0.0})
+            ink = {'of': tid, 'link': 0.0, 'dwell': spec.dwell, 'redab': spec.redab, 'slow_after': spec.slow_after,
+                   'slow': spec.slow}
+            for c in range(spec.coats):
+                fid = pcb_fill(tid, c)
+                out[fid] = t.model_copy(update={**ink, 'id': fid, 'press': press, 'feed': spec.feed or t.feed,
+                                                'rank': 1 + c, 'dry': spec.dry if c else 0.0})
             if spec.edges:
                 ep = spec.edge_press if spec.edge_press is not None else None if press is None else round(press + 0.02, 4)
                 out[tid + PCB_EDGE] = t.model_copy(update={
-                    'id': tid + PCB_EDGE, 'of': tid, 'press': ep, 'feed': spec.edge_feed or t.feed, 'rank': 2,
-                    'link': 0.0, 'joins': False})
+                    **ink, 'id': tid + PCB_EDGE, 'press': ep, 'feed': spec.edge_feed or t.feed, 'rank': 1 + spec.coats,
+                    'joins': False, 'dry': spec.dry})
     return out
 
 
