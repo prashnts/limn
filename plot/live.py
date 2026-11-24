@@ -67,6 +67,12 @@ class Settings:
     squish: float = 0.0         # mm more press for every pen (the classic bed-mesh squish: paper under a clad gives,
                                 # a mesh between its touches guesses high; 2026-11-24: 0.12)
     mesh_fill: bool = False     # mesh first over the whole box of what it draws, not only near the ink
+    mesh_hop: float = 2.0       # mm: mesh first travels this far over the higher of the last touch and the
+                                # next point's guess (the drawing hop is for a known surface; 2026-11-24 it dragged)
+    mesh_slope: float = 0.1     # mm/mm the surface may rise from the last touch to the next point: the probe starts
+                                # that much higher too (descents stay short: long ones trip in the air)
+    probe_settle: float = 0.0   # s still before each PROBE arms LIT (it tares then: ringing from the Z move just
+                                # made trips it in the air, 2026-11-24 mesh: false touches 0.25 mm into the descent)
     mesh_pitch: float = 0.0     # mm, > 0: mesh first (a clad, 2026-11-24): a grid of touches this far apart over
                                 # all the run still draws, after the first pick; then strokes ride it, touched
                                 # only where no touch is within this (0: touched as they go)
@@ -746,7 +752,8 @@ class Live:
         lift = self.s.dab_lift if dab else 0.0
         for k in range(3):
             self.lift(frm + k * self.s.retry_up)
-            pre, self.pending = '\n'.join(['G90', *self.pending]), []
+            settle = [f'G4 P{self.s.probe_settle * 1000:.0f}'] if self.s.probe_settle else []
+            pre, self.pending = '\n'.join(['G90', *self.pending, *settle]), []
             try:
                 raw = self.p.probe(pre, lift=lift)
                 break
@@ -1137,14 +1144,35 @@ class Live:
                     grid.append((float(x), float(y)))
         self.ui('xy')
         self.note(kind='mesh', pitch=p, points=len(grid))
+        last = None                     # (x, y, r) of the last touch
         for k, (x, y) in enumerate(grid):
-            up = self.r(x, y) + self.s.hop
-            if k == 0 or math.dist(grid[k - 1], (x, y)) > 2 * p:
-                up = max(up, self.model.high() + self.length + self.s.hop + 0.2 + self.s.travel_clear)
+            if self.stop:               # a stop or a pause from the UI: not after the whole grid
+                raise Stopped('stopped')
+            if self.want_pause:
+                self.want_pause = False
+                self.wait('paused')
+            guess = self.r(x, y)
+            top = guess if last is None else max(guess, last[2] + self.s.mesh_slope * math.dist(last[:2], (x, y)))
+            up = top + self.s.mesh_hop
+            if last is None or math.dist(last[:2], (x, y)) > 2 * p:
+                up = max(up, self.model.high() + self.length + self.s.mesh_hop + self.s.travel_clear)
             self.go(x, y, self.gz(up))
-            self.scout(x, y)
+            last = (x, y, self.mesh_touch(x, y, top + self.s.approach))
         self.meshed = True
         self.ui('draw')
+
+    def mesh_touch(self, x, y, frm):
+        '''A mesh point: a touch from `frm`, again from just over it (0.15: a real touch repeats, one in
+        the air lands lower), a third when they disagree; the median, into the model. -> r'''
+        rs = [self.touch(x, y, frm)]
+        rs.append(self.touch(x, y, rs[0] + 0.15))
+        if abs(rs[1] - rs[0]) > self.s.agree:
+            rs.append(self.touch(x, y, min(rs) + 0.15))
+        r = st.median(rs)
+        if len(rs) > 2:
+            self.note(kind='retouch', x=round(x, 3), y=round(y, 3), r=round(r, 4), rs=[round(v, 4) for v in rs])
+        self.model.add(x, y, r - self.length)
+        return r
 
     def dry_wait(self, sec, step=None):
         '''The last pass's ink drying (a PCB's coats, Pcb.dry) for `sec` s, said as the 'dry' phase; the

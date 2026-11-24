@@ -800,3 +800,16 @@ def test_mesh_fill_covers_the_whole_box():
         live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'paths': lines}])
         counts.append(live.touches)
     assert counts[1] > counts[0] + 10          # 5 x 5 instead of two rows
+
+
+def test_mesh_travels_clear_of_a_rising_surface():
+    '''Mesh first on a surface rising 0.08 mm/mm (the 11-24 clad on paper): no travel under it, each
+    point touched twice or more and the model near it after.'''
+    s = Settings(mesh_pitch=6.0, mesh_fill=True, hop=0.5)
+    ramp = lambda x, y: 0.08 * (y - 40)
+    sim = Sim(ramp, grid_mesh(lambda x, y: 0.0), s)
+    live = Live(sim, s)
+    lines = [[(20.0, 45.0), (40.0, 45.0)], [(20.0, 100.0), (40.0, 100.0)]]
+    live.plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'paths': lines}])
+    assert not sim.drags
+    assert sim.press_error() < 0.05
