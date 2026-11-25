@@ -953,3 +953,21 @@ def test_a_pen_by_force_touches_once_near_then_draws_plain():
     notes = [json.loads(x) for x in log.getvalue().splitlines()]
     kinds = [n['kind'] for n in notes if n['kind'] in ('ride', 'stroke')]
     assert kinds.count('ride') == 3 and kinds.count('stroke') == 8          # x 30, 33.2 (> 3 from 30), 50
+
+
+def test_purge_circles_by_force_touch_down_then_plain():
+    # 2026-11-25: straight purges starved the nib (it wets only the dragged side), and purges by press ran in the
+    # air; circles, the press found by force there
+    import io
+    s, log = Settings(pen_ride_g=10.0, purge_loops=5, purge_r=1.2), io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=30.0)
+    box = [76.0, 47.0, 102.0, 90.0]
+    live = Live(sim, s, log=log)
+    live.plot([{'tool': 'T4', 'call': 'T4', 'press': 0.07, 'purge': box, 'paths': [[(40, 95), (44, 95)]]}])
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    purges = [n for n in notes if n['kind'] == 'stroke' and n['pts'][0][0] > 70]
+    assert len(purges) == s.purge_lines // 4 and live.purged == 2
+    p = np.array(purges[0]['pts'])
+    assert np.ptp(p[:, 0]) == pytest.approx(2.4, abs=0.01) and len(p) == 24 * 5 + 1
+    rides = [n for n in notes if n['kind'] == 'ride']
+    assert sum(r['pts'][0][0] > 70 for r in rides) == 2       # each circle (3.2 apart > 3) touched down, then plain

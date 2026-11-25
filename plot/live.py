@@ -72,6 +72,9 @@ class Settings:
     purge_gap: float = 0.5
     purge_len: float = 12.0     # mm at most
     redab_lines: int = 2        # a purge mid-pass (a step's redab: every so many mm drawn): this many lines
+    purge_loops: int = 0        # > 0: a purge is circles instead (one per 4 lines, at least one), this many loops of
+    purge_r: float = 1.2        #   purge_r mm round, walking the box: a fibre nib wets only the side a straight line
+                                #   drags (2026-11-25: by hand it took ~5 circles before ink came; straight purges starved it)
     dry_dab: float = 30.0       # s: while a pass's ink dries (a step's dry), a purge this often (0: none)
     squish: float = 0.0         # mm more press for every pen (the classic bed-mesh squish: paper under a clad gives,
                                 # a mesh between its touches guesses high; 2026-11-24: 0.12)
@@ -1355,7 +1358,9 @@ class Live:
         ln = min(self.s.purge_len, a1 - a0 - 1)
         m = max(1, int((a1 - a0 - 1) // (ln + 1)))     # stretches along the box, 1 mm apart
         out = []
-        for k in range(lines or self.s.purge_lines):
+        if self.s.purge_loops > 0:
+            out = self.purge_circles(x0, y0, x1, y1, max(1, (lines or self.s.purge_lines) // 4))
+        for k in range(0 if out else lines or self.s.purge_lines):
             slot = self.purged % (n * m)
             b = b0 + 0.5 + (slot % n) * self.s.purge_gap
             s0 = a0 + 0.5 + (slot // n) * (ln + 1)
@@ -1367,13 +1372,34 @@ class Live:
         if self.length is None:
             self.find_length(out)
         for pts in out:
-            self.stroke(pts)
+            if self.force:              # a pen by force: touched down by force there first (an air touch purged
+                x, y = pts[0][:2]       # 0.2-0.9 mm over the box in runs 9-12), the purge plain at that press
+                if not any(c == self.call and math.dist((ax, ay), (x, y)) <= self.s.pen_anchor_near
+                           for c, ax, ay, _ in self.anchors):
+                    self.ride([(x, y), (x, y)])
+                self.pen_force_stroke(pts)
+            else:
+                self.stroke(pts)
         self.since_dab = 0.0
         self.wet(step)
         self.note(kind='prime', holder=step.get('holder'), purge=[round(v, 2) for v in (x0, y0, x1, y1)],
                   lines=len(out))
         if phase:
             self.ui(phase)
+
+    def purge_circles(self, x0, y0, x1, y1, count):
+        '''count purges of purge_loops circles (purge_r) on a grid over the box, each further on (self.purged).'''
+        r, loops = self.s.purge_r, self.s.purge_loops
+        pitch = 2 * r + 0.8
+        cols, rows = max(1, int((x1 - x0 - 1) // pitch)), max(1, int((y1 - y0 - 1) // pitch))
+        out = []
+        for _ in range(count):
+            slot = self.purged % (cols * rows)
+            cx, cy = x0 + 0.5 + r + (slot % cols) * pitch, y0 + 0.5 + r + (slot // cols) * pitch
+            out.append([(round(cx + r * math.cos(a), 4), round(cy + r * math.sin(a), 4))
+                        for a in np.linspace(0, 2 * math.pi * loops, 24 * loops + 1)])
+            self.purged += 1
+        return out
 
     def get_pen(self, i, step, first):
         '''The step's pen on the head; first: nothing of the step is drawn yet. The holder can be
