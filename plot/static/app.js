@@ -1297,7 +1297,7 @@ $('#play').addEventListener('click', async () => {
 // --- panels -------------------------------------------------------------------
 function toolOptions(g) {
   const cur = target(g);
-  const opts = Object.values(S.tools).filter((t) => t.draws !== false).map((t) => `<option value="${esc(t.id)}"${cur === t.id ? ' selected' : ''}>${esc(t.id)} ${esc(t.name)}</option>`);
+  const opts = Object.values(S.tools).filter((t) => t.draws !== false).map((t) => `<option value="${esc(t.id)}"${cur === t.id ? ' selected' : ''}>${esc(t.id)} ${esc(toolName(t))}</option>`);
   // a knife cuts by force as a material wants (materials.toml): T3@copper-tape
   for (const t of Object.values(S.tools).filter((t) => t.kind === 'knife' && !t.id.includes('@')))
     for (const [k, m] of Object.entries(S.materials || {}))
@@ -1369,6 +1369,9 @@ function plotOrder() {
   const asked = S.job.tool_order || Object.keys(S.tools).sort((a, b) => lum(S.tools[b].color) - lum(S.tools[a].color));
   return [...new Set([...done, ...asked, ...Object.keys(S.tools)])];
 }
+// A tool's name, or 'empty' when its holder's switch says nothing is there (a tag stays with the holder: the
+// last pen's name, 2026-11-25 the knife's on three empty holders)
+const toolName = (t) => (t.here === false ? 'empty' : t.name || t.id || '');
 // What the slicer says, in the pens' names; where inks meet is a note, the rest needs looking at
 const penWords = (s) => esc(s).replace(/\bT\d+\b/g, (id) => (S && S.tools[id] && esc(S.tools[id].name)) || id);
 function splitProblems(list) {
@@ -1387,7 +1390,7 @@ function renderLayers() {
     return `<li data-layer="${esc(to)}" class="${off ? 'hidden' : ''}"${t ? ' draggable="true"' : ''}>
       ${t ? `<span class="grip" title="Drag: plot it earlier or later">⋮⋮</span>` : '<span class="grip"></span>'}
       <button class="icon eye" data-act="eye" title="${off ? 'Hidden: show it' : 'Hide it from the canvas and the paths (it still plots)'}">${off ? '◌' : '◉'}</button>${sw}
-      <span class="name">${t ? `${esc(t.id)} <span class="note">${esc(t.name)}${via}</span>` : esc(LAYER_NAMES[to])}</span>
+      <span class="name">${t ? `${esc(t.id)} <span class="note">${esc(toolName(t))}${via}</span>` : esc(LAYER_NAMES[to])}</span>
       <span class="note">${count[to] || 0}</span></li>`;
   };
   fill($('#layers-all'), tos.map(row).join('') || '<li class="note">Nothing on the bed yet.</li>');
@@ -1534,7 +1537,7 @@ function layerShapes(o) {
   }
   return out;
 }
-const pens = (cur) => Object.values(S.tools).filter((t) => t.draws !== false).map((t) => opt(t.id, cur, `${t.id} ${t.name}`)).join('')
+const pens = (cur) => Object.values(S.tools).filter((t) => t.draws !== false).map((t) => opt(t.id, cur, `${t.id} ${toolName(t)}`)).join('')
   + opt('mix', cur, 'mix of pens') + opt('mask', cur, 'mask') + opt('skip', cur, 'skip');
 const LAYER_NAMES = { mix: 'Mixed: the pens side by side', mask: 'Mask: hides what is under', skip: 'Not drawn' };
 const swatchOf = (part, colour) => `<span class="swatch ${part}" style="${part === 'stroke' ? 'border-color' : 'background'}:${esc(colour)}"></span>`;
@@ -1551,7 +1554,7 @@ function layersHtml(o) {
     const sw = t ? `<span class="swatch" style="background:${esc(t.color)}"></span>` : `<span class="swatch ${to}"></span>`;
     const off = hiddenLayers.has(to);
     return `<div class="layer${cs.length || n ? '' : ' empty'}${off ? ' off' : ''}" data-layer="${esc(to)}">
-      <div class="lhead"><button class="icon eye" data-act="layer-eye" title="${off ? 'Hidden: show it' : 'Hide it, from the canvas and the paths (it still plots)'}">${off ? '◌' : '◉'}</button>${sw}<span class="lname">${t ? `${esc(t.id)} <span class="note">${esc(t.name)}</span>` : esc(LAYER_NAMES[to] || to)}</span>
+      <div class="lhead"><button class="icon eye" data-act="layer-eye" title="${off ? 'Hidden: show it' : 'Hide it, from the canvas and the paths (it still plots)'}">${off ? '◌' : '◉'}</button>${sw}<span class="lname">${t ? `${esc(t.id)} <span class="note">${esc(toolName(t))}</span>` : esc(LAYER_NAMES[to] || to)}</span>
         ${cs.length > 1 ? `<button class="icon" data-act="pick-chips" title="Pick all its chips, to give them another pen at once">all</button>` : ''}
         ${n ? `<button class="icon" data-act="pick-layer" title="Pick its ${n} shape${n > 1 ? 's' : ''} (the shapes tool, A)">${n} ⬚</button>` : '<span class="note">drop here</span>'}</div>
       ${cs.length ? `<div class="chips">${(all ? cs : cs.slice(0, CHIPS)).map(chip).join('')}${cs.length > CHIPS
@@ -2328,7 +2331,7 @@ function centre(o) {
 function renderPalette() {
   const items = Object.values(S.tools).filter((t) => t.draws !== false).map((t) => `
     <button data-to="${esc(t.id)}" class="${paintTo === t.id ? 'on' : ''}">
-      <span class="swatch" style="background:${esc(t.color)}"></span>${esc(t.id)} <span class="sub">${esc(t.name)} ${num(t.width)}</span>
+      <span class="swatch" style="background:${esc(t.color)}"></span>${esc(t.id)} <span class="sub">${esc(toolName(t))} ${num(t.width)}</span>
     </button>`);
   for (const [v, label] of [['mask', 'Mask (hides)'], ['skip', 'Skip'], ['reset', 'Reset']]) {
     items.push(`<button data-to="${v}" class="${paintTo === v ? 'on' : ''}">${label}</button>`);

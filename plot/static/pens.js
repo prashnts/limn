@@ -8,7 +8,8 @@ const isIn = (h) => { const o = occupied(); return o ? o.includes(h) : null; };
 // A holder in a list: its tool, what it has, and whether that pen is really there
 function holderLabel(h) {
   const t = S.tools[h.t] || {}, there = isIn(h.holder), head = printer && printer.carried === h.holder;
-  const state = head ? ' · on the head' : there === false ? ' · empty' : h.tag && h.tag.stale ? ' · old tag' : '';
+  if (there === false && !head) return `${h.t} · empty`;      // the tag is the last pen's
+  const state = head ? ' · on the head' : h.tag && h.tag.stale ? ' · old tag' : '';
   return `${h.t} · ${h.tag ? t.name || h.t : 'no tag'}${state}`;
 }
 const holderOpts = (cur) => S.holders.map((h) => opt(String(h.holder), cur == null ? '' : String(cur), holderLabel(h))).join('');
@@ -221,12 +222,13 @@ function renderRack() {
   fill($('#rack'), S.holders.map(({ t: tid, holder, tag }) => {
     const t = S.tools[tid] || {}, there = isIn(holder), head = printer && printer.carried === holder;
     const state = head ? ['head', 'on the head'] : there === null ? ['', '?'] : there ? ['in', 'in'] : ['empty', 'empty'];
-    const known = tag ? (tag.declared ? 'you said' : tag.stale ? 'last tag' : 'tag') : 'unknown';
+    const gone = there === false && !head;      // the switch says empty: the tag is the last pen's
+    const known = gone ? (tag ? `last tag: ${t.name}` : '') : tag ? (tag.declared ? 'you said' : tag.stale ? 'last tag' : 'tag') : 'unknown';
     return `<button class="holder ${state[0]}" data-h="${holder}" title="Say what is in ${esc(tid)}">
       <b>${esc(tid)}</b><span class="sw-state">${state[1]}</span>
-      <i class="swatch dot" style="background:${esc(tag ? t.color : 'transparent')}"></i>
-      <span class="hname">${tag ? esc(t.name) : '<span class="note">choose a pen</span>'}</span>
-      <span class="note">${known}</span></button>`;
+      <i class="swatch dot" style="background:${esc(tag && !gone ? t.color : 'transparent')}"></i>
+      <span class="hname">${gone ? '<span class="note">empty</span>' : tag ? esc(t.name) : '<span class="note">choose a pen</span>'}</span>
+      <span class="note">${esc(known)}</span></button>`;
   }).join(''));
 }
 $('#rack').addEventListener('click', (e) => {
