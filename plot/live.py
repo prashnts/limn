@@ -1424,6 +1424,10 @@ class Live:
             self.papered += 1
             for x, y in ((cx + a, cy), (cx, cy), (cx - a, cy)):    # its ends and middle, where not known yet
                 if self.model.predict(x, y)[1] > 3.0:
+                    # there first, over the highest touch: touch() only goes down where the head is
+                    # (run 15: from the copper box straight down to the paper's height, 153 g)
+                    up = max(self.r(x, y), self.model.high() + self.length) + self.s.hop + 0.2 + self.s.travel_clear
+                    self.go(x, y, self.gz(up))
                     r = self.touch(x, y, self.r(x, y) + self.s.approach)
                     self.model.add(x, y, r - self.length)
             self.no_scout = True

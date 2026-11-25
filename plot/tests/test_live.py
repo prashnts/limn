@@ -993,6 +993,14 @@ def test_a_full_purge_wakes_the_nib_on_paper_first():
     s, log = Settings(pen_ride_g=10.0, purge_loops=5, purge_r=1.2), io.StringIO()
     sim = Sim(clad, grid_mesh(lambda x, y: 0.0), s, stiff=30.0)
     box, paper = [76.0, 47.0, 102.0, 90.0], [5.0, 40.0, 30.0, 70.0]
+    probed, real = [], sim.probe
+
+    def probe(pre='', args='', lift=0.0):       # where the head really is at each PROBE
+        if pre:
+            sim.run(pre)
+        probed.append(tuple(sim.g[:2]))
+        return real('', args, lift)
+    sim.probe = probe
     live = Live(sim, s, log=log)
     lines = [[(50 + k, 95), (50 + k, 99)] for k in range(3)]
     live.plot([{'tool': 'T4', 'call': 'T4', 'press': 0.07, 'purge': box, 'paper': paper, 'paths': lines},
@@ -1005,6 +1013,8 @@ def test_a_full_purge_wakes_the_nib_on_paper_first():
     assert len(on_paper) == 3 and all(len(n['pts']) > 100 for n in on_paper)
     touches = [n for n in notes if n['kind'] == 'touch' and n['x'] < 31]
     assert len(touches) <= 3 * len(papers)                                    # three a slot, not scouted
+    # run 15: paper_prime probed where the head was (the copper box) and drove the pen into it
+    assert touches and all(any(math.dist(p, (n['x'], n['y'])) < 0.01 for p in probed) for n in touches)
     i = notes.index(on_paper[0])
     assert any(n['kind'] == 'stroke' and n['pts'][0][0] > 70 for n in notes[i:])    # copper circles after it
     assert not sim.drags and max(d for *_, d in sim.drawn) < 1.0             # drawn on the paper, not dug into it
