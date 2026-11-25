@@ -817,6 +817,18 @@ def test_mesh_fill_covers_the_whole_box():
     assert counts[1] > counts[0] + 10          # 5 x 5 instead of two rows
 
 
+def test_mesh_touches_land_on_the_ink_near_them():
+    # run 5: mesh dots in a clad's gaps etched as islands; a grid point with ink within pitch / 2 is touched on it
+    import io
+    lines = [[(20.0 + 0.7 * k, 50.0), (20.0 + 0.7 * k, 72.0)] for k in range(40)][::3]     # strips 2.1 apart
+    s, log = Settings(mesh_pitch=10.0, mesh_fill=True), io.StringIO()
+    Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s, log=log).plot([{'tool': 'T4', 'call': 'T4', 'feed': 800, 'paths': lines}])
+    xs = {round(ln[0][0], 3) for ln in lines}
+    touches = [json.loads(x) for x in log.getvalue().splitlines()]
+    touches = [(n['x'], n['y']) for n in touches if n['kind'] == 'touch']
+    assert touches and all(min(abs(x - a) for a in xs) < 0.01 for x, _ in touches)
+
+
 def test_mesh_travels_clear_of_a_rising_surface():
     '''Mesh first on a surface rising 0.08 mm/mm (the 11-24 clad on paper): no travel under it, each
     point touched twice or more and the model near it after.'''

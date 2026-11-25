@@ -1273,10 +1273,12 @@ class Live:
     def mesh_first(self, paths):
         '''Mesh first: touches on a mesh_pitch grid over what the run still draws (`paths`, the step's
         rest, and the later steps'), each grid point near ink, in rows back and forth; once, then
-        strokes ride it (approach). Grid points with a touch within pitch / 2 are known already.'''
+        strokes ride it (approach). Grid points with a touch within pitch / 2 are known already. A point
+        with ink within half a pitch moves onto the nearest ink: its touch leaves a dot, and there the dot is
+        under what is drawn anyway (run 5: dots in a clad's gaps etched as islands and bridges).'''
         p = self.s.mesh_pitch
         later = [q for st_ in self.steps[self.op + 1:] for q in st_.get('paths') or []]
-        pts = np.vstack([np.asarray(densify([tuple(q[:2]) for q in path], p / 2)) for path in list(paths) + later])
+        pts = np.vstack([np.asarray(densify([tuple(q[:2]) for q in path], 0.5)) for path in list(paths) + later])
         x0, y0 = pts.min(axis=0)
         x1, y1 = pts.max(axis=0)
         nx, ny = max(1, math.ceil((x1 - x0) / p)), max(1, math.ceil((y1 - y0) / p))
@@ -1284,9 +1286,13 @@ class Live:
         grid = []
         for i, x in enumerate(xs):
             for y in (ys if i % 2 == 0 else ys[::-1]):
-                near_ink = self.s.mesh_fill or np.hypot(pts[:, 0] - x, pts[:, 1] - y).min() <= 0.75 * p
-                if near_ink and self.model.predict(x, y)[1] > p / 2:
-                    grid.append((float(x), float(y)))
+                d = np.hypot(pts[:, 0] - x, pts[:, 1] - y)
+                j = int(d.argmin())
+                tx, ty = (float(pts[j, 0]), float(pts[j, 1])) if d[j] <= p / 2 else (float(x), float(y))
+                near_ink = self.s.mesh_fill or d[j] <= 0.75 * p
+                if (near_ink and self.model.predict(tx, ty)[1] > p / 2
+                        and all(math.dist(g, (tx, ty)) > p / 2 for g in grid)):
+                    grid.append((tx, ty))
         self.ui('xy')
         self.note(kind='mesh', pitch=p, points=len(grid))
         last = None                     # (x, y, r) of the last touch
