@@ -3939,7 +3939,10 @@ class Limn:
             'drying': self.drying.status(self.clock()) if self.drying else {},
             'probe_xy': self.probe_xy,
             'guard': self.guard,
-            'tools': self._tags() if self._holder_tags is not None or self.holder else {},
+            # a copy: the tags change in place, and Klipper sends subscribers only fields unequal to the
+            # last sent (the same dict: never; 2026-11-25 the panel showed the knife for the Staedtler)
+            'tools': {k: dict(v) for k, v in self._tags().items()}
+                     if self._holder_tags is not None or self.holder else {},
             'manual': self.manual,      # the tool docked by hand (its tags entry; also tools['90']), None: none
             'swap': self._swap_status(),    # TOOL_SWAP waiting for a pen by hand, None: not
             'wipe': self._wipe_status(),
