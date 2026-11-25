@@ -938,5 +938,6 @@ def test_a_pen_by_force_goes_down_to_its_grams_and_rides_at_them():
     rides = [n for n in notes if n['kind'] == 'ride']
     assert len(anchors) == 2 and all(a['tripped'] and a['grams'] == pytest.approx(15, abs=2) for a in anchors)
     assert len(rides) == 2 and all(6 <= r['g'][0] and r['g'][2] <= 30 and r['redigs'] == 0 for r in rides)
-    assert 'G4 P300' in sim.cmds and 'LIT_TARE' in sim.cmds
+    assert 'G4 P300' in sim.cmds
+    assert sum('LIT_TARE' in c for c in sim.cmds) == 1              # the second stroke within pen_tare_every
     assert not any(n['kind'] == 'stroke' and n.get('pts', [[0]])[0][0] in (26, 30) for n in notes)

@@ -114,13 +114,16 @@ class Settings:
     pen_ride_seg: float = 10.0  # mm a guarded move: each stops a moment (the round trip), so long ones for ink
     pen_ride_max: float = 0.8   # mm under the touches the pen may go to reach pen_ride_g
     pen_tare_s: float = 0.4     # s still in the air before LIT tares (a knife's: 0.8)
+    pen_tare_every: float = 10.0    # s: a pen tares again only this long after its last tare (its strokes sit within
+                                    # ~1 mm of Z: the cable's drift; a tare a stroke was ~1 s of its ~4.3, run 11)
+    pen_dig_feed: float = 300.0     # mm/min down to pen_ride_g (120 was ~0.5 s a stroke)
 
 
 def pen_force(s, feed):
     '''A pen's ride by force (Settings.pen_ride_*), as a knife's step['force'] (knife.force).'''
     g = s.pen_ride_g
     return {'pen': True, 'dig_g': g, 'ride_g': g, 'band': [s.pen_ride_lo, s.pen_ride_hi], 'dig_max': s.pen_ride_max,
-            'dig_feed': 120.0, 'ride_feed': feed, 'seg': s.pen_ride_seg, 'nudge': 0.03, 'redig_max': 3,
+            'dig_feed': s.pen_dig_feed, 'ride_feed': feed, 'tare_every': s.pen_tare_every, 'seg': s.pen_ride_seg, 'nudge': 0.03, 'redig_max': 3,
             # clad on paper ~30 g/mm (run 5's LIT log); the touches may sit deep (crept): over them up to 1 mm
             'stiff': 30.0, 'ride_above': 1.0, 'start': 0.3, 'tare_s': s.pen_tare_s}
 
@@ -389,6 +392,7 @@ class Live:
         self.jams = 0               # a knife's, recovered (cut())
         self.knife = False          # the tool on is a knife (its step's inks False)
         self.force = None           # its step's force settings: it cuts by force (ride())
+        self.tared_at = None        # monotonic s of the last tare a ride made (a pen's: again after tare_every)
         self.lit_log = None         # LIT's log name (plot_job): started again after a jam's restart
         self.press, self.feed = self.s.press, self.s.feed
         self.length_from = None     # the step's own first-touch height (a knife), else s.length_from
@@ -961,8 +965,12 @@ class Live:
         r0 = self.r(x0, y0)
         try:
             tare = 1000 * f.get('tare_s', 0.8)
-            self.send(('BOOP_CHECK\n' if s.boop else '') + f'G1 Z{self.gz(r0 + 0.5):.3f} F{s.feed_z:.0f}\nG4 P{tare:.0f}\n'
-                      f'LIT_TARE\nG4 P{min(300, tare / 2):.0f}\nG1 Z{self.gz(r0 + f.get("start", 0.05)):.3f} F{s.feed_z:.0f}')
+            fresh = self.tared_at is not None and time.monotonic() - self.tared_at < f.get('tare_every', 0.0)
+            down = f'G1 Z{self.gz(r0 + f.get("start", 0.05)):.3f} F{s.feed_z:.0f}'
+            self.send(('BOOP_CHECK\n' if s.boop else '') + (down if fresh else
+                      f'G1 Z{self.gz(r0 + 0.5):.3f} F{s.feed_z:.0f}\nG4 P{tare:.0f}\nLIT_TARE\nG4 P{min(300, tare / 2):.0f}\n{down}'))
+            if not fresh:
+                self.tared_at = time.monotonic()
         except PlotError as e:
             if '[boop]' not in str(e):
                 raise
