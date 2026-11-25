@@ -983,3 +983,27 @@ def test_purge_circles_by_force_touch_down_then_plain():
     assert np.ptp(p[:, 0]) == pytest.approx(2.4, abs=0.01) and len(p) == 24 * 5 + 1 + 32 * s.purge_eights
     rides = [n for n in notes if n['kind'] == 'ride']
     assert sum(r['pts'][0][0] > 70 for r in rides) == 2       # each circle (3.2 apart > 3) touched down, then plain
+
+
+def test_a_full_purge_wakes_the_nib_on_paper_first():
+    # 2026-11-25 (user): on copper the ink took long to flow; long curvy strokes on paper first, then the
+    # copper circles shed the excess. The paper lies 1.6 under the clad: touched once there, then by force.
+    import io
+    clad = lambda x, y: bowl(x, y) + (1.6 if x > 40 else 0.0)
+    s, log = Settings(pen_ride_g=10.0, purge_loops=5, purge_r=1.2), io.StringIO()
+    sim = Sim(clad, grid_mesh(lambda x, y: 0.0), s, stiff=30.0)
+    box, paper = [76.0, 47.0, 102.0, 90.0], [5.0, 40.0, 30.0, 70.0]
+    live = Live(sim, s, log=log)
+    lines = [[(50 + k, 95), (50 + k, 99)] for k in range(3)]
+    live.plot([{'tool': 'T4', 'call': 'T4', 'press': 0.07, 'purge': box, 'paper': paper, 'paths': lines},
+               {'tool': 'T4@2', 'call': 'T4', 'press': 0.07, 'purge': box, 'paper': paper, 'paths': lines}])
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    papers = [n for n in notes if n['kind'] == 'paper']
+    assert [p['loops'] for p in papers] == [6, 3] and live.papered == 2      # twice as long after the pick
+    on_paper = [n for n in notes if n['kind'] == 'ride' and n['pts'][0][0] < 31]
+    assert len(on_paper) == 2 and all(len(n['pts']) > 100 for n in on_paper)
+    touches = [n for n in notes if n['kind'] == 'touch' and n['x'] < 31]
+    assert len(touches) <= 3 * len(papers)                                    # three a slot, not scouted
+    i = notes.index(on_paper[0])
+    assert any(n['kind'] == 'stroke' and n['pts'][0][0] > 70 for n in notes[i:])    # copper circles after it
+    assert not sim.drags and max(d for *_, d in sim.drawn) < 1.0             # drawn on the paper, not dug into it

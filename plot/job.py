@@ -225,6 +225,8 @@ class Job(BaseModel):
     poster: Poster | None = None    # None: the drawings are on the bed, one sheet
     purge: tuple[float, float, float, float] | None = None  # bed mm x0 y0 x1 y1 (a scrap board): each pen
                                     # primed there by straight lines after its pick, not PRIME_PEN (live)
+    paper_purge: tuple[float, float, float, float] | None = None  # bed mm x0 y0 x1 y1 on paper: a dry nib wicked
+                                    # awake there by long figure eights before each full purge on `purge` (live)
     _root: Path = PrivateAttr(default_factory=lambda: Path('.'))
 
     @classmethod

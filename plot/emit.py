@@ -589,6 +589,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
                 'tip': tool.tip, 'drop': tool.drop, 'pump': tool.pump, 'pumps': tool.pumps, 'pump_every': tool.pump_every, 'swap': pick.swap, 'name': pick.name, 'kind': tool.kind, 'z': 0.0, 'paths': [],
                 'base': b, 'aliases': [p for p, t in tools.items() if t.alias == b], 'pen': pick.pen, 'color': pick.color,
                 'purge': list(job.purge) if job.purge and tool.inks else None,
+                'paper': list(job.paper_purge) if job.paper_purge and job.purge and tool.inks else None,
                 'dwell': tool.dwell, 'redab': tool.redab, 'slow_after': tool.slow_after, 'slow': tool.slow, 'dry': tool.dry}
         if not tool.inks:
             cut_passes(e, tool, step, steps, by_tool[tid], start)
