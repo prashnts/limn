@@ -923,3 +923,20 @@ def test_a_touch_in_the_air_feels_its_way_down():
     r = live.touch(50.0, 80.0, 3.2)
     assert abs(r - 0.3) < 0.05 and live.seeks == 1
     assert sim.cmds.count('LIT_TARE') >= 3          # one at the start, one a mm
+
+
+def test_a_pen_by_force_goes_down_to_its_grams_and_rides_at_them():
+    # 2026-11-25: pens ride a force (pen_ride_g) as a knife's cut does: tared over the start, down to the grams,
+    # then held in the band; the touches' model may sit deep (crept): the pen rides over it
+    import io
+    s, log = Settings(pen_ride_g=15.0, pen_ride_seg=5.0), io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=30.0)
+    Live(sim, s, log=log).plot([{'tool': 'T4', 'call': 'T4', 'press': 0.07, 'dwell': 0.3,
+                                 'paths': [[(26, 95), (46, 95)], [(30, 100), (30, 110), (40, 110)]]}])
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    anchors = [n for n in notes if n['kind'] == 'anchor']
+    rides = [n for n in notes if n['kind'] == 'ride']
+    assert len(anchors) == 2 and all(a['tripped'] and a['grams'] == pytest.approx(15, abs=2) for a in anchors)
+    assert len(rides) == 2 and all(6 <= r['g'][0] and r['g'][2] <= 30 and r['redigs'] == 0 for r in rides)
+    assert 'G4 P300' in sim.cmds and 'LIT_TARE' in sim.cmds
+    assert not any(n['kind'] == 'stroke' and n.get('pts', [[0]])[0][0] in (26, 30) for n in notes)

@@ -104,6 +104,25 @@ class Settings:
                                 # coupling seats it the same, this is to be safe
     boop_guard_g: float = 40.0  # BOOP_PARK's crash limit, either sign: a pen caught on the way home
     boop_hands_s: float = 3.0   # the boop that resumes: this long hands off first (BOOP_HANDS_OFF)
+    # Pens by force (2026-11-25: a worn nib from ~500 mesh touches, Z from touches drifting on clad on paper): > 0,
+    # each pen stroke rides a force as a knife's cut does (ride()): tared in the air over its start, down until LIT
+    # reads pen_ride_g, then guarded moves of pen_ride_seg mm held in [pen_ride_lo, pen_ride_hi] g, the press nudged
+    # toward pen_ride_g; under lo (off the copper) down again, over hi shallower. The press settings don't apply.
+    pen_ride_g: float = 0.0
+    pen_ride_lo: float = 6.0
+    pen_ride_hi: float = 60.0
+    pen_ride_seg: float = 10.0  # mm a guarded move: each stops a moment (the round trip), so long ones for ink
+    pen_ride_max: float = 0.8   # mm under the touches the pen may go to reach pen_ride_g
+    pen_tare_s: float = 0.4     # s still in the air before LIT tares (a knife's: 0.8)
+
+
+def pen_force(s, feed):
+    '''A pen's ride by force (Settings.pen_ride_*), as a knife's step['force'] (knife.force).'''
+    g = s.pen_ride_g
+    return {'pen': True, 'dig_g': g, 'ride_g': g, 'band': [s.pen_ride_lo, s.pen_ride_hi], 'dig_max': s.pen_ride_max,
+            'dig_feed': 120.0, 'ride_feed': feed, 'seg': s.pen_ride_seg, 'nudge': 0.03, 'redig_max': 3,
+            # clad on paper ~30 g/mm (run 5's LIT log); the touches may sit deep (crept): over them up to 1 mm
+            'stiff': 30.0, 'ride_above': 1.0, 'start': 0.3, 'tare_s': s.pen_tare_s}
 
 
 # The buzzer's own tunes (klipper/buzzer.cfg) at a demo's phases; the end's is DEMO_END
@@ -934,13 +953,16 @@ class Live:
         stiffness the dig read. Out of band: over it shallower by nudge, under it (rode out) dig again.'''
         f, s = self.force, self.s
         lo, hi = f['band']
-        path = densify([(p[0], p[1], p[2], p[3] if len(p) > 3 else 0.0) for p in pts], f['seg'])
+        pen = f.get('pen', False)       # a pen (pen_force): no lead, no swivel; down to dig_g at its start
+        path = densify([(p[0], p[1], p[2] if len(p) > 2 and not pen else 0.0, p[3] if len(p) > 3 and not pen else 0.0)
+                        for p in pts], f['seg'])
         self.approach([(x, y, 0.0) for x, y, *_ in path])
         x0, y0 = path[0][:2]
         r0 = self.r(x0, y0)
         try:
-            self.send(('BOOP_CHECK\n' if s.boop else '') + f'G1 Z{self.gz(r0 + 0.5):.3f} F{s.feed_z:.0f}\nG4 P800\n'
-                      f'LIT_TARE\nG4 P300\nG1 Z{self.gz(r0 + 0.05):.3f} F{s.feed_z:.0f}')
+            tare = 1000 * f.get('tare_s', 0.8)
+            self.send(('BOOP_CHECK\n' if s.boop else '') + f'G1 Z{self.gz(r0 + 0.5):.3f} F{s.feed_z:.0f}\nG4 P{tare:.0f}\n'
+                      f'LIT_TARE\nG4 P{min(300, tare / 2):.0f}\nG1 Z{self.gz(r0 + f.get("start", 0.05)):.3f} F{s.feed_z:.0f}')
         except PlotError as e:
             if '[boop]' not in str(e):
                 raise
@@ -949,12 +971,16 @@ class Live:
         self.xy = (x0, y0)
         # anchored first (half the dig force, straight down): a blade swivels only drawn in the stuff; turned at the
         # touch it starts off its line and the cut's two ends miss each other (2026-11-21, the stethoscope)
-        anchor_g = max(2.0, f.get('anchor', 0.5) * f['dig_g'])
+        anchor_g = f['dig_g'] if pen else max(2.0, f.get('anchor', 0.5) * f['dig_g'])
         tripped, _, _, tr, g = self.guard(x0, y0, r0 - f['dig_max'], f['dig_feed'], 'above', hi=anchor_g)
-        anchor = max(0.0, r0 - tr) if tripped else 0.0
+        anchor = (r0 - tr if pen else max(0.0, r0 - tr)) if tripped else (f['dig_max'] if pen else 0.0)
         self.note(kind='anchor', at=[round(x0, 3), round(y0, 3)], tripped=tripped, press=round(anchor, 3), grams=g)
         dig_end = next((k for k, p in enumerate(path) if p[2] <= 1e-9), len(path) - 1)
         i, first, digging, press, stiff = 1, True, True, f['dig_max'], f['stiff']     # stiff: the dig's, for the log
+        if pen:                         # at dig_g already (or as deep as it may go): ink in, then along
+            first, digging, press = False, False, anchor
+            if self.dwell:
+                self.send(f'G4 P{self.dwell * 1000:.0f}')
         n = {'digs': 0, 'redigs': 0, 'eases': 0, 'grams': []}
         while i < len(path):
             j = ride_chunk(path, i, self.xy, f['seg'], dig_end if digging and first else None)
@@ -1351,12 +1377,13 @@ class Live:
             self.dry_wait(step['dry'] - (time.monotonic() - self.pass_end), step)
         self.get_pen(i, step, fresh)
         self.knife = step.get('inks', True) is False
-        self.force = step.get('force') if self.knife else None      # a knife cutting by force (ride)
         self.press = self.s.press if step.get('press') is None else step['press']
         if not self.knife:
             self.press += self.s.squish
         self.length_from = step.get('length_from')
         self.feed = step.get('feed') or self.s.feed
+        # a knife cutting by force; a pen too with pen_ride_g (ride)
+        self.force = step.get('force') if self.knife else pen_force(self.s, self.feed) if self.s.pen_ride_g > 0 else None
         self.dwell = 0.0 if self.knife else step.get('dwell') or 0.0
         slow = step.get('slow') or 1.0
         self.slow = (step['slow_after'], slow) if step.get('slow_after') and slow < 1 and not self.knife else None
@@ -1376,7 +1403,7 @@ class Live:
             mm = sum(math.dist(a[:2], b[:2]) for a, b in zip(pts, pts[1:]))     # before: stroke() takes points off
             rest = pts
             while rest:
-                rest = self.cut(rest) if step.get('inks', True) is False else self.stroke(rest)
+                rest = self.cut(rest) if step.get('inks', True) is False else self.ride(rest) if self.force else self.stroke(rest)
                 if rest:
                     self.boop_pause(step)
                     self.get_pen(i, step, False)
