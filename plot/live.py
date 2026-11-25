@@ -78,7 +78,7 @@ class Settings:
     purge_eights: int = 2       #   then this many figure eights (∞) as wide: the crossing dislodges dried ink (user)
     paper_loops: int = 3        # a full purge (a pick, a pass's start) with the job's paper box: first this many
     paper_w: float = 16.0       #   loops of one long ∞ paper_w mm wide on the paper (user, 2026-11-25: on copper the
-    paper_first: int = 2        #   ink took long to flow; long and curvy, not short), x paper_first after a pick
+    paper_first: int = 2        #   ink took long to flow; long and curvy, not short); paper_first of them after a pick
     dry_dab: float = 30.0       # s: while a pass's ink dries (a step's dry), a purge this often (0: none)
     squish: float = 0.0         # mm more press for every pen (the classic bed-mesh squish: paper under a clad gives,
                                 # a mesh between its touches guesses high; 2026-11-24: 0.12)
@@ -1404,33 +1404,34 @@ class Live:
 
     def paper_prime(self, step):
         '''A dry nib wicked awake on paper before a full purge's copper circles shed the excess (run 8: a
-        purge on paper alone flooded the board's gaps): one long ∞ of paper_loops loops on the job's paper
-        box, walking it (self.papered), paper_first times as many after a pick. The paper lies a clad's
-        thickness under the copper the touches know: touched once there first, into the model; a pen by
-        force rides the whole ∞ (a plain stroke would scout the paper first).'''
+        purge on paper alone flooded the board's gaps): an ∞ of paper_loops loops on the job's paper box,
+        each in the next slot (self.papered); paper_first of them after a pick (user: prime a lot at the
+        start). The paper lies a clad's thickness under the copper the touches know: three touches across
+        each ∞ into the model, then a pen by force rides it (held at the grams), not scouted.'''
         x0, y0, x1, y1 = step['paper']
         x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
         w = min(self.s.paper_w, x1 - x0 - 1)
         h = w / 2                       # Gerono's eight: as tall as half its width
         cols, rows = max(1, int((x1 - x0 - 1) // (w + 1))), max(1, int((y1 - y0 - 1) // (h + 1)))
-        slot = self.papered % (cols * rows)
-        cx, cy = x0 + 0.5 + w / 2 + (slot % cols) * (w + 1), y0 + 0.5 + h / 2 + (slot // cols) * (h + 1)
-        k = self.s.paper_loops * (self.s.paper_first if self.paper_call != self.call else 1)
-        a = w / 2
-        pts = [(round(cx + a * math.cos(t), 4), round(cy + a * math.sin(t) * math.cos(t), 4))
-               for t in np.linspace(0, 2 * math.pi * k, 48 * k + 1)]
-        self.papered += 1
+        count = self.s.paper_first if self.paper_call != self.call else 1
         self.paper_call = self.call
-        for x, y in ((cx + a, cy), (cx, cy), (cx - a, cy)):    # its ends and middle, where not known yet
-            if self.model.predict(x, y)[1] > 3.0:
-                r = self.touch(x, y, self.r(x, y) + self.s.approach)
-                self.model.add(x, y, r - self.length)
-        self.no_scout = True            # those three know it: the ∞ isn't scouted touch by touch
-        try:
-            self.ride(pts) if self.force else self.stroke(pts)
-        finally:
-            self.no_scout = False
-        self.note(kind='paper', at=[round(cx, 2), round(cy, 2)], loops=k)
+        k, a = self.s.paper_loops, w / 2
+        for _ in range(count):
+            slot = self.papered % (cols * rows)
+            cx, cy = x0 + 0.5 + w / 2 + (slot % cols) * (w + 1), y0 + 0.5 + h / 2 + (slot // cols) * (h + 1)
+            pts = [(round(cx + a * math.cos(t), 4), round(cy + a * math.sin(t) * math.cos(t), 4))
+                   for t in np.linspace(0, 2 * math.pi * k, 48 * k + 1)]
+            self.papered += 1
+            for x, y in ((cx + a, cy), (cx, cy), (cx - a, cy)):    # its ends and middle, where not known yet
+                if self.model.predict(x, y)[1] > 3.0:
+                    r = self.touch(x, y, self.r(x, y) + self.s.approach)
+                    self.model.add(x, y, r - self.length)
+            self.no_scout = True
+            try:
+                self.ride(pts) if self.force else self.stroke(pts)
+            finally:
+                self.no_scout = False
+            self.note(kind='paper', at=[round(cx, 2), round(cy, 2)], loops=k)
 
     def purge_circles(self, x0, y0, x1, y1, count):
         '''count purges of purge_loops circles (purge_r) on a grid over the box, each further on (self.purged).'''

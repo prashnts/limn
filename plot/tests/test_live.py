@@ -999,9 +999,10 @@ def test_a_full_purge_wakes_the_nib_on_paper_first():
                {'tool': 'T4@2', 'call': 'T4', 'press': 0.07, 'purge': box, 'paper': paper, 'paths': lines}])
     notes = [json.loads(x) for x in log.getvalue().splitlines()]
     papers = [n for n in notes if n['kind'] == 'paper']
-    assert [p['loops'] for p in papers] == [6, 3] and live.papered == 2      # twice as long after the pick
+    assert [p['loops'] for p in papers] == [3, 3, 3] and live.papered == 3   # paper_first (2) after the pick
+    assert len({tuple(p['at']) for p in papers}) == 3                        # each in its own slot
     on_paper = [n for n in notes if n['kind'] == 'ride' and n['pts'][0][0] < 31]
-    assert len(on_paper) == 2 and all(len(n['pts']) > 100 for n in on_paper)
+    assert len(on_paper) == 3 and all(len(n['pts']) > 100 for n in on_paper)
     touches = [n for n in notes if n['kind'] == 'touch' and n['x'] < 31]
     assert len(touches) <= 3 * len(papers)                                    # three a slot, not scouted
     i = notes.index(on_paper[0])
