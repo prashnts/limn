@@ -57,7 +57,9 @@ def drills(obj, data=DATA, least=1.0):
         if dia < least:
             continue
         u, v = (u0 + u1) / 2 * o.scale, (v0 + v1) / 2 * o.scale
-        x, y = o.placement.apply([[u, v]])[0]
+        # object mm are y up (slicer.local: the svg's height less v); 2026-11-25 without it every hole
+        # came out mirrored (the sim agreed with itself, the plotted rings didn't)
+        x, y = o.placement.apply([[u, d.size[1] * o.scale - v]])[0]
         out.append({'x': round(float(x), 4), 'y': round(float(y), 4), 'dia': round(float(dia), 3),
                     'svg': [round(float(u), 4), round(float(v), 4)]})
     return sorted(out, key=lambda h: (h['x'], h['y']))
@@ -205,6 +207,8 @@ def main():
     ap.add_argument('obj', help='the board drawing (its drills), e.g. camera_board-2')
     ap.add_argument('--plot', default='http://localhost:4221', help='the plot server (the job)')
     ap.add_argument('--printer', default='https://limn.nb.malow.im')
+    ap.add_argument('--also', nargs='*', default=[], help="other drawings whose holes count too (fiducial rings in the "
+                    "clad's margin): the fit is a move of the bed, whichever drawing a hole is in")
     ap.add_argument('--holes', default='', help='find: hole indexes (holes lists them); default the 3 spread widest')
     ap.add_argument('--pick', default='', help='find: the pen to pick first (e.g. T1); default: the one on the head')
     ap.add_argument('--sheet', default=str(DATA / 'live/sheet.json'), help='find: touches for the first guess')
@@ -218,6 +222,11 @@ def main():
         raise SystemExit(f'no drawing {a.obj}')
     out = DATA / 'register' / f'{a.obj}.json'
     holes = drills(obj)
+    for oid in a.also:
+        o = next((o for o in job['objects'] if o['id'] == oid), None)
+        if o is None:
+            raise SystemExit(f'no drawing {oid}')
+        holes += drills(o)
     if a.cmd == 'holes':
         for i, h in enumerate(holes):
             print(i, h)

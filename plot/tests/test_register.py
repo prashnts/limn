@@ -40,3 +40,14 @@ def test_the_cut_moves_with_the_board():
 
 def test_far_apart_picks_the_widest_spread():
     assert sorted(rg.far_apart(HOLES, 2)) == [0, 1]
+
+
+def test_drills_are_where_the_slicer_puts_them(tmp_path):
+    # 2026-11-25: drills took the svg's y down as the object's y up: every hole mirrored
+    from plot.job import Obj
+    (tmp_path / 'b.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="20mm" '
+                                    'viewBox="0 0 10 20"><circle cx="3" cy="4" r="1.8" fill="#c83434"/>'
+                                    '<circle cx="3" cy="4" r="0.75" fill="#ffffff"/></svg>')
+    o = Obj(id='b', svg='b.svg', placement=Placement(x=100, y=50, rotate=90))
+    (h,) = rg.drills(o, data=tmp_path)
+    assert (h['x'], h['y'], h['dia']) == (100 - 16, 53, 1.5)        # local (3, 20 - 4), turned 90
