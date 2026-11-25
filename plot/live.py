@@ -117,6 +117,9 @@ class Settings:
     pen_tare_every: float = 10.0    # s: a pen tares again only this long after its last tare (its strokes sit within
                                     # ~1 mm of Z: the cable's drift; a tare a stroke was ~1 s of its ~4.3, run 11)
     pen_dig_feed: float = 300.0     # mm/min down to pen_ride_g (120 was ~0.5 s a stroke)
+    pen_anchor_near: float = 3.0    # mm: a pen stroke starting this near an earlier one's touch by force is drawn as
+                                    # a plain stroke at the press that touch found (one script, fast); 0: all ride.
+                                    # Run 11: fill lines 0.2-0.5 apart each touched by force, ~5 s a stroke
 
 
 def pen_force(s, feed):
@@ -393,6 +396,7 @@ class Live:
         self.knife = False          # the tool on is a knife (its step's inks False)
         self.force = None           # its step's force settings: it cuts by force (ride())
         self.tared_at = None        # monotonic s of the last tare a ride made (a pen's: again after tare_every)
+        self.anchors = []           # (call, x, y, press under r()): where a pen touched down by force (ride())
         self.lit_log = None         # LIT's log name (plot_job): started again after a jam's restart
         self.press, self.feed = self.s.press, self.s.feed
         self.length_from = None     # the step's own first-touch height (a knife), else s.length_from
@@ -987,6 +991,8 @@ class Live:
         i, first, digging, press, stiff = 1, True, True, f['dig_max'], f['stiff']     # stiff: the dig's, for the log
         if pen:                         # at dig_g already (or as deep as it may go): ink in, then along
             first, digging, press = False, False, anchor
+            if tripped:
+                self.anchors.append((self.call, x0, y0, anchor))
             if self.dwell:
                 self.send(f'G4 P{self.dwell * 1000:.0f}')
         n = {'digs': 0, 'redigs': 0, 'eases': 0, 'grams': []}
@@ -1044,6 +1050,20 @@ class Live:
         gs = n.pop('grams')
         self.note(kind='ride', pts=[[round(a, 3) for a in p[:2]] for p in pts], press=round(press, 3),
                   g=[min(gs), st.median(gs), max(gs)] if gs else None, **n)
+
+    def pen_force_stroke(self, pts):
+        '''A pen by force: near an earlier touch by force (pen_anchor_near), a plain stroke at the press it found;
+        else a ride (its touch down kept for the next).'''
+        near, (x0, y0) = self.s.pen_anchor_near, pts[0][:2]
+        best = min(((math.dist((x, y), (x0, y0)), press) for call, x, y, press in self.anchors if call == self.call),
+                   default=None)
+        if best is None or best[0] > near:
+            return self.ride(pts)
+        keep, self.press = self.press, best[1]
+        try:
+            return self.stroke(pts)
+        finally:
+            self.press = keep
 
     def keeps(self):
         '''The tool stays on (keep_tool; a knife with keep_knife).'''
@@ -1411,7 +1431,8 @@ class Live:
             mm = sum(math.dist(a[:2], b[:2]) for a, b in zip(pts, pts[1:]))     # before: stroke() takes points off
             rest = pts
             while rest:
-                rest = self.cut(rest) if step.get('inks', True) is False else self.ride(rest) if self.force else self.stroke(rest)
+                rest = self.cut(rest) if step.get('inks', True) is False else \
+                    self.pen_force_stroke(rest) if self.force else self.stroke(rest)
                 if rest:
                     self.boop_pause(step)
                     self.get_pen(i, step, False)

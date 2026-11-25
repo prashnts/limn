@@ -941,3 +941,15 @@ def test_a_pen_by_force_goes_down_to_its_grams_and_rides_at_them():
     assert 'G4 P300' in sim.cmds
     assert sum('LIT_TARE' in c for c in sim.cmds) == 1              # the second stroke within pen_tare_every
     assert not any(n['kind'] == 'stroke' and n.get('pts', [[0]])[0][0] in (26, 30) for n in notes)
+
+
+def test_a_pen_by_force_touches_once_near_then_draws_plain():
+    # run 11: each fill line touched by force (~5 s a stroke); within pen_anchor_near of a touch, plain strokes
+    import io
+    s, log = Settings(pen_ride_g=10.0, pen_anchor_near=3.0), io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=30.0)
+    lines = [[(30 + 0.4 * k, 95), (30 + 0.4 * k, 99)] for k in range(10)] + [[(50, 95), (50, 99)]]
+    Live(sim, s, log=log).plot([{'tool': 'T4', 'call': 'T4', 'press': 0.07, 'paths': lines}])
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    kinds = [n['kind'] for n in notes if n['kind'] in ('ride', 'stroke')]
+    assert kinds.count('ride') == 3 and kinds.count('stroke') == 8          # x 30, 33.2 (> 3 from 30), 50
