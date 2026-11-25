@@ -975,7 +975,8 @@ class Live:
         A point's 5th value (default 1) weighs the forces of the stretch ending there (dig, anchor, band, ride_g):
         2026-11-25, Kapton over etched copper: 20 g over the board scraped the copper under the cut, so the
         copper is cut lighter. Each weight keeps its own press; a weight met first starts from the press changed
-        by the grams' change over the dig's stiffness (Z raised before the copper, not after a trip).'''
+        by the grams' change over the stiffness (f['stiff'], else the dig's) and by f['step'] (the copper's height
+        under the Kapton): Z raised before the copper, the blade kept in the tape over its edge, not after a trip.'''
         f, s = self.force, self.s
         lo, hi = f['band']
         pen = f.get('pen', False)       # a pen (pen_force): no lead, no swivel; down to dig_g at its start
@@ -1028,7 +1029,9 @@ class Live:
                 if not digging:
                     presses[w_now] = press
                     k = f['stiff'] or stiff or 60.0
-                    press = presses.get(w, press + f['ride_g'] * (w - w_now) / k)
+                    # f['step']: how much higher the lighter stuff sits (copper under the Kapton): up by it too
+                    lift = f.get('step', 0.0) * ((w < 1.0) - (w_now < 1.0))
+                    press = presses.get(w, press + f['ride_g'] * (w - w_now) / k - lift)
                     press = max(-f.get('ride_above', 0.0), min(f['dig_max'], press))
                     # set here, where the stretch starts (a move ramps its Z over up to seg mm): up before the
                     # copper, down before the board

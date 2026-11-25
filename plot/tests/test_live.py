@@ -667,6 +667,24 @@ def test_a_force_cut_is_lighter_and_shallower_where_weighed_lighter():
     assert knife.weigh(line_cut(40, 80, 100), lambda x, y: 1.0, d=0.5)[:, 4].min() == 1.0
 
 
+def test_a_force_cut_is_raised_by_the_step_onto_higher_lighter_stuff():
+    # the copper sits 35 µm higher under the Kapton: with force step=0.035 the first stretch over it rides at its
+    # grams (not 0.035 x 60 g/mm more); the surface steps where the axis is 0.5 ahead of the tip's weights
+    import io
+    from plot import knife
+    on = lambda y: 88.5 <= y <= 94.5
+    surface = lambda x, y: bowl(x, y) + (0.035 if on(y) else 0.0)
+    firsts = {}
+    for step in (0.0, 0.035):
+        s, log = Settings(keep_tool=True), io.StringIO()
+        sim = Sim(surface, grid_mesh(lambda x, y: 0.0), s, stiff=60.0)
+        cut = knife.weigh(line_cut(40, 80, 100), lambda x, y: 0.5 if 88 <= y <= 94 else 1.0, d=0.5)
+        Live(sim, s, log=log).plot([force_step([cut.tolist()], step=step, stiff=60.0)])
+        firsts[step] = next(g['grams'] for g in sim.guards if g['mode'] == 'band' and on(g['y']))
+    assert firsts[0.035] == pytest.approx(6.0, abs=0.6)                  # ride_g 12 x 0.5
+    assert firsts[0.0] == pytest.approx(6.0 + 0.035 * 60, abs=0.6)       # the step pressed in
+
+
 def test_a_force_cut_follows_the_force_when_the_stuff_stiffens():
     # the label (2026-11-21): soft at first, stiffer 8 mm on: a ride at the dig's press went 8 -> 40 g;
     # nudged by the force it keeps near ride_g
