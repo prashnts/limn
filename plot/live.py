@@ -75,6 +75,7 @@ class Settings:
     purge_loops: int = 0        # > 0: a purge is circles instead (one per 4 lines, at least one), this many loops of
     purge_r: float = 1.2        #   purge_r mm round, walking the box: a fibre nib wets only the side a straight line
                                 #   drags (2026-11-25: by hand it took ~5 circles before ink came; straight purges starved it)
+    purge_eights: int = 2       #   then this many figure eights (∞) as wide: the crossing dislodges dried ink (user)
     dry_dab: float = 30.0       # s: while a pass's ink dries (a step's dry), a purge this often (0: none)
     squish: float = 0.0         # mm more press for every pen (the classic bed-mesh squish: paper under a clad gives,
                                 # a mesh between its touches guesses high; 2026-11-24: 0.12)
@@ -1396,8 +1397,11 @@ class Live:
         for _ in range(count):
             slot = self.purged % (cols * rows)
             cx, cy = x0 + 0.5 + r + (slot % cols) * pitch, y0 + 0.5 + r + (slot // cols) * pitch
-            out.append([(round(cx + r * math.cos(a), 4), round(cy + r * math.sin(a), 4))
-                        for a in np.linspace(0, 2 * math.pi * loops, 24 * loops + 1)])
+            ring = [(cx + r * math.cos(a), cy + r * math.sin(a)) for a in np.linspace(0, 2 * math.pi * loops, 24 * loops + 1)]
+            k = self.s.purge_eights     # Gerono's eight: from the circles' start (cx + r, cy), crossing at the centre
+            eight = [(cx + r * math.cos(a), cy + r * math.sin(a) * math.cos(a))
+                     for a in np.linspace(0, 2 * math.pi * k, 32 * k + 1)[1:]] if k else []
+            out.append([(round(x, 4), round(y, 4)) for x, y in ring + eight])
             self.purged += 1
         return out
 

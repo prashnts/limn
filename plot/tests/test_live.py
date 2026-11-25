@@ -968,6 +968,6 @@ def test_purge_circles_by_force_touch_down_then_plain():
     purges = [n for n in notes if n['kind'] == 'stroke' and n['pts'][0][0] > 70]
     assert len(purges) == s.purge_lines // 4 and live.purged == 2
     p = np.array(purges[0]['pts'])
-    assert np.ptp(p[:, 0]) == pytest.approx(2.4, abs=0.01) and len(p) == 24 * 5 + 1
+    assert np.ptp(p[:, 0]) == pytest.approx(2.4, abs=0.01) and len(p) == 24 * 5 + 1 + 32 * s.purge_eights
     rides = [n for n in notes if n['kind'] == 'ride']
     assert sum(r['pts'][0][0] > 70 for r in rides) == 2       # each circle (3.2 apart > 3) touched down, then plain
