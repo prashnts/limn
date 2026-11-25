@@ -390,6 +390,29 @@ def plan_force(paths, tool, start=(0.0, 0.0), heading=None):
     return out
 
 
+def weigh(cut, weight, d, step=0.1):
+    '''A plan_force cut [(m, 4)] with a 5th value per point, live.Live.ride's force weight: weight(x, y) where
+    the blade's tip is (a caster d behind the axis: it trails the axis's path; the axis points densified to
+    step mm). A stretch takes the lighter of its two ends' weights. 2026-11-25: Kapton over etched copper,
+    lighter over the copper, by the drawing.'''
+    cut = np.asarray(cut, float)
+    pts = [cut[0]]
+    for a, b in zip(cut, cut[1:]):
+        n = max(1, int(np.ceil(np.hypot(*(b[:2] - a[:2])) / step)))
+        pts += [a + (b - a) * k / n for k in range(1, n + 1)]
+    pts = np.array(pts)
+    first = next((p[:2] - pts[0, :2] for p in pts[1:] if np.hypot(*(p[:2] - pts[0, :2])) > 1e-9), np.array([1.0, 0.0]))
+    tip = pts[0, :2] - d * first / np.hypot(*first)
+    ws = []
+    for p in pts:
+        v = p[:2] - tip
+        if np.hypot(*v) > 1e-9:
+            tip = p[:2] - d * v / np.hypot(*v)
+        ws.append(weight(*tip))
+    ws = np.minimum(ws, np.concatenate([[ws[0]], ws[:-1]]))
+    return np.column_stack([pts, ws])
+
+
 def force(tool):
     '''A force cut's settings, as a live step carries them.'''
     return {'material': tool.material, 'dig_g': tool.dig_g, 'ride_g': tool.ride_g or tool.dig_g,

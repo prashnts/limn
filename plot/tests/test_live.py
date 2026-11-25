@@ -649,6 +649,24 @@ def test_a_force_cut_digs_to_its_grams_and_rides_at_them():
     assert min(cut) > 0.12 and max(cut) < 0.28                        # in the paper all along, never through
 
 
+def test_a_force_cut_is_lighter_and_shallower_where_weighed_lighter():
+    # Kapton over etched copper (2026-11-25): 20 g over the board, the copper (here y 88-94 under the tip) lighter;
+    # the press is raised as the tip gets there, not after a trip
+    import io
+    from plot import knife
+    s, log = Settings(keep_tool=True), io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=60.0)
+    cut = knife.weigh(line_cut(40, 80, 100), lambda x, y: 0.5 if 88 <= y <= 94 else 1.0, d=0.5)
+    Live(sim, s, log=log).plot([force_step([cut.tolist()])])
+    ride = next(json.loads(x) for x in log.getvalue().splitlines() if '"ride"' in x)
+    assert ride['shifts'] == 2 and ride['redigs'] == 0 and ride['eases'] == 0
+    light = [dd for x, y, dd in sim.drawn if 89.0 <= y <= 94.0]        # the axis, 0.5 ahead of the tip
+    full = [dd for x, y, dd in sim.drawn if 82 <= y <= 87.5 or 95.5 <= y <= 99]
+    assert max(light) < min(full) - 0.05
+    assert all(g['grams'] < 9 for g in sim.guards if 89.0 <= g['y'] <= 94.0 and g['mode'] == 'band')
+    assert knife.weigh(line_cut(40, 80, 100), lambda x, y: 1.0, d=0.5)[:, 4].min() == 1.0
+
+
 def test_a_force_cut_follows_the_force_when_the_stuff_stiffens():
     # the label (2026-11-21): soft at first, stiffer 8 mm on: a ride at the dig's press went 8 -> 40 g;
     # nudged by the force it keeps near ride_g

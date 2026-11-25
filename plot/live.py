@@ -286,11 +286,14 @@ def _solve3(m, v):
 
 def ride_chunk(path, i, cur, seg, stop=None, tol=0.03):
     '''The furthest point j >= i of path one straight guarded move from cur takes: within seg mm, the
-    points it passes within tol of its line (a swivel arc's too: r 0.5 in 45° chords), never past `stop`.'''
+    points it passes within tol of its line (a swivel arc's too: r 0.5 in 45° chords), never past `stop`,
+    nor past a change of force weight (a point's 5th value, if any: the move's guard is the weight's).'''
     j = i
     while j + 1 < len(path) and (stop is None or j + 1 <= stop):
         b = path[j + 1][:2]
         if math.dist(cur, b) > seg or any(_off_line(cur, b, path[k][:2]) > tol for k in range(i, j + 1)):
+            break
+        if len(path[j + 1]) > 4 and path[j + 1][4] != path[i][4]:
             break
         j += 1
     return j
@@ -968,12 +971,21 @@ class Live:
         the air over its start; the dig (MODE=above at dig_g) goes down the lead or ramp as its fraction
         goes 1 -> 0, to dig_max under the touches at most; then guarded moves of seg mm or less along the
         touched surface (MODE=band; above only in a swivel arc), the press nudged toward ride_g by the
-        stiffness the dig read. Out of band: over it shallower by nudge, under it (rode out) dig again.'''
+        stiffness the dig read. Out of band: over it shallower by nudge, under it (rode out) dig again.
+        A point's 5th value (default 1) weighs the forces of the stretch ending there (dig, anchor, band, ride_g):
+        2026-11-25, Kapton over etched copper: 20 g over the board scraped the copper under the cut, so the
+        copper is cut lighter. Each weight keeps its own press; a weight met first starts from the press changed
+        by the grams' change over the dig's stiffness (Z raised before the copper, not after a trip).'''
         f, s = self.force, self.s
         lo, hi = f['band']
         pen = f.get('pen', False)       # a pen (pen_force): no lead, no swivel; down to dig_g at its start
-        path = densify([(p[0], p[1], p[2] if len(p) > 2 and not pen else 0.0, p[3] if len(p) > 3 and not pen else 0.0)
-                        for p in pts], f['seg'])
+        base = [(p[0], p[1], p[2] if len(p) > 2 and not pen else 0.0, p[3] if len(p) > 3 and not pen else 0.0,
+                 p[4] if len(p) > 4 else 1.0) for p in pts]
+        path = densify([q[:4] for q in base], f['seg'])
+        ws = [base[0][4]]               # held at each stretch's own weight (densify would blend them)
+        for a, b in zip(base, base[1:]):
+            ws += [b[4]] * max(1, math.ceil(math.dist(a[:2], b[:2]) / f['seg']))
+        path = [(*q, w) for q, w in zip(path, ws)]
         self.approach([(x, y, 0.0) for x, y, *_ in path])
         x0, y0 = path[0][:2]
         r0 = self.r(x0, y0)
@@ -993,7 +1005,7 @@ class Live:
         self.xy = (x0, y0)
         # anchored first (half the dig force, straight down): a blade swivels only drawn in the stuff; turned at the
         # touch it starts off its line and the cut's two ends miss each other (2026-11-21, the stethoscope)
-        anchor_g = f['dig_g'] if pen else max(2.0, f.get('anchor', 0.5) * f['dig_g'])
+        anchor_g = f['dig_g'] if pen else max(2.0, f.get('anchor', 0.5) * f['dig_g'] * path[0][4])
         tripped, _, _, tr, g = self.guard(x0, y0, r0 - f['dig_max'], f['dig_feed'], 'above', hi=anchor_g)
         anchor = (r0 - tr if pen else max(0.0, r0 - tr)) if tripped else (f['dig_max'] if pen else 0.0)
         self.note(kind='anchor', at=[round(x0, 3), round(y0, 3)], tripped=tripped, press=round(anchor, 3), grams=g)
@@ -1005,14 +1017,29 @@ class Live:
                 self.anchors.append((self.call, x0, y0, anchor))
             if self.dwell:
                 self.send(f'G4 P{self.dwell * 1000:.0f}')
-        n = {'digs': 0, 'redigs': 0, 'eases': 0, 'grams': []}
+        n = {'digs': 0, 'redigs': 0, 'eases': 0, 'shifts': 0, 'grams': []}
+        w_now, presses = path[0][4], {}
         while i < len(path):
             j = ride_chunk(path, i, self.xy, f['seg'], dig_end if digging and first else None)
-            x, y, frac, _ = path[j]
+            x, y, frac, _, w = path[j]
             arc = max(p[3] for p in path[i:j + 1])           # a move through a swivel: no low end
+            lo, hi = f['band'][0] * w, f['band'][1] * w
+            if w != w_now:                                  # onto another weight: its own press (a dig sets its own)
+                if not digging:
+                    presses[w_now] = press
+                    k = f['stiff'] or stiff or 60.0
+                    press = presses.get(w, press + f['ride_g'] * (w - w_now) / k)
+                    press = max(-f.get('ride_above', 0.0), min(f['dig_max'], press))
+                    # set here, where the stretch starts (a move ramps its Z over up to seg mm): up before the
+                    # copper, down before the board
+                    tripped, tx, ty, tr, g = self.guard(*self.xy, self.r(*self.xy) - press, f['dig_feed'], 'above', hi=hi)
+                    if tripped:
+                        press = self.r(tx, ty) - tr
+                    n['shifts'] += 1
+                w_now = w
             if digging:
                 d = max(anchor, f['dig_max'] * (1 - frac)) if first else f['dig_max']
-                tripped, tx, ty, tr, g = self.guard(x, y, self.r(x, y) - d, f['dig_feed'], 'above', hi=f['dig_g'])
+                tripped, tx, ty, tr, g = self.guard(x, y, self.r(x, y) - d, f['dig_feed'], 'above', hi=f['dig_g'] * w)
                 if not tripped and not first:               # dug again to dig_max, never reached dig_g
                     n['redigs'] += 1
                     if n['redigs'] > f['redig_max']:
@@ -1037,7 +1064,7 @@ class Live:
             if not tripped:
                 if g is not None and arc <= 0.5:          # toward ride_g, by the stiffness read now
                     k = f['stiff'] or max(5.0, g / max(press + f.get('ride_above', 0.0), 0.02))
-                    press += max(-f['nudge'], min(f['nudge'], 0.7 * (f['ride_g'] - g) / k))
+                    press += max(-f['nudge'], min(f['nudge'], 0.7 * (f['ride_g'] * w - g) / k))
                     press = max(-f.get('ride_above', 0.0), min(f['dig_max'], press))
                 i = j + 1
             elif g is not None and g >= 0.8 * hi:          # too hard: shallower, the same target again
