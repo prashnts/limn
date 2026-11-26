@@ -125,6 +125,9 @@ class Settings:
     pen_ride_hi: float = 60.0
     pen_ride_seg: float = 10.0  # mm a guarded move: each stops a moment (the round trip), so long ones for ink
     pen_ride_max: float = 0.8   # mm under the touches the pen may go to reach pen_ride_g
+    pen_ride_nudge: float = 0.03    # mm a guarded move may move the press toward pen_ride_g. 0: the press its dig
+                                    #   found at rest is kept, the band only a safety (2026-11-26, Micron on paper:
+                                    #   drag reads as force, -Y strokes 47-65 g vs +Y 15-30 g at one target: nudged off)
     pen_tare_s: float = 0.4     # s still in the air before LIT tares (a knife's: 0.8)
     pen_tare_every: float = 10.0    # s: a pen tares again only this long after its last tare (its strokes sit within
                                     # ~1 mm of Z: the cable's drift; a tare a stroke was ~1 s of its ~4.3, run 11)
@@ -140,7 +143,7 @@ def pen_force(s, feed, g=None):
     g = g or s.pen_ride_g
     band = [min(s.pen_ride_lo, 0.6 * g), max(s.pen_ride_hi, 3.0 * g)]
     return {'pen': True, 'dig_g': g, 'ride_g': g, 'band': band, 'dig_max': s.pen_ride_max,
-            'dig_feed': s.pen_dig_feed, 'ride_feed': feed, 'tare_every': s.pen_tare_every, 'seg': s.pen_ride_seg, 'nudge': 0.03, 'redig_max': 3,
+            'dig_feed': s.pen_dig_feed, 'ride_feed': feed, 'tare_every': s.pen_tare_every, 'seg': s.pen_ride_seg, 'nudge': s.pen_ride_nudge, 'redig_max': 3,
             # clad on paper ~30 g/mm (run 5's LIT log); the touches may sit deep (crept): over them up to 1 mm
             'stiff': 30.0, 'ride_above': 1.0, 'start': 0.3, 'tare_s': s.pen_tare_s}
 
@@ -1085,9 +1088,10 @@ class Live:
                 if press <= -f.get('ride_above', 0.0):
                     self.note(kind='ride_stuck', at=[round(tx, 3), round(ty, 3)], grams=g)
                     break
-                press = max(-f.get('ride_above', 0.0), press - f['nudge'])
+                ease = max(f['nudge'], 0.03)               # a safety: eases even when the press is held (nudge 0)
+                press = max(-f.get('ride_above', 0.0), press - ease)
                 n['eases'] += 1
-                self.send(f'G1 Z{self.gz(tr + f["nudge"]):.3f} F60')
+                self.send(f'G1 Z{self.gz(tr + ease):.3f} F60')
             else:                                           # rode out: dig again from here
                 n['redigs'] += 1
                 if n['redigs'] > f['redig_max']:
