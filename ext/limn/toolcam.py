@@ -1,0 +1,138 @@
+# Limn - the tool camera's G-code commands: its LEDs, exposure, a snapshot after the head stops
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# The camera's USB belongs to the plot server on the Pi (limn_cam/toolcam_web.py): pictures never
+# pass through Klipper. These commands call its API on localhost, from a thread; the G-code waits
+# by reactor.pause, so the reactor keeps running through a snapshot (a few seconds).
+#
+# [limn]
+#   toolcam_url: http://127.0.0.1:4219     # the plot server with LIMN_TOOLCAM set ('' : no commands)
+import json
+import logging
+import threading
+import urllib.request
+
+LEDS = 'WNES'
+
+
+def led_mask(params, current=0):
+    '''{'W': '1', 'N': '0'} / {'ALL': '1'} / {'MASK': '5'} -> the new mask; letters left out keep their state.'''
+    if 'MASK' in params:
+        return int(params['MASK'], 0) & 0xF
+    if 'ALL' in params:
+        return 0xF if int(params['ALL']) else 0
+    mask = current
+    for k, letter in enumerate(LEDS):
+        if letter in params:
+            mask = mask | 1 << k if int(params[letter]) else mask & ~(1 << k)
+    return mask
+
+
+def led_names(mask):
+    return ''.join(c for k, c in enumerate(LEDS) if mask >> k & 1) or 'off'
+
+
+class ToolCam:
+    def __init__(self, printer, url, timeout=30.):
+        self.printer = printer
+        self.reactor = printer.get_reactor()
+        self.url = url.rstrip('/') + '/api/toolcam'
+        self.timeout = timeout
+
+    def _http(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.url + path, data=data, method=method,
+                                     headers={'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                return json.loads(r.read() or b'null')
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors='replace')
+            try:
+                detail = json.loads(detail).get('detail', detail)
+            except ValueError:
+                pass
+            raise RuntimeError(f'{e.code}: {detail}')
+
+    def call(self, method, path, body=None):
+        '''The request in a thread, the G-code waiting without holding the reactor.'''
+        out = {}
+
+        def run():
+            try:
+                out['ok'] = self._http(method, path, body)
+            except Exception as e:
+                out['error'] = e
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        while t.is_alive():
+            self.reactor.pause(self.reactor.monotonic() + 0.05)
+        if 'error' in out:
+            raise out['error']
+        return out['ok']
+
+    def register(self, gcode):
+        for name, handler, desc in (
+                ('TOOLCAM_LED', self.cmd_TOOLCAM_LED,
+                 "TOOLCAM_LED [W=1] [N=0] [E=1] [S=1] | ALL=0|1 | MASK=: the tool camera's LEDs (others kept)"),
+                ('TOOLCAM_SNAP', self.cmd_TOOLCAM_SNAP,
+                 "TOOLCAM_SNAP [FRAMES=3] [NAME=] [LEDS=WNES]: after the moves, fresh frames averaged and saved"),
+                ('TOOLCAM_EXPOSURE', self.cmd_TOOLCAM_EXPOSURE,
+                 "TOOLCAM_EXPOSURE [E=0x100] [GAIN=0x10] | AUTO=1: the sensor's registers, checked by its read-back"),
+                ('TOOLCAM_RESET', self.cmd_TOOLCAM_RESET,
+                 "TOOLCAM_RESET: power the sensor off and on (its registers back to power-up)"),
+                ('TOOLCAM_STATUS', self.cmd_TOOLCAM_STATUS, "TOOLCAM_STATUS: the tool camera's state")):
+            gcode.register_command(name, handler, desc=desc)
+
+    def _try(self, gcmd, method, path, body=None):
+        try:
+            return self.call(method, path, body)
+        except Exception as e:
+            logging.info('[Toolcam] %s %s: %s', method, path, e)
+            raise gcmd.error(f'[Toolcam] {e}')
+
+    def cmd_TOOLCAM_LED(self, gcmd):
+        params = {k.upper(): v for k, v in gcmd.get_command_parameters().items()}
+        state = self._try(gcmd, 'GET', '')
+        mask = led_mask(params, state.get('leds', 0))
+        self._try(gcmd, 'POST', '/leds', {'mask': mask})
+        gcmd.respond_info(f'[Toolcam] LEDs {led_names(mask)}')
+
+    def cmd_TOOLCAM_SNAP(self, gcmd):
+        frames = gcmd.get_int('FRAMES', 3, minval=1, maxval=8)
+        name = gcmd.get('NAME', None)
+        leds = gcmd.get('LEDS', None)
+        self.printer.lookup_object('toolhead').wait_moves()
+        if leds is not None:                # exactly these on, the others off (LEDS=OFF: none)
+            mask = sum(1 << k for k, c in enumerate(LEDS) if c in leds.upper().replace('OFF', ''))
+            self._try(gcmd, 'POST', '/leds', {'mask': mask})
+        out = self._try(gcmd, 'POST', '/snap', {'frames': frames, **({'name': name} if name else {})})
+        gcmd.respond_info(f"[Toolcam] saved {out['saved']}")
+
+    def cmd_TOOLCAM_EXPOSURE(self, gcmd):
+        if gcmd.get_int('AUTO', 0):
+            self._try(gcmd, 'POST', '/auto_exposure')
+            gcmd.respond_info('[Toolcam] auto exposure queued')
+            return
+        e, g = gcmd.get('E', None), gcmd.get('GAIN', None)
+        if e is None and g is None:
+            raise gcmd.error('[Toolcam] E= and/or GAIN=, or AUTO=1')
+        self._try(gcmd, 'POST', '/regs', {'exposure': e, 'gain': g})
+        gcmd.respond_info('[Toolcam] registers queued (read back before they count)')
+
+    def cmd_TOOLCAM_RESET(self, gcmd):
+        self._try(gcmd, 'POST', '/reset')
+        gcmd.respond_info('[Toolcam] sensor power cycle queued')
+
+    def cmd_TOOLCAM_STATUS(self, gcmd):
+        s = self._try(gcmd, 'GET', '')
+        exp = '0x%03x' % s['exposure'] if s.get('exposure') is not None else '?'
+        gain = '%.2fx' % s['gain'] if s.get('gain') is not None else '?'
+        gcmd.respond_info(
+            f"[Toolcam] {'connected' if s.get('connected') else 'not connected'}, LEDs {led_names(s.get('leds', 0))}, "
+            f"regs {s.get('regs')} (exposure {exp}, gain {gain}), {s.get('frames')} frames"
+            + (f", {s['busy']}" if s.get('busy') else '') + (f"; {s['error']}" if s.get('error') else '')
+            + (f"; {s['note']}" if s.get('note') else ''))

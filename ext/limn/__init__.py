@@ -31,6 +31,7 @@
 #   manual_dock_x_max: 110                  # X the carriage may reach with a tool docked by hand
 #   lit_serial: /dev/serial/by-id/usb-MicroPython_...   # optional: LIT, the head's load cell (lit.py)
 #   lit_log_dir: ~/printer_data/logs/limn-cell          # LIT_LOG writes there (Moonraker serves logs/)
+#   toolcam_url: http://127.0.0.1:4219      # the tool camera's plot server (TOOLCAM_*, toolcam.py); '': none
 #
 # Install: ln -sfn ~/limn/ext/limn ~/klipper/klippy/extras/limn
 #
@@ -45,6 +46,7 @@
 # fsr.py       tool alignment on the FSR array (BED_5)
 # i2c.py       the Pi's I2C bus: MCP23017 and PN532
 # buzzer.py    the Modulino buzzers: tones, tunes of a voice per buzzer
+# toolcam.py   the tool camera's commands, by its plot server's API
 # tool_holder.py  which holders have their tool, and the tools' tags
 # leds.py      what the dock and UI LEDs show
 # drying.py    how long each known pen has been out of its cap
@@ -71,6 +73,7 @@ from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_P
 from .drying import Drying
 from .boop import Boop
 from .buzzer import Buzzers, parse_voice
+from .toolcam import ToolCam
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
 from .keyposts import (Posts, homing_action, sensed_state, survey_params, touch_report, LOCK, UNLOCK, CHECK_Y,
@@ -536,6 +539,10 @@ class Limn:
             if name in ACTIVITY_OF:
                 handler = self._showing(ACTIVITY_OF[name], handler)
             self.gcode.register_command(name, handler, desc=desc)
+        url = config.get('toolcam_url', 'http://127.0.0.1:4219').strip()
+        self.toolcam = ToolCam(self.printer, url) if url else None
+        if self.toolcam:
+            self.toolcam.register(self.gcode)
         self.printer.register_event_handler("klippy:connect", self._on_connect)
         self.printer.register_event_handler("klippy:ready", self._on_ready)
         self.printer.register_event_handler("klippy:shutdown", self._on_shutdown)
