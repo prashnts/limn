@@ -25,6 +25,7 @@
 #   snap(<samples>, <step>, <bits>)  -> a `bulk` line + the raw samples (lib/bridge.py)
 #   arm(<ticks>, <offset>, <bits>, <word>..)  one register write onto VOUT
 #   tip(<k>)                 VOUT of tip k into the ADC (node "vout")
+#   wiring()                 each tip pin's level under the pad's pulls: VOUT holds, XVCLK / open follows
 #   info()  ping()  reset()  debug_on()  debug_off()
 import json
 import time
@@ -251,6 +252,25 @@ def snap(samples=0, step=101, bits=8, timeout_ms=3000):
     return memoryview(BUF)[:done << size], {'samples': done, 'us': us, 'clk': clk, 'bits': bits, 'tip': _tip}
 
 
+def wiring():
+    '''Which tip pin is driven, without driving any: each pin's level by the ADC (digital input off: no
+    RP2350 pull-down latch) with the pad's weak pull-up, pull-down, none. The sensor's VOUT holds its
+    level whatever the pull; its XVCLK input, or an open pad, follows it. -> {name: [up, down, none] V}'''
+    stop()
+    out = {}
+    for name, p in [('xvclk', XVCLK)] + [('vout%d' % k, v) for k, v in enumerate(VOUT)]:
+        adc = machine.ADC(p)
+        r = PADS + 4 + 4 * p
+        base = machine.mem32[r] & ~0b1100
+        got = []
+        for pull in (0b1000, 0b0100, 0):    # PUE, PDE, none
+            machine.mem32[r] = base | pull
+            time.sleep_ms(5)
+            got.append(round(sum(adc.read_u16() for _ in range(8)) * 3.3 / 8 / 65535, 2))
+        out[name] = got
+    return out
+
+
 def led(mask=0):
     for k, p in enumerate(LEDS):
         p(mask >> k & 1)
@@ -280,7 +300,7 @@ def parse(cmd):
     return cmd[:i].decode(), [int(a, 0) for a in inner.split(',')] if inner else []
 
 
-COMMANDS = {'led': led, 'power': power, 'drive': drive, 'stop': stop, 'arm': arm, 'tip': tip, 'info': info}
+COMMANDS = {'led': led, 'power': power, 'drive': drive, 'stop': stop, 'arm': arm, 'tip': tip, 'wiring': wiring, 'info': info}
 
 
 def handle(frame):
