@@ -134,10 +134,12 @@ class Settings:
                                     # Run 11: fill lines 0.2-0.5 apart each touched by force, ~5 s a stroke
 
 
-def pen_force(s, feed):
-    '''A pen's ride by force (Settings.pen_ride_*), as a knife's step['force'] (knife.force).'''
-    g = s.pen_ride_g
-    return {'pen': True, 'dig_g': g, 'ride_g': g, 'band': [s.pen_ride_lo, s.pen_ride_hi], 'dig_max': s.pen_ride_max,
+def pen_force(s, feed, g=None):
+    '''A pen's ride by force (Settings.pen_ride_*), as a knife's step['force'] (knife.force); g: a step's own
+    grams (its ride_g) instead of pen_ride_g, the band widened around it.'''
+    g = g or s.pen_ride_g
+    band = [min(s.pen_ride_lo, 0.6 * g), max(s.pen_ride_hi, 3.0 * g)]
+    return {'pen': True, 'dig_g': g, 'ride_g': g, 'band': band, 'dig_max': s.pen_ride_max,
             'dig_feed': s.pen_dig_feed, 'ride_feed': feed, 'tare_every': s.pen_tare_every, 'seg': s.pen_ride_seg, 'nudge': 0.03, 'redig_max': 3,
             # clad on paper ~30 g/mm (run 5's LIT log); the touches may sit deep (crept): over them up to 1 mm
             'stiff': 30.0, 'ride_above': 1.0, 'start': 0.3, 'tare_s': s.pen_tare_s}
@@ -1066,7 +1068,8 @@ class Live:
                     n['digs'] += 1
                     self.note(kind='dig', at=[round(tx, 3), round(ty, 3)], tripped=tripped, press=round(press, 3),
                               grams=g, stiff=None if stiff is None else round(stiff, 1))
-                i = j if tripped else j + 1
+                # a pen digs straight down at its start: tripped there, the band's first move would go nowhere
+                i = j + 1 if not tripped or pen and math.dist((tx, ty), path[j][:2]) < 1e-3 else j
                 continue
             tripped, tx, ty, tr, g = self.guard(x, y, self.r(x, y) - press, f['ride_feed'], 'above' if arc > 0.5 else 'band',
                                                 lo=None if arc > 0.5 else lo, hi=hi)
@@ -1567,7 +1570,10 @@ class Live:
         self.length_from = step.get('length_from')
         self.feed = step.get('feed') or self.s.feed
         # a knife cutting by force; a pen too with pen_ride_g (ride)
-        self.force = step.get('force') if self.knife else pen_force(self.s, self.feed) if self.s.pen_ride_g > 0 else None
+        g = None if self.knife else step.get('ride_g') or self.s.pen_ride_g
+        if g and self.force and self.force.get('ride_g') != g:
+            self.anchors = []           # another force: an anchor's press was found at the old one
+        self.force = step.get('force') if self.knife else pen_force(self.s, self.feed, g) if g else None
         self.dwell = 0.0 if self.knife else step.get('dwell') or 0.0
         slow = step.get('slow') or 1.0
         self.slow = (step['slow_after'], slow) if step.get('slow_after') and slow < 1 and not self.knife else None
