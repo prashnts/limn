@@ -89,6 +89,11 @@ class Settings:
                                 # that much higher too (descents stay short: long ones trip in the air)
     probe_settle: float = 0.0   # s still before each PROBE arms LIT (it tares then: ringing from the Z move just
                                 # made trips it in the air, 2026-11-24 mesh: false touches 0.25 mm into the descent)
+    mesh_force_g: float = 0.0   # > 0: mesh first by force (pens): each point tared just over its guess, then one guarded
+                                #   move down until LIT reads this many grams (run 14: 8.5 s a point by touches: seeks,
+                                #   felts, the clad sinking 0.1 a touch); not reached in mesh_force_max: touched instead.
+                                #   Its surface is pressed (g / stiffness): pens by force (pen_ride_g) keep the same
+    mesh_force_max: float = 1.5     # mm under the guess the descent may go
     mesh_pitch: float = 0.0     # mm, > 0: mesh first (a clad, 2026-11-24): a grid of touches this far apart over
                                 # all the run still draws, after the first pick; then strokes ride it, touched
                                 # only where no touch is within this (0: touched as they go)
@@ -395,6 +400,7 @@ class Live:
             self.model.pts = [tuple(p) for p in sheet['pts']]
             self.prior = sheet.get('prior', '')
             self.xy_ref = sheet.get('xy_ref')
+        self.sheet_pts = set(self.model.pts)   # touches from the sheet's earlier runs
         self.log = log
         self.touches = 0
         self.seeks = 0              # touches again after a long fall (Settings.seek): not in `touches`
@@ -954,16 +960,18 @@ class Live:
                 up = max(up, self.model.high() + self.length + s.hop + 0.2 + s.travel_clear)
             self.go(x0, y0, self.gz(up))
 
-    def guard(self, x, y, r, feed, mode, lo=None, hi=None):
+    def guard(self, x, y, r, feed, mode, lo=None, hi=None, then=None):
         '''GUARDED_MOVE (ext) of the tip to x, y at r (over the mesh): LIT stops it out of its band.
-        Its target and answer are the toolhead's (no mesh, no offsets). -> (tripped, x, y, r, grams).'''
+        Its target and answer are the toolhead's (no mesh, no offsets). then: r to go up to after it, in
+        the same script (no dot while its answer is read). -> (tripped, x, y, r, grams).'''
         tx, ty = x - self.dxy[0], y - self.dxy[1]
         args = ''.join(f' {k}={v:g}' for k, v in (('LO', lo), ('HI', hi)) if v is not None)
-        self.send(f'GUARDED_MOVE X={tx:.4f} Y={ty:.4f} Z={r + self.mesh.z(tx, ty):.4f} F={feed:g} MODE={mode}{args}')
+        lift = '' if then is None else f'\nG1 Z{self.gz(then):.3f} F{self.s.feed_z:.0f}'
+        self.send(f'GUARDED_MOVE X={tx:.4f} Y={ty:.4f} Z={r + self.mesh.z(tx, ty):.4f} F={feed:g} MODE={mode}{args}{lift}')
         g = self.p.guard()
         gr = g['z'] - self.mesh.z(g['x'], g['y'])
         at = (g['x'] + self.dxy[0], g['y'] + self.dxy[1])
-        self.z, self.xy = self.gz(gr), at
+        self.z, self.xy = self.gz(gr if then is None else then), at
         return g['tripped'], at[0], at[1], gr, g.get('grams')
 
     def ride(self, pts):
@@ -1319,6 +1327,12 @@ class Live:
         x1, y1 = pts.max(axis=0)
         nx, ny = max(1, math.ceil((x1 - x0) / p)), max(1, math.ceil((y1 - y0) / p))
         xs, ys = np.linspace(x0, x1, nx + 1), np.linspace(y0, y1, ny + 1)
+        by_force = self.s.mesh_force_g > 0 and not self.knife
+        # by force: this run's touches in the box (the pen's length) are dropped after: a touch reads the surface,
+        # the force points it pressed, and the mix would bump the model there. They guide the guesses until then.
+        drop = [q for q in self.model.pts if q not in self.sheet_pts
+                if x0 - p / 2 <= q[0] <= x1 + p / 2 and y0 - p / 2 <= q[1] <= y1 + p / 2] if by_force else []
+        kept = Model(self.model.spacing, pts=[q for q in self.model.pts if q not in drop])
         grid = []
         for i, x in enumerate(xs):
             for y in (ys if i % 2 == 0 else ys[::-1]):
@@ -1326,11 +1340,11 @@ class Live:
                 j = int(d.argmin())
                 tx, ty = (float(pts[j, 0]), float(pts[j, 1])) if d[j] <= p / 2 else (float(x), float(y))
                 near_ink = self.s.mesh_fill or d[j] <= 0.75 * p
-                if (near_ink and self.model.predict(tx, ty)[1] > p / 2
+                if (near_ink and kept.predict(tx, ty)[1] > p / 2
                         and all(math.dist(g, (tx, ty)) > p / 2 for g in grid)):
                     grid.append((tx, ty))
         self.ui('xy')
-        self.note(kind='mesh', pitch=p, points=len(grid))
+        self.note(kind='mesh', pitch=p, points=len(grid), force=self.s.mesh_force_g if by_force else None)
         last = None                     # (x, y, r) of the last touch
         for k, (x, y) in enumerate(grid):
             if self.stop:               # a stop or a pause from the UI: not after the whole grid
@@ -1344,9 +1358,42 @@ class Live:
             if last is None or math.dist(last[:2], (x, y)) > 2 * p:
                 up = max(up, self.model.high() + self.length + self.s.mesh_hop + self.s.travel_clear)
             self.go(x, y, self.gz(up))
-            last = (x, y, self.mesh_touch(x, y, top + self.s.approach))
+            r = self.mesh_force_touch(x, y, top, kept) if by_force else self.mesh_touch(x, y, top + self.s.approach)
+            last = (x, y, r)
+        if drop:
+            self.model.pts = [q for q in self.model.pts if q not in drop]
+            self.model._plane = None
+            self.note(kind='mesh_drop', pts=[[round(v, 3) for v in q] for q in drop])
         self.meshed = True
         self.ui('draw')
+
+    def mesh_force_touch(self, x, y, top, known=None):
+        '''A mesh point by force (mesh_force_g): still and tared approach over the guess `top`, then one guarded
+        move down to mesh_force_max under it, stopped at the grams, back up to the tare height in the same
+        script. Far off what its neighbours say (`known`, a Model of force points: added to): once more, the
+        second counts. Never reached: touched (PROBE) from there instead. -> r (pressed to the grams)'''
+        s, g = self.s, self.s.mesh_force_g
+        frm = top + s.approach
+        tare = 1000 * s.pen_tare_s
+        known = known if known is not None else self.model
+        pred, near = known.predict(x, y)
+        r = None
+        for k in range(2):
+            self.send(f'G1 Z{self.gz(frm):.3f} F{s.feed_z:.0f}\nG4 P{tare:.0f}\nLIT_TARE\nG4 P{min(300, tare / 2):.0f}')
+            tripped, _, _, tr, grams = self.guard(x, y, top - s.mesh_force_max, s.pen_dig_feed, 'above', hi=g, then=frm)
+            self.touches += 1
+            if not tripped:
+                self.note(kind='mesh_miss', x=round(x, 3), y=round(y, 3), frm=round(frm, 4), to=round(tr, 4))
+                return self.mesh_touch(x, y, tr + s.approach)
+            r = tr
+            self.note(kind='mesh_force', x=round(x, 3), y=round(y, 3), r=round(r, 4), grams=grams,
+                      pred=None if near > 1.5 * s.mesh_pitch else round(pred + self.length, 4))
+            if k or near > 1.5 * s.mesh_pitch or abs(r - (pred + self.length)) <= 3 * s.reject:
+                break
+        self.model.add(x, y, r - self.length)
+        if known is not self.model:
+            known.add(x, y, r - self.length)
+        return r
 
     def mesh_touch(self, x, y, frm, tries=5):
         '''A mesh point: a touch from `frm`, then again from just over the last (0.15: a real touch

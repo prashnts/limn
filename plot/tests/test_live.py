@@ -890,6 +890,41 @@ def test_mesh_touch_until_two_agree():
     assert live.mesh_touch(40.0, 62.0, 1.0) == pytest.approx(0.71)
 
 
+def test_mesh_by_force_one_guarded_descent_a_point():
+    # run 14: mesh points by touches took 8.5 s each (seeks, felts, retouches); by force (mesh_force_g): tared over
+    # the guess, one guarded move down to the grams. The pen's length touch in the box is dropped after (a touch
+    # reads the surface, the force points it pressed); pens by force then ride near what the mesh found
+    import io
+    s = Settings(mesh_pitch=10.0, mesh_fill=True, mesh_force_g=10.0, pen_ride_g=10.0, hop=1.2)
+    log = io.StringIO()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=30.0)
+    live = Live(sim, s, log=log)
+    lines = [[(20.0 + 0.5 * k, 50.0), (20.0 + 0.5 * k, 80.0)] for k in range(40)]
+    live.plot([{'tool': 'T4', 'call': 'T4', 'press': 0.07, 'paths': lines}])
+    notes = [json.loads(x) for x in log.getvalue().splitlines()]
+    mesh = next(n for n in notes if n['kind'] == 'mesh')
+    forced = [n for n in notes if n['kind'] == 'mesh_force']
+    assert mesh['force'] == 10.0 and len(forced) >= mesh['points'] >= 12
+    assert all(n['grams'] == pytest.approx(10, abs=1) for n in forced)
+    assert sim.probes <= 3                                  # the length's touches only
+    assert any(n['kind'] == 'mesh_drop' for n in notes)
+    assert not sim.drags
+    pressed = 10.0 / 30.0                                   # the force points sit this deep in the surface
+    for x, y, v in live.model.pts:
+        assert v + live.length == pytest.approx(bowl(x, y) - pressed, abs=0.05)
+
+
+def test_mesh_by_force_never_reached_touches_instead():
+    s = Settings(mesh_pitch=10.0, mesh_force_g=10.0, mesh_force_max=0.3)
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, stiff=30.0)
+    live = Live(sim, s)
+    live.length = 0.0
+    live.model.add(50.0, 50.0, bowl(50, 50) + 1.0)          # the guess 1 mm over the paper
+    live.go(50.0, 52.0, live.gz(bowl(50, 52) + 3.0))
+    r = live.mesh_force_touch(50.0, 52.0, bowl(50, 52) + 1.0)
+    assert r == pytest.approx(bowl(50, 52), abs=0.02) and sim.probes >= 1
+
+
 def test_unhomed_empty_head_homes_first_and_parks_off_the_holders():
     '''Klipper's idle timeout unhomes it between runs: an empty head homes before anything moves, and
     ends at X0 Y0 (not at the dock); with a tool on, it stops instead.'''
