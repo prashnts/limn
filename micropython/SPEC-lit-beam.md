@@ -1,6 +1,6 @@
 # Spec: the beam slide on LIT's Qwiic (seesaw), and LIT's pixel chain
 
-Status: hardware drawn (KiCad commit 911a828, sheet *Beam slide (XY)*), firmware not started.
+Status: hardware drawn (KiCad commit 11eec56, sheet *Beam slide (XY)*), firmware not started.
 Was: a second link port + an RP2040-Tiny node (2026-11-10, dropped 2026-11-12: the seesaw needs no
 node, no OTA, no second port). The plotter isn't in use meanwhile: build and test in simulation first.
 Read first: `STRATEGY.md` (*LIT*), `limn_lit.py` (the Qwiic code, `_on_sample`, `update_line`,
