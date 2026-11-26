@@ -1522,13 +1522,13 @@ def test_guarded_move_sends_sustain_and_drift_as_lit_band_extras():
     gcode.run('GUARDED_MOVE', Z=-1, F=30, MODE='above', HI=6, SUSTAIN=30, DRIFT=3)
     assert trips == [('band', 0.0, 6.0, 30.0, 1.5), ('off',)]          # 3 g/mm at 0.5 mm/s
     trips.clear()
-    gcode.run('GUARDED_MOVE', Z=-1, F=60, MODE='above', HI=6, DRIFT=2)
+    gcode.run('GUARDED_MOVE', Z=-2, F=60, MODE='above', HI=6, DRIFT=2)
     assert trips == [('band', 0.0, 6.0, 0.0, 2.0), ('off',)]
     trips.clear()
     gcode.run('GUARDED_MOVE', Z=-1, MODE='band', LO=5, HI=25, SUSTAIN=20)
     assert trips == [('band', 5.0, 25.0, 20.0, 0.0), ('off',)]
     trips.clear()
-    gcode.run('GUARDED_MOVE', Z=-1, MODE='above', HI=6)                   # none: the old two values
+    gcode.run('GUARDED_MOVE', Z=-2, MODE='above', HI=6)                   # none: the old two values
     assert trips == [('band', 0.0, 6.0), ('off',)]
 
 
@@ -1628,3 +1628,12 @@ def test_k_turned_off_after_15_s_on():
     assert offs == []
     ext._k_tick(32.0)
     assert len(offs) == 1
+
+
+def test_guarded_move_nowhere_to_go_returns_at_once():
+    # 2026-11-26: a pen's ride after its dig tripped at the target: a homing move of no steps shut the MCU down
+    ext, printer, es, z, calls, trips = guarded()
+    gcode = printer.objects['gcode']
+    at = printer.objects['toolhead'].get_position()
+    gcode.run('GUARDED_MOVE', X=at[0], Y=at[1], Z=at[2], F=2000, MODE='band', LO=6, HI=60)
+    assert trips == [] and ext.guard['tripped'] is False and ext.guard['travel'] == 0.0
