@@ -4,7 +4,7 @@ Firmware for the Dock, the bed MCUs (resistive panel, FSR array), the plot bed (
 
 - `main.py`: bootloader, runs the app named in `node.json`, rolls back bad updates.
 - `lib/`: shared by all MCUs. `link.py` (UART chain), `ota.py` (updates), `touch.py` (touch line), `bridge.py` (USB host). `ads1220.py` only goes to the plot bed (`APP_LIBS` in `mcu.py`).
-- `lrt_*.py`: the apps.
+- `lrt_*.py`, `limn_*.py`: the apps. `limn_toolcam.py`: the tool camera, images as `bulk` lines + raw bytes (`lib/bridge.py`).
 - `nodes/`: `node.json` for each kind of MCU (role, app, UART and pins).
 - `STRATEGY.md`: how it all fits together.
 
@@ -19,6 +19,7 @@ uv run micropython/mcu.py install rtp  --port ...
 uv run micropython/mcu.py install fsr  --port ...     # fsr_bed3 for BED_3
 uv run micropython/mcu.py install plot_bed --port ... # load cells, on the Pi's USB: docs/load-cell.md
 uv run micropython/mcu.py install lit --port ...      # LIT, the plot bed board: the head's cell + the bed dock
+uv run micropython/mcu.py install toolcam --port ...  # the tool camera (RP2350-Zero), on the Pi's USB
 ```
 
 The beds' first node (`rtp`, `fsr`) is on LIT's one wire now (`"up": {"pin": 0}`, BED_PROBE on GP1: STRATEGY.md *LIT*). On the old Dock: `"up": {"id": 0}` instead, and no `probe_pin`.

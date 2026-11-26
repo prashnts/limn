@@ -1,0 +1,9 @@
+{
+    "role": "toolcam",
+    "app": "limn_toolcam",
+    "board": "Waveshare RP2350-Zero",
+    "xvclk": 27,
+    "vout": [26, 28],
+    "leds": [0, 1, 2, 3],
+    "power": [29]
+}

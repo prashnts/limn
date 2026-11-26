@@ -23,6 +23,18 @@ def teeprint(info, line):
     print(TAG + info + '>>' + line + ">>")
 
 
+def bulk(meta, data, chunk=4096, feed=None):
+    '''Binary for the host: a `bulk` line ({"n": bytes, "crc": crc32} + meta), then the raw bytes.
+    feed(): called between chunks (a watchdog), the host may read slowly.'''
+    meta = dict(meta, n=len(data), crc=binascii.crc32(data))
+    teeprint("bulk", json.dumps(meta))
+    out = sys.stdout.buffer
+    for i in range(0, len(data), chunk):
+        out.write(data[i:i + chunk])
+        if feed:
+            feed()
+
+
 class Bridge:
 
     def __init__(self, link):
