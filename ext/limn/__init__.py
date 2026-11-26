@@ -1827,6 +1827,15 @@ class Limn:
         target = list(start)
         for i, axis in enumerate('XYZ'):
             target[i] = gcmd.get_float(axis, start[i])
+        if sum((b - a) ** 2 for a, b in zip(start[:3], target[:3])) ** 0.5 < 0.001:
+            # nowhere to go (a pen's ride after its dig tripped right at the target): a homing move of no steps
+            # shut the MCU down, "Rescheduled timer in the past" (2026-11-26, Micron prime)
+            grams = lit.grams
+            self.guard = {'tripped': False, 'mode': gcmd.get('MODE', 'band').lower(), 'x': round(start[0], 4),
+                          'y': round(start[1], 4), 'z': round(start[2], 4), 'travel': 0.0, 'of': 0.0,
+                          'grams': None if grams is None else round(grams, 2), 'at': self.reactor.monotonic()}
+            gcmd.respond_info(f"[GUARD] no move at X{start[0]:.3f} Y{start[1]:.3f} Z{start[2]:.3f}")
+            return
         if gcmd.get_int('ARM', 0):
             self.gcode.run_script_from_command('LIT_ARM')       # LIT's arm takes a trip mode off: set after
         self._wait_lit(gcmd, 'the guarded move')
