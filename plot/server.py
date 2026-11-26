@@ -372,6 +372,13 @@ def create_app(data=None):
     app = FastAPI(title='limn plot')
     app.state.ws = ws
     app.mount('/static', StaticFiles(directory=STATIC), name='static')
+    if os.environ.get('LIMN_TOOLCAM'):      # the tool camera's port, where it is plugged in (the Pi)
+        from limn_cam.toolcam import Camera
+        from limn_cam.toolcam_web import router as toolcam_router
+        cam = Camera(os.environ['LIMN_TOOLCAM'], ws.data / 'toolcam')
+        app.state.toolcam = cam
+        app.include_router(toolcam_router(cam))
+        cam.thread.start()                  # a daemon: it ends with the server
 
     @app.get('/', response_class=HTMLResponse)
     def index():

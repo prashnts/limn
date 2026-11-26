@@ -1,0 +1,442 @@
+# Limn cam - the tool camera: its board over USB, the sensor's registers, a capture loop
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# The board runs micropython/limn_toolcam.py: command lines in, `!LRT>>kind>>json>>` lines out
+# (lib/bridge.py), a capture as a `bulk` line and its raw bytes. A capture is ~0.86 s of samples
+# + ~0.5 s over USB and fills ~3/4 of the frame (ovm.equivalent): a few are averaged.
+#
+# Layers:
+#   Board   the serial protocol, one command at a time.
+#   Sensor  frames, the registers (read back from the frame, written over VOUT), the power cycle.
+#   Camera  a thread that owns the Sensor: captures one after another, keeps the last few frames,
+#           runs the jobs (registers, auto exposure, dark/flat, LEDs) between captures, draws pictures.
+import io
+import json
+import threading
+import time
+import traceback
+import zlib
+from collections import deque
+from pathlib import Path
+
+import numpy as np
+import serial
+from PIL import Image
+
+from . import ovm
+
+TAG = '!LRT>>'
+HZ = 4_000_000              # VCLK: 36 cycles at 144 MHz, locked to the ADC's 48 MHz
+STEP = 101                  # ADC cycles a sample: every phase of a VCLK visited (ovm.clock_grid)
+EXPOSURE_MAX = 0x180        # 0x1ff lost the read-back: past the frame?
+TARGET = 0.9                # auto exposure: the picture's 99th percentile, V above black
+GAINS = (0x00, 0x08, 0x10, 0x18, 0x1F)  # REG2 steps, 1x .. 3.9x
+LEDS = 'WNES'               # LED k = bit k (nodes/toolcam.json "leds")
+SETTINGS = {'view': 'color', 'average': 3, 'saturation': 1.5, 'gamma': 1.0, 'white': 'grey-world',
+            'calibrated': True}
+VIEWS = ('color', 'grey', 'mosaic', 'frame')    # frame and mosaic: raw, no white balance or tone
+
+
+class BoardError(RuntimeError):
+    pass
+
+
+class Board:
+    '''One command, one answer: a `reply` line, or a `bulk` line and its bytes.'''
+
+    def __init__(self, port, timeout=10):
+        self.port = port
+        self.serial = serial.Serial(port, timeout=timeout)
+        self.log = deque(maxlen=50)         # the board's other lines: hello, log, errors
+
+    def close(self):
+        self.serial.close()
+
+    def _line(self):
+        while True:
+            raw = self.serial.readline()
+            if not raw:
+                raise BoardError('no answer from the tool camera')
+            text = raw.decode(errors='replace').strip()
+            if not text.startswith(TAG):
+                if text:
+                    self.log.append(text)
+                continue
+            kind, _, body = text[len(TAG):].partition('>>')
+            body = body[:-2] if body.endswith('>>') else body
+            try:
+                return kind, json.loads(body)
+            except ValueError:
+                self.log.append(text)
+
+    def request(self, cmd):
+        '''-> the reply's value, or (bytes, meta) for a bulk answer.'''
+        self.serial.reset_input_buffer()
+        self.serial.write((cmd + '\n').encode())
+        while True:
+            kind, data = self._line()
+            if kind == 'reply':
+                if 'error' in data:
+                    raise BoardError(f"{cmd}: {data['error']}")
+                return data.get('ok')
+            if kind == 'bulk':
+                body = self.serial.read(data['n'])
+                if len(body) != data['n'] or zlib.crc32(body) != data['crc']:
+                    raise BoardError(f'{cmd}: {len(body)}/{data["n"]} bytes, crc mismatch')
+                return body, data
+            self.log.append(f'{kind} {data}')
+
+    def call(self, name, *args):
+        return self.request(f"{name}({', '.join(str(int(a)) for a in args)})")
+
+
+class Sensor:
+    '''The OVM6946 on the board: frames, registers, power.'''
+
+    def __init__(self, board, hz=HZ, step=STEP):
+        self.board, self.hz, self.step = board, hz, step
+
+    def start(self):
+        '''VCLK on, unless it runs already (a restart loses the frame tick of a register write).'''
+        info = self.board.call('info')
+        if not info.get('power', True):
+            self.board.call('power', 1)
+        if not info.get('drive') or info['drive'][0] != self.hz:
+            self.board.call('drive', self.hz)
+            time.sleep(0.5)                 # the sensor's PLL: a few frames
+
+    def grab(self):
+        '''One capture -> (ovm.equivalent's dict, the samples, meta). 924 lines forced if the start isn't found.'''
+        body, meta = self.board.call('snap', 0, self.step, 8)
+        x = np.frombuffer(body, np.uint8)
+        meta = dict(meta, step=self.step, hz=self.hz)
+        out = ovm.equivalent(x, self.step, meta['clk'])
+        if out['frame_lines'] != ovm.FRAME_LINES:
+            out = ovm.equivalent(x, self.step, meta['clk'], ovm.FRAME_LINES)
+            out['forced'] = True
+        return out, x, meta
+
+    def frame(self):
+        '''-> the frame in volts, or None if its start wasn't found (too bright, or scrambled).'''
+        out, _, _ = self.grab()
+        return None if out.get('forced') else ovm.to_volts(out['frame'], 8)
+
+    def read_regs(self, reads=3):
+        '''REG0..7 by majority of `reads` captures per bit: one capture loses a bit now and then.'''
+        got = []
+        for _ in range(reads):
+            out, _, _ = self.grab()
+            r = ovm.read_regs(ovm.to_volts(out['frame'], 8))
+            if r:
+                got.append(r)
+        if len(got) * 2 <= reads:
+            return None
+        return [sum(1 << b for b in range(8) if 2 * sum(r[i] >> b & 1 for r in got) > len(got)) for i in range(8)]
+
+    def locate(self, tries=3):
+        '''Where a write with offset 1 lands in the frame (clocks): a low probe pulse found in a capture.'''
+        frame_clk = ovm.FRAME_LINES * ovm.LINE_CLK
+        got = []
+        for _ in range(tries):
+            self.board.call('arm', 5, 1, 64, 0, 0, 0)
+            out, x, meta = self.grab()
+            p = ovm.probe_at(x, out['at'], 64, frame_clk, meta['step'] / (meta['clk'] // 2))
+            if p is not None:
+                got.append(p)
+        if not got:
+            raise BoardError('the probe pulse was not found: is the sensor running?')
+        d = [(g - got[0] + frame_clk / 2) % frame_clk - frame_clk / 2 for g in got]
+        return (got[0] + float(np.median(d))) % frame_clk
+
+    def write_regs(self, regs, nudges=(0, -3, 3, -6, 6)):
+        '''Writes REG0..7 and reads them back; placed anew each try (a write moves the frame), nudged by a
+        few clocks if the read-back differs. -> the nudge that took.'''
+        n, words = ovm.payload(regs)
+        got = None
+        for d in nudges:
+            at = self.locate()
+            target = ovm.WRITE_LINE * ovm.LINE_CLK + ovm.WRITE_CLK + d
+            offset = int(round((target - at) % (ovm.FRAME_LINES * ovm.LINE_CLK))) * 18 + 1  # 18 cycles a clock
+            self.board.call('arm', 2, offset, n, *words)
+            time.sleep(0.2)
+            got = self.read_regs()
+            if got == list(regs):
+                return d
+        raise BoardError(f'the read-back differs: {hexs(got)} (reset the sensor)')
+
+    def reset(self):
+        '''Power off and on: the registers back to power-up (exposure 0: nearly black).'''
+        self.board.call('power', 0)
+        time.sleep(0.2)
+        self.board.call('power', 1)
+        self.start()
+
+
+def hexs(regs):
+    return ' '.join('%02x' % v for v in regs) if regs else 'none'
+
+
+def exposure_of(regs):
+    return (regs[0] & 1) << 8 | regs[1]
+
+
+def gain_of(regs):
+    return 2 ** (regs[2] >> 4 & 1) * (16 + (regs[2] & 15)) / 16
+
+
+def with_exposure(regs, e):
+    regs = list(regs)
+    regs[0], regs[1] = regs[0] & ~1 | e >> 8 & 1, e & 0xFF
+    return regs
+
+
+def describe(regs):
+    return f'{hexs(regs)}  exposure 0x{exposure_of(regs):03x}, gain {gain_of(regs):.2f}x'
+
+
+def levels(frame):
+    '''Black, and the picture's 99th percentile above it (V).'''
+    return ovm.black_level(frame), float(np.nanpercentile(ovm.picture(frame, ovm.WIN), 99))
+
+
+def top(img, q=99.5):
+    sub = img[::2, ::2]
+    return float(np.nanpercentile(sub, q))
+
+
+class Camera:
+    '''A thread owns the board: captures, jobs between them, pictures drawn from the averaged frame.
+    data: where dark/flat and saved shots go.'''
+
+    def __init__(self, port, data):
+        self.port, self.data = port, Path(data)
+        self.lock = threading.Lock()
+        self.changed = threading.Condition(self.lock)   # notified when `seq` moves (the MJPEG stream waits on it)
+        self.frames = deque(maxlen=8)
+        self.frame = None           # the average of the last `average` frames, volts
+        self.last = None            # the newest capture's samples + meta (the raw download)
+        self.seq = 0
+        self.regs = None
+        self.leds = 0
+        self.settings = dict(SETTINGS)
+        self.white = None
+        self.cal = self.load_cal()
+        self.jobs = deque()
+        self.busy = self.error = self.note = ''
+        self.paused = False
+        self.times = deque(maxlen=10)
+        self.board = self.sensor = None
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True, name='toolcam')
+
+    # the thread
+
+    def connect(self):
+        self.board = Board(self.port)
+        self.sensor = Sensor(self.board)
+        self.sensor.start()
+        self.leds = self.board.call('info').get('leds', 0)
+        self.regs = self.sensor.read_regs()
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                if self.board is None:
+                    self.connect()
+                    self.error = ''
+                if self.jobs:
+                    name, fn = self.jobs.popleft()
+                    self.busy, self.error = name, ''
+                    try:
+                        fn()
+                    except Exception as e:
+                        self.error = f'{name}: {e}'
+                        traceback.print_exc()
+                    self.busy = ''
+                elif self.paused:
+                    time.sleep(0.1)
+                else:
+                    self.capture()
+            except (serial.SerialException, OSError, BoardError) as e:
+                self.error = f'{type(e).__name__}: {e}'
+                if self.board is not None and not isinstance(e, BoardError):
+                    self.board.close()
+                    self.board = None
+                time.sleep(2)
+
+    def capture(self):
+        t0 = time.monotonic()
+        out, x, meta = self.sensor.grab()
+        if out.get('forced'):
+            self.note = 'no frame start found: too much light? (or the sensor is scrambled: reset)'
+            return
+        self.note = ''
+        with self.lock:
+            self.frames.append(ovm.to_volts(out['frame'], 8))
+            self.last = dict(x=x, regs=self.regs or [], leds=self.leds, **meta)
+            self.times.append(time.monotonic() - t0)
+            self.update()
+
+    def update(self):
+        n = max(1, min(int(self.settings['average']), len(self.frames)))
+        self.frame = ovm.average(list(self.frames)[-n:]) if self.frames else None
+        self.seq += 1
+        self.changed.notify_all()
+
+    def queue(self, name, fn):
+        if not any(n == name for n, _ in self.jobs) and self.busy != name:
+            self.jobs.append((name, fn))
+
+    def fresh(self):
+        with self.lock:
+            self.frames.clear()
+
+    # jobs (run by the thread)
+
+    def set_leds(self, mask):
+        self.board.call('led', mask)
+        self.leds = mask
+        self.fresh()
+
+    def write(self, regs):
+        self.sensor.write_regs(regs)
+        self.regs = list(regs)
+        self.fresh()
+
+    def set_regs(self, exposure=None, gain=None):
+        regs = self.regs or self.sensor.read_regs()
+        if not regs:
+            raise BoardError('no read-back: reset the sensor')
+        if exposure is not None:
+            regs = with_exposure(regs, max(0, min(0x1FF, int(exposure))))
+        if gain is not None:
+            regs = list(regs)
+            regs[2] = int(gain) & 0xFF
+        self.write(regs)
+
+    def reset_sensor(self):
+        self.sensor.reset()
+        self.regs = self.sensor.read_regs()
+        self.fresh()
+
+    def auto_exposure(self):
+        '''Exposure toward TARGET (linear in it), up to 4 steps; gain 2x past EXPOSURE_MAX.'''
+        for _ in range(4):
+            self.fresh()
+            for _ in range(2):
+                self.capture()
+            if self.frame is None:
+                raise BoardError('no frame: too much light? Dim it, then try again')
+            black, hi = levels(self.frame)
+            e = exposure_of(self.regs)
+            want = e // 2 if hi > 1.4 else int(max(e, 4) * TARGET / max(hi, 0.02))
+            want = max(4, min(EXPOSURE_MAX, want))
+            if abs(want - e) <= max(2, e // 10):
+                return
+            self.write(with_exposure(self.regs, want))
+
+    def white_ref(self):
+        with self.lock:
+            if self.frame is None:
+                raise BoardError('no frame yet')
+            m = np.nanmedian(ovm.color(self.frame, (1, 1, 1))[20:180, 20:190].reshape(-1, 3), 0)
+        self.white = [float(m[1] / max(v, 1e-6)) for v in m]
+        self.settings['white'] = 'reference'
+
+    def calib(self, what):
+        '''8 captures averaged as the dark (lens covered) or flat (an even light) frame; with both: the fixed pattern.'''
+        self.fresh()
+        for _ in range(8):
+            self.capture()
+        with self.lock:
+            frame = ovm.average(list(self.frames))
+        d = self.data / 'calib'
+        d.mkdir(parents=True, exist_ok=True)
+        np.save(d / f'{what}.npy', frame)
+        np.save(d / f'{what}-regs.npy', np.array(self.regs or []))
+        note = [f'{what}: stripes {ovm.stripes(frame) * 1000:.1f} mV, regs {hexs(self.regs)}']
+        if all((d / f'{w}.npy').exists() for w in ('dark', 'flat')):
+            dark, flat = (np.load(d / f'{w}.npy') for w in ('dark', 'flat'))
+            cal = ovm.calibration(dark, flat)
+            np.savez(d / 'calib.npz', regs=np.load(d / 'flat-regs.npy'), **cal)
+            self.cal = self.load_cal()
+            note.append(f'flat stripes -> {ovm.stripes(ovm.calibrate(flat, cal)) * 1000:.1f} mV')
+        else:
+            note.append('now the other one (dark: the lens covered, flat: an even light)')
+        self.note = ' · '.join(note)
+
+    def load_cal(self):
+        p = self.data / 'calib' / 'calib.npz'
+        if not p.exists():
+            return None
+        z = np.load(p)
+        return dict(dark=z['dark'], gain=z['gain'], black=float(z['black']), regs=z['regs'].tolist())
+
+    def save(self, name=None):
+        '''The newest capture's samples + the averaged frame + the pictures -> data/shots. -> the files' stem.'''
+        with self.lock:
+            last, frame = self.last, self.frame
+        if frame is None:
+            raise BoardError('no frame yet')
+        d = self.data / 'shots'
+        d.mkdir(parents=True, exist_ok=True)
+        stem = d / (name or time.strftime('%Y%m%d-%H%M%S'))
+        np.savez(f'{stem}-raw.npz', **last)
+        np.save(f'{stem}-frame.npy', frame)
+        for view in ('color', 'frame'):
+            Path(f'{stem}-{view}.png').write_bytes(self.render(view, frame=frame))
+        self.note = f'saved {stem}-*'
+        return str(stem)
+
+    # pictures
+
+    def render(self, view=None, fmt='PNG', quality=90, frame=None):
+        if frame is None:
+            with self.lock:
+                frame = self.frame
+        if frame is None:
+            return None
+        s = self.settings
+        view = view or s['view']
+        if view == 'frame':                 # the whole frame as sampled: markers, blanking, the read-back
+            a, b = np.nanpercentile(frame, [0.5, 99.5])
+            img = np.nan_to_num(np.clip((frame - a) / max(b - a, 1e-9), 0, 1)) * 255
+            im = Image.fromarray(img.astype(np.uint8))
+        elif view == 'mosaic':              # the Bayer mosaic, linear, no white balance
+            m = ovm.mosaic(frame)
+            b = top(m)
+            im = Image.fromarray((np.nan_to_num(np.clip(m / max(b, 1e-9), 0, 1)) * 255).astype(np.uint8))
+        else:
+            if self.cal and s['calibrated']:
+                frame = ovm.calibrate(frame, self.cal)
+            gains = self.white if s['white'] == 'reference' and self.white else None
+            rgb = ovm.demosaic(ovm.mosaic(frame), gains)
+            tone = lambda v: ovm.srgb(v) ** float(s['gamma'])
+            if view == 'grey':
+                img = np.nanmean(rgb, -1)
+                im = Image.fromarray((tone(img / max(top(img), 1e-9)) * 255).astype(np.uint8))
+            else:
+                rgb = ovm.vivid(rgb, float(s['saturation']), 5)
+                im = Image.fromarray((tone(rgb / max(top(rgb.mean(-1)), 1e-9)) * 255).astype(np.uint8), 'RGB')
+        buf = io.BytesIO()
+        im.save(buf, fmt, **({'quality': quality} if fmt == 'JPEG' else {}))
+        return buf.getvalue()
+
+    def state(self):
+        with self.lock:
+            frame, n = self.frame, len(self.frames)
+        black, hi = levels(frame) if frame is not None else (None, None)
+        return {
+            'port': self.port, 'seq': self.seq, 'busy': self.busy, 'error': self.error, 'note': self.note,
+            'paused': self.paused, 'connected': self.board is not None,
+            'regs': hexs(self.regs) if self.regs else None,
+            'exposure': exposure_of(self.regs) if self.regs else None,
+            'gain': gain_of(self.regs) if self.regs else None,
+            'leds': self.leds, 'black': black, 'top': hi, 'frames': n,
+            'capture_s': sum(self.times) / len(self.times) if self.times else None,
+            'settings': self.settings, 'white': self.white, 'views': VIEWS,
+            'cal': {'regs': hexs(self.cal['regs']), 'same': self.cal['regs'] == self.regs} if self.cal else None,
+            'board_log': list(self.board.log)[-5:] if self.board else [],
+        }

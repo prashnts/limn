@@ -1,0 +1,140 @@
+# Limn cam - the tool camera's HTTP API, mounted by the plot server (plot/server.py) where the camera is plugged in
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+#   GET  /api/toolcam                     state
+#   GET  /api/toolcam/picture.jpg|png     ?view=color|grey|mosaic|frame (mosaic, frame: raw)
+#   GET  /api/toolcam/stream.mjpg         ?view=..  a picture each time the averaged frame moves (a webcam for Fluidd)
+#   GET  /api/toolcam/raw.npz             the newest capture's samples + meta
+#   POST /api/toolcam/leds {mask} | {led: 'W', on: true}
+#   POST /api/toolcam/regs {exposure, gain}   /auto_exposure   /reset   /white   /calib/{dark|flat}
+#   POST /api/toolcam/settings {..}       /pause {paused}   /save {name}
+#   POST /api/toolcam/snap {frames, view} wait for `frames` new captures (after the head stopped), save, -> picture URLs
+# Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
+import io
+
+import numpy as np
+from fastapi import APIRouter, Body, HTTPException
+from fastapi.responses import Response, StreamingResponse
+
+from .toolcam import LEDS, SETTINGS, VIEWS, Camera
+
+
+def router(cam: Camera):
+    r = APIRouter(prefix='/api/toolcam')
+
+    def picture(view, fmt, quality=90):
+        if view and view not in VIEWS:
+            raise HTTPException(400, f'view: one of {VIEWS}')
+        body = cam.render(view or None, fmt, quality)
+        if body is None:
+            raise HTTPException(503, cam.error or 'no frame yet')
+        return body
+
+    def wait_frames(n, timeout):
+        '''Until n captures newer than now (the ones running now may have started before a move ended).'''
+        with cam.changed:
+            want = cam.seq + n + 1
+            if not cam.changed.wait_for(lambda: cam.seq >= want, timeout):
+                raise HTTPException(504, cam.error or 'no new frame in time')
+
+    @r.get('')
+    def state():
+        return cam.state()
+
+    @r.get('/picture.jpg')
+    def picture_jpg(view: str = '', quality: int = 90):
+        return Response(picture(view, 'JPEG', quality), media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
+
+    @r.get('/picture.png')
+    def picture_png(view: str = ''):
+        return Response(picture(view, 'PNG'), media_type='image/png', headers={'Cache-Control': 'no-store'})
+
+    @r.get('/stream.mjpg')
+    def stream(view: str = '', quality: int = 85):
+        def frames():
+            seq = -1
+            while True:
+                with cam.changed:
+                    cam.changed.wait_for(lambda: cam.seq != seq, timeout=5)
+                    seq = cam.seq
+                body = cam.render(view or None, 'JPEG', quality)
+                if body:
+                    yield b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n' % len(body) + body + b'\r\n'
+        return StreamingResponse(frames(), media_type='multipart/x-mixed-replace; boundary=frame')
+
+    @r.get('/raw.npz')
+    def raw():
+        with cam.lock:
+            last = cam.last
+        if not last:
+            raise HTTPException(503, 'no capture yet')
+        buf = io.BytesIO()
+        np.savez(buf, **last)
+        return Response(buf.getvalue(), media_type='application/octet-stream',
+                        headers={'Content-Disposition': 'attachment; filename="toolcam-raw.npz"'})
+
+    def job(name, fn):
+        cam.queue(name, fn)
+        return cam.state()
+
+    @r.post('/leds')
+    def leds(body: dict = Body(...)):
+        if 'mask' in body:
+            mask = int(body['mask'])
+        else:
+            bit = 1 << LEDS.index(str(body['led']).upper())
+            mask = cam.leds | bit if body.get('on', True) else cam.leds & ~bit
+        return job(f'leds {mask}', lambda: cam.set_leds(mask & 0xF))
+
+    @r.post('/regs')
+    def regs(body: dict = Body(...)):
+        e, g = body.get('exposure'), body.get('gain')
+        return job('regs', lambda: cam.set_regs(None if e is None else int(e, 0) if isinstance(e, str) else e,
+                                                 None if g is None else int(g, 0) if isinstance(g, str) else g))
+
+    @r.post('/auto_exposure')
+    def auto_exposure():
+        return job('auto exposure', cam.auto_exposure)
+
+    @r.post('/reset')
+    def reset():
+        return job('reset', cam.reset_sensor)
+
+    @r.post('/white')
+    def white():
+        return job('white', cam.white_ref)
+
+    @r.post('/calib/{what}')
+    def calib(what: str):
+        if what not in ('dark', 'flat'):
+            raise HTTPException(400, 'dark or flat')
+        return job(f'calib {what}', lambda: cam.calib(what))
+
+    @r.post('/settings')
+    def settings(body: dict = Body(...)):
+        for k, v in body.items():
+            if k in SETTINGS:
+                cam.settings[k] = type(SETTINGS[k])(v)
+        return cam.state()
+
+    @r.post('/pause')
+    def pause(body: dict = Body(default={})):
+        cam.paused = bool(body.get('paused', True))
+        return cam.state()
+
+    @r.post('/save')
+    def save(body: dict = Body(default={})):
+        return {'saved': cam.save(body.get('name'))}
+
+    @r.post('/snap')
+    def snap(body: dict = Body(default={})):
+        '''Fresh frames only (the head just stopped): the old ones are dropped, `frames` new ones averaged.'''
+        n = int(body.get('frames', cam.settings['average']))
+        cam.fresh()
+        wait_frames(n, float(body.get('timeout', 5 + 2.5 * n)))
+        stem = cam.save(body.get('name'))
+        return {'saved': stem, 'seq': cam.seq}
+
+    return r
