@@ -52,3 +52,15 @@ limn_plot_pc.conf
 docs/kicad/*-backups/
 notebooks/**/run-*/
 *.kicad_prl
+
+# Out of git: CAD exports and archives (/models/repo/limn-misc), KiCad caches and autosaves
+*.zip
+*.f3d
+*.step
+*.stl
+*.3mf
+fp-info-cache
+_autosave-*
+*.user-saved-*
+step/
+slicer/*.ini
