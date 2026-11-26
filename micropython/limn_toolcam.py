@@ -25,7 +25,7 @@
 #   snap(<samples>, <step>, <bits>)  -> a `bulk` line + the raw samples (lib/bridge.py)
 #   arm(<ticks>, <offset>, <bits>, <word>..)  one register write onto VOUT
 #   tip(<k>)                 VOUT of tip k into the ADC (node "vout")
-#   wiring()                 each tip pin's level under the pad's pulls: VOUT holds, XVCLK / open follows
+#   wiring()                 which tip wires reach the sensor: pulls with it on, and the diode clamp with it off
 #   info()  ping()  reset()  debug_on()  debug_off()
 import json
 import time
@@ -253,21 +253,31 @@ def snap(samples=0, step=101, bits=8, timeout_ms=3000):
 
 
 def wiring():
-    '''Which tip pin is driven, without driving any: each pin's level by the ADC (digital input off: no
-    RP2350 pull-down latch) with the pad's weak pull-up, pull-down, none. The sensor's VOUT holds its
-    level whatever the pull; its XVCLK input, or an open pad, follows it. -> {name: [up, down, none] V}'''
+    '''Which tip wires reach the sensor, nothing driven: each pin's level by the ADC (digital input off: no
+    RP2350 pull-down latch) under the pad's weak pull-up, pull-down, none, with the sensor on; then with it
+    off (AVDD held at 0), pulled up: a pin that reaches the sensor clamps at one diode (~0.65 V) into its
+    dead supply, an open wire floats to ~3.1 V. On, the VOUT holds its level whatever the pull; XVCLK
+    follows it. -> {name: {'on': [up, down, none], 'off_up': V}}'''
     stop()
+    pins = [('xvclk', XVCLK)] + [('vout%d' % k, v) for k, v in enumerate(VOUT)]
     out = {}
-    for name, p in [('xvclk', XVCLK)] + [('vout%d' % k, v) for k, v in enumerate(VOUT)]:
+
+    def read(p, pull):
         adc = machine.ADC(p)
         r = PADS + 4 + 4 * p
-        base = machine.mem32[r] & ~0b1100
-        got = []
-        for pull in (0b1000, 0b0100, 0):    # PUE, PDE, none
-            machine.mem32[r] = base | pull
-            time.sleep_ms(5)
-            got.append(round(sum(adc.read_u16() for _ in range(8)) * 3.3 / 8 / 65535, 2))
-        out[name] = got
+        machine.mem32[r] = machine.mem32[r] & ~0b1100 | pull
+        time.sleep_ms(10)
+        v = round(sum(adc.read_u16() for _ in range(8)) * 3.3 / 8 / 65535, 2)
+        machine.mem32[r] = machine.mem32[r] & ~0b1100
+        return v
+    for name, p in pins:
+        out[name] = {'on': [read(p, pull) for pull in (0b1000, 0b0100, 0)]}
+    if POWER and _powered:
+        power(0)
+        time.sleep_ms(200)
+        for name, p in pins:
+            out[name]['off_up'] = read(p, 0b1000)
+        power(1)
     return out
 
 
