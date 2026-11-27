@@ -370,27 +370,37 @@ WIN = dict(rows=(12, WRITE_LINE), cols=(72, 276), black=((4, 12), (72, 276)))
 FRAME_LINES = 924
 
 
-def bits_at(frame_v, start, n, thr=1.7):
-    '''n bits of the read-back stream from frame clock `start`: the middle of each cell over `thr` volts.'''
+def cell_levels(frame_v, start, n):
+    '''The middle of each of n read-back cells from frame clock `start`, volts (NaN: not sampled).'''
     flat = frame_v[:3].reshape(-1)
-    out = []
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)
-        for k in range(n):
-            a = start + BIT_CLK * k
-            out.append(int(np.nanmedian(flat[a + 2:a + 6]) > thr))
-    return out
+        return np.array([np.nanmedian(flat[start + BIT_CLK * k + 2:start + BIT_CLK * k + 6]) for k in range(n)])
 
 
-def read_regs(frame_v, thr=1.7):
-    '''REG0..7 from a frame in volts, or None if no 00 A6 header is found near clock 92. thr: a 1's level;
-    1.7 V straight into the ADC (a 1 is ~1.85 V).'''
+def bits_at(frame_v, start, n, thr=1.3):
+    '''n bits of the read-back stream from frame clock `start`: the middle of each cell over `thr` volts.'''
+    return [int(v > thr) for v in cell_levels(frame_v, start, n)]
+
+
+def read_regs(frame_v, thr=1.3):
+    '''REG0..7 from a frame in volts, or None if no 00 A6 header is found near clock 92. Of the starts
+    whose header matches, the one with every cell furthest from `thr`: a start a few clocks off can
+    match the header too and then straddles later cells. Measured 2026-11-27: a 1 is 1.76-1.77 V, a 0
+    0.75-0.79 V (also right after a 1); thr midway.'''
     head = [0, 0] + [HEADER >> (7 - i) & 1 for i in range(8)]
-    for s in sorted(range(READ_CLK - 8, READ_CLK + 12), key=lambda s: abs(s - READ_CLK - 2)):
-        if bits_at(frame_v, s, 10, thr) == head:
-            b = bits_at(frame_v, s, 10 + 64, thr)[10:]
-            return [int(''.join(map(str, b[8 * i:8 * i + 8])), 2) for i in range(8)]
-    return None
+    best = None
+    for s in range(READ_CLK - 8, READ_CLK + 12):
+        v = cell_levels(frame_v, s, 10 + 64)
+        if [int(x > thr) for x in v[:10]] != head:
+            continue
+        margin = 0.0 if np.isnan(v).any() else float(np.min(np.abs(v - thr)))
+        if best is None or margin > best[0]:
+            best = (margin, v)
+    if best is None:
+        return None
+    b = [int(x > thr) for x in best[1][10:]]
+    return [int(''.join(map(str, b[8 * i:8 * i + 8])), 2) for i in range(8)]
 
 
 def payload(regs):

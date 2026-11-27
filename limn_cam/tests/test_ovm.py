@@ -52,19 +52,17 @@ def test_data_png(tmp_path):
 
 def readback_frame(regs, start=94):
     '''A frame in volts with the read-back stream: 00 A6 REG0..7 from `start` on line 0, on through
-    lines 1 and 2; a 1 held at 1.85 V for its cell, then a ramp down (as measured).'''
+    lines 1 and 2; a 1 at 1.77 V for its cell, a 0 at black (as measured 2026-11-27).'''
     f = np.full((ovm.FRAME_LINES, ovm.LINE_CLK), 0.8)
     flat = f.reshape(-1)
     bits = '00' + ''.join('{:08b}'.format(v) for v in [0xA6] + regs)
     for k, b in enumerate(bits):
-        a = start + 8 * k
         if b == '1':
-            flat[a:a + 8] = 1.85
-            flat[a + 8:a + 28] = np.maximum(flat[a + 8:a + 28], np.linspace(1.8, 0.8, 20))
+            flat[start + 8 * k:start + 8 * k + 8] = 1.77
     return f
 
 
-@pytest.mark.parametrize('start', [92, 95, 98])
+@pytest.mark.parametrize('start', [92, 95, 98, 99, 101])
 def test_read_regs(start):
     regs = [0x01, 0x80, 0x10, 0x23, 0x89, 0x01, 0x00, 0xFF]
     assert ovm.read_regs(readback_frame(regs, start)) == regs
