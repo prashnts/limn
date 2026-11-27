@@ -14,6 +14,7 @@
 #   POST /api/toolcam/snap {frames, view} wait for `frames` new captures (after the head stopped), save, -> picture URLs
 # Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
 import io
+import time
 
 import numpy as np
 from fastapi import APIRouter, Body, HTTPException
@@ -28,6 +29,7 @@ def router(cam: Camera):
     def picture(view, fmt, quality=90):
         if view and view not in VIEWS:
             raise HTTPException(400, f'view: one of {VIEWS}')
+        cam.keep()                  # a snapshot poller (Fluidd) keeps it capturing
         body = cam.render(view or None, fmt, quality)
         if body is None:
             raise HTTPException(503, cam.error or 'no frame yet')
@@ -56,7 +58,8 @@ def router(cam: Camera):
     def stream(view: str = '', quality: int = 85):
         def frames():
             seq = -1
-            while True:
+            while True:                 # pulled only while the viewer is there: each frame renews the lease
+                cam.keep()
                 with cam.changed:
                     cam.changed.wait_for(lambda: cam.seq != seq, timeout=5)
                     seq = cam.seq
@@ -139,12 +142,16 @@ def router(cam: Camera):
         '''Fresh frames only (the head just stopped): the old ones are dropped, `frames` new ones averaged.'''
         n = int(body.get('frames', cam.settings['average']))
         woken = 0
-        if cam.asleep:              # woken first: ~0.5 s, and ~9 s to write its registers again
-            cam.queue('wake', lambda: cam.sleep(False))
-        if cam.asleep or cam.busy or cam.jobs:  # also a wake/reset/register write already running (~9 s each)
-            woken = 20 * (1 + len(cam.jobs))
+        if cam.asleep or cam.busy or cam.jobs:  # a wake (~0.5 s + ~9 s of registers), reset or write first
+            woken = 20 * (1 + len(cam.jobs) + cam.asleep)
+        timeout = float(body.get('timeout', 5 + 2.5 * n + woken))
         cam.fresh()
-        wait_frames(n, float(body.get('timeout', 5 + 2.5 * n + woken)))
+        before = cam.want_until
+        cam.keep(timeout)           # wakes it if asleep
+        try:
+            wait_frames(n, timeout)
+        finally:                    # the snap's lease ends with it; a viewer's stays
+            cam.want_until = max(before, time.monotonic())
         stem = cam.save(body.get('name'))
         return {'saved': stem, 'seq': cam.seq}
 

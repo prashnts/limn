@@ -34,6 +34,8 @@ EXPOSURE_MAX = 0x180        # 0x1ff lost the read-back: past the frame?
 TARGET = 0.9                # auto exposure: the picture's 99th percentile, V above black
 GAINS = (0x00, 0x08, 0x10, 0x18, 0x1F)  # REG2 steps, 1x .. 3.9x
 LEDS = 'WNES'               # LED k = bit k (nodes/toolcam.json "leds")
+LEASE_S = 10                # captures go on this long after a viewer's frame or picture
+SLEEP_AFTER_S = 600         # idle this long: the sensor sleeps (a wake + registers ~16 s)
 SETTINGS = {'view': 'color', 'average': 3, 'saturation': 1.5, 'gamma': 1.0, 'white': 'grey-world',
             'calibrated': True}
 VIEWS = ('color', 'grey', 'mosaic', 'frame')    # frame and mosaic: raw, no white balance or tone
@@ -226,7 +228,8 @@ def top(img, q=99.5):
 
 class Camera:
     '''A thread owns the board: captures, jobs between them, pictures drawn from the averaged frame.
-    data: where dark/flat and saved shots go.'''
+    Idle unless asked: captures (LEDs lit) only while a snap, a job or a viewer's lease wants them; idle
+    the LEDs are off, and after SLEEP_AFTER_S the sensor sleeps. data: dark/flat, saved shots, regs.json.'''
 
     def __init__(self, port, data):
         self.port, self.data = port, Path(data)
@@ -239,7 +242,10 @@ class Camera:
         self.regs = None
         self.want = self.load_want()  # the registers asked for: written again after a wake, a reset or a reconnect
         self.asleep = False
-        self.leds = 0
+        self.leds = 0xF             # the LEDs asked for: lit only while capturing
+        self.lit = None             # what the board has (None: unknown)
+        self.want_until = 0.0       # captures until (monotonic)
+        self.active_at = time.monotonic()
         self.settings = dict(SETTINGS)
         self.white = None
         self.cal = self.load_cal()
@@ -253,11 +259,15 @@ class Camera:
 
     # the thread
 
-    def connect(self):
+    def open(self):
         self.board = Board(self.port)
         self.sensor = Sensor(self.board)
+        self.lit = None
+        self.light(False)
         self.sensor.start()
-        self.leds = self.board.call('info').get('leds', 0)
+
+    def connect(self):
+        self.open()
         if self.asleep:             # put to sleep before the reconnect: kept asleep
             self.sensor.sleep()
             return
@@ -281,8 +291,10 @@ class Camera:
                     self.busy = ''
                 elif self.paused:
                     time.sleep(0.1)
-                else:
+                elif time.monotonic() < self.want_until:
                     self.capture()
+                else:
+                    self.idle()
             except (serial.SerialException, OSError, BoardError) as e:
                 self.error = f'{type(e).__name__}: {e}'
                 if self.board is not None and not isinstance(e, BoardError):
@@ -290,8 +302,29 @@ class Camera:
                     self.board = None
                 time.sleep(2)
 
+    def keep(self, seconds=LEASE_S):
+        '''Captures for `seconds` more (a viewer, a snap); a sleeping sensor is woken.'''
+        self.want_until = max(self.want_until, time.monotonic() + seconds)
+        self.active_at = time.monotonic()
+        if self.asleep:
+            self.queue('wake', lambda: self.sleep(False))
+
+    def idle(self):
+        self.light(False)
+        if not self.asleep and time.monotonic() - self.active_at > SLEEP_AFTER_S:
+            self.sleep(True)
+            self.note = 'asleep (idle)'
+        time.sleep(0.1)
+
+    def light(self, on):
+        mask = self.leds if on else 0
+        if self.lit != mask:
+            self.board.call('led', mask)
+            self.lit = mask
+
     def capture(self):
-        t0 = time.monotonic()
+        self.light(True)
+        self.active_at = t0 = time.monotonic()
         out, x, meta = self.sensor.grab()
         if out.get('forced'):
             self.note = 'no frame start found: too much light? (or the sensor is scrambled: reset)'
@@ -320,8 +353,9 @@ class Camera:
     # jobs (run by the thread)
 
     def set_leds(self, mask):
-        self.board.call('led', mask)
         self.leds = mask
+        if self.lit:                # capturing: now, else at the next capture
+            self.light(True)
         self.fresh()
 
     def write(self, regs):
@@ -488,7 +522,8 @@ class Camera:
             'regs': hexs(self.regs) if self.regs else None,
             'exposure': exposure_of(self.regs) if self.regs else None,
             'gain': gain_of(self.regs) if self.regs else None,
-            'leds': self.leds, 'black': black, 'top': hi, 'frames': n,
+            'leds': self.leds, 'lit': bool(self.lit), 'live': time.monotonic() < self.want_until,
+            'black': black, 'top': hi, 'frames': n,
             'capture_s': sum(self.times) / len(self.times) if self.times else None,
             'settings': self.settings, 'white': self.white, 'views': VIEWS,
             'cal': {'regs': hexs(self.cal['regs']), 'same': self.cal['regs'] == self.regs} if self.cal else None,

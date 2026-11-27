@@ -119,6 +119,33 @@ def test_want_kept(tmp_path):
     assert Camera('fake', tmp_path).want is None
 
 
+def test_idle_unless_asked(tmp_path, monkeypatch):
+    '''Idle: LEDs off, no captures; a lease lights them for captures; long idle puts the sensor to sleep,
+    and a lease wakes it.'''
+    calls = []
+    cam = Camera('fake', tmp_path)
+    cam.board = type('B', (), {'call': lambda self, *a: calls.append(a)})()
+    cam.sensor = type('S', (), {'grab': lambda self: ({'forced': True}, None, {}),
+                                'sleep': lambda self: calls.append(('sleep',))})()
+    cam.idle()
+    cam.idle()
+    assert calls == [('led', 0)]                    # once, not every pass
+    cam.keep()
+    cam.capture()
+    assert calls[-1] == ('led', 0xF)
+    cam.set_leds(0b0101)
+    assert calls[-1] == ('led', 0b0101)             # lit: at once
+    cam.idle()
+    assert calls[-1] == ('led', 0) and not cam.asleep
+    cam.set_leds(0xF)
+    assert calls[-1] == ('led', 0)                  # dark: kept for the next capture
+    monkeypatch.setattr(toolcam, 'SLEEP_AFTER_S', -1)
+    cam.idle()
+    assert cam.asleep and calls[-1] == ('sleep',)
+    cam.keep()
+    assert [n for n, _ in cam.jobs] == ['wake']
+
+
 @pytest.mark.parametrize('view', toolcam.VIEWS)
 def test_render(tmp_path, view):
     f = np.full((ovm.FRAME_LINES, ovm.LINE_CLK), 0.8)
