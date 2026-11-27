@@ -88,6 +88,25 @@ def test_regs_helpers():
     assert toolcam.with_exposure(regs, 0x0FF)[2:] == regs[2:]
 
 
+@pytest.mark.parametrize('e, gain, hi, want_e, want_gain', [
+    (0x100, 0x00, 0.376, 0x132, 0x10),      # 2026-11-27 bench: 613 > 0x180 x 1.5 -> 2x
+    (0x180, 0x00, 0.570, 0x12F, 0x10),
+    (0x100, 0x00, 0.45, 0x155, 0x08),       # 512: 1.5x is enough
+    (0x180, 0x08, 0.88, None, None),        # close enough
+    (0x180, 0x10, 1.6, 0x180, 0x00),        # saturated: half the light, gain dropped first
+    (0x010, 0x00, 1.8, 0x008, 0x00),
+    (0x180, 0x1F, 0.01, None, None),        # nothing more to give
+])
+def test_exposure_plan(e, gain, hi, want_e, want_gain):
+    regs = toolcam.with_exposure([0x01, 0x80, gain, 0x23, 0x89, 0x01, 0, 0], e)
+    out = toolcam.exposure_plan(regs, hi)
+    if want_e is None:
+        assert out is None
+        return
+    assert (toolcam.exposure_of(out), out[2]) == (want_e, want_gain)
+    assert out[3:] == regs[3:]
+
+
 @pytest.mark.parametrize('view', toolcam.VIEWS)
 def test_render(tmp_path, view):
     f = np.full((ovm.FRAME_LINES, ovm.LINE_CLK), 0.8)

@@ -196,6 +196,20 @@ def with_exposure(regs, e):
     return regs
 
 
+def exposure_plan(regs, hi):
+    '''Registers taking the picture's top `hi` (V above black) toward TARGET, or None when close enough.
+    Exposure first; past EXPOSURE_MAX the smallest GAINS step that gets there (measured: 0x10 = 1.98x).'''
+    e, g = exposure_of(regs), gain_of(regs)
+    light = e * g / 2 if hi > 1.4 else max(e, 4) * g * TARGET / max(hi, 0.02)
+    step = next((s for s in GAINS if light <= EXPOSURE_MAX * gain_of([0, 0, s])), GAINS[-1])
+    want = max(4, min(EXPOSURE_MAX, round(light / gain_of([0, 0, step]))))
+    out = with_exposure(regs, want)
+    out[2] = step
+    if out == list(regs) or abs(light - e * g) <= max(2, e * g / 10):
+        return None
+    return out
+
+
 def describe(regs):
     return f'{hexs(regs)}  exposure 0x{exposure_of(regs):03x}, gain {gain_of(regs):.2f}x'
 
@@ -355,7 +369,7 @@ class Camera:
         self.restore()
 
     def auto_exposure(self):
-        '''Exposure toward TARGET (linear in it), up to 4 steps; gain 2x past EXPOSURE_MAX.'''
+        '''Exposure, then gain, toward TARGET (exposure_plan), up to 4 steps.'''
         for _ in range(4):
             self.fresh()
             for _ in range(2):
@@ -363,12 +377,10 @@ class Camera:
             if self.frame is None:
                 raise BoardError('no frame: too much light? Dim it, then try again')
             black, hi = levels(self.frame)
-            e = exposure_of(self.regs)
-            want = e // 2 if hi > 1.4 else int(max(e, 4) * TARGET / max(hi, 0.02))
-            want = max(4, min(EXPOSURE_MAX, want))
-            if abs(want - e) <= max(2, e // 10):
+            regs = exposure_plan(self.regs, hi)
+            if regs is None:
                 return
-            self.write(with_exposure(self.regs, want))
+            self.write(regs)
 
     def white_ref(self):
         with self.lock:
