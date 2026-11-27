@@ -28,11 +28,14 @@
 #   tip(<k>)                 VOUT of tip k into the ADC (node "vout")
 #   wiring()                 which tip wires reach the sensor: pulls with it on, and the diode clamp with it off
 #   info()  ping()  reset()  debug_on()  debug_off()
+# Status pixel (node "led", LIT's colours): idle warm = asleep or not clocked, dim = awake,
+# teal = a capture, white = a register write pending, red = a command failed (5 s).
 import json
 import time
 import rp2
 import machine
 from machine import Pin, Timer, WDT, reset
+from neopixel import NeoPixel
 from link import load_node, from_config, Guard, T_CMD, T_HELLO, T_LOG
 from bridge import Bridge, teeprint, bulk
 
@@ -57,6 +60,13 @@ VOUT = NODE['vout']                 # one ADC pin per tip
 LEDS = [Pin(p, Pin.OUT, value=0) for p in NODE.get('leds', [])]    # gates without pull-downs: low first
 POWER = NODE.get('power', [])
 WAKE_MS = NODE.get('wake_ms', 0)   # XVCLK high before the clock starts (drive)
+npx = NeoPixel(Pin(NODE['led']), 1) if 'led' in NODE else None
+LED_IDLE = (0x13, 0x9, 0x5)         # as limn_lit.py
+LED_AWAKE = (0x30, 0x0, 0x10)
+LED_ACT = (0x0, 0x6D, 0x70)
+LED_FAULT = (0x0, 0x60, 0x0)
+LED_HEARD = (0x30, 0x30, 0x30)
+FAULT_MS = 5000
 
 BUF = None
 for kb in (400, 320, 256, 192, 128):
@@ -129,6 +139,8 @@ _resume = None
 _tip = 0
 _powered = False
 _asleep = False
+_led = None
+_failed_at = None
 
 
 def _unarm():
@@ -239,6 +251,7 @@ def snap(samples=0, step=101, bits=8, timeout_ms=3000):
     if samples:
         count = min(samples, count)
     pin = VOUT[_tip]
+    set_led(LED_ACT)
     machine.ADC(pin)
     if _sm3:
         Pin(pin, Pin.ALT, alt=Pin.ALT_PIO0)     # the writer keeps the pad; the ADC still sees it
@@ -311,6 +324,26 @@ def led(mask=0):
         p(mask >> k & 1)
 
 
+def set_led(color=None):
+    '''The status colour: `color`, or the one the state asks for.'''
+    global _led
+    if npx is None:
+        return
+    if color is None:
+        if _failed_at is not None and time.ticks_diff(time.ticks_ms(), _failed_at) < FAULT_MS:
+            color = LED_FAULT
+        elif _sm3 and _sm3.tx_fifo():
+            color = LED_HEARD
+        elif _drive and not _asleep:
+            color = LED_AWAKE
+        else:
+            color = LED_IDLE
+    if color != _led:
+        npx[0] = color
+        npx.write()
+        _led = color
+
+
 def info():
     return {'freq': machine.freq(), 'buf': len(BUF), 'drive': _drive, 'power': _powered, 'tip': _tip,
             'leds': sum(p() << k for k, p in enumerate(LEDS)), 'armed': bool(_sm3), 'asleep': _asleep}
@@ -340,7 +373,7 @@ COMMANDS = {'led': led, 'power': power, 'drive': drive, 'stop': stop, 'arm': arm
 
 def handle(frame):
     '''Every command answers one `reply` line (or `bulk` for snap): the host waits for it.'''
-    global _debug
+    global _debug, _failed_at
     if frame.type != T_CMD:
         return
     try:
@@ -361,6 +394,7 @@ def handle(frame):
             out = COMMANDS[name](*args)
         teeprint('reply', json.dumps({'cmd': name, 'ok': out}))
     except Exception as e:
+        _failed_at = time.ticks_ms()
         teeprint('reply', json.dumps({'cmd': frame.payload.decode(), 'error': repr(e)}))
 
 
@@ -379,6 +413,7 @@ def step():
     if _hello_due:
         _hello_due = False
         hello()
+    set_led()
     wdt.feed()
 
 
