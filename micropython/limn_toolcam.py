@@ -201,9 +201,10 @@ def power(on=1):
 
 def tip(k):
     global _tip
+    pin = VOUT[k]                   # a bad k fails here, before anything changes
     _unarm()
     _tip = k
-    return VOUT[k]
+    return pin
 
 
 def arm(ticks, offset, bits, *words):
