@@ -30,6 +30,8 @@ def router(cam: Camera):
         if view and view not in VIEWS:
             raise HTTPException(400, f'view: one of {VIEWS}')
         cam.keep()                  # a snapshot poller (Fluidd) keeps it capturing
+        with cam.changed:           # none yet (idle since the start): the first one
+            cam.changed.wait_for(lambda: cam.frame is not None, 10)
         body = cam.render(view or None, fmt, quality)
         if body is None:
             raise HTTPException(503, cam.error or 'no frame yet')
