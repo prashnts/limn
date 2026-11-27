@@ -237,7 +237,7 @@ class Camera:
         self.last = None            # the newest capture's samples + meta (the raw download)
         self.seq = 0
         self.regs = None
-        self.want = None            # the registers asked for: written again after a wake, a reset or a reconnect
+        self.want = self.load_want()  # the registers asked for: written again after a wake, a reset or a reconnect
         self.asleep = False
         self.leds = 0
         self.settings = dict(SETTINGS)
@@ -328,6 +328,16 @@ class Camera:
         self.sensor.write_regs(regs)
         self.regs = self.want = list(regs)
         self.fresh()
+        p = self.data / 'regs.json'     # kept over server restarts and unplugs (the sensor forgets them)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(self.want))
+
+    def load_want(self):
+        try:
+            regs = json.loads((self.data / 'regs.json').read_text())
+        except (OSError, ValueError):
+            return None
+        return regs if isinstance(regs, list) and len(regs) == 8 else None
 
     def restore(self):
         '''The registers asked for, if the sensor lost them (power-up values after a wake or a reset).'''

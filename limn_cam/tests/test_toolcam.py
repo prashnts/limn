@@ -107,6 +107,18 @@ def test_exposure_plan(e, gain, hi, want_e, want_gain):
     assert out[3:] == regs[3:]
 
 
+def test_want_kept(tmp_path):
+    '''The registers asked for outlive the server: after a restart a wake still writes them.'''
+    regs = [0x01, 0x31, 0x10, 0x23, 0x89, 0x01, 0, 0]
+    cam = Camera('fake', tmp_path)
+    assert cam.want is None
+    cam.sensor = type('S', (), {'write_regs': lambda self, r: 0})()
+    cam.write(regs)
+    assert Camera('fake', tmp_path).want == regs
+    (tmp_path / 'regs.json').write_text('garbage')
+    assert Camera('fake', tmp_path).want is None
+
+
 @pytest.mark.parametrize('view', toolcam.VIEWS)
 def test_render(tmp_path, view):
     f = np.full((ovm.FRAME_LINES, ovm.LINE_CLK), 0.8)
