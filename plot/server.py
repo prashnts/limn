@@ -372,10 +372,15 @@ def create_app(data=None):
     app = FastAPI(title='limn plot')
     app.state.ws = ws
     app.mount('/static', StaticFiles(directory=STATIC), name='static')
-    if os.environ.get('LIMN_TOOLCAM'):      # the tool camera's port, where it is plugged in (the Pi)
+    toolcam = os.environ.get('LIMN_TOOLCAM')
+    if toolcam and re.match(r'https?://', toolcam):    # plugged into the plot server there (the Pi): passed through
+        from limn_cam.toolcam_web import proxy
+        app.state.toolcam = toolcam
+        app.include_router(proxy(toolcam))
+    elif toolcam:                           # the tool camera's port, where it is plugged in (the Pi)
         from limn_cam.toolcam import Camera
         from limn_cam.toolcam_web import router as toolcam_router
-        cam = Camera(os.environ['LIMN_TOOLCAM'], ws.data / 'toolcam')
+        cam = Camera(toolcam, ws.data / 'toolcam')
         app.state.toolcam = cam
         app.include_router(toolcam_router(cam))
         cam.thread.start()                  # a daemon: it ends with the server
@@ -1265,6 +1270,7 @@ def create_app(data=None):
                              'flip_vertical': False, 'rotation': 0, 'service': 'mjpegstreamer', 'enabled': True})
                 error = None
         if getattr(app.state, 'toolcam', None):    # this server's own (LIMN_TOOLCAM): its URLs are this page's
+            cams = [c for c in cams if c['name'] != 'toolcam']     # Moonraker's: the same one, through Fluidd
             cams.insert(0, {'name': 'toolcam', 'stream_url': '/api/toolcam/stream.mjpg',
                             'snapshot_url': '/api/toolcam/picture.jpg', 'flip_horizontal': False, 'flip_vertical': False,
                             'rotation': 0, 'service': 'toolcam', 'enabled': True})

@@ -13,11 +13,13 @@
 #   POST /api/toolcam/settings {..}       /pause {paused}   /save {name}
 #   POST /api/toolcam/snap {frames, view} wait for `frames` new captures (after the head stopped), save, -> picture URLs
 # Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
+# A plot server elsewhere (LIMN_TOOLCAM=http://<pi>:4219) passes them through: proxy().
 import io
 import time
 
+import httpx
 import numpy as np
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
 from .toolcam import LEDS, SETTINGS, VIEWS, Camera
@@ -156,5 +158,40 @@ def router(cam: Camera):
             cam.want_until = max(before, time.monotonic())
         stem = cam.save(body.get('name'))
         return {'saved': stem, 'seq': cam.seq}
+
+    return r
+
+
+def proxy(base: str, transport: httpx.AsyncBaseTransport | None = None):
+    '''The camera plugged into the plot server at `base`: its /api/toolcam passed through, the stream too.'''
+    r = APIRouter(prefix='/api/toolcam')
+    up = base.rstrip('/') + '/api/toolcam'
+    # a snap waits for its frames (a wake first: ~1 min); a stream ends when its viewer goes
+    client = httpx.AsyncClient(timeout=httpx.Timeout(300, connect=5), transport=transport)
+    keep = ('content-type', 'cache-control', 'content-disposition')
+
+    @r.api_route('', methods=['GET', 'POST'])
+    @r.api_route('/{path:path}', methods=['GET', 'POST'])
+    async def passthrough(request: Request, path: str = ''):
+        ctype = request.headers.get('content-type')
+        req = client.build_request(request.method, up + ('/' + path if path else ''), params=request.query_params,
+                                   content=await request.body(), headers={'content-type': ctype} if ctype else {})
+        try:
+            resp = await client.send(req, stream=True)
+        except httpx.HTTPError as e:
+            raise HTTPException(502, f'the tool camera at {base}: {e!r}')
+        headers = {k: v for k, v in resp.headers.items() if k in keep}
+        if resp.headers.get('content-type', '').startswith('multipart/'):
+            async def body():
+                try:
+                    async for chunk in resp.aiter_raw():
+                        yield chunk
+                finally:                    # the viewer left: the Pi's stream ends, its lease runs out
+                    await resp.aclose()
+            return StreamingResponse(body(), status_code=resp.status_code, headers=headers)
+        try:
+            return Response(await resp.aread(), status_code=resp.status_code, headers=headers)
+        finally:
+            await resp.aclose()
 
     return r
