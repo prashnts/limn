@@ -75,20 +75,31 @@ async function showCams(name) {
   camStore.set(cur.name);
   const t = [`rotate(${cur.rotation || 0}deg)`, cur.flip_horizontal ? 'scaleX(-1)' : '', cur.flip_vertical ? 'scaleY(-1)' : ''].join(' ');
   const live = cur.service !== 'iframe' && cur.stream_url;
+  const own = cur.service === 'toolcam';      // the plot server's own camera: its URLs are this page's
+  const view = own ? `?view=${encodeURIComponent(tcStore.get('color'))}` : '';
+  const url = (u) => (own ? u + view : camUrl(u));
   P.hidden = false;
   fill(P, `<div class="vbar">
       <div class="seg small">${cams.map((c) => `<button data-cam="${esc(c.name)}" class="${c === cur ? 'on' : ''}" title="${esc(c.service || '')}">${esc(c.name)}</button>`).join('')}</div>
       <span class="grow"></span>
-      <a class="button" href="${esc(camUrl(cur.snapshot_url))}" target="_blank" title="One still picture, in a new tab">snapshot ↗</a>
-      <a class="button" href="${esc(camUrl(cur.stream_url))}" target="_blank" title="The stream on its own, in a new tab">open ↗</a>
+      <a class="button" href="${esc(url(cur.snapshot_url))}" target="_blank" title="One still picture, in a new tab">snapshot ↗</a>
+      <a class="button" href="${esc(url(cur.stream_url))}" target="_blank" title="The stream on its own, in a new tab">open ↗</a>
       <button data-act="cams-close" title="Close (the stream stops)">✕</button>
     </div>
-    <div class="vbody">${live ? `<img class="live" src="${esc(camUrl(cur.stream_url))}" alt="${esc(cur.name)}" style="transform:${t}"
+    ${own ? toolcamBar() : ''}
+    <div class="vbody">${live ? `<img class="live" src="${esc(url(cur.stream_url))}" alt="${esc(cur.name)}" style="transform:${t}"
       onerror="this.replaceWith(Object.assign(document.createElement('p'), {className: 'note', textContent: 'The stream doesn\\'t answer at ' + this.src + '. Where Fluidd is: the Printer panel.'}))">`
-      : `<iframe src="${esc(camUrl(cur.stream_url))}" title="${esc(cur.name)}"></iframe>`}</div>`);
+      : `<iframe src="${esc(url(cur.stream_url))}" title="${esc(cur.name)}"></iframe>`}</div>
+    ${own ? '<p class="note" id="tc-state">…</p>' : ''}`);
+  stopToolcam();
+  if (own) {
+    pollToolcam();
+    tcPoll = setInterval(pollToolcam, 2000);
+  }
 }
 function hideCams() {
   const P = $('#cams');
+  stopToolcam();
   P.hidden = true;
   P.innerHTML = '';                 // drops the stream's connection
 }
@@ -97,6 +108,74 @@ $('#cams').addEventListener('click', (e) => {
   if (!t) return;
   if (t.dataset.cam) showCams(t.dataset.cam);
   if (t.dataset.act === 'cams-close') hideCams();
+  if (t.dataset.tcview || t.dataset.tcled || t.dataset.tcact) toolcamAct(t);
 });
+$('#cams').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'tc-exp') toolcamAct({ dataset: { tcact: 'exp' } });
+});
+
+// The tool camera (the plot server's own, LIMN_TOOLCAM: limn_cam/toolcam_web.py): its picture processed
+// or raw, the LEDs round its lens, its registers. Polled while it is shown.
+const TC_VIEWS = [['color', 'Colour, white balanced'], ['grey', 'Grey'],
+  ['mosaic', 'Raw: the sensor\'s colour mosaic, linear, no white balance'],
+  ['frame', 'Raw: the whole frame as sampled: markers, blanking, the register read-back']];
+const tcStore = { get: (d) => store.get('toolcam-view', d), set: (v) => store.set('toolcam-view', v) };
+let tcPoll = null;
+
+function toolcamBar() {
+  const v = tcStore.get('color');
+  return `<div class="vbar tc">
+    <div class="seg small">${TC_VIEWS.map(([k, tip]) => `<button data-tcview="${k}" class="${k === v ? 'on' : ''}" title="${esc(tip)}">${k}</button>`).join('')}</div>
+    <div class="seg small" title="The LEDs round the lens">${[...'WNES'].map((c) => `<button data-tcled="${c}">${c}</button>`).join('')}</div>
+    <input id="tc-exp" type="text" size="5" placeholder="0x100"
+      title="Exposure, 0..0x1ff lines: 0 is black, 0x100 a lit room. Written over VOUT and checked by its read-back (~9 s)">
+    <button data-tcact="exp">Expose</button>
+    <button data-tcact="auto" title="Auto exposure: a few steps toward a well-filled picture">Auto</button>
+    <button data-tcact="sleep" title="Sleep: the sensor powered down, it forgets its registers. Wake: back, yours written again">Sleep</button>
+    <button data-tcact="reset" title="Power the sensor off and on: registers to power-up, then yours written again">Reset</button>
+    <button data-tcact="save" title="The averaged frame, its pictures and the raw samples, saved on the server">Save</button>
+    <a class="button" href="/api/toolcam/raw.npz" title="The newest capture's raw samples (numpy)">raw ↓</a>
+  </div>`;
+}
+function toolcamState(s) {
+  const el = $('#tc-state');
+  if (!el) return;
+  for (const b of $('#cams').querySelectorAll('[data-tcled]')) b.classList.toggle('on', !!((s.leds >> 'WNES'.indexOf(b.dataset.tcled)) & 1));
+  const sl = $('#cams').querySelector('[data-tcact="sleep"]');
+  if (sl) sl.textContent = s.asleep ? 'Wake' : 'Sleep';
+  el.textContent = [s.connected ? '' : 'not connected', s.asleep ? 'asleep' : '',
+    s.exposure != null ? `exposure 0x${s.exposure.toString(16)}, gain ${s.gain.toFixed(2)}×` : 'registers unknown',
+    s.top != null ? `top ${Math.round(s.top * 1000)} mV over black` : '',
+    s.capture_s ? `${s.capture_s.toFixed(2)} s a capture` : '', s.busy ? `busy: ${s.busy}` : '', s.note,
+    s.error ? `⚠ ${s.error}` : ''].filter(Boolean).join(' · ');
+}
+async function pollToolcam() {
+  try { toolcamState(await (await fetch('/api/toolcam')).json()); } catch { /* the next poll */ }
+}
+function stopToolcam() {
+  clearInterval(tcPoll);
+  tcPoll = null;
+}
+async function toolcamAct(t) {
+  const post = (path, body) => api('POST', '/api/toolcam' + path, body || {});
+  const d = t.dataset;
+  try {
+    if (d.tcview) {
+      tcStore.set(d.tcview);
+      return showCams('toolcam');
+    }
+    if (d.tcled) await post('/leds', { led: d.tcled, on: !t.classList.contains('on') });
+    else if (d.tcact === 'exp') {
+      const v = $('#tc-exp').value.trim();
+      if (!v) return;
+      await post('/regs', { exposure: v });
+      toast(`Exposure ${v}: written over VOUT, checked by its read-back (~9 s)`);
+    } else if (d.tcact === 'auto') await post('/auto_exposure');
+    else if (d.tcact === 'sleep') await post('/sleep', { on: t.textContent === 'Sleep' });
+    else if (d.tcact === 'reset') await post('/reset');
+    else if (d.tcact === 'save') toast(`Saved: ${(await post('/save')).saved}-*`);
+  } catch { /* api() told */ }
+  setTimeout(pollToolcam, 400);
+}
 $('#cams-button').addEventListener('click', () => ($('#cams').hidden ? showCams() : hideCams()));
 loadWebcams();

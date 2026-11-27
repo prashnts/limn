@@ -1264,6 +1264,11 @@ def create_app(data=None):
                 cams.append({'name': name, 'stream_url': live, 'snapshot_url': snap, 'flip_horizontal': False,
                              'flip_vertical': False, 'rotation': 0, 'service': 'mjpegstreamer', 'enabled': True})
                 error = None
+        if getattr(app.state, 'toolcam', None):    # this server's own (LIMN_TOOLCAM): its URLs are this page's
+            cams.insert(0, {'name': 'toolcam', 'stream_url': '/api/toolcam/stream.mjpg',
+                            'snapshot_url': '/api/toolcam/picture.jpg', 'flip_horizontal': False, 'flip_vertical': False,
+                            'rotation': 0, 'service': 'toolcam', 'enabled': True})
+            error = None
         return {'fluidd': fluidd.rstrip('/'), 'guessed': guessed, 'set': bool(set_url), 'webcams': cams, 'error': error}
 
     def live_settings():
