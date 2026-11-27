@@ -116,7 +116,7 @@ $('#cams').addEventListener('keydown', (e) => {
 
 // The tool camera (the plot server's own, LIMN_TOOLCAM: limn_cam/toolcam_web.py): its picture processed
 // or raw, the LEDs round its lens, its registers. Polled while it is shown.
-const TC_VIEWS = [['color', 'Colour, white balanced'], ['grey', 'Grey'],
+const TC_VIEWS = [['marks', 'Full-res brightness from the mosaic: lines, marks'], ['color', 'Colour, white balanced'], ['grey', 'Grey'],
   ['mosaic', 'Raw: the sensor\'s colour mosaic, linear, no white balance'],
   ['frame', 'Raw: the whole frame as sampled: markers, blanking, the register read-back']];
 const tcStore = { get: (d) => store.get('toolcam-view', d), set: (v) => store.set('toolcam-view', v) };

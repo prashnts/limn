@@ -1,19 +1,23 @@
-// Limn plot - the tool camera on its own page (/toolcam): its picture live, every control its API has
-// (limn_cam/toolcam_web.py). The stream is open only while the page is shown: each frame renews the camera's lease.
+// Limn plot - the tool camera on its own page (/toolcam). Stills first: a mode (what the picture is for),
+// Snap (fresh captures, then the picture, lossless), zoom to its pixels; Live is an extra.
+// The API: limn_cam/toolcam_web.py. A re-drawn picture (a setting changed) asks no captures (lease=0).
 'use strict';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const store = {
-  get(k, d) { try { const v = localStorage.getItem('limn-plot:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('limn-plot:' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+const MODE_NOTES = {
+  marks: 'Marks: lines and registration marks. Each pixel its own sample (no demosaic blur), white-referenced, 2 captures. Take white on paper first.',
+  colour: 'Colour: inks and pens. Demosaiced, colour noise smoothed, 3 captures.',
+  raw: 'Raw: the Bayer mosaic as sampled, no white balance or tone, 1 capture.',
+  preview: 'Preview: framing. Half resolution, 1 capture: the fastest.',
 };
-const VIEWS = [['color', 'Colour, white balanced'], ['grey', 'Grey'],
-  ['mosaic', 'Raw: the sensor\'s colour mosaic, linear, no white balance'],
-  ['frame', 'Raw: the whole frame as sampled: markers, blanking, the register read-back']];
-const WHITES = [['grey-world', 'grey world'], ['reference', 'reference']];
+const VIEWS = [['marks', 'Full-res brightness from the mosaic'], ['color', 'Colour, white balanced'], ['grey', 'Grey from the colour'],
+  ['mosaic', 'Raw: the colour mosaic, linear'], ['frame', 'Raw: the whole frame as sampled: markers, blanking, the read-back']];
+const GAINS = [['1×', 0x00], ['1.5×', 0x08], ['2×', 0x10], ['3×', 0x18], ['3.9×', 0x1f]];
+const ZOOMS = [['fit', 0], ['1×', 1], ['2×', 2], ['4×', 4]];
 let S = null;                   // /api/toolcam
-let view = store.get('toolcam-view', 'color');
+let shown = -1;                 // the seq of the picture shown
+let live = false, repeat = false, zoom = 0, snapping = false;
 
 let toastTimer = null;
 function toast(msg, bad = false) {
@@ -35,27 +39,86 @@ async function api(method, path, body) {
   }
   return r.json();
 }
+const seg = (id, items, attr, tip) => {
+  $(id).innerHTML = items.map(([label, v, t]) => `<button data-${attr}="${esc(v)}"${t || tip ? ` title="${esc(t || tip)}"` : ''}>${esc(label)}</button>`).join('');
+};
+const mark = (attr, v) => {
+  for (const b of document.querySelectorAll(`[data-${attr}]`)) b.classList.toggle('on', b.dataset[attr] === String(v));
+};
 
-// The stream, dropped while the page is hidden (a background tab would keep the camera capturing)
-function showPicture() {
+// The picture: the still drawn from the camera's frame, or the stream
+function view() { return (S && S.settings.view) || 'marks'; }
+function showStill(seq) {
   const P = $('#pic');
-  const q = `?view=${encodeURIComponent(view)}`;
-  $('#still').href = '/api/toolcam/picture.jpg' + q;
-  if (document.hidden) { P.innerHTML = ''; return; }
-  P.innerHTML = `<img alt="The tool camera" src="/api/toolcam/stream.mjpg${q}">`;
-  P.firstChild.onerror = () => {
-    P.innerHTML = '<p class="note">No stream: is the camera on this server (LIMN_TOOLCAM)? The state below says why.</p>';
+  const img = new Image();
+  const t0 = performance.now();
+  img.alt = 'The tool camera';
+  img.onload = () => {
+    P.replaceChildren(img);
+    applyZoom();
+    shown = seq;
+    $('#info').dataset.size = `${img.naturalWidth}×${img.naturalHeight}`;
+    info(`drawn in ${Math.round(performance.now() - t0)} ms`);
   };
+  img.onerror = () => { P.innerHTML = '<p class="note">No picture: the state says why.</p>'; };
+  img.src = `/api/toolcam/picture.png?view=${encodeURIComponent(view())}&lease=0&seq=${seq}`;
 }
-document.addEventListener('visibilitychange', showPicture);
-
-function buttons() {
-  $('#views').innerHTML = VIEWS.map(([k, tip]) => `<button data-view="${k}" title="${esc(tip)}">${k}</button>`).join('');
-  $('#leds').innerHTML = [...'WNES'].map((c) => `<button data-led="${c}">${c}</button>`).join('');
-  $('#white').innerHTML = WHITES.map(([k, l]) => `<button data-white="${k}">${l}</button>`).join('');
+function showLive() {
+  const P = $('#pic');
+  if (document.hidden) { P.innerHTML = ''; return; }
+  P.innerHTML = `<img alt="The tool camera, live" src="/api/toolcam/stream.mjpg?view=${encodeURIComponent(view())}">`;
+  applyZoom();
+}
+function redraw() {
+  if (live) showLive();
+  else showStill(S ? S.seq : 0);
+}
+function applyZoom() {
+  const P = $('#pic'), img = P.querySelector('img');
+  P.classList.toggle('zoomed', zoom > 0);
+  mark('zoom', zoom);
+  if (!img) return;
+  const set = () => {
+    img.style.width = zoom ? `${img.naturalWidth * zoom}px` : '';
+    P.scrollLeft = (P.scrollWidth - P.clientWidth) / 2;
+    P.scrollTop = (P.scrollHeight - P.clientHeight) / 2;
+  };
+  if (img.naturalWidth) set(); else img.addEventListener('load', set, { once: true });
+}
+function info(extra) {
+  const el = $('#info');
+  const age = S && S.frame_at ? Math.round(Date.now() / 1000 - S.frame_at) : null;
+  el.textContent = [el.dataset.size, age === null ? '' : age < 5 ? 'just taken' : `taken ${age < 120 ? age + ' s' : Math.round(age / 60) + ' min'} ago`,
+    extra || el.dataset.extra].filter(Boolean).join(' · ');
+  if (extra) el.dataset.extra = extra;
 }
 
-// Inputs are set from the state only when not being edited
+async function snap() {
+  if (snapping) return;
+  snapping = true;
+  $('[data-act="snap"]').disabled = true;
+  const t0 = performance.now();
+  try {
+    const out = await api('POST', '/snap', { save: false, moved: false });
+    await poll();
+    if (!live) showStill(out.seq);
+    info(`snap ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  } catch (e) {
+    toast(e.message, true);
+    repeat = false;
+  } finally {
+    snapping = false;
+    $('[data-act="snap"]').disabled = false;
+    renderButtons();
+  }
+  if (repeat && !document.hidden) setTimeout(snap, 50);
+}
+
+function renderButtons() {
+  $('#repeat').classList.toggle('on', repeat);
+  $('#live').classList.toggle('on', live);
+}
+
 function setInput(id, v) {
   const el = $('#' + id);
   if (el && document.activeElement !== el && v !== undefined && v !== null) {
@@ -65,32 +128,49 @@ function setInput(id, v) {
 }
 const hex = (v) => (v == null ? '?' : '0x' + v.toString(16));
 const fixed = (v, d) => (v == null ? '–' : (+v).toFixed(d));
+const pct = (v) => (v == null ? '–' : `${(v * 100).toFixed(v < 0.01 && v > 0 ? 2 : 0)} %`);
 
 function render(s) {
   S = s;
+  const st = s.settings;
   const pill = $('#pill');
   const [txt, cls] = !s.connected ? ['not connected', 'bad'] : s.error ? ['error', 'bad'] : s.busy ? [s.busy, 'busy']
-    : s.asleep ? ['asleep', ''] : s.paused ? ['paused', ''] : s.live ? ['live', 'ok'] : ['idle', ''];
+    : s.asleep ? ['asleep', ''] : s.paused ? ['paused', ''] : s.live ? ['capturing', 'ok'] : ['idle', ''];
   pill.textContent = txt;
   pill.className = 'pill ' + cls;
-  for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === view);
+  const preset = s.modes[st.mode] || {};
+  const changed = Object.keys(preset).some((k) => st[k] !== preset[k]);
+  for (const b of document.querySelectorAll('[data-mode]')) {
+    b.classList.toggle('on', b.dataset.mode === st.mode);
+    b.textContent = b.dataset.mode + (b.dataset.mode === st.mode && changed ? '*' : '');
+  }
+  $('#mode-note').textContent = (MODE_NOTES[st.mode] || '') + (changed ? ' (*: settings changed from the mode\'s)' : '');
+  mark('view', st.view);
+  mark('res', st.resolution);
+  mark('white', st.white);
+  mark('rotate', st.rotate);
   for (const b of document.querySelectorAll('[data-led]')) b.classList.toggle('on', !!((s.leds >> 'WNES'.indexOf(b.dataset.led)) & 1));
-  for (const b of document.querySelectorAll('[data-white]')) b.classList.toggle('on', b.dataset.white === s.settings.white);
+  const gainReg = s.regs ? parseInt(s.regs.split(' ')[2], 16) : null;
+  mark('gain', gainReg);
   $('#sleep').textContent = s.asleep ? 'Wake' : 'Sleep';
   $('#pause').textContent = s.paused ? 'Resume' : 'Pause';
-  for (const k of ['average', 'saturation', 'gamma', 'calibrated']) setInput(k, s.settings[k]);
+  for (const k of ['average', 'sharpen', 'saturation', 'gamma', 'calibrated', 'flip']) setInput(k, st[k]);
+  setInput('regs', s.regs);
   $('#calibrated').disabled = !s.cal;
-  $('#cal').textContent = s.cal ? `dark/flat at regs ${s.cal.regs}${s.cal.same ? '' : ' (not these)'}` : 'no dark/flat yet';
+  $('#cal').textContent = s.cal ? `dark/flat at ${s.cal.regs}${s.cal.same ? '' : ' (not these registers)'}` : 'no dark/flat yet';
+  const clip = s.clipped > 0.001 ? `<span class="warn">${pct(s.clipped)} clipped</span>` : pct(s.clipped);
   const rows = [
-    ['exposure', `${hex(s.exposure)} · gain ${fixed(s.gain, 2)}×`], ['regs', s.regs || '?'],
-    ['black', s.black == null ? '–' : `${fixed(s.black, 3)} V`],
-    ['top', s.top == null ? '–' : `${Math.round(s.top * 1000)} mV over black`],
-    ['capture', s.capture_s ? `${fixed(s.capture_s, 2)} s` : '–'], ['frames', `${s.frames} averaged · #${s.seq}`],
-    ['LEDs', s.lit ? 'lit' : 'off'], ['port', s.port],
+    ['exposure', esc(`${hex(s.exposure)} · gain ${fixed(s.gain, 2)}×`)], ['regs', esc(s.regs || '?')],
+    ['top', s.top == null ? '–' : `${Math.round(s.top * 1000)} mV over black (${fixed(s.black, 3)} V)`],
+    ['clipped', clip], ['filled', pct(s.filled)],
+    ['capture', s.capture_s ? `${fixed(s.capture_s, 2)} s each, ${s.frames} kept` : '–'],
+    ['white', esc(s.white ? s.white.map((v) => v.toFixed(2)).join(' ') : 'no reference')],
+    ['port', esc(s.port)],
   ];
-  $('#state').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('#state').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('');
   $('#msg').innerHTML = [s.note ? esc(s.note) : '', s.error ? `<span class="err">⚠ ${esc(s.error)}</span>` : ''].filter(Boolean).join('<br>');
   $('#log').textContent = (s.board_log || []).join('\n');
+  info();
 }
 
 async function poll() {
@@ -103,25 +183,48 @@ async function poll() {
   }
 }
 
+async function settings(changes) {
+  render(await api('POST', '/settings', changes));
+  redraw();
+}
+
 async function act(t) {
   const d = t.dataset;
   const post = (path, body) => api('POST', path, body || {});
-  if (d.view) {
-    view = d.view;
-    store.set('toolcam-view', view);
-    showPicture();
-    return S && render(S);
-  }
+  if (d.mode) return settings({ mode: d.mode });
+  if (d.view) return settings({ view: d.view });
+  if (d.res) return settings({ resolution: d.res });
+  if (d.white) return settings({ white: d.white });
+  if (d.rotate !== undefined) return settings({ rotate: +d.rotate });
+  if (d.zoom !== undefined) { zoom = +d.zoom; return applyZoom(); }
   if (d.led) return render(await post('/leds', { led: d.led, on: !t.classList.contains('on') }));
-  if (d.white) return render(await post('/settings', { white: d.white }));
+  if (d.gain !== undefined) {
+    render(await post('/regs', { gain: +d.gain }));
+    return toast('Gain: written, checked by its read-back (~9 s)');
+  }
   switch (d.act) {
+    case 'snap': return snap();
+    case 'repeat':
+      repeat = !repeat;
+      renderButtons();
+      if (repeat) { live = false; renderButtons(); snap(); }
+      return;
+    case 'live':
+      live = !live;
+      if (live) repeat = false;
+      renderButtons();
+      return redraw();
     case 'leds-all': return render(await post('/leds', { mask: 15 }));
     case 'leds-none': return render(await post('/leds', { mask: 0 }));
+    case 'exp': {
+      const e = $('#exp').value.trim();
+      if (!e) return toast('An exposure first, eg. 0x100');
+      render(await post('/regs', { exposure: e }));
+      return toast('Exposure: written, checked by its read-back (~9 s)');
+    }
     case 'regs': {
-      const e = $('#exp').value.trim(), g = $('#gain').value.trim();
-      if (!e && !g) return toast('An exposure or a gain first');
-      render(await post('/regs', { ...(e && { exposure: e }), ...(g && { gain: g }) }));
-      return toast('Written over VOUT, checked by its read-back (~9 s)');
+      render(await post('/regs', { regs: $('#regs').value.trim() }));
+      return toast('Registers: written, checked by the read-back (~9 s)');
     }
     case 'auto': return render(await post('/auto_exposure'));
     case 'white': return render(await post('/white'));
@@ -131,10 +234,6 @@ async function act(t) {
     case 'reset': return render(await post('/reset'));
     case 'pause': return render(await post('/pause', { paused: !(S && S.paused) }));
     case 'save': return toast(`Saved: ${(await post('/save', { name: $('#name').value.trim() || undefined })).saved}-*`);
-    case 'snap': {
-      toast('Snap: fresh frames…');
-      return toast(`Saved: ${(await post('/snap', { name: $('#name').value.trim() || undefined })).saved}-*`);
-    }
   }
 }
 
@@ -148,13 +247,25 @@ document.body.addEventListener('change', async (e) => {
   const k = e.target.dataset.set;
   if (!k) return;
   const v = e.target.type === 'checkbox' ? e.target.checked : +e.target.value;
-  try { render(await api('POST', '/settings', { [k]: v })); } catch (err) { toast(err.message, true); }
+  try { await settings({ [k]: v }); } catch (err) { toast(err.message, true); }
 });
 document.body.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.target.id === 'exp' || e.target.id === 'gain')) $('[data-act="regs"]').click();
+  if (e.key === 'Enter' && e.target.id === 'exp') $('[data-act="exp"]').click();
+  if (e.key === 'Enter' && e.target.id === 'regs') $('[data-act="regs"]').click();
+  if ((e.key === 's' || e.key === 'S') && !/INPUT|TEXTAREA/.test(e.target.tagName)) snap();
+});
+document.addEventListener('visibilitychange', () => {
+  if (live) showLive();
+  else if (!document.hidden && repeat) snap();
 });
 
-buttons();
-showPicture();
-poll();
-setInterval(() => { if (!document.hidden) poll(); }, 1500);
+seg('#modes', Object.keys(MODE_NOTES).map((m) => [m, m, MODE_NOTES[m]]), 'mode');
+seg('#views', VIEWS.map(([k, tip]) => [k, k, tip]), 'view');
+seg('#leds', [...'WNES'].map((c) => [c, c]), 'led');
+seg('#gains', GAINS.map(([l, v]) => [l, v]), 'gain', 'Gain (REG2): written, checked by the read-back');
+seg('#resolution', [['full', 'full'], ['half', 'half']], 'res');
+seg('#white', [['grey world', 'grey-world'], ['reference', 'reference']], 'white');
+seg('#rotate', [0, 90, 180, 270].map((r) => [`${r}°`, r]), 'rotate');
+seg('#zoom', ZOOMS.map(([l, z]) => [l, z]), 'zoom');
+poll().then(() => showStill(S ? S.seq : 0));
+setInterval(() => { if (!document.hidden) poll(); }, 2000);
