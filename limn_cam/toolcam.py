@@ -166,6 +166,10 @@ class Sensor:
                 return d
         raise BoardError(f'the read-back differs: {hexs(got)} (reset the sensor)')
 
+    def sleep(self):
+        '''XVCLK held high: the sensor powers down (supply ~0) and forgets its registers; start() wakes it.'''
+        self.board.call('sleep')
+
     def reset(self):
         '''Power off and on: the registers back to power-up (exposure 0: nearly black).'''
         self.board.call('power', 0)
@@ -219,6 +223,8 @@ class Camera:
         self.last = None            # the newest capture's samples + meta (the raw download)
         self.seq = 0
         self.regs = None
+        self.want = None            # the registers asked for: written again after a wake, a reset or a reconnect
+        self.asleep = False
         self.leds = 0
         self.settings = dict(SETTINGS)
         self.white = None
@@ -238,7 +244,11 @@ class Camera:
         self.sensor = Sensor(self.board)
         self.sensor.start()
         self.leds = self.board.call('info').get('leds', 0)
+        if self.asleep:             # put to sleep before the reconnect: kept asleep
+            self.sensor.sleep()
+            return
         self.regs = self.sensor.read_regs()
+        self.restore()
 
     def run(self):
         while not self.stop.is_set():
@@ -302,8 +312,30 @@ class Camera:
 
     def write(self, regs):
         self.sensor.write_regs(regs)
-        self.regs = list(regs)
+        self.regs = self.want = list(regs)
         self.fresh()
+
+    def restore(self):
+        '''The registers asked for, if the sensor lost them (power-up values after a wake or a reset).'''
+        if self.want and self.regs != self.want:
+            self.write(self.want)
+
+    def sleep(self, on=True):
+        '''Asleep: no captures, the sensor powered down (it forgets its registers). Awake: woken, registers restored.'''
+        if on:
+            self.paused = True
+            self.sensor.sleep()
+            self.asleep = True
+            self.regs = None        # forgotten: power-up values once woken
+            self.fresh()
+            self.note = 'asleep'
+            return
+        self.sensor.start()
+        self.asleep = False
+        self.regs = self.sensor.read_regs()
+        self.restore()
+        self.paused = False
+        self.note = ''
 
     def set_regs(self, exposure=None, gain=None):
         regs = self.regs or self.sensor.read_regs()
@@ -320,6 +352,7 @@ class Camera:
         self.sensor.reset()
         self.regs = self.sensor.read_regs()
         self.fresh()
+        self.restore()
 
     def auto_exposure(self):
         '''Exposure toward TARGET (linear in it), up to 4 steps; gain 2x past EXPOSURE_MAX.'''
@@ -430,7 +463,7 @@ class Camera:
         black, hi = levels(frame) if frame is not None else (None, None)
         return {
             'port': self.port, 'seq': self.seq, 'busy': self.busy, 'error': self.error, 'note': self.note,
-            'paused': self.paused, 'connected': self.board is not None,
+            'paused': self.paused, 'asleep': self.asleep, 'connected': self.board is not None,
             'regs': hexs(self.regs) if self.regs else None,
             'exposure': exposure_of(self.regs) if self.regs else None,
             'gain': gain_of(self.regs) if self.regs else None,

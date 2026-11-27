@@ -9,6 +9,7 @@
 #   GET  /api/toolcam/raw.npz             the newest capture's samples + meta
 #   POST /api/toolcam/leds {mask} | {led: 'W', on: true}
 #   POST /api/toolcam/regs {exposure, gain}   /auto_exposure   /reset   /white   /calib/{dark|flat}
+#   POST /api/toolcam/sleep {on}          asleep: no captures, the sensor powered down; awake: its registers restored
 #   POST /api/toolcam/settings {..}       /pause {paused}   /save {name}
 #   POST /api/toolcam/snap {frames, view} wait for `frames` new captures (after the head stopped), save, -> picture URLs
 # Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
@@ -102,6 +103,11 @@ def router(cam: Camera):
     def reset():
         return job('reset', cam.reset_sensor)
 
+    @r.post('/sleep')
+    def sleep(body: dict = Body(default={})):
+        on = bool(body.get('on', True))
+        return job('sleep' if on else 'wake', lambda: cam.sleep(on))
+
     @r.post('/white')
     def white():
         return job('white', cam.white_ref)
@@ -132,8 +138,12 @@ def router(cam: Camera):
     def snap(body: dict = Body(default={})):
         '''Fresh frames only (the head just stopped): the old ones are dropped, `frames` new ones averaged.'''
         n = int(body.get('frames', cam.settings['average']))
+        woken = 0
+        if cam.asleep:              # woken first: ~0.5 s, and ~9 s to write its registers again
+            cam.queue('wake', lambda: cam.sleep(False))
+            woken = 20
         cam.fresh()
-        wait_frames(n, float(body.get('timeout', 5 + 2.5 * n)))
+        wait_frames(n, float(body.get('timeout', 5 + 2.5 * n + woken)))
         stem = cam.save(body.get('name'))
         return {'saved': stem, 'seq': cam.seq}
 
