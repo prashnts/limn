@@ -137,6 +137,16 @@ def test_no_server():
         assert str(e).startswith('[Toolcam]')
 
 
+def test_sleep_and_wake():
+    server, printer, cam = serve()
+    g = Gcmd()
+    cam.cmd_TOOLCAM_SLEEP(g)
+    cam.cmd_TOOLCAM_SLEEP(Gcmd(ON=0))
+    assert [b for m, p, b in Api.calls if p == '/api/toolcam/sleep'] == [{'on': True}, {'on': False}]
+    assert g.said == ['[Toolcam] sleep queued']
+    server.shutdown()
+
+
 def test_status():
     server, printer, cam = serve()
     g = Gcmd()

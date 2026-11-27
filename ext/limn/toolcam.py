@@ -82,6 +82,8 @@ class ToolCam:
                  "TOOLCAM_SNAP [FRAMES=3] [NAME=] [LEDS=WNES]: after the moves, fresh frames averaged and saved"),
                 ('TOOLCAM_EXPOSURE', self.cmd_TOOLCAM_EXPOSURE,
                  "TOOLCAM_EXPOSURE [E=0x100] [GAIN=0x10] | AUTO=1: the sensor's registers, checked by its read-back"),
+                ('TOOLCAM_SLEEP', self.cmd_TOOLCAM_SLEEP,
+                 "TOOLCAM_SLEEP [ON=1|0]: the sensor powered down (it forgets its registers) or woken (they are written again)"),
                 ('TOOLCAM_RESET', self.cmd_TOOLCAM_RESET,
                  "TOOLCAM_RESET: power the sensor off and on (its registers back to power-up)"),
                 ('TOOLCAM_STATUS', self.cmd_TOOLCAM_STATUS, "TOOLCAM_STATUS: the tool camera's state")):
@@ -122,6 +124,11 @@ class ToolCam:
             raise gcmd.error('[Toolcam] E= and/or GAIN=, or AUTO=1')
         self._try(gcmd, 'POST', '/regs', {'exposure': e, 'gain': g})
         gcmd.respond_info('[Toolcam] registers queued (read back before they count)')
+
+    def cmd_TOOLCAM_SLEEP(self, gcmd):
+        on = bool(gcmd.get_int('ON', 1))
+        self._try(gcmd, 'POST', '/sleep', {'on': on})
+        gcmd.respond_info(f"[Toolcam] {'sleep' if on else 'wake'} queued")
 
     def cmd_TOOLCAM_RESET(self, gcmd):
         self._try(gcmd, 'POST', '/reset')
