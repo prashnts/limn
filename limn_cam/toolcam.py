@@ -355,11 +355,10 @@ class Camera:
             self.note = 'asleep'
             return
         self.sensor.start()
-        self.asleep = False
+        self.asleep = self.paused = False   # capturing again even if the restore fails (the error says so)
+        self.note = ''
         self.regs = self.sensor.read_regs()
         self.restore()
-        self.paused = False
-        self.note = ''
 
     def set_regs(self, exposure=None, gain=None):
         regs = self.regs or self.sensor.read_regs()
