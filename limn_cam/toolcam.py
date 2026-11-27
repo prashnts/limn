@@ -359,12 +359,42 @@ class Camera:
         self.fresh()
 
     def write(self, regs):
-        self.sensor.write_regs(regs)
+        try:
+            self.sensor.write_regs(regs)
+        except BoardError as e:
+            if 'probe pulse' not in str(e):
+                raise
+            self.reboot_board()     # seen once: only a reboot of the board cleared it (2026-11-27)
+            self.sensor.write_regs(regs)
         self.regs = self.want = list(regs)
         self.fresh()
         p = self.data / 'regs.json'     # kept over server restarts and unplugs (the sensor forgets them)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(self.want))
+
+    def reboot_board(self, timeout=20):
+        '''The board restarted (its firmware, and the sensor with its supply), then opened again.'''
+        self.note = 'writes failed: rebooting the board'
+        try:
+            self.board.serial.write(b'reset()\n')    # no answer: it is gone
+        except (serial.SerialException, OSError):
+            pass
+        self.board.close()
+        self.board = None
+        end = time.monotonic() + timeout
+        time.sleep(2)
+        while True:
+            try:
+                self.open()
+                break
+            except (serial.SerialException, OSError, BoardError):
+                if self.board is not None:
+                    self.board.close()
+                    self.board = None
+                if time.monotonic() > end:
+                    raise BoardError('the board did not come back after a reboot')
+                time.sleep(1)
+        self.note = 'rebooted the board after failed writes'
 
     def load_want(self):
         try:
