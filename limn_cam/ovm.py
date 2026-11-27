@@ -266,6 +266,33 @@ def demosaic(m, gains=None):
     return out * np.asarray(gains, out.dtype)
 
 
+def luma(m, gains=None):
+    '''Full-res brightness straight from the BGGR mosaic: each pixel its own sample, its channel scaled to
+    green (gains R, G, B: white balance, default grey-world). Sharper than the demosaic's mean of three
+    interpolated channels; on neutral targets (black marks on white paper) the Bayer pattern cancels.'''
+    h, w = m.shape
+    ch = bayer_channels(h, w)
+    if gains is None:
+        part = slice(0, h * 9 // 10)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', RuntimeWarning)
+            gains = grey_world([np.nanmedian(m[part][ch[part] == c]) for c in range(3)])
+    y = m * np.asarray(gains, float)[ch]
+    for k in (3, 5):                    # a pixel without a sample: from its neighbours
+        if np.isnan(y).any():
+            y = np.where(np.isnan(y), smooth(y, k), y)
+    return y
+
+
+def sharpen(img, amount=1.0):
+    '''Unsharp mask on the brightness (3 x 3): fine edges (marks, lines) stand out, and the noise.'''
+    if amount <= 0:
+        return img
+    y = img if img.ndim == 2 else np.mean(img, -1)
+    d = amount * (y - smooth(y, 3))
+    return img + (d if img.ndim == 2 else d[..., None])
+
+
 def grey_world(med, floor=0.005):
     '''Per-channel gains that make the channels' medians (V above black) grey; 1, 1, 1 for a scene too dark
     to judge (a black frame with one lit spot: its medians are 0).'''

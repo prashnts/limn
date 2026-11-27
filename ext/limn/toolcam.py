@@ -79,7 +79,8 @@ class ToolCam:
                 ('TOOLCAM_LED', self.cmd_TOOLCAM_LED,
                  "TOOLCAM_LED [W=1] [N=0] [E=1] [S=1] | ALL=0|1 | MASK=: the tool camera's LEDs (others kept)"),
                 ('TOOLCAM_SNAP', self.cmd_TOOLCAM_SNAP,
-                 "TOOLCAM_SNAP [FRAMES=3] [NAME=] [LEDS=WNES]: after the moves, fresh frames averaged and saved"),
+                 "TOOLCAM_SNAP [MODE=marks|colour|raw|preview] [FRAMES=] [NAME=] [LEDS=WNES]: after the moves, "
+                 "fresh frames (default: the mode's average) averaged and saved"),
                 ('TOOLCAM_EXPOSURE', self.cmd_TOOLCAM_EXPOSURE,
                  "TOOLCAM_EXPOSURE [E=0x100] [GAIN=0x10] | AUTO=1: the sensor's registers, checked by its read-back"),
                 ('TOOLCAM_SLEEP', self.cmd_TOOLCAM_SLEEP,
@@ -104,14 +105,16 @@ class ToolCam:
         gcmd.respond_info(f'[Toolcam] LEDs {led_names(mask)}')
 
     def cmd_TOOLCAM_SNAP(self, gcmd):
-        frames = gcmd.get_int('FRAMES', 3, minval=1, maxval=8)
+        frames = gcmd.get_int('FRAMES', None, minval=1, maxval=8)
+        mode = gcmd.get('MODE', None)
         name = gcmd.get('NAME', None)
         leds = gcmd.get('LEDS', None)
         self.printer.lookup_object('toolhead').wait_moves()
         if leds is not None:                # exactly these on, the others off (LEDS=OFF: none)
             mask = sum(1 << k for k, c in enumerate(LEDS) if c in leds.upper().replace('OFF', ''))
             self._try(gcmd, 'POST', '/leds', {'mask': mask})
-        out = self._try(gcmd, 'POST', '/snap', {'frames': frames, **({'name': name} if name else {})})
+        body = {k: v for k, v in (('frames', frames), ('mode', mode and mode.lower()), ('name', name)) if v}
+        out = self._try(gcmd, 'POST', '/snap', body)
         gcmd.respond_info(f"[Toolcam] saved {out['saved']}")
 
     def cmd_TOOLCAM_EXPOSURE(self, gcmd):

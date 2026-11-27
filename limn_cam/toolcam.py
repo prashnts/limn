@@ -5,7 +5,7 @@
 #
 # The board runs micropython/limn_toolcam.py: command lines in, `!LRT>>kind>>json>>` lines out
 # (lib/bridge.py), a capture as a `bulk` line and its raw bytes. A capture is ~0.86 s of samples
-# + ~0.5 s over USB and fills ~3/4 of the frame (ovm.equivalent): a few are averaged.
+# + ~0.5 s over USB and fills ~90 % of the frame (ovm.equivalent): two averaged fill it all.
 #
 # Layers:
 #   Board   the serial protocol, one command at a time.
@@ -36,9 +36,20 @@ GAINS = (0x00, 0x08, 0x10, 0x18, 0x1F)  # REG2 steps, 1x .. 3.9x
 LEDS = 'WNES'               # LED k = bit k (nodes/toolcam.json "leds")
 LEASE_S = 10                # captures go on this long after a viewer's frame or picture
 SLEEP_AFTER_S = 600         # idle this long: the sensor sleeps (a wake + registers ~16 s)
-SETTINGS = {'view': 'color', 'average': 3, 'saturation': 1.5, 'gamma': 1.0, 'white': 'grey-world',
-            'calibrated': True}
-VIEWS = ('color', 'grey', 'mosaic', 'frame')    # frame and mosaic: raw, no white balance or tone
+SAT_V = 2.3                 # a sample this high (V) is at the sensor's top (~2.4 V): clipped
+# What a still is for -> the settings it sets. marks: lines and registration marks, black on white,
+# each pixel its own sample (ovm.luma); colour: inks; raw: the mosaic as sampled; preview: framing, fast.
+MODES = {
+    'marks': dict(view='marks', average=2, resolution='full', sharpen=0.0),
+    'colour': dict(view='color', average=3, resolution='full', sharpen=0.5),
+    'raw': dict(view='mosaic', average=1, resolution='full', sharpen=0.0),
+    'preview': dict(view='grey', average=1, resolution='half', sharpen=0.0),
+}
+SETTINGS = dict(MODES['marks'], mode='marks', saturation=1.5, gamma=1.0, white='grey-world', calibrated=True,
+                rotate=0, flip=False)
+CHOICES = {'view': ('marks', 'color', 'grey', 'mosaic', 'frame'), 'mode': tuple(MODES), 'resolution': ('full', 'half'),
+           'white': ('grey-world', 'reference'), 'rotate': (0, 90, 180, 270)}
+VIEWS = CHOICES['view']     # frame and mosaic: raw, no white balance or tone
 
 
 class BoardError(RuntimeError):
@@ -221,9 +232,20 @@ def levels(frame):
     return ovm.black_level(frame), float(np.nanpercentile(ovm.picture(frame, ovm.WIN), 99))
 
 
-def top(img, q=99.5):
-    sub = img[::2, ::2]
-    return float(np.nanpercentile(sub, q))
+def clean(changes):
+    '''Settings from a request (JSON or form strings) -> typed, checked; ValueError on a bad one.'''
+    out = {}
+    for k, v in changes.items():
+        if k not in SETTINGS:
+            continue
+        d = SETTINGS[k]
+        v = (str(v).lower() in ('1', 'true', 'on', 'yes')) if isinstance(d, bool) else type(d)(v)
+        if k in CHOICES and v not in CHOICES[k]:
+            raise ValueError(f'{k}: one of {CHOICES[k]}')
+        if k == 'average' and not 1 <= v <= 8:
+            raise ValueError('average: 1..8')
+        out[k] = v
+    return out
 
 
 class Camera:
@@ -239,6 +261,7 @@ class Camera:
         self.frame = None           # the average of the last `average` frames, volts
         self.last = None            # the newest capture's samples + meta (the raw download)
         self.seq = 0
+        self.frame_at = None        # when the newest capture ended (time.time())
         self.regs = None
         self.want = self.load_want()  # the registers asked for: written again after a wake, a reset or a reconnect
         self.asleep = False
@@ -246,12 +269,11 @@ class Camera:
         self.lit = None             # what the board has (None: unknown)
         self.want_until = 0.0       # captures until (monotonic)
         self.active_at = time.monotonic()
-        self.settings = dict(SETTINGS)
-        self.white = None
+        self.settings, self.white = self.load_settings()
         self.cal = self.load_cal()
         self.jobs = deque()
         self.busy = self.error = self.note = ''
-        self.paused = False
+        self.paused = self.capturing = False
         self.times = deque(maxlen=10)
         self.board = self.sensor = None
         self.stop = threading.Event()
@@ -325,7 +347,11 @@ class Camera:
     def capture(self):
         self.light(True)
         self.active_at = t0 = time.monotonic()
-        out, x, meta = self.sensor.grab()
+        self.capturing = True
+        try:
+            out, x, meta = self.sensor.grab()
+        finally:
+            self.capturing = False
         if out.get('forced'):
             self.note = 'no frame start found: too much light? (or the sensor is scrambled: reset)'
             return
@@ -334,6 +360,7 @@ class Camera:
             self.frames.append(ovm.to_volts(out['frame'], 8))
             self.last = dict(x=x, regs=self.regs or [], leds=self.leds, **meta)
             self.times.append(time.monotonic() - t0)
+            self.frame_at = time.time()
             self.update()
 
     def update(self):
@@ -462,6 +489,37 @@ class Camera:
             m = np.nanmedian(ovm.color(self.frame, (1, 1, 1))[20:180, 20:190].reshape(-1, 3), 0)
         self.white = [float(m[1] / max(v, 1e-6)) for v in m]
         self.settings['white'] = 'reference'
+        self.save_settings()
+
+    # settings: kept in <data>/settings.json with the white reference
+
+    def load_settings(self):
+        try:
+            got = json.loads((self.data / 'settings.json').read_text())
+        except (OSError, ValueError):
+            got = {}
+        settings = dict(SETTINGS)
+        try:
+            settings.update(clean(got.get('settings', {})))
+        except (TypeError, ValueError):
+            pass
+        white = got.get('white')
+        return settings, white if isinstance(white, list) and len(white) == 3 else None
+
+    def save_settings(self):
+        p = self.data / 'settings.json'
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({'settings': self.settings, 'white': self.white}))
+
+    def set_settings(self, changes):
+        '''Some settings (bad values raise ValueError); a mode first sets its own, then the rest.'''
+        changes = clean(changes)
+        if 'mode' in changes:
+            self.settings.update(MODES[changes['mode']])
+        self.settings.update(changes)
+        self.save_settings()
+        with self.lock:
+            self.update()
 
     def calib(self, what):
         '''8 captures averaged as the dark (lens covered) or flat (an even light) frame; with both: the fixed pattern.'''
@@ -524,20 +582,27 @@ class Camera:
             im = Image.fromarray(img.astype(np.uint8))
         elif view == 'mosaic':              # the Bayer mosaic, linear, no white balance
             m = ovm.mosaic(frame)
-            b = top(m)
+            b = np.nanpercentile(m, 99.5)       # every channel (a [::2, ::2] sample is the B sites only)
             im = Image.fromarray((np.nan_to_num(np.clip(m / max(b, 1e-9), 0, 1)) * 255).astype(np.uint8))
         else:
             if self.cal and s['calibrated']:
                 frame = ovm.calibrate(frame, self.cal)
             gains = self.white if s['white'] == 'reference' and self.white else None
-            rgb = ovm.demosaic(ovm.mosaic(frame), gains)
-            tone = lambda v: ovm.srgb(v) ** float(s['gamma'])
-            if view == 'grey':
-                img = np.nanmean(rgb, -1)
-                im = Image.fromarray((tone(img / max(top(img), 1e-9)) * 255).astype(np.uint8))
+            half = s['resolution'] == 'half'
+            if view == 'marks':
+                img = ovm.luma(ovm.mosaic(frame), gains)
             else:
-                rgb = ovm.vivid(rgb, float(s['saturation']), 5)
-                im = Image.fromarray((tone(rgb / max(top(rgb.mean(-1)), 1e-9)) * 255).astype(np.uint8), 'RGB')
+                rgb = ovm.color(frame, gains) if half else ovm.demosaic(ovm.mosaic(frame), gains)
+                img = np.nanmean(rgb, -1) if view == 'grey' else ovm.vivid(rgb, s['saturation'], 3 if half else 5)
+            img = ovm.sharpen(img, s['sharpen'])
+            b = np.nanpercentile(img if img.ndim == 2 else np.nanmean(img, -1), 99.5)
+            img = (ovm.srgb(img / max(b, 1e-9)) ** s['gamma'] * 255).astype(np.uint8)
+            im = Image.fromarray(img, 'L' if img.ndim == 2 else 'RGB')
+        if view != 'frame':                 # as mounted: turned, mirrored
+            if s['flip']:
+                im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if s['rotate']:
+                im = im.rotate(-s['rotate'], expand=True)       # clockwise
         buf = io.BytesIO()
         im.save(buf, fmt, **({'quality': quality} if fmt == 'JPEG' else {}))
         return buf.getvalue()
@@ -546,6 +611,13 @@ class Camera:
         with self.lock:
             frame, n = self.frame, len(self.frames)
         black, hi = levels(frame) if frame is not None else (None, None)
+        if frame is not None:
+            (r0, r1), (c0, c1) = ovm.WIN['rows'], ovm.WIN['cols']
+            win = frame[r0:r1, c0:c1]
+            filled = float(np.mean(~np.isnan(win)))
+            clipped = float(np.mean(np.nan_to_num(win) > SAT_V))
+        else:
+            filled = clipped = None
         return {
             'port': self.port, 'seq': self.seq, 'busy': self.busy, 'error': self.error, 'note': self.note,
             'paused': self.paused, 'asleep': self.asleep, 'connected': self.board is not None,
@@ -553,9 +625,10 @@ class Camera:
             'exposure': exposure_of(self.regs) if self.regs else None,
             'gain': gain_of(self.regs) if self.regs else None,
             'leds': self.leds, 'lit': bool(self.lit), 'live': time.monotonic() < self.want_until,
-            'black': black, 'top': hi, 'frames': n,
+            'black': black, 'top': hi, 'frames': n, 'filled': filled, 'clipped': clipped, 'capturing': self.capturing,
+            'frame_at': self.frame_at,
             'capture_s': sum(self.times) / len(self.times) if self.times else None,
-            'settings': self.settings, 'white': self.white, 'views': VIEWS,
+            'settings': self.settings, 'white': self.white, 'views': VIEWS, 'modes': MODES, 'choices': CHOICES,
             'cal': {'regs': hexs(self.cal['regs']), 'same': self.cal['regs'] == self.regs} if self.cal else None,
             'board_log': list(self.board.log)[-5:] if self.board else [],
         }

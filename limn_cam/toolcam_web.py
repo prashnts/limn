@@ -4,14 +4,17 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
 #   GET  /api/toolcam                     state
-#   GET  /api/toolcam/picture.jpg|png     ?view=color|grey|mosaic|frame (mosaic, frame: raw)
+#   GET  /api/toolcam/picture.jpg|png     ?view=marks|color|grey|mosaic|frame (mosaic, frame: raw)
+#                                         &lease=0: the frame there is drawn again, no captures for it
 #   GET  /api/toolcam/stream.mjpg         ?view=..  a picture each time the averaged frame moves (a webcam for Fluidd)
 #   GET  /api/toolcam/raw.npz             the newest capture's samples + meta
 #   POST /api/toolcam/leds {mask} | {led: 'W', on: true}
-#   POST /api/toolcam/regs {exposure, gain}   /auto_exposure   /reset   /white   /calib/{dark|flat}
+#   POST /api/toolcam/regs {exposure, gain} | {regs: '01 49 10 ..'}   /auto_exposure   /reset   /white   /calib/{dark|flat}
 #   POST /api/toolcam/sleep {on}          asleep: no captures, the sensor powered down; awake: its registers restored
-#   POST /api/toolcam/settings {..}       /pause {paused}   /save {name}
-#   POST /api/toolcam/snap {frames, view} wait for `frames` new captures (after the head stopped), save, -> picture URLs
+#   POST /api/toolcam/settings {..}       {mode: marks|colour|raw|preview} sets that mode's own first
+#   POST /api/toolcam/pause {paused}   /save {name}
+#   POST /api/toolcam/snap {frames, mode, name, save, moved}   `frames` new captures (default: the mode's average),
+#                                         saved unless save=false; moved=false: one under way counts (no move before)
 # Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
 # A plot server elsewhere (LIMN_TOOLCAM=http://<pi>:4219) passes them through: proxy().
 import io
@@ -22,16 +25,17 @@ import numpy as np
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
-from .toolcam import LEDS, SETTINGS, VIEWS, Camera
+from .toolcam import LEDS, VIEWS, Camera
 
 
 def router(cam: Camera):
     r = APIRouter(prefix='/api/toolcam')
 
-    def picture(view, fmt, quality=90):
+    def picture(view, fmt, quality=90, lease=True):
         if view and view not in VIEWS:
             raise HTTPException(400, f'view: one of {VIEWS}')
-        cam.keep()                  # a snapshot poller (Fluidd) keeps it capturing
+        if lease or cam.frame is None:
+            cam.keep()              # a snapshot poller (Fluidd) keeps it capturing
         with cam.changed:           # none yet (idle since the start): the first one
             cam.changed.wait_for(lambda: cam.frame is not None, 10)
         body = cam.render(view or None, fmt, quality)
@@ -39,10 +43,10 @@ def router(cam: Camera):
             raise HTTPException(503, cam.error or 'no frame yet')
         return body
 
-    def wait_frames(n, timeout):
-        '''Until n captures newer than now (the ones running now may have started before a move ended).'''
+    def wait_frames(n, timeout, moved=True):
+        '''Until n captures newer than now; one under way may have started before a move ended: not counted.'''
         with cam.changed:
-            want = cam.seq + n + 1
+            want = cam.seq + n + (moved and cam.capturing)
             if not cam.changed.wait_for(lambda: cam.seq >= want, timeout):
                 raise HTTPException(504, cam.error or 'no new frame in time')
 
@@ -51,12 +55,13 @@ def router(cam: Camera):
         return cam.state()
 
     @r.get('/picture.jpg')
-    def picture_jpg(view: str = '', quality: int = 90):
-        return Response(picture(view, 'JPEG', quality), media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
+    def picture_jpg(view: str = '', quality: int = 90, lease: bool = True):
+        return Response(picture(view, 'JPEG', quality, lease), media_type='image/jpeg',
+                        headers={'Cache-Control': 'no-store'})
 
     @r.get('/picture.png')
-    def picture_png(view: str = ''):
-        return Response(picture(view, 'PNG'), media_type='image/png', headers={'Cache-Control': 'no-store'})
+    def picture_png(view: str = '', lease: bool = True):
+        return Response(picture(view, 'PNG', lease=lease), media_type='image/png', headers={'Cache-Control': 'no-store'})
 
     @r.get('/stream.mjpg')
     def stream(view: str = '', quality: int = 85):
@@ -98,6 +103,14 @@ def router(cam: Camera):
 
     @r.post('/regs')
     def regs(body: dict = Body(...)):
+        if body.get('regs'):        # all 8, as the read-back shows them
+            try:
+                want = [int(v, 16) & 0xFF for v in str(body['regs']).split()]
+            except ValueError:
+                want = []
+            if len(want) != 8:
+                raise HTTPException(400, 'regs: 8 hex bytes, eg. 01 49 10 23 89 01 00 00')
+            return job('regs', lambda: cam.write(want))
         e, g = body.get('exposure'), body.get('gain')
         return job('regs', lambda: cam.set_regs(None if e is None else int(e, 0) if isinstance(e, str) else e,
                                                  None if g is None else int(g, 0) if isinstance(g, str) else g))
@@ -127,9 +140,10 @@ def router(cam: Camera):
 
     @r.post('/settings')
     def settings(body: dict = Body(...)):
-        for k, v in body.items():
-            if k in SETTINGS:
-                cam.settings[k] = type(SETTINGS[k])(v)
+        try:
+            cam.set_settings(body)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
         return cam.state()
 
     @r.post('/pause')
@@ -144,7 +158,9 @@ def router(cam: Camera):
     @r.post('/snap')
     def snap(body: dict = Body(default={})):
         '''Fresh frames only (the head just stopped): the old ones are dropped, `frames` new ones averaged.'''
-        n = int(body.get('frames', cam.settings['average']))
+        if body.get('mode'):
+            settings({'mode': body['mode']})
+        n = int(body.get('frames') or cam.settings['average'])
         woken = 0
         if cam.asleep or cam.busy or cam.jobs:  # a wake (~0.5 s + ~9 s of registers), reset or write first
             woken = 20 * (1 + len(cam.jobs) + cam.asleep)
@@ -153,9 +169,11 @@ def router(cam: Camera):
         before = cam.want_until
         cam.keep(timeout)           # wakes it if asleep
         try:
-            wait_frames(n, timeout)
+            wait_frames(n, timeout, bool(body.get('moved', True)))
         finally:                    # the snap's lease ends with it; a viewer's stays
             cam.want_until = max(before, time.monotonic())
+        if not body.get('save', True):
+            return {'saved': None, 'seq': cam.seq}
         stem = cam.save(body.get('name'))
         return {'saved': stem, 'seq': cam.seq}
 

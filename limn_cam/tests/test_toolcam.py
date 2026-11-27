@@ -163,3 +163,43 @@ def test_render_dark_scene(tmp_path):
     cam = Camera('fake', tmp_path)
     a = np.asarray(Image.open(io.BytesIO(cam.render('color', frame=f))))
     assert a.max() > 200
+
+
+def test_luma_neutral_has_no_bayer_pattern():
+    '''A grey card under a coloured light: the channels differ, scaled to green they are one level.'''
+    m = np.where(ovm.bayer_channels(40, 40) == 0, 0.2, np.where(ovm.bayer_channels(40, 40) == 1, 0.4, 0.1))
+    m[5, 7] = np.nan
+    y = ovm.luma(m)
+    assert np.allclose(y, 0.4)
+    assert np.allclose(ovm.luma(m, (2, 1, 4)), 0.4)
+
+
+def test_sharpen_steepens_an_edge():
+    img = np.zeros((10, 10))
+    img[:, 5:] = 1
+    s = ovm.sharpen(img, 1.0)
+    assert s[3, 4] < 0 and s[3, 5] > 1 and ovm.sharpen(img, 0) is img
+
+
+def test_modes_and_settings_kept(tmp_path):
+    cam = Camera('fake', tmp_path)
+    assert cam.settings['mode'] == 'marks' and cam.settings['view'] == 'marks'
+    cam.set_settings({'mode': 'preview', 'sharpen': '1.5', 'flip': 'true', 'rotate': 90})
+    assert (cam.settings['view'], cam.settings['average'], cam.settings['sharpen']) == ('grey', 1, 1.5)
+    cam.white = [1.5, 1, 2]
+    cam.save_settings()
+    again = Camera('fake', tmp_path)
+    assert again.settings == cam.settings and again.white == [1.5, 1, 2]
+    for bad in ({'view': 'nope'}, {'rotate': 45}, {'average': 0}, {'mode': 'x'}):
+        with pytest.raises(ValueError):
+            cam.set_settings(bad)
+    (tmp_path / 'settings.json').write_text('{"settings": {"rotate": 45}}')
+    assert Camera('fake', tmp_path).settings == toolcam.SETTINGS
+
+
+def test_render_oriented(tmp_path):
+    f = np.full((ovm.FRAME_LINES, ovm.LINE_CLK), 0.8)
+    f[12:ovm.WRITE_LINE, 72:276] += 0.3
+    cam = Camera('fake', tmp_path)
+    cam.set_settings({'rotate': 90, 'resolution': 'half', 'view': 'grey'})
+    assert Image.open(io.BytesIO(cam.render(frame=f))).size == (202, 204)
