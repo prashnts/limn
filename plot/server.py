@@ -385,14 +385,21 @@ def create_app(data=None):
         app.include_router(toolcam_router(cam))
         cam.thread.start()                  # a daemon: it ends with the server
 
-    @app.get('/', response_class=HTMLResponse)
-    def index():
+    def page(file, names):
         # Each script and stylesheet by its version: a browser never runs an old one with a new page
-        html = (STATIC / 'index.html').read_text()
-        for name in ('app.js', 'zoom.js', 'scan.js', 'cams.js', 'head.js', 'leds.js', 'shell.js', 'pens.js', 'runs.js',
-                     'machine.js', 'app.css', 'shell.css'):
+        html = (STATIC / file).read_text()
+        for name in names:
             html = html.replace(f'/static/{name}"', f'/static/{name}?v={int((STATIC / name).stat().st_mtime)}"')
         return HTMLResponse(html, headers={'Cache-Control': 'no-cache'})
+
+    @app.get('/', response_class=HTMLResponse)
+    def index():
+        return page('index.html', ('app.js', 'zoom.js', 'scan.js', 'cams.js', 'head.js', 'leds.js', 'shell.js',
+                                   'pens.js', 'runs.js', 'machine.js', 'app.css', 'shell.css'))
+
+    @app.get('/toolcam', response_class=HTMLResponse)
+    def toolcam_page():
+        return page('toolcam.html', ('toolcam.js', 'app.css'))
 
     @app.get('/api/state')
     def state():

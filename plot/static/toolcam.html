@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limn Tool Camera</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+.tcpage { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 310px; min-height: 0; }
+.tcpage .pic { background: var(--stage); display: flex; align-items: center; justify-content: center; min-height: 0; padding: 8px; }
+.tcpage .pic img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.tcpage .pic .note { text-align: center; }
+.tcpage aside { border-left: 1px solid var(--line); padding: 4px 12px 16px; }
+.tcpage h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
+.tcpage .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tcpage .row + .row { margin-top: 6px; }
+.tcpage input[type=text] { width: 6em; }
+.tcpage input[type=number] { width: 5em; }
+.tcpage label { color: var(--muted); }
+.tcpage dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-variant-numeric: tabular-nums; }
+.tcpage dt { color: var(--muted); }
+.tcpage dd { margin: 0; }
+.tcpage pre { font-size: 11px; white-space: pre-wrap; word-break: break-all; color: var(--muted); margin: 6px 0 0; }
+.tcpage .err { color: var(--bad); }
+@media (max-width: 800px) {
+  body { overflow: auto; }
+  .tcpage { grid-template-columns: 1fr; }
+  .tcpage .pic { height: 62vh; }
+  .tcpage aside { border-left: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">limn<span>tool camera</span></div>
+  <span id="pill" class="pill">…</span>
+  <span class="grow"></span>
+  <a class="button" id="still" href="/api/toolcam/picture.jpg" target="_blank" title="One still picture, in a new tab">still ↗</a>
+  <a class="button" href="/api/toolcam/raw.npz" title="The newest capture's raw samples (numpy)">raw ↓</a>
+  <a class="button" href="/" title="The plot UI">plot</a>
+</header>
+<div class="tcpage">
+  <div class="pic" id="pic"></div>
+  <aside id="side">
+    <h3>View</h3>
+    <div class="row"><div class="seg small" id="views"></div></div>
+
+    <h3>LEDs</h3>
+    <div class="row">
+      <div class="seg" id="leds" title="The LEDs round the lens"></div>
+      <button data-act="leds-all">All</button><button data-act="leds-none">None</button>
+    </div>
+
+    <h3>Exposure</h3>
+    <div class="row">
+      <input id="exp" type="text" placeholder="0x100" title="Exposure, 0..0x1ff lines: 0 is black, 0x100 a lit room">
+      <input id="gain" type="text" placeholder="gain 0x10" title="Gain register: 0 = 1×, 0x10 = 2×">
+      <button data-act="regs" title="Written over VOUT, checked by the sensor's read-back (~9 s)">Write</button>
+      <button data-act="auto" class="primary" title="A few steps toward a well-filled picture: exposure first, then gain">Auto</button>
+    </div>
+
+    <h3>Picture</h3>
+    <div class="row">
+      <label for="average">average</label><input id="average" type="number" min="1" max="8" step="1" data-set="average"
+        title="Frames averaged into the picture">
+      <label for="saturation">sat</label><input id="saturation" type="number" min="0" max="4" step="0.1" data-set="saturation">
+      <label for="gamma">γ</label><input id="gamma" type="number" min="0.2" max="3" step="0.05" data-set="gamma">
+    </div>
+    <div class="row">
+      <div class="seg small" id="white" title="White balance: grey-world per picture, or the reference taken from a white card"></div>
+      <button data-act="white" title="Take the white reference from the picture now (a white card under the lens)">Take white</button>
+    </div>
+    <div class="row">
+      <label class="check"><input id="calibrated" type="checkbox" data-set="calibrated"> dark/flat applied</label>
+      <span class="note" id="cal" style="margin:0"></span>
+    </div>
+
+    <h3>Calibrate</h3>
+    <div class="row">
+      <button data-act="calib-dark" title="8 captures with the lens covered">Dark</button>
+      <button data-act="calib-flat" title="8 captures of an even light">Flat</button>
+    </div>
+    <p class="note">Dark: the lens covered. Flat: an even light. Both give the fixed-pattern correction.</p>
+
+    <h3>Sensor</h3>
+    <div class="row">
+      <button data-act="sleep" id="sleep" title="Sleep: powered down, it forgets its registers. Wake: yours written again">Sleep</button>
+      <button data-act="reset" title="Power off and on: registers to power-up, then yours written again">Reset</button>
+      <button data-act="pause" id="pause" title="Stop capturing (the sensor stays awake)">Pause</button>
+    </div>
+
+    <h3>Save</h3>
+    <div class="row">
+      <input id="name" type="text" placeholder="name" title="Empty: the time">
+      <button data-act="save" title="The averaged frame, its pictures and the raw samples, saved on the camera's server">Save</button>
+      <button data-act="snap" title="Fresh frames only (the old ones dropped), averaged, then saved">Snap</button>
+    </div>
+
+    <h3>State</h3>
+    <dl id="state"></dl>
+    <p class="note" id="msg"></p>
+    <pre id="log"></pre>
+  </aside>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/toolcam.js"></script>
+</body>
+</html>

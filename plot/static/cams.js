@@ -135,6 +135,7 @@ function toolcamBar() {
     <button data-tcact="reset" title="Power the sensor off and on: registers to power-up, then yours written again">Reset</button>
     <button data-tcact="save" title="The averaged frame, its pictures and the raw samples, saved on the server">Save</button>
     <a class="button" href="/api/toolcam/raw.npz" title="The newest capture's raw samples (numpy)">raw ↓</a>
+    <a class="button" href="/toolcam" target="_blank" title="The tool camera on its own page: every control">page ↗</a>
   </div>`;
 }
 function toolcamState(s) {
