@@ -55,6 +55,7 @@ XVCLK = NODE['xvclk']
 VOUT = NODE['vout']                 # one ADC pin per tip
 LEDS = [Pin(p, Pin.OUT, value=0) for p in NODE.get('leds', [])]    # gates without pull-downs: low first
 POWER = NODE.get('power', [])
+WAKE_MS = NODE.get('wake_ms', 0)   # XVCLK high before the clock starts (drive)
 
 BUF = None
 for kb in (400, 320, 256, 192, 128):
@@ -149,17 +150,25 @@ def stop():
     Pin(XVCLK, Pin.IN)
 
 
-def drive(hz=4_000_000, n=36):
-    '''VCLK at hz (n PIO cycles a pixel, the divider kept whole). Returns the real rate.'''
+def drive(hz=4_000_000, n=36, wake_ms=-1):
+    '''VCLK at hz (n PIO cycles a pixel, the divider kept whole). Returns the real rate.
+    wake_ms: XVCLK held high this long first (-1: node "wake_ms"). The sensor powers down while
+    XVCLK is high and runs when clocked from there; clocked from low or floating it was seen to
+    stay idle (VOUT ~0.29 V, no lines; 2026-11-27).'''
     global _sm0, _prog, _drive, _period
     if POWER and not _powered:
         raise ValueError('power off')
     stop()
+    if wake_ms < 0:
+        wake_ms = WAKE_MS
+    if wake_ms:
+        Pin(XVCLK, Pin.OUT, value=1)
+        time.sleep_ms(wake_ms)
     div = max(1, round(machine.freq() / (hz * n)))
     _prog = clocks(n)
     _sm0 = rp2.StateMachine(0, _prog, freq=machine.freq() // div, sideset_base=Pin(XVCLK))
     _sm0.active(1)
-    _drive, _period = (hz, n), div * n
+    _drive, _period = (hz, n, wake_ms), div * n
     return machine.freq() / div / n
 
 
@@ -255,9 +264,11 @@ def snap(samples=0, step=101, bits=8, timeout_ms=3000):
 def wiring():
     '''Which tip wires reach the sensor, nothing driven: each pin's level by the ADC (digital input off: no
     RP2350 pull-down latch) under the pad's weak pull-up, pull-down, none, with the sensor on; then with it
-    off (AVDD held at 0), pulled up: a pin that reaches the sensor clamps at one diode (~0.65 V) into its
-    dead supply, an open wire floats to ~3.1 V. On, the VOUT holds its level whatever the pull; XVCLK
-    follows it. -> {name: {'on': [up, down, none], 'off_up': V}}'''
+    off (AVDD held at 0), pulled up. On, the VOUT holds its level whatever the pull; XVCLK follows it.
+    Off, a VOUT wire that reaches the sensor clamps at one diode (~0.65 V) into its dead supply; an open
+    one floats to ~3.1 V. XVCLK floats either way: the OVM6946's clock input has no diode to AVDD
+    (2026-11-27). Its wire shows in the supply instead: XVCLK held high powers the sensor down.
+    -> {name: {'on': [up, down, none], 'off_up': V}}'''
     stop()
     pins = [('xvclk', XVCLK)] + [('vout%d' % k, v) for k, v in enumerate(VOUT)]
     out = {}
