@@ -21,7 +21,8 @@
 # Commands (USB):
 #   led(<mask>)              bit k = LED k of node "leds"
 #   power(0|1)
-#   drive(<hz>)  stop()      VCLK on/off
+#   drive(<hz>)  stop()      VCLK on/off (drive wakes the sensor: XVCLK high `wake_ms`, then the clock)
+#   sleep()                  XVCLK held high: the sensor powers down; drive() wakes it
 #   snap(<samples>, <step>, <bits>)  -> a `bulk` line + the raw samples (lib/bridge.py)
 #   arm(<ticks>, <offset>, <bits>, <word>..)  one register write onto VOUT
 #   tip(<k>)                 VOUT of tip k into the ADC (node "vout")
@@ -127,6 +128,7 @@ _sm2 = _sm3 = None
 _resume = None
 _tip = 0
 _powered = False
+_asleep = False
 
 
 def _unarm():
@@ -141,12 +143,13 @@ def _unarm():
 
 
 def stop():
-    global _sm0, _prog, _drive, _period
+    global _sm0, _prog, _drive, _period, _asleep
     _unarm()
     if _sm0:
         _sm0.active(0)
         rp2.PIO(0).remove_program(_prog)
     _sm0 = _prog = _drive = _period = None
+    _asleep = False
     Pin(XVCLK, Pin.IN)
 
 
@@ -170,6 +173,16 @@ def drive(hz=4_000_000, n=36, wake_ms=-1):
     _sm0.active(1)
     _drive, _period = (hz, n, wake_ms), div * n
     return machine.freq() / div / n
+
+
+def sleep():
+    '''The sensor powers down while XVCLK is held high (its supply ~0); drive() wakes it.'''
+    global _asleep
+    if POWER and not _powered:
+        raise ValueError('power off')
+    stop()
+    Pin(XVCLK, Pin.OUT, value=1)
+    _asleep = True
 
 
 def power(on=1):
@@ -299,7 +312,7 @@ def led(mask=0):
 
 def info():
     return {'freq': machine.freq(), 'buf': len(BUF), 'drive': _drive, 'power': _powered, 'tip': _tip,
-            'leds': sum(p() << k for k, p in enumerate(LEDS)), 'armed': bool(_sm3)}
+            'leds': sum(p() << k for k, p in enumerate(LEDS)), 'armed': bool(_sm3), 'asleep': _asleep}
 
 
 def log(text):
@@ -321,7 +334,7 @@ def parse(cmd):
     return cmd[:i].decode(), [int(a, 0) for a in inner.split(',')] if inner else []
 
 
-COMMANDS = {'led': led, 'power': power, 'drive': drive, 'stop': stop, 'arm': arm, 'tip': tip, 'wiring': wiring, 'info': info}
+COMMANDS = {'led': led, 'power': power, 'drive': drive, 'stop': stop, 'arm': arm, 'tip': tip, 'wiring': wiring, 'sleep': sleep, 'info': info}
 
 
 def handle(frame):
