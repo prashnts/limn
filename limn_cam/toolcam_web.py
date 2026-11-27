@@ -141,7 +141,8 @@ def router(cam: Camera):
         woken = 0
         if cam.asleep:              # woken first: ~0.5 s, and ~9 s to write its registers again
             cam.queue('wake', lambda: cam.sleep(False))
-            woken = 20
+        if cam.asleep or cam.busy or cam.jobs:  # also a wake/reset/register write already running (~9 s each)
+            woken = 20 * (1 + len(cam.jobs))
         cam.fresh()
         wait_frames(n, float(body.get('timeout', 5 + 2.5 * n + woken)))
         stem = cam.save(body.get('name'))
