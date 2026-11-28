@@ -186,7 +186,8 @@ def test_regs_helpers():
     (0x010, 0x00, 1.8, 0x008, 0x00),
     (0x180, 0x1F, 0.01, None, None),        # nothing more to give
 ])
-def test_exposure_plan(e, gain, hi, want_e, want_gain):
+def test_exposure_plan(monkeypatch, e, gain, hi, want_e, want_gain):
+    monkeypatch.setattr(toolcam, 'TARGET', 0.9)     # the numbers worked out for this aim
     regs = toolcam.with_exposure([0x01, 0x80, gain, 0x23, 0x89, 0x01, 0, 0], e)
     out = toolcam.exposure_plan(regs, hi)
     if want_e is None:
@@ -200,7 +201,7 @@ def test_ladder():
     '''Brightness steps round the setting now, forecast linear in exposure x gain: clamped ends merged and
     labelled by their real factor; clipped now: the brighter clip, the darker at least; exposure 0: no forecast.'''
     regs = [0x01, 0x62, 0x18, 0x23, 0x89, 0x01, 0, 0]       # 0x162 at 3x
-    lad = toolcam.ladder(regs, 0.75, 0.8)
+    lad = toolcam.ladder(regs, 0.5 * toolcam.LINEAR_V, 0.8)
     now = next(o for o in lad if o['stops'] == 0)
     assert (now['exposure'], now['gain']) == (0x162, 0x18) and abs(now['share'] - 0.5) < 0.01
     assert [o['light'] for o in lad] == sorted(o['light'] for o in lad)
@@ -257,6 +258,7 @@ def test_leds_api(tmp_path):
     ([0x01, 0x00, 0x00], 1000, 0.0001, 0.008, 500, 1), # the room light rules: dimmed once, then the registers
 ])
 def test_auto_exposure_light_first(tmp_path, monkeypatch, regs, levels, led, room, want_levels, want_writes):
+    monkeypatch.setattr(toolcam, 'TARGET', 0.9)     # the numbers worked out for this aim
     cam = Camera('fake', tmp_path)
     cam.sensor = type('S', (), {'dim': True})()
     cam.board = type('B', (), {'call': lambda self, *a: None})()

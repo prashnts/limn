@@ -37,7 +37,10 @@ ADC_FAST = (1, 2, 125)
 LED_SETTLE_S = 0.05         # LEDs lit: the frame being exposed was lit only in part
 LED_MIN = 5                 # ‰: the dimmest level (the P4's floor); levels are linear (measured 2026-11-28)
 EXPOSURE_MAX = 0x180        # 0x1ff lost the read-back: past the frame?
-TARGET = 0.9                # auto exposure: the picture's 99th percentile, V above black
+TARGET = 0.6                # auto exposure: the picture's 99th percentile, V above black
+LINEAR_V = 1.0              # V above black where the sensor stops being linear (2026-11-28, paper + LEDs:
+                            # the light halved took the top 1.08 -> 0.95 -> 0.49 V; thin lines washed out
+                            # near the top): the ladder's 100 %; was 0.9 aimed, in the knee
 GAINS = (0x00, 0x08, 0x10, 0x18, 0x1F)  # REG2 steps, 1x .. 3.9x
 LEDS = 'WNES'               # LED k = bit k (nodes/toolcam.json "leds")
 LEASE_S = 10                # captures go on this long after a viewer's frame or picture
@@ -319,7 +322,7 @@ def ladder(regs, top=None, black=None, clipped=0.0, stops=tuple(FACTORS)):
         return []
     e0, g0 = exposure_of(regs), regs[2]
     now = e0 * gain_of(regs)
-    full = SAT_V - (black if black is not None else 0.8)
+    full = LINEAR_V
     known = now > 0 and top is not None and top > 0.005
     clips = clipped > 0.01
     out = []
