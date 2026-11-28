@@ -15,6 +15,12 @@ const VIEWS = [['marks', 'Full-res brightness from the mosaic'], ['color', 'Colo
   ['mosaic', 'Raw: the colour mosaic, linear'], ['frame', 'Raw: the whole frame as sampled: markers, blanking, the read-back']];
 const GAINS = [['1×', 0x00], ['1.5×', 0x08], ['2×', 0x10], ['3×', 0x18], ['3.9×', 0x1f]];
 const ZOOMS = [['fit', 0], ['1×', 1], ['2×', 2], ['4×', 4]];
+const BUSY = {                  // jobs that hold the pictures (measured on the Pi)
+  wake: 'Waking the sensor, its registers written again (~12 s): no new pictures till then.',
+  reset: 'Resetting the sensor, its registers written again (~12 s): no new pictures till then.',
+  regs: 'Writing the registers, checked by their read-back (~9 s): no new pictures till then.',
+  'auto exposure': 'Auto exposure: up to 4 steps of ~12 s (2 captures, then a register write).',
+};
 let S = null;                   // /api/toolcam
 let shown = -1;                 // the seq of the picture shown
 let live = false, repeat = false, zoom = 0, snapping = false;
@@ -100,8 +106,8 @@ async function snap() {
   const t0 = performance.now();
   try {
     const out = await api('POST', '/snap', { save: false, moved: false });
-    await poll();
     if (!live) showStill(out.seq);
+    await poll();
     info(`snap ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   } catch (e) {
     toast(e.message, true);
@@ -168,7 +174,9 @@ function render(s) {
     ['port', esc(s.port)],
   ];
   $('#state').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('');
-  $('#msg').innerHTML = [s.note ? esc(s.note) : '', s.error ? `<span class="err">⚠ ${esc(s.error)}</span>` : ''].filter(Boolean).join('<br>');
+  const wait = BUSY[s.busy] || (s.asleep ? 'Asleep: Snap or Live wakes it (~12 s).' : '');
+  $('#msg').innerHTML = [esc(wait), s.note ? esc(s.note) : '', s.error ? `<span class="err">⚠ ${esc(s.error)}</span>` : '']
+    .filter(Boolean).join('<br>');
   $('#log').textContent = (s.board_log || []).join('\n');
   info();
 }
