@@ -247,6 +247,9 @@ class FakePrinter:
     def get_reactor(self):
         return self.reactor
 
+    def add_object(self, name, obj):
+        self.objects[name] = obj
+
     def lookup_object(self, name, default=KeyError):
         if name not in self.objects and default is not KeyError:
             return default
@@ -888,6 +891,7 @@ def test_the_pointer_stays_high_outside_its_area():
 
 def test_the_first_touch_after_a_descent_is_dropped():
     ext, printer = make()
+    ext.probe_agree = 0                         # one touch each (agreement: its own test)
     pos, said = [0.0, 0.0, 8.0, 0.0], []
 
     class Head:
@@ -921,6 +925,54 @@ def test_the_first_touch_after_a_descent_is_dropped():
     assert probe.probe_session._probe(Gcmd()) == -1.23 and len(said) == 1
     pos[2] = 3.0                                # from high, DROP_FIRST=0: one touch
     assert probe.probe_session._probe(Gcmd(0)) == -1.5 and len(said) == 1
+
+
+def test_a_touch_counts_once_the_next_agrees():
+    # 2026-11-28: after a pick a jolt tripped 0.85 mm over the paper (3.70), then the paper (2.853, 2.848)
+    ext, printer = make()
+    pos, said = [0.0, 0.0, 4.0, 0.0], []
+
+    class Head:
+        def get_position(self):
+            return list(pos)
+
+        def manual_move(self, p, speed):
+            pos[2] = p[2]
+
+    class Gcmd:
+        error = RuntimeError
+
+        def __init__(self, agree=1):
+            self.agree = agree
+
+        def respond_info(self, msg):
+            said.append(msg)
+
+        def get_int(self, name, default, minval=None, maxval=None):
+            return {'DROP_FIRST': 0, 'AGREE': self.agree}.get(name, default)
+
+    heights = []
+
+    def touch(gcmd):
+        pos[2] = heights.pop(0)
+        return pos[2]
+    probe = types.SimpleNamespace(probe_session=types.SimpleNamespace(_probe=touch),
+                                  get_probe_params=lambda g: {'sample_retract_dist': 0.5, 'lift_speed': 5})
+    printer.objects['toolhead'] = Head()
+    ext._wrap_probe(probe)
+    heights[:] = [3.70, 2.853, 2.848]
+    assert probe.probe_session._probe(Gcmd()) == 2.848 and not heights
+    assert len(said) == 1 and 'differ' in said[0]
+    heights[:] = [2.85, 2.84]                   # the paper at once: one retouch
+    assert probe.probe_session._probe(Gcmd()) == 2.84
+    heights[:] = [3.7]                          # AGREE=0: one touch
+    assert probe.probe_session._probe(Gcmd(0)) == 3.7
+    heights[:] = [3.7, 3.3, 2.9, 2.5, 2.1]      # never agreeing: an error, not a guess
+    try:
+        probe.probe_session._probe(Gcmd())
+        assert False, 'no two agreed'
+    except RuntimeError as e:
+        assert 'no two touches' in str(e)
 
 
 def in_a_plot(printer):
@@ -1058,7 +1110,7 @@ def test_a_touch_in_a_rail_is_done_again_then_an_error():
     probe = types.SimpleNamespace(probe_session=types.SimpleNamespace(_probe=touch),
                                   get_probe_params=lambda g: {'sample_retract_dist': 0.5, 'lift_speed': 5})
     printer.objects['toolhead'] = Head()
-    ext.lit, ext._last_touch_z = lit, -1.0
+    ext.lit, ext._last_touch_z, ext.probe_agree = lit, -1.0, 0
     ext._wrap_probe(probe)
     assert probe.probe_session._probe(Gcmd()) == -1.2
     assert len(said) == 1 and 'railed' in said[0]

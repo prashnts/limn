@@ -433,8 +433,8 @@ def test_moonraker_reads_the_probe_from_the_gcode_store(monkeypatch):
                           'message': f'// Result: at 10.000,20.000 estimate contact at z={len(sent)}.250000'})
     monkeypatch.setattr(m, 'run', run)
     assert m.probe('G1 X10', lift=0.2) == 1.25                # not the old line at time 1
-    assert sent[0] == 'G1 X10\nPROBE\nG91\nG1 Z0.200 F600\nG90'
-    assert m.probe(args='DROP_FIRST=0') == 2.25 and sent[1] == 'PROBE DROP_FIRST=0'
+    assert sent[0] == 'G1 X10\nPROBE AGREE=0\nG91\nG1 Z0.200 F600\nG90'     # the live plot judges its own
+    assert m.probe(args='DROP_FIRST=0') == 2.25 and sent[1] == 'PROBE DROP_FIRST=0 AGREE=0'
     assert m.probe() == 9.0                                  # no answer stored: the query
 
 

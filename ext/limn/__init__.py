@@ -298,6 +298,12 @@ class Limn:
         # with Z, LIT re-zeroes only standing still (2026-11-16: from Z7-8 it fired in the air 5.4 mm down)
         self.probe_drop_first = str(config.get('probe_drop_first', 'true')).strip().lower() in ('1', 'true', 'yes')
         self.probe_drop_above = float(config.get('probe_drop_above', 1.0))
+        # A touch counts once the next one, from sample_retract_dist above it, agrees within probe_agree mm
+        # (2026-11-28: after a pick the first slow descents read a +/-8 g jolt ~0.2 mm in, 0.85 mm over the
+        # paper: PRIME_PEN wiped in the air; the paper repeats to ~0.02). Not a press-and-feel check: how
+        # much a press pushes back depends on where the head is (the Z axis' play, GEOMETRY.md). 0: off.
+        self.probe_agree = float(config.get('probe_agree', 0.1))
+        self.probe_agree_tries = int(config.get('probe_agree_tries', 4))
         self._last_touch_z = None
         self.probe_xy = None        # PROBE_XY's last contact
         self.guard = None           # GUARDED_MOVE's last result
@@ -729,7 +735,9 @@ class Limn:
         no touch: lifted and done again, a second one an error (2026-11-19: rails in travel).
         probe_drop_first: one extra touch, dropped, when the probe comes down from higher than
         probe_drop_above over the last touch (or the first ever); re-touches after a retract count.
-        PROBE DROP_FIRST=0: none (plot.xytouch's needle drops: on/off a rim, 0.3 deep, not 0.1 off).'''
+        PROBE DROP_FIRST=0: none (plot.xytouch's needle drops: on/off a rim, 0.3 deep, not 0.1 off).
+        probe_agree: touched again from sample_retract_dist above until two in a row agree that close; the
+        last is the answer (PROBE AGREE=0: one touch).'''
         session = getattr(probe, 'probe_session', None)
         if session is None or not hasattr(session, '_probe'):
             return
@@ -758,6 +766,24 @@ class Limn:
                 lift(gcmd)
                 gcmd.respond_info(f"[LRT] touch at Z{z:.2f} dropped: LIT's reading railed during it")
 
+        def agreed_touch(gcmd):
+            '''Touches until two in a row agree within probe_agree; the last one is the answer.'''
+            agree = self.probe_agree if gcmd.get_int('AGREE', 1, minval=0, maxval=1) else 0.
+            epos = clean_touch(gcmd)
+            if agree <= 0:
+                return epos
+            z = toolhead.get_position()[2]
+            for _ in range(self.probe_agree_tries):
+                lift(gcmd)
+                epos = clean_touch(gcmd)
+                z, before = toolhead.get_position()[2], z
+                if abs(z - before) <= agree:
+                    return epos
+                gcmd.respond_info(f"[LRT] touches at Z{before:.3f} and Z{z:.3f} differ by {abs(z - before):.3f} "
+                                  f"(> {agree:g}): touched again")
+            raise gcmd.error(f"[LRT] no two touches in a row agreed within {agree:g} mm in "
+                             f"{self.probe_agree_tries + 1}, the last at Z{z:.3f} (PROBE AGREE=0 skips the check)")
+
         def _probe(gcmd):
             z0 = toolhead.get_position()[2]
             drop = gcmd.get_int('DROP_FIRST', 1, minval=0, maxval=1)
@@ -766,7 +792,7 @@ class Limn:
                 clean_touch(gcmd)
                 lift(gcmd)
                 gcmd.respond_info(f"[LRT] first touch dropped (from Z{z0:.2f})")
-            epos = clean_touch(gcmd)
+            epos = agreed_touch(gcmd)
             self._last_touch_z = toolhead.get_position()[2]
             return epos
         session._probe = _probe

@@ -1756,6 +1756,8 @@ class Moonraker:
         if self.seen is None:
             got = self.store(1)
             self.seen = got[-1]['time'] if got else 0.0
+        if 'AGREE=' not in args:        # the live plot judges its own touches (seek, verify): one touch each
+            args = f'{args} AGREE=0'.strip()
         script = '\n'.join(v for v in (pre, f'PROBE {args}'.strip()) if v)
         if lift:
             script += f'\nG91\nG1 Z{lift:.3f} F600\nG90'
