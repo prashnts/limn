@@ -24,16 +24,22 @@
 #   drive(<hz>)  stop()      VCLK on/off (drive wakes the sensor: XVCLK high `wake_ms`, then the clock)
 #   sleep()                  XVCLK held high: the sensor powers down; drive() wakes it
 #   snap(<samples>, <step>, <bits>)  -> a `bulk` line + the raw samples (lib/bridge.py)
+#   stream(<samples>, <step>, <bits>)  the same, sent while sampling: `bulk` {n, stream}, the bytes,
+#                            then the reply {crc, samples, us, ..}; info() has stream: true
+#   adc(<src>, <div>)        the ADC's clock: 0 = pll_usb 48 MHz, 1 = pll_sys / div (72 MHz at 2)
 #   arm(<ticks>, <offset>, <bits>, <word>..)  one register write onto VOUT
 #   tip(<k>)                 VOUT of tip k into the ADC (node "vout")
 #   wiring()                 which tip wires reach the sensor: pulls with it on, and the diode clamp with it off
 #   info()  ping()  reset()  debug_on()  debug_off()
 # Status pixel (node "led", LIT's colours): idle warm = asleep or not clocked, dim = awake,
 # teal = a capture, white = a register write pending, red = a command failed (5 s).
+import sys
 import json
 import time
+import binascii
 import rp2
 import machine
+from array import array
 from machine import Pin, Timer, WDT, reset
 from neopixel import NeoPixel
 from link import load_node, from_config, Guard, T_CMD, T_HELLO, T_LOG
@@ -52,6 +58,7 @@ FRAME_VCLK = 924 * 144      # measured: a line 144 VCLKs, a frame 924 lines
 RP2350 = 'RP2350' in getattr(__import__('sys').implementation, '_machine', '')
 ADC_BASE, DREQ_ADC = (0x400A0000, 48) if RP2350 else (0x4004C000, 36)
 ADC_CS, ADC_FCS, ADC_FIFO, ADC_DIV = (ADC_BASE + o for o in (0x00, 0x08, 0x0C, 0x10))
+CLK_ADC_CTRL, CLK_ADC_DIV, DIV_SHIFT = (0x4001006C, 0x40010070, 16) if RP2350 else (0x40008060, 0x40008064, 8)
 SIO_SET, SIO_CLR = (0xD0000018, 0xD0000020) if RP2350 else (0xD0000014, 0xD0000018)
 PADS = 0x40038000 if RP2350 else 0x4001C000     # PADS_BANK0, GPIOn at 4 + 4n
 
@@ -67,6 +74,8 @@ LED_ACT = (0x0, 0x6D, 0x70)
 LED_FAULT = (0x0, 0x60, 0x0)
 LED_HEARD = (0x30, 0x30, 0x30)
 FAULT_MS = 5000
+CHUNK = 4096                        # stream(): USB writes this big
+ZERO = memoryview(bytes(256))       # stream(): what pads a capture cut short (BUF leaves little heap)
 
 BUF = None
 for kb in (400, 320, 256, 192, 128):
@@ -237,10 +246,10 @@ def arm(ticks, offset, bits, *words):
     return _sm3.tx_fifo()
 
 
-def snap(samples=0, step=101, bits=8, timeout_ms=3000):
+def snap(samples=0, step=101, bits=8, timeout_ms=3000, send=None):
     '''VOUT by the chip's ADC, a sample every `step` cycles of its 48 MHz (96 at least). Needs VCLK
     locked to the ADC. A lost sample would shift every later one: an overflow is an error.
-    -> (data, {samples, us, clk})'''
+    send(chunk): the samples as they come (USB keeps up with the ADC). -> (data, {samples, us, clk})'''
     if not _period or ADC_HZ * _period % machine.freq():
         raise ValueError('drive first')
     clk = ADC_HZ * _period // machine.freq()
@@ -263,29 +272,84 @@ def snap(samples=0, step=101, bits=8, timeout_ms=3000):
     m[ADC_FCS] = 1 | (bits == 8) << 1 | 1 << 3 | 1 << 24 | 1 << 11
     while not m[ADC_FCS] & 1 << 8:
         m[ADC_FIFO]
-    dma = rp2.DMA()
+    mv = memoryview(BUF)
+    sent = 0
+    halt_cs = array('I', [1 | (pin - 26) << 12])  # START_MANY off
+    dma, halt = rp2.DMA(), rp2.DMA()
     try:
-        ctrl = dma.pack_ctrl(size=size, inc_read=False, treq_sel=DREQ_ADC)
+        # the last sample in stops the ADC (a chained channel writes CS): else it went on into a FIFO
+        # nobody drained while the CPU was sending, and the overflow flag meant nothing
+        halt.config(read=halt_cs, write=ADC_CS, count=1, ctrl=halt.pack_ctrl(inc_read=False, inc_write=False))
+        ctrl = dma.pack_ctrl(size=size, inc_read=False, treq_sel=DREQ_ADC, chain_to=halt.channel)
         dma.config(read=ADC_FIFO, write=BUF, count=count, ctrl=ctrl, trigger=True)
         t0 = time.ticks_us()
         m[ADC_CS] = 1 | (pin - 26) << 12 | 1 << 3   # START_MANY
-        over = 0
-        while True:
-            fcs = m[ADC_FCS]
-            if not dma.active() or time.ticks_diff(time.ticks_us(), t0) >= timeout_ms * 1000:
-                break
-            over |= fcs & 1 << 11
+        while dma.active() and time.ticks_diff(time.ticks_us(), t0) < timeout_ms * 1000:
+            # a chunk once the DMA is past it (64 bytes behind its count: writes in flight)
+            if send and ((count - dma.count) << size) - 64 - sent >= CHUNK:
+                send(mv[sent:sent + CHUNK])
+                sent += CHUNK
         us = time.ticks_diff(time.ticks_us(), t0)
-        m[ADC_CS] = 1
+        m[ADC_CS] = 1                           # stopped already, unless timed out
+        over = m[ADC_FCS] & 1 << 11             # sticky: a sample lost while capturing
         done = count - dma.count
     finally:
-        dma.active(0)
-        dma.close()
+        for ch in (dma, halt):
+            ch.active(0)
+            ch.close()
         m[ADC_FCS] = 0
         m[ADC_DIV] = 0
+    data = mv[:done << size]
+    if send:
+        for i in range(sent, len(data), CHUNK):
+            send(data[i:i + CHUNK])
     if over:
         raise ValueError('ADC FIFO overflow')
-    return memoryview(BUF)[:done << size], {'samples': done, 'us': us, 'clk': clk, 'bits': bits, 'tip': _tip}
+    return data, {'samples': done, 'us': us, 'clk': clk, 'bits': bits, 'tip': _tip}
+
+
+def adc(src=0, div=1):
+    '''The ADC's clock: src 0 = pll_usb (48 MHz, the datasheet's), 1 = pll_sys / div (144 MHz: 48 at 3,
+    locked to the PIO's clock; 72 at 2, out of spec). -> {hz, ctrl, div}'''
+    global ADC_HZ
+    hz = (48_000_000 if src == 0 else machine.freq()) // div
+    if src not in (0, 1) or not 1 <= div <= 3 or hz > 72_000_000:
+        raise ValueError('src 0 (pll_usb) or 1 (pll_sys), div 1..3, 72 MHz at most')
+    m = machine.mem32
+    m[ADC_CS] = 0                       # the ADC off, then its clock (the aux mux isn't glitchless)
+    m[CLK_ADC_CTRL] = 0
+    time.sleep_us(10)
+    m[CLK_ADC_DIV] = div << DIV_SHIFT
+    m[CLK_ADC_CTRL] = src << 5
+    m[CLK_ADC_CTRL] = 1 << 11 | src << 5
+    time.sleep_us(10)
+    ADC_HZ = hz
+    return {'hz': hz, 'ctrl': m[CLK_ADC_CTRL], 'div': m[CLK_ADC_DIV]}
+
+
+def stream(samples=0, step=101, bits=8):
+    '''snap() sent while it is taken (a capture = its sampling, not + the transfer): a `bulk` line
+    {n, stream}, the n bytes, then the reply with their crc32 and the meta. An error: zeros up to n,
+    then the error reply.'''
+    size = 0 if bits == 8 else 1
+    n = (min(samples, len(BUF) >> size) if samples else len(BUF) >> size) << size
+    teeprint('bulk', json.dumps({'n': n, 'stream': 1}))
+    out = sys.stdout.buffer
+    crc = sent = 0
+
+    def send(chunk):
+        nonlocal crc, sent
+        out.write(chunk)
+        crc = binascii.crc32(chunk, crc)
+        sent += len(chunk)
+        wdt.feed()
+    try:
+        _, meta = snap(samples, step, bits, send=send)
+    finally:
+        while sent < n:
+            send(ZERO[:min(len(ZERO), n - sent)])
+    meta['crc'] = crc
+    return meta
 
 
 def wiring():
@@ -346,7 +410,8 @@ def set_led(color=None):
 
 def info():
     return {'freq': machine.freq(), 'buf': len(BUF), 'drive': _drive, 'power': _powered, 'tip': _tip,
-            'leds': sum(p() << k for k, p in enumerate(LEDS)), 'armed': bool(_sm3), 'asleep': _asleep}
+            'leds': sum(p() << k for k, p in enumerate(LEDS)), 'armed': bool(_sm3), 'asleep': _asleep,
+            'stream': True, 'adc_hz': ADC_HZ}
 
 
 def log(text):
@@ -368,7 +433,8 @@ def parse(cmd):
     return cmd[:i].decode(), [int(a, 0) for a in inner.split(',')] if inner else []
 
 
-COMMANDS = {'led': led, 'power': power, 'drive': drive, 'stop': stop, 'arm': arm, 'tip': tip, 'wiring': wiring, 'sleep': sleep, 'info': info}
+COMMANDS = {'led': led, 'power': power, 'drive': drive, 'stop': stop, 'arm': arm, 'tip': tip, 'wiring': wiring, 'sleep': sleep, 'info': info,
+            'stream': stream, 'adc': adc}
 
 
 def handle(frame):
