@@ -431,3 +431,18 @@ def test_imu_samples_timing():
 
 def test_imu_samples_empty():
     assert toolcam.imu_samples([])['xyz'].shape == (0, 3)
+
+
+def test_card_says_why(tmp_path):
+    '''No new frames: the picture dimmed with the reason; none at all: a grey card.'''
+    cam = Camera('fake', tmp_path)
+    cam.board = object()
+    cam.busy = 'imu'
+    assert cam.why_still() == 'IMU recording: camera paused'
+    cam.busy, cam.asleep = '', True
+    assert cam.why_still().startswith('asleep')
+    cam.asleep = False
+    assert cam.why_still() is None
+    for body in (None, cam.card(None, 'x')):
+        im = Image.open(io.BytesIO(cam.card(body, 'asleep')))
+        assert im.size == (408, 404) and np.asarray(im).max() > 200      # the text, white

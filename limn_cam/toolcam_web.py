@@ -5,8 +5,11 @@
 #
 #   GET  /api/toolcam                     state
 #   GET  /api/toolcam/picture.jpg|png     ?view=marks|color|grey|mosaic|frame (mosaic, frame: raw)
-#                                         &lease=0: the frame there is drawn again, no captures for it
-#   GET  /api/toolcam/stream.mjpg         ?view=..  a picture each time the averaged frame moves (a webcam for Fluidd)
+#                                         &lease=0: the frame there is drawn again, no captures for it;
+#                                         &lease=<s>: captures that long (Fluidd's adaptive snapshots: 3)
+#                                         JPEG while no new frames come: dimmed, with why (IMU, asleep, a job)
+#   GET  /api/toolcam/stream.mjpg         ?view=..  a picture each time the averaged frame moves (a webcam for Fluidd);
+#                                         none for 5 s: the last one dimmed, with why
 #   GET  /api/toolcam/raw.npz             the newest capture's samples + meta
 #   POST /api/toolcam/leds {mask} | {led: 'W', on: true}, and/or {level: ‰} (all) | {levels: [w, n, e, s]}
 #   POST /api/toolcam/regs {exposure, gain} | {regs: '01 49 10 ..'}   /auto_exposure   /reset   /white   /calib/{dark|flat}
@@ -28,20 +31,36 @@ import numpy as np
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
-from .toolcam import IMU_PER_G, LEDS, VIEWS, BoardError, Camera
+from .toolcam import IMU_PER_G, LEASE_S, LEDS, VIEWS, BoardError, Camera
 
 
 def router(cam: Camera):
     r = APIRouter(prefix='/api/toolcam')
 
-    def picture(view, fmt, quality=90, lease=True):
+    def lease_s(lease):
+        '''lease=1|true: the usual 10 s of captures; 0|false: none; a number of seconds: that long.'''
+        v = str(lease).strip().lower()
+        if v in ('true', 'yes', ''):
+            return LEASE_S
+        if v in ('false', 'no'):
+            return 0.0
+        try:
+            return LEASE_S if float(v) == 1 else max(0.0, float(v))
+        except ValueError:
+            raise HTTPException(400, 'lease: 0, 1 or seconds')
+
+    def picture(view, fmt, quality=90, lease='1'):
         if view and view not in VIEWS:
             raise HTTPException(400, f'view: one of {VIEWS}')
-        if lease or cam.frame is None:
-            cam.keep()              # a snapshot poller (Fluidd) keeps it capturing
+        seconds = lease_s(lease)
+        if seconds or cam.frame is None:
+            cam.keep(seconds or LEASE_S)    # a snapshot poller (Fluidd) keeps it capturing that long
         with cam.changed:           # none yet (idle since the start): the first one
             cam.changed.wait_for(lambda: cam.frame is not None, 10)
         body = cam.render(view or None, fmt, quality)
+        still = cam.why_still()
+        if still and fmt == 'JPEG':         # Fluidd's snapshots: say why the picture stands still
+            return cam.card(body, still, fmt, quality)
         if body is None:
             raise HTTPException(503, cam.error or 'no frame yet')
         return body
@@ -56,12 +75,12 @@ def router(cam: Camera):
         return cam.state()
 
     @r.get('/picture.jpg')
-    def picture_jpg(view: str = '', quality: int = 90, lease: bool = True):
+    def picture_jpg(view: str = '', quality: int = 90, lease: str = '1'):
         return Response(picture(view, 'JPEG', quality, lease), media_type='image/jpeg',
                         headers={'Cache-Control': 'no-store'})
 
     @r.get('/picture.png')
-    def picture_png(view: str = '', lease: bool = True):
+    def picture_png(view: str = '', lease: str = '1'):
         return Response(picture(view, 'PNG', lease=lease), media_type='image/png', headers={'Cache-Control': 'no-store'})
 
     @r.get('/stream.mjpg')
@@ -73,9 +92,12 @@ def router(cam: Camera):
             while True:                 # pulled only while the viewer is there: each frame renews the lease
                 cam.keep()
                 with cam.changed:
-                    cam.changed.wait_for(lambda: cam.seq != seq, timeout=5)
+                    fresh = cam.changed.wait_for(lambda: cam.seq != seq, timeout=5)
                     seq = cam.seq
                 body = cam.render(view or None, 'JPEG', quality, live=True)
+                still = None if fresh else cam.why_still() or 'no new frame'
+                if still:                   # nothing new in 5 s: the last picture dimmed, and why
+                    body = cam.card(body, still, 'JPEG', quality)
                 if body:
                     head = b'Content-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n' % len(body)
                     yield head + body + b'\r\n--frame\r\n'

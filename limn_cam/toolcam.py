@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 import serial
-from PIL import Image
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
 from . import ovm
 
@@ -897,6 +897,44 @@ class Camera:
         im.save(buf, fmt, **({'quality': quality} if fmt == 'JPEG' else {}))
         return buf.getvalue()
 
+    def why_still(self):
+        '''Why no new frames come (a viewer's card), or None while they do.'''
+        if self.error:
+            return f'error: {self.error}'
+        if self.board is None:
+            return 'not connected'
+        if self.busy == 'imu' or (self.imu_rec and not self.imu_rec['done'].is_set()):
+            return 'IMU recording: camera paused'
+        if self.busy:
+            return f'{self.busy}…'
+        if self.asleep:
+            return 'asleep: a snap or Live wakes it (~5 s)'
+        if self.paused:
+            return 'paused'
+        return None
+
+    def card(self, body, text, fmt='JPEG', quality=85):
+        '''A rendered picture (or none) dimmed, `text` and the frame's age over it.'''
+        im = Image.open(io.BytesIO(body)).convert('RGB') if body else Image.new('RGB', (408, 404), (40, 40, 40))
+        im = ImageEnhance.Brightness(im).enhance(0.35)
+        d = ImageDraw.Draw(im)
+        try:
+            font = ImageFont.load_default(size=18)
+        except TypeError:                   # Pillow < 10.1: one size
+            font = ImageFont.load_default()
+        lines = [text]
+        if self.frame_at:
+            age = time.time() - self.frame_at
+            lines.append('last frame ' + (f'{age:.0f} s' if age < 120 else f'{age / 60:.0f} min') + ' ago')
+        y = im.height // 2 - 14 * len(lines)
+        for line in lines:
+            w = d.textlength(line, font=font)
+            d.text(((im.width - w) / 2, y), line, fill=(255, 255, 255), font=font)
+            y += 28
+        buf = io.BytesIO()
+        im.save(buf, fmt, **({'quality': quality} if fmt == 'JPEG' else {}))
+        return buf.getvalue()
+
     def state(self):
         with self.lock:
             frame, n = self.frame, len(self.frames)
@@ -922,4 +960,5 @@ class Camera:
             'settings': self.settings, 'white': self.white, 'views': VIEWS, 'modes': MODES, 'choices': CHOICES,
             'cal': {'regs': hexs(self.cal['regs']), 'same': self.cal['regs'] == self.regs} if self.cal else None,
             'board_log': list(self.board.log)[-5:] if self.board else [],
+            'still': self.why_still(), 'imu': bool(self.imu_rec and not self.imu_rec['done'].is_set()),
         }
