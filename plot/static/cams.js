@@ -113,6 +113,12 @@ $('#cams').addEventListener('click', (e) => {
 $('#cams').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'tc-exp') toolcamAct({ dataset: { tcact: 'exp' } });
 });
+document.addEventListener('visibilitychange', () => {  // a hidden tab lets go of the stream: the tool camera idles
+  if ($('#cams').hidden) return;
+  if (!document.hidden) return showCams();
+  $('#cams').querySelector('img.live')?.remove();
+  stopToolcam();
+});
 
 // The tool camera (the plot server's own, LIMN_TOOLCAM: limn_cam/toolcam_web.py): its picture processed
 // or raw, the LEDs round its lens, its registers. Polled while it is shown.
