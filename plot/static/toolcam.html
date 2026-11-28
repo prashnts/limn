@@ -70,6 +70,10 @@ body.tc { display: flex; flex-direction: column; overflow: hidden; }   /* app.cs
       <div class="seg" id="leds" title="The LEDs round the lens: lit only while capturing"></div>
       <button data-act="leds-all">All</button><button data-act="leds-none">None</button>
     </div>
+    <div class="row">
+      <label for="level">level</label>
+      <select id="level" title="The lit LEDs' brightness: PWM a sensor line long (no bands), the light linear in it. Instant (no register write); a snap shows it"></select>
+    </div>
 
     <h3>Exposure</h3>
     <div class="row">

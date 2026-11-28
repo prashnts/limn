@@ -158,6 +158,7 @@ function render(s) {
   for (const b of document.querySelectorAll('[data-led]')) b.classList.toggle('on', !!((s.leds >> 'WNES'.indexOf(b.dataset.led)) & 1));
   mark('gain', gainOf(s));
   renderLadder(s);
+  renderLevel($('#level'), s);
   $('#sleep').textContent = s.asleep ? 'Wake' : 'Sleep';
   $('#pause').textContent = s.paused ? 'Resume' : 'Pause';
   for (const k of ['average', 'sharpen', 'saturation', 'gamma', 'calibrated', 'flip']) setInput(k, st[k]);
@@ -202,6 +203,28 @@ function renderLadder(s) {
     most && most.share != null && most.share < 0.3 ? 'Too dark even at the most: more light (the LEDs, closer).' : '',
     'Brightest = the picture\'s top 1 % as a share of what the sensor takes (past 100 %: white clips), forecast from the last picture.',
   ].filter(Boolean).join(' ');
+}
+// The LEDs' level (‰, the same for the lit ones; per LED: TOOLCAM_LED LEVELS= or the API)
+const LEVELS = [1000, 700, 500, 350, 250, 180, 120, 80, 50, 30, 20, 10, 5];
+function renderLevel(sel, s) {
+  if (!sel || document.activeElement === sel) return;
+  const lv = s.levels || [];
+  const lit = [0, 1, 2, 3].filter((k) => (s.leds >> k) & 1);
+  const vals = (lit.length ? lit : [0, 1, 2, 3]).map((k) => lv[k]);
+  const one = vals.every((v) => v === vals[0]) ? vals[0] : null;
+  const opts = LEVELS.map((v) => [String(v), `${v / 10} %`]);
+  if (!LEVELS.includes(one)) opts.unshift(['', one == null ? (lv.length ? 'mixed' : '–') : `${one / 10} %`]);
+  const key = JSON.stringify(opts);
+  if (sel.dataset.key !== key) {
+    sel.dataset.key = key;
+    sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
+  }
+  sel.value = LEVELS.includes(one) ? String(one) : '';
+  sel.disabled = !s.dim;
+}
+async function setLevel(v) {
+  render(await api('POST', '/leds', { level: v }));
+  if (await settled((s) => (s.levels || []).every((x, k) => !((s.leds >> k) & 1) || x === v)) && !live) snap();
 }
 async function settled(done, ms = 60000) {
   // until the job is over and done(state) holds; then a snap shows what it gives
@@ -297,6 +320,12 @@ document.body.addEventListener('click', async (e) => {
   setTimeout(poll, 400);
 });
 document.body.addEventListener('change', async (e) => {
+  if (e.target.id === 'level') {
+    const v = +e.target.value;
+    e.target.blur();
+    if (v) try { await setLevel(v); } catch (err) { toast(err.message, true); }
+    return;
+  }
   if (e.target.id === 'bright') {
     const o = ladder[+e.target.value];
     e.target.blur();                    // the list redrawn with the new forecast

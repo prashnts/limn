@@ -112,6 +112,12 @@ $('#cams').addEventListener('click', (e) => {
 });
 $('#cams').addEventListener('change', (e) => {
   if (e.target.id === 'tc-bright') toolcamBright(e.target);
+  if (e.target.id === 'tc-level' && e.target.value) {
+    const v = +e.target.value;
+    e.target.blur();
+    api('POST', '/api/toolcam/leds', { level: v }).catch(() => { /* api() told */ });
+    setTimeout(pollToolcam, 400);
+  }
 });
 document.addEventListener('visibilitychange', () => {  // a hidden tab lets go of the stream: the tool camera idles
   if ($('#cams').hidden) return;
@@ -128,12 +134,14 @@ const TC_VIEWS = [['marks', 'Full-res brightness from the mosaic: lines, marks']
 const tcStore = { get: (d) => store.get('toolcam-view', d), set: (v) => store.set('toolcam-view', v) };
 let tcPoll = null;
 let tcLadder = [];                      // the brightness steps shown (limn_cam/toolcam.py ladder)
+const TC_LEVELS = [1000, 700, 500, 350, 250, 180, 120, 80, 50, 30, 20, 10, 5];  // the LEDs' levels, ‰
 
 function toolcamBar() {
   const v = tcStore.get('color');
   return `<div class="vbar tc">
     <div class="seg small">${TC_VIEWS.map(([k, tip]) => `<button data-tcview="${k}" class="${k === v ? 'on' : ''}" title="${esc(tip)}">${k}</button>`).join('')}</div>
     <div class="seg small" title="The LEDs round the lens">${[...'WNES'].map((c) => `<button data-tcled="${c}">${c}</button>`).join('')}</div>
+    <select id="tc-level" title="The lit LEDs' brightness (PWM a sensor line long: no bands; instant)"></select>
     <select id="tc-bright" title="How bright the picture comes out, a step (x2 the light) apart: the brightest part as a share of what the sensor takes (past 100 %: white clips), forecast from the picture now. Written over VOUT (~5 s)"><option>exposure</option></select>
     <button data-tcact="auto" title="Auto exposure: a few steps until the brightest part is ~60 %">Auto</button>
     <button data-tcact="sleep" title="Sleep: the sensor powered down, it forgets its registers. Wake: back, yours written again">Sleep</button>
@@ -149,6 +157,21 @@ function toolcamState(s) {
   for (const b of $('#cams').querySelectorAll('[data-tcled]')) b.classList.toggle('on', !!((s.leds >> 'WNES'.indexOf(b.dataset.tcled)) & 1));
   const sl = $('#cams').querySelector('[data-tcact="sleep"]');
   if (sl) sl.textContent = s.asleep ? 'Wake' : 'Sleep';
+  const lsel = $('#tc-level');
+  if (lsel && document.activeElement !== lsel) {
+    const lit = [0, 1, 2, 3].filter((k) => (s.leds >> k) & 1);
+    const vals = (lit.length ? lit : [0, 1, 2, 3]).map((k) => (s.levels || [])[k]);
+    const one = vals.every((v) => v === vals[0]) ? vals[0] : null;
+    const opts = TC_LEVELS.map((v) => [String(v), `${v / 10} %`]);
+    if (!TC_LEVELS.includes(one)) opts.unshift(['', one == null ? (s.levels ? 'mixed' : 'level') : `${one / 10} %`]);
+    const key = JSON.stringify(opts);
+    if (lsel.dataset.key !== key) {
+      lsel.dataset.key = key;
+      lsel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
+    }
+    lsel.value = TC_LEVELS.includes(one) ? String(one) : '';
+    lsel.disabled = !s.dim;
+  }
   const sel = $('#tc-bright');
   const key = JSON.stringify((s.ladder || []).map((o) => [o.label, o.exposure, o.gain]));
   if (sel && document.activeElement !== sel && sel.dataset.key !== key) {  // not while it is open
