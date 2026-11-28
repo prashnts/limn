@@ -245,6 +245,21 @@ def test_jobs_wake_first(tmp_path):
     assert [n for n, _ in cam.jobs] == ['leds 1', 'wake', 'regs', 'auto exposure']
 
 
+def test_snap_asks_exact_captures(tmp_path):
+    '''A snap asks n captures and no more; one under way before a move doesn't count; timed out: none left asked.'''
+    cam = Camera('fake', tmp_path)
+    cam.count, cam.capturing = 5, True
+    want = cam.ask(2)
+    assert want == 8 and cam.want_count == 8
+    cam.count = 8
+    cam.unask(want)
+    assert cam.want_count == 8
+    want = cam.ask(1, moved=False)
+    assert want == 9
+    cam.unask(want)                 # timed out at 8
+    assert cam.want_count == 8
+
+
 def test_live_frame_is_the_newest(tmp_path):
     '''The stream's frame: the newest capture, its gaps from the one before; stills: the average.'''
     old, new = np.full((4, 4), 1.0), np.full((4, 4), 3.0)

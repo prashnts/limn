@@ -18,7 +18,6 @@
 # Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
 # A plot server elsewhere (LIMN_TOOLCAM=http://<pi>:4219) passes them through: proxy().
 import io
-import time
 
 import httpx
 import numpy as np
@@ -43,11 +42,9 @@ def router(cam: Camera):
             raise HTTPException(503, cam.error or 'no frame yet')
         return body
 
-    def wait_frames(n, timeout, moved=True):
-        '''Until n captures newer than now; one under way may have started before a move ended: not counted.'''
+    def wait_count(want, timeout):
         with cam.changed:
-            want = cam.seq + n + (moved and cam.capturing)
-            if not cam.changed.wait_for(lambda: cam.seq >= want, timeout):
+            if not cam.changed.wait_for(lambda: cam.count >= want, timeout):
                 raise HTTPException(504, cam.error or 'no new frame in time')
 
     @r.get('')
@@ -166,16 +163,15 @@ def router(cam: Camera):
             settings({'mode': body['mode']})
         n = int(body.get('frames') or cam.settings['average'])
         woken = 0
-        if cam.asleep or cam.busy or cam.jobs:  # a wake (~0.5 s + ~9 s of registers), reset or write first
+        if cam.asleep or cam.busy or cam.jobs:  # a wake (~5 s with the registers), reset or write first
             woken = 20 * (1 + len(cam.jobs) + cam.asleep)
         timeout = float(body.get('timeout', 5 + 2.5 * n + woken))
         cam.fresh()
-        before = cam.want_until
-        cam.keep(timeout)           # wakes it if asleep
+        want = cam.ask(n, bool(body.get('moved', True)))    # n captures, none after; wakes it if asleep
         try:
-            wait_frames(n, timeout, bool(body.get('moved', True)))
-        finally:                    # the snap's lease ends with it; a viewer's stays
-            cam.want_until = max(before, time.monotonic())
+            wait_count(want, timeout)
+        finally:                    # a viewer's lease stays
+            cam.unask(want)
         if not body.get('save', True):
             return {'saved': None, 'seq': cam.seq}
         stem = cam.save(body.get('name'))

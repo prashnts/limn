@@ -323,7 +323,9 @@ class Camera:
         self.asleep = False
         self.leds = 0xF             # the LEDs asked for: lit only while capturing
         self.lit = None             # what the board has (None: unknown)
-        self.want_until = 0.0       # captures until (monotonic)
+        self.want_until = 0.0       # captures until (monotonic): a viewer's lease
+        self.count = 0              # captures done (seq also moves when a setting changes)
+        self.want_count = 0         # captures until `count` gets there: a snap's, none after it
         self.active_at = time.monotonic()
         self.settings, self.white = self.load_settings()
         self.cal = self.load_cal()
@@ -370,7 +372,7 @@ class Camera:
                 elif self.paused:
                     self.board.drain()
                     self.wait()
-                elif time.monotonic() < self.want_until:
+                elif self.count < self.want_count or time.monotonic() < self.want_until:
                     self.capture()
                 else:
                     self.idle()
@@ -388,6 +390,22 @@ class Camera:
         if self.asleep:
             self.queue('wake', lambda: self.sleep(False))
         self.poke.set()
+
+    def ask(self, n, moved=True):
+        '''n new captures, and none after them (a time lease ran on into one more, LEDs lit, that the
+        next snap after a move then waited out). moved: one under way began before: not counted.
+        -> the `count` they end at'''
+        with self.lock:
+            want = self.count + n + (moved and self.capturing)
+            self.want_count = max(self.want_count, want)
+        self.keep(0)                # a sleeping sensor woken
+        return want
+
+    def unask(self, want):
+        '''A snap over (or timed out): its captures no longer asked for, unless a later one asks more.'''
+        with self.lock:
+            if self.want_count == want:
+                self.want_count = self.count
 
     def wait(self):
         '''Up to 0.1 s, less if a lease or a job comes.'''
@@ -427,6 +445,7 @@ class Camera:
             self.last = dict(x=x, regs=self.regs or [], leds=self.leds, **meta)
             self.times.append(time.monotonic() - t0)
             self.frame_at = time.time()
+            self.count += 1
             self.update()
 
     def update(self):
