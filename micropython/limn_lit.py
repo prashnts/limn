@@ -204,12 +204,8 @@ SHIFT = _shift(adc.sps)
 # Samples averaged for the touch decision and the stream: one mains period
 # (20 ms, 12 at 600/s) cancels the 50 Hz the frame picks up (~2 g rms, 2026-10-25).
 AVG = CELL_SPEC.get('avg', max(1, adc.sps // 50))
-# A sample this far from the average and from the one before is a glitch, not a force: a hit
-# changes <= ~50 g a sample.
-# 2026-11-28: one-sample spikes of ~120 g (+/- pairs, as Z starts moving) passed 500, went into the
-# average (-9.9 g in it) and tripped probes 0.85 mm in the air; paper contact rises ~1 g a sample, a
-# knife's ride stays within ~45 g of its mean, and a crash still trips (BAD_HOLD bad ones in a row hold)
-JUMP_G = CELL_SPEC.get('jump_g', 60)
+# A sample this far from the average is a glitch, not a force: a hit changes <= ~50 g a sample
+JUMP_G = CELL_SPEC.get('jump_g', 500)
 BAD_HOLD = 3            # bad samples in a row before the line holds touched (a glitch is one)
 SETTLE = AVG            # after that many: trusted again only after this many in a row that agree
 
@@ -477,11 +473,8 @@ def _on_sample(pin):
         if not bad:
             v[3] = 0        # trusted: the average starts again from here
     elif v[3] >= AVG:
-        # a glitch is far from the average AND from the sample before it: a fast real press runs ahead
-        # of the lagging average but moves ~10 g a sample; a real step is taken from its 2nd sample
         d = raw - v[2] // AVG
-        e = raw - v[17]
-        bad = (d > v[12] or -d > v[12]) and (e > v[12] or -e > v[12])
+        bad = d > v[12] or -d > v[12]
     v[17] = raw
     if bad:
         _bad[i] = 1
@@ -784,7 +777,7 @@ def calibrate(grams):
     def done(c):
         global calibrated
         mean = c.mean()
-        if c.bad > 2:               # a glitch or a step's first sample is no rail (left out of the mean)
+        if c.bad:
             return fail('%d railed samples' % c.bad)
         if mean is None or CELL.tare_q is None:
             return fail('no samples, or no tare')

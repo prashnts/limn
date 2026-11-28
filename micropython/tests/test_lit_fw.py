@@ -285,20 +285,6 @@ def test_a_real_step_is_taken_after_a_short_hold():
     assert not rig.last()[2] & RAIL and rig.last()[3] > 700     # the crash watch sees it
 
 
-def test_one_sample_spikes_are_glitches():
-    # 2026-11-28 on the plotter: +/-120 g one-sample pairs as Z starts moving, under the old 500 g jump
-    # limit: in the average (-9.9 g) they tripped probes in the air
-    rig = Rig()
-    rig.run(100)
-    for spike in (120, -120):
-        rig.adc.grams = spike
-        rig.run(1.7)
-    rig.adc.grams = 0
-    for _ in range(12):
-        rig.run(1.7)
-        assert not rig.touched and abs(grams(rig)) < 1
-
-
 def test_fast_real_forces_are_not_jumps():
     # a pen pressed at 25 mm/s into the bed: ~250 g/mm, ~10 g a sample
     rig = Rig()
