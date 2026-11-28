@@ -452,11 +452,13 @@ def payload(regs):
     return len(b), [int(padded[i:i + 32], 2) for i in range(0, len(padded), 32)]
 
 
-def probe_at(x, at, bits, frame_clk=FRAME_LINES * LINE_CLK, per=17):
+def probe_at(x, at, bits, frame_clk=FRAME_LINES * LINE_CLK, per=17, low=0.55):
     '''Where a LOW pulse of `bits` bits written onto VOUT began, in frame clocks, or None. Found as
-    the longest run under 0.35 V, 20 samples or more: no marker is that long (~5). `per`: clocks a
-    sample. Start and end both say where it began: their mean, across the frame's wrap.'''
-    k = np.flatnonzero(to_volts(x, 8) < 0.35)
+    the longest run under `low` V, 20 samples or more: no marker is that long (~5-7). `per`: clocks a
+    sample. Start and end both say where it began: their mean, across the frame's wrap. The pin pulls
+    VOUT through its resistor: 0.17 V on a dark frame, 0.38 V on a bright one (white paper, LEDs;
+    2026-11-28: under the old 0.35 never found, every write rebooted the board); black is 0.75 V up.'''
+    k = np.flatnonzero(to_volts(x, 8) < low)
     if not len(k):
         return None
     run = max(np.split(k, np.flatnonzero(np.diff(k) > 1) + 1), key=len)

@@ -85,12 +85,13 @@ def test_payload():
     assert words[0] == 0xA6010203 and words[1] == 0x04050607 and words[2] == 0x08000000
 
 
-@pytest.mark.parametrize('begin', [1000, 266112 - 100])
-def test_probe_at(begin):
+@pytest.mark.parametrize('begin, scene, pulse', [(1000, 0.8, 0.2), (266112 - 100, 0.8, 0.2), (150000, 2.4, 0.38)])
+def test_probe_at(begin, scene, pulse):
+    '''The pulse pulls VOUT to 0.17 V on a dark frame, 0.38 V on a bright one (white paper, LEDs).'''
     frame_clk = ovm.FRAME_LINES * ovm.LINE_CLK
     at = (np.arange(30000) * 17 + 5) % frame_clk
-    v = np.full(len(at), 0.8)
-    v[(at - begin) % frame_clk < 64 * 8] = 0.2
+    v = np.full(len(at), scene)
+    v[(at - begin) % frame_clk < 64 * 8] = pulse
     x = np.round(v / 3.3 * 255)
     assert abs(ovm.probe_at(x, at, 64) - begin) < 9
 
