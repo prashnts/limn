@@ -318,9 +318,11 @@ def ladder(regs, top=None, black=None, clipped=0.0, stops=tuple(FACTORS)):
             expect = ''
         elif share >= 0.95 or (clips and k >= 0):
             expect = 'clips: white areas flat'
+        elif clips:                         # a bound: the top now is past the range, how far unknown
+            expect = f"brightest ≥{share * 100:.0f} %{': may still clip' if share >= 0.5 else ''}"
         else:
             word = next(w for lim, w in WORDS if share < lim)
-            expect = f"brightest {'≥' if clips else '~'}{share * 100:.0f} %: {word}"
+            expect = f'brightest ~{share * 100:.0f} %: {word}'
         out.append(dict(stops=k, exposure=e, gain=g, share=share, light=light,
                         label=f'{factor} — {expect}' if expect else factor,
                         title=f'exposure 0x{e:03x}, gain {gain_of([0, 0, g]):.2g}×'))
