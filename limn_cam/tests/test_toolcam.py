@@ -446,3 +446,27 @@ def test_card_says_why(tmp_path):
     for body in (None, cam.card(None, 'x')):
         im = Image.open(io.BytesIO(cam.card(body, 'asleep')))
         assert im.size == (408, 404) and np.asarray(im).max() > 200      # the text, white
+
+
+def test_snapshot_lease_auto(tmp_path, monkeypatch):
+    '''lease=auto: captures only while the client polls fast (a focused Fluidd); slow polls (unfocused,
+    1/s) get the last frame, dimmed, "idle".'''
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from limn_cam import toolcam_web
+    cam = Camera('fake', tmp_path)
+    cam.board = object()
+    cam.frame = np.full((ovm.FRAME_LINES, ovm.LINE_CLK), 1.0)
+    cam.frame_at = 0.0                          # long ago
+    kept = []
+    monkeypatch.setattr(cam, 'keep', lambda s=10: kept.append(s))
+    app = FastAPI()
+    app.include_router(toolcam_web.router(cam))
+    c = TestClient(app)
+    t = [100.0]
+    monkeypatch.setattr(toolcam_web.time, 'monotonic', lambda: t[0])
+    assert c.get('/api/toolcam/picture.jpg?lease=auto').status_code == 200 and kept == []
+    t[0] += 1.0                                 # idle: 1/s
+    assert c.get('/api/toolcam/picture.jpg?lease=auto').status_code == 200 and kept == []
+    t[0] += 0.3                                 # focused: fast
+    assert c.get('/api/toolcam/picture.jpg?lease=auto').status_code == 200 and kept == [toolcam_web.AUTO_S]

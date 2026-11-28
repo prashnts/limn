@@ -6,7 +6,8 @@
 #   GET  /api/toolcam                     state
 #   GET  /api/toolcam/picture.jpg|png     ?view=marks|color|grey|mosaic|frame (mosaic, frame: raw)
 #                                         &lease=0: the frame there is drawn again, no captures for it;
-#                                         &lease=<s>: captures that long (Fluidd's adaptive snapshots: 3)
+#                                         &lease=<s>: captures that long; &lease=auto: 3 s only while the
+#                                         client polls < 0.6 s apart (Fluidd adaptive: focused fast, idle 1/s)
 #                                         JPEG while no new frames come: dimmed, with why (IMU, asleep, a job)
 #   GET  /api/toolcam/stream.mjpg         ?view=..  a picture each time the averaged frame moves (a webcam for Fluidd);
 #                                         none for 5 s: the last one dimmed, with why
@@ -25,6 +26,7 @@
 # A plot server elsewhere (LIMN_TOOLCAM=http://<pi>:4219) passes them through: proxy().
 import base64
 import io
+import time
 
 import httpx
 import numpy as np
@@ -33,13 +35,23 @@ from fastapi.responses import Response, StreamingResponse
 
 from .toolcam import IMU_PER_G, LEASE_S, LEDS, VIEWS, BoardError, Camera
 
+AUTO_S, AUTO_GAP_S = 3.0, 0.6     # lease=auto: captures for, while polled faster than (s)
+
 
 def router(cam: Camera):
     r = APIRouter(prefix='/api/toolcam')
 
-    def lease_s(lease):
-        '''lease=1|true: the usual 10 s of captures; 0|false: none; a number of seconds: that long.'''
+    polled = {}                     # lease=auto: a client's last snapshot (monotonic)
+
+    def lease_s(lease, client=''):
+        '''lease=1|true: the usual 10 s of captures; 0|false: none; a number of seconds: that long;
+        auto: AUTO_S only while this client polls faster than AUTO_GAP_S (Fluidd's adaptive camera polls
+        at target_fps while its window has focus, target_fps_idle (>= 1/s) while not: idle, no captures).'''
         v = str(lease).strip().lower()
+        if v == 'auto':
+            now = time.monotonic()
+            last, polled[client] = polled.get(client, 0.0), now
+            return AUTO_S if now - last < AUTO_GAP_S else 0.0
         if v in ('true', 'yes', ''):
             return LEASE_S
         if v in ('false', 'no'):
@@ -49,16 +61,19 @@ def router(cam: Camera):
         except ValueError:
             raise HTTPException(400, 'lease: 0, 1 or seconds')
 
-    def picture(view, fmt, quality=90, lease='1'):
+    def picture(view, fmt, quality=90, lease='1', client=''):
         if view and view not in VIEWS:
             raise HTTPException(400, f'view: one of {VIEWS}')
-        seconds = lease_s(lease)
+        seconds = lease_s(lease, client)
         if seconds or cam.frame is None:
             cam.keep(seconds or LEASE_S)    # a snapshot poller (Fluidd) keeps it capturing that long
         with cam.changed:           # none yet (idle since the start): the first one
             cam.changed.wait_for(lambda: cam.frame is not None, 10)
         body = cam.render(view or None, fmt, quality)
         still = cam.why_still()
+        old = cam.frame_at is None or time.time() - cam.frame_at > 3
+        if not still and not seconds and old and str(lease).lower() == 'auto':
+            still = 'idle: focus the window for live'
         if still and fmt == 'JPEG':         # Fluidd's snapshots: say why the picture stands still
             return cam.card(body, still, fmt, quality)
         if body is None:
@@ -75,8 +90,9 @@ def router(cam: Camera):
         return cam.state()
 
     @r.get('/picture.jpg')
-    def picture_jpg(view: str = '', quality: int = 90, lease: str = '1'):
-        return Response(picture(view, 'JPEG', quality, lease), media_type='image/jpeg',
+    def picture_jpg(request: Request, view: str = '', quality: int = 90, lease: str = '1'):
+        client = request.client.host if request.client else ''     # uvicorn: the proxy's X-Forwarded-For
+        return Response(picture(view, 'JPEG', quality, lease, client), media_type='image/jpeg',
                         headers={'Cache-Control': 'no-store'})
 
     @r.get('/picture.png')
