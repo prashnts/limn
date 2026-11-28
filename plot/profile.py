@@ -27,6 +27,7 @@ class Zone(BaseModel):
     name: str
     rect: Rect
     z: float | None = None      # its top; None: keep out
+    carried: bool = False       # only for a carried tool: the empty head (a camera on the carriage) may go in
 
 
 class Macro(BaseModel):

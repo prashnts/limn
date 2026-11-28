@@ -71,6 +71,11 @@ PLOT_END
 [[zones]]
 name = "tool holders"
 rect = [125, 0, 180, 177]
+carried = true          # a carried tool would hit the docked ones; the empty head (the tool camera) goes in
+
+[[zones]]
+name = "dock"           # the empty head too: past X160 only docking goes (X157 seen clear at Y160-177, 2026-11-28)
+rect = [160, 0, 180, 177]
 
 # [[zones]]
 # name = "bed clip"

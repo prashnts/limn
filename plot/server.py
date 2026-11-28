@@ -1520,7 +1520,7 @@ def create_app(data=None):
             return None
         from .tools import REGISTRY
         return REGISTRY['camera'](id='toolcam', kind='camera', name='Tool camera', pen='', source='lens',
-                                  fixed=True, moves_z=False, webcam=f'{base}/api/toolcam/rectified.jpg?ppm=16&view=color&fresh=1',
+                                  fixed=True, moves_z=False, on_head=True, webcam=f'{base}/api/toolcam/rectified.jpg?ppm=16&view=color&fresh=1',
                                   fov=(round(2 * half, 3), round(2 * half, 3)), turn=0.0, settle=0.4,
                                   center=(round(lens.offset[0], 3), round(lens.offset[1], 3)))
 
@@ -1589,8 +1589,12 @@ def create_app(data=None):
         mr = Moonraker(machine.moonraker)
         try:
             state = mr.query(print_stats='state')['print_stats']['state']
+            carried = int(mr.query(save_variables='variables')['save_variables']['variables']
+                          .get('currently_docked_tool', 0) or 0) if cam.on_head else 0
         except Exception as e:
             raise HTTPException(502, f'Moonraker at {machine.moonraker}: {e}')
+        if carried:                     # its reach is the empty head's (check_spot): not with a tool on
+            raise HTTPException(409, f'{cam.name}: tool {carried} is carried, dock it first')
         if state in ('printing', 'paused'):
             raise HTTPException(409, f'the printer is {state}')
         job = Job(what, mr, cam, machine, captures(), settings)
@@ -1664,9 +1668,10 @@ def create_app(data=None):
         tx0, ty0, tx1, ty1 = reach(machine)
         if not (tx0 <= x <= tx1 and ty0 <= y <= ty1):
             raise HTTPException(400, f'({x:g}, {y:g}) is out of reach {reach(machine)}')
+        empty = cam is not None and cam.on_head        # the empty head: zones for a carried tool don't bind it
         for z in machine.zones:
             zx0, zy0, zx1, zy1 = z.rect
-            if z.z is None and zx0 <= x <= zx1 and zy0 <= y <= zy1:
+            if z.z is None and not (z.carried and empty) and zx0 <= x <= zx1 and zy0 <= y <= zy1:
                 raise HTTPException(400, f'({x:g}, {y:g}) is in {z.name}, keep out')
 
     @app.post('/api/camera/focus')
