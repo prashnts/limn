@@ -103,7 +103,10 @@ def equivalent(x, step, clk=12, frame_lines=0):
     return out
 
 
-SPIKE_V = 0.035     # a phase off by more than this in the black part is on a VCLK edge's spike
+# A phase off by more than this in the black part is on a VCLK edge's spike: ~0.1 V at 48 MHz. At 72
+# MHz none stands out (2026-11-28: all within 2.7 counts = 35 mV, the old limit: one phase was dropped
+# now and then, a capture 89 % filled, not 100 %). The offsets are subtracted either way.
+SPIKE_V = 0.05
 
 
 def phase_offsets(w, o, clk):

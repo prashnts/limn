@@ -88,6 +88,28 @@ def test_bulk():
     assert data == body and meta['clk'] == 12
 
 
+def test_stream():
+    '''Sent while taken: the bytes first, then the reply with their crc and the meta (samples: how many are real).'''
+    body = bytes(range(256)) * 10
+    meta = {'crc': zlib.crc32(body), 'samples': 2000, 'bits': 8, 'clk': 12, 'us': 690000}
+    b = board({'stream(0, 101, 8)': [line('bulk', {'n': len(body), 'stream': 1}), body,
+                                     line('reply', {'cmd': 'stream', 'ok': meta})]})
+    data, got = b.call('stream', 0, 101, 8)
+    assert data == body[:2000] and got['us'] == 690000
+
+
+def test_stream_error_after_the_bytes():
+    '''An error while sampling: zeros up to n, then the error; a bad crc fails too.'''
+    b = board({'stream()': [line('bulk', {'n': 100, 'stream': 1}), bytes(100),
+                            line('reply', {'cmd': 'stream()', 'error': "ValueError('ADC FIFO overflow')"})]})
+    with pytest.raises(BoardError, match='overflow'):
+        b.call('stream')
+    b = board({'stream()': [line('bulk', {'n': 100, 'stream': 1}), bytes(100),
+                            line('reply', {'cmd': 'stream', 'ok': {'crc': 1, 'samples': 100, 'bits': 8}})]})
+    with pytest.raises(BoardError, match='crc'):
+        b.call('stream')
+
+
 def test_bulk_crc():
     body = b'\x01' * 100
     b = board({'snap()': [line('bulk', {'n': 100, 'crc': 1}), body]})
@@ -123,6 +145,8 @@ def test_regs_helpers():
     (0x010, 0x00, 1.8, 0x008, 0x00),
     (0x180, 0x1F, 0.01, None, None),        # nothing more to give
 ])
+
+
 def test_exposure_plan(e, gain, hi, want_e, want_gain):
     regs = toolcam.with_exposure([0x01, 0x80, gain, 0x23, 0x89, 0x01, 0, 0], e)
     out = toolcam.exposure_plan(regs, hi)

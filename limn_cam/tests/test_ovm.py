@@ -166,6 +166,20 @@ def test_phase_offsets():
     assert list(np.flatnonzero(np.abs(off) > spike)) == [5, 11]
 
 
+def test_phase_offsets_72mhz_none_dropped():
+    '''At 72 MHz (9 cycles a pixel) no phase stands out: offsets within 2.7 counts (measured 2026-11-28)
+    are evened, none dropped (at 35 mV one was, now and then: 89 % filled).'''
+    clk = 9
+    w = np.full(ovm.LINE_CLK * clk, 63.0)
+    a = np.arange(len(w))
+    o = 900
+    seen = [-0.8, -2.0, -2.7, -1.1, 0.3, -0.9, 0.1, -0.9, 0.5, 1.1, 0.3, -0.1, -0.7, -0.7, 1.3, 1.3, 2.3, 1.1]
+    for j, v in enumerate(seen):
+        w[(a - o) % 18 == j] += v
+    off = ovm.phase_offsets(w, o, clk)
+    assert not (np.abs(off) > ovm.SPIKE_V / 3.3 * 255).any()
+
+
 def test_color_fills_gaps():
     f = np.full((ovm.FRAME_LINES, ovm.LINE_CLK), 0.8)
     for k, v in enumerate((0.1, 0.4, 0.4, 0.2)):

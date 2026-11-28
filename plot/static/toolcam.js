@@ -6,7 +6,7 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MODE_NOTES = {
-  marks: 'Marks: lines and registration marks. Each pixel its own sample (no demosaic blur), white-referenced, 2 captures. Take white on paper first.',
+  marks: 'Marks: lines and registration marks. Each pixel its own sample (no demosaic blur), white-referenced, 1 capture (it fills every pixel). Take white on paper first.',
   colour: 'Colour: inks and pens. Demosaiced, colour noise smoothed, 3 captures.',
   raw: 'Raw: the Bayer mosaic as sampled, no white balance or tone, 1 capture.',
   preview: 'Preview: framing. Half resolution, 1 capture: the fastest.',

@@ -4,8 +4,9 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
 # The board runs micropython/limn_toolcam.py: command lines in, `!LRT>>kind>>json>>` lines out
-# (lib/bridge.py), a capture as a `bulk` line and its raw bytes. A capture is ~0.86 s of samples
-# + ~0.5 s over USB and fills ~90 % of the frame (ovm.equivalent): two averaged fill it all.
+# (lib/bridge.py), a capture as a `bulk` line and its raw bytes, sent while it is taken. With the ADC
+# at 72 MHz and a sample every 125 of its cycles (ADC_FAST), a capture is 0.57 s of samples that fill
+# the whole frame (ovm.equivalent; at 48 MHz, step 101: 0.69 s, 91 %), ~0.73 s with the fold.
 #
 # Layers:
 #   Board   the serial protocol, one command at a time.
@@ -30,6 +31,9 @@ from . import ovm
 TAG = '!LRT>>'
 HZ = 4_000_000              # VCLK: 36 cycles at 144 MHz, locked to the ADC's 48 MHz
 STEP = 101                  # ADC cycles a sample: every phase of a VCLK visited (ovm.clock_grid)
+# The ADC from pll_sys / 2 = 72 MHz (out of spec; measured 2026-11-28: black noise +12 %, levels and
+# read-back the same) and the step that then fills every pixel in one capture: (src, div, step)
+ADC_FAST = (1, 2, 125)
 EXPOSURE_MAX = 0x180        # 0x1ff lost the read-back: past the frame?
 TARGET = 0.9                # auto exposure: the picture's 99th percentile, V above black
 GAINS = (0x00, 0x08, 0x10, 0x18, 0x1F)  # REG2 steps, 1x .. 3.9x
@@ -40,7 +44,7 @@ SAT_V = 2.3                 # a sample this high (V) is at the sensor's top (~2.
 # What a still is for -> the settings it sets. marks: lines and registration marks, black on white,
 # each pixel its own sample (ovm.luma); colour: inks; raw: the mosaic as sampled; preview: framing, fast.
 MODES = {
-    'marks': dict(view='marks', average=2, resolution='full', sharpen=0.0),
+    'marks': dict(view='marks', average=1, resolution='full', sharpen=0.0),
     'colour': dict(view='color', average=3, resolution='full', sharpen=0.5),
     'raw': dict(view='mosaic', average=1, resolution='full', sharpen=0.0),
     'preview': dict(view='grey', average=1, resolution='half', sharpen=0.0),
@@ -110,20 +114,31 @@ class Board:
                 self.log.append(f'{got[0]} {got[1]}')
 
     def request(self, cmd):
-        '''-> the reply's value, or (bytes, meta) for a bulk answer.'''
+        '''-> the reply's value, or (bytes, meta) for a bulk answer. A streamed one (sent while taken):
+        the bytes first, then the reply with their crc and the meta.'''
         self.serial.reset_input_buffer()
         self.rest = b''
         self.serial.write((cmd + '\n').encode())
+        body = None
         while True:
             kind, data = self._line()
             if kind == 'reply':
                 if 'error' in data:
                     raise BoardError(f"{cmd}: {data['error']}")
-                return data.get('ok')
+                if body is None:
+                    return data.get('ok')
+                meta = data.get('ok') or {}
+                if zlib.crc32(body) != meta.get('crc'):
+                    raise BoardError(f'{cmd}: crc mismatch')
+                return body[:meta['samples'] << (meta['bits'] != 8)], meta
             if kind == 'bulk':
                 body = self.serial.read(data['n'])
-                if len(body) != data['n'] or zlib.crc32(body) != data['crc']:
-                    raise BoardError(f'{cmd}: {len(body)}/{data["n"]} bytes, crc mismatch')
+                if len(body) != data['n']:
+                    raise BoardError(f'{cmd}: {len(body)}/{data["n"]} bytes')
+                if data.get('stream'):
+                    continue
+                if zlib.crc32(body) != data['crc']:
+                    raise BoardError(f'{cmd}: crc mismatch')
                 return body, data
             self.log.append(f'{kind} {data}')
 
@@ -136,10 +151,16 @@ class Sensor:
 
     def __init__(self, board, hz=HZ, step=STEP):
         self.board, self.hz, self.step = board, hz, step
+        self.capture = 'snap'               # 'stream' where the firmware has it: sent while taken
 
     def start(self):
-        '''VCLK on, unless it runs already (a restart loses the frame tick of a register write).'''
+        '''VCLK on, unless it runs already (a restart loses the frame tick of a register write); the ADC
+        at 72 MHz where the firmware has `adc`.'''
         info = self.board.call('info')
+        self.capture = 'stream' if info.get('stream') else 'snap'
+        if 'adc_hz' in info:
+            src, div, self.step = ADC_FAST
+            self.board.call('adc', src, div)
         if not info.get('power', True):
             self.board.call('power', 1)
         if not info.get('drive') or info['drive'][0] != self.hz:
@@ -148,7 +169,7 @@ class Sensor:
 
     def grab(self):
         '''One capture -> (ovm.equivalent's dict, the samples, meta). 924 lines forced if the start isn't found.'''
-        body, meta = self.board.call('snap', 0, self.step, 8)
+        body, meta = self.board.call(self.capture, 0, self.step, 8)
         x = np.frombuffer(body, np.uint8)
         meta = dict(meta, step=self.step, hz=self.hz)
         out = ovm.equivalent(x, self.step, meta['clk'])
