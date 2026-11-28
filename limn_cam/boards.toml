@@ -1,0 +1,24 @@
+# ChArUco boards the tool camera calibrates on (limn_cam/lenscal.py). squares: x, y; square, marker: mm as
+# designed (each fit measures the print's own scale). z: the board's plane, bed mm (the paper ~0).
+# head_x, head_y, grid: the head's sweep over a fixed board; tool = false: the EMPTY head only.
+
+[a5-frame]
+note = "printed into the A5 frame beside the touch strip; for the camera alone: with a tool the dock is too close"
+bed = "BED_A5"
+dictionary = "DICT_4X4_50"
+squares = [7, 7]
+square = 3.0                # nominal: the fit gives the real one
+marker = 2.1
+z = 3.0                     # the frame's top, like the strip's (pen touches); not touched on the board
+head_x = [139.0, 157.0]     # 157: a few mm short of holder 45's line (user watched, 2026-11-28)
+head_y = [160.0, 177.0]
+grid = [7, 7]
+tool = false
+
+[b1-label]
+note = "a B1 label (notebooks/toolcam-chart-20261128/make_charuco.py) put down on the sheet"
+dictionary = "DICT_4X4_100"
+squares = [10, 18]
+square = 4.0
+marker = 3.0
+z = 0.0

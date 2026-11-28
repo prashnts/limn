@@ -22,6 +22,12 @@
 #   GET  /api/toolcam/imu                 the head's MPU now: accel x, y, z in g (its own axes), temperature
 #   POST /api/toolcam/imu/start {max_s}   records the MPU at 1 kHz (captures wait)   /imu/stop -> the samples:
 #                                         {t0: wall s, dt: s, n, data: base64 int16 big-endian x y z, per_g, meta}
+#   GET  /api/toolcam/boards              the calibration boards (boards.toml)
+#   POST /api/toolcam/calibrate {board, approach, settle}   the lens: a sweep over the board (moves the head,
+#                                         through Moonraker), fitted, saved if good enough (toolcam_cal.py)
+#   POST /api/toolcam/calibrate/stop   /calibrate/fit {run, board}: a kept run fitted again (no moves)
+#   GET  /api/toolcam/lens                the lens in force (lens.json)
+#   POST /api/toolcam/to_bed {px: [[x, y]..], head: [x, y], z}  -> bed mm   /to_px {bed, head, z} -> px
 # Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
 # A plot server elsewhere (LIMN_TOOLCAM=http://<pi>:4219) passes them through: proxy().
 import base64
@@ -33,13 +39,16 @@ import numpy as np
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
+from . import lenscal, toolcam_cal
 from .toolcam import IMU_PER_G, LEASE_S, LEDS, VIEWS, BoardError, Camera
 
 AUTO_S, AUTO_GAP_S = 3.0, 0.6     # lease=auto: captures for, while polled faster than (s)
 
 
-def router(cam: Camera):
+def router(cam: Camera, moonraker=None):
+    '''moonraker: -> Moonraker's URL (the calibration moves the head).'''
     r = APIRouter(prefix='/api/toolcam')
+    calibration = {}                # the newest: toolcam_cal.Calibration
 
     polled = {}                     # lease=auto: a client's last snapshot (monotonic)
 
@@ -87,7 +96,8 @@ def router(cam: Camera):
 
     @r.get('')
     def state():
-        return cam.state()
+        job = calibration.get('job')
+        return {**cam.state(), 'lens': toolcam_cal.summary(cam), 'calibration': job.state if job else None}
 
     @r.get('/picture.jpg')
     def picture_jpg(request: Request, view: str = '', quality: int = 90, lease: str = '1'):
@@ -249,6 +259,72 @@ def router(cam: Camera):
             return {'saved': None, 'seq': cam.seq}
         stem = cam.save(body.get('name'))
         return {'saved': stem, 'seq': cam.seq}
+
+    # calibration (lenscal.py, toolcam_cal.py)
+
+    def board_named(name):
+        boards = lenscal.boards()
+        if name not in boards:
+            raise HTTPException(400, f'board: one of {sorted(boards)}')
+        return boards[name]
+
+    @r.get('/boards')
+    def boards():
+        return {k: vars(b) for k, b in lenscal.boards().items()}
+
+    @r.post('/calibrate')
+    def calibrate(body: dict = Body(default={})):
+        from .moonraker import Moonraker
+        job = calibration.get('job')
+        if job and not job.state['done']:
+            raise HTTPException(409, f"calibrating already: {job.state['i']}/{job.state['n']}")
+        if moonraker is None:
+            raise HTTPException(400, 'no Moonraker here (LIMN_MOONRAKER)')
+        board = board_named(body.get('board', 'a5-frame'))
+        if not (board.head_x and board.head_y):
+            raise HTTPException(400, f'board {board.name}: not a fixed board (no head_x/head_y)')
+        kw = {k: float(body[k]) for k in ('approach', 'settle') if body.get(k) is not None}
+        calibration['job'] = toolcam_cal.Calibration(cam, Moonraker(moonraker()), board, **kw).start()
+        return calibration['job'].state
+
+    @r.post('/calibrate/stop')
+    def calibrate_stop():
+        job = calibration.get('job')
+        if job:
+            job.stop()
+        return job.state if job else None
+
+    @r.post('/calibrate/fit')
+    def calibrate_fit(body: dict = Body(...)):
+        folder = cam.data / 'calib' / 'runs' / str(body['run'])
+        if '/' in str(body['run']) or not (folder / 'shots.json').exists():
+            raise HTTPException(404, f"no run {body['run']}")
+        board = board_named(body.get('board') or str(body['run']).split('-', 2)[-1])
+        try:
+            _, rep = toolcam_cal.fit_run(cam, folder, board, save=bool(body.get('save', True)))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return rep
+
+    def lens_or_404():
+        lens = lenscal.load(cam.data / 'calib')
+        if lens is None:
+            raise HTTPException(404, 'no lens yet: TOOLCAM_CALIBRATE')
+        return lens
+
+    @r.get('/lens')
+    def lens():
+        return lens_or_404().to_json()
+
+    @r.post('/to_bed')
+    def to_bed(body: dict = Body(...)):
+        bed = lens_or_404().to_bed(np.atleast_2d(body['px']), body['head'], body.get('z'))
+        return {'bed': bed.tolist()}
+
+    @r.post('/to_px')
+    def to_px(body: dict = Body(...)):
+        px = lens_or_404().to_px(np.atleast_2d(body['bed']), body['head'], body.get('z'))
+        return {'px': px.tolist()}
 
     return r
 

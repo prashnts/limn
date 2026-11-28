@@ -382,7 +382,7 @@ def create_app(data=None):
         from limn_cam.toolcam_web import router as toolcam_router
         cam = Camera(toolcam, ws.data / 'toolcam')
         app.state.toolcam = cam
-        app.include_router(toolcam_router(cam))
+        app.include_router(toolcam_router(cam, moonraker=lambda: moonraker()))
         cam.thread.start()                  # a daemon: it ends with the server
 
     def page(file, names):

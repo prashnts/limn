@@ -1,0 +1,331 @@
+# Limn cam - the tool camera's lens: picture px <-> bed mm, calibrated on a ChArUco board
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# The plotter is the rig: the camera can't tilt or zoom and the head's XY is known to ~0.02 mm, so one
+# board shot from a grid of head positions gives the lens. Picture px p -> mm from the head, on the plane
+# the board lies in:
+#   u = (p - c)(1 + k1 r^2 + k2 r^4 + k3 r^6),  r = |p - c| / R0
+#   rel = A u / (1 + g . u / R0)        A: 2 x 2 px -> mm (the sensor's turn, scale, handedness); g: tilt
+# bed(p) = head + rel(p) h(z) + offset, h(z) = (lens_z - z) / (lens_z - z_cal): the same rays met higher or
+# lower. The board's corners: bed = R(theta) M S X + T (M: mirror, S: its print scale x, y). The lens fit
+# can't tell the camera's offset from the board's place (both shift every corner alike): offset stays 0
+# there and comes from marks of known place (a pen's crosses), which also give the paper's h.
+import json
+import time
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+R0 = 200.0                                  # px: the radius unit
+BOARDS_FILE = Path(__file__).with_name('boards.toml')
+LENS_KEYS = ('cx', 'cy', 'k1', 'k2', 'k3', 'a', 'b', 'c', 'd', 'g1', 'g2')
+POSE_KEYS = ('theta', 'tx', 'ty', 'sx', 'sy')
+MAX_RMS = 0.3                               # mm: a lens fit worse than this is refused
+
+
+@dataclass
+class Board:
+    name: str
+    dictionary: str
+    squares: tuple[int, int]
+    square: float                           # mm, as designed
+    marker: float
+    z: float = 0.0                          # its plane, bed mm
+    head_x: tuple[float, float] | None = None   # the head's sweep over it (a fixed board), mm
+    head_y: tuple[float, float] | None = None
+    grid: tuple[int, int] = (7, 7)
+    tool: bool = False                      # reachable with a tool carried
+    bed: str = ''
+    note: str = ''
+
+    def cv(self):
+        import cv2
+        d = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, self.dictionary))
+        return cv2.aruco.CharucoBoard(tuple(self.squares), self.square, self.marker, d)
+
+    def corners(self):
+        '''The inner corners, board mm (OpenCV's order: the ids).'''
+        return self.cv().getChessboardCorners()[:, :2].astype(float)
+
+    def sweep(self):
+        '''Head XY of the shots: a serpentine grid.'''
+        if not (self.head_x and self.head_y):
+            raise ValueError(f'board {self.name}: no head_x/head_y (not a fixed board)')
+        xs, ys = np.linspace(*self.head_x, self.grid[0]), np.linspace(*self.head_y, self.grid[1])
+        return [(float(x), float(y)) for i, x in enumerate(xs) for y in (ys if i % 2 == 0 else ys[::-1])]
+
+
+def boards(path=BOARDS_FILE):
+    raw = tomllib.loads(Path(path).read_text())
+    return {k: Board(name=k, **{f: tuple(v) if isinstance(v, list) else v for f, v in b.items()})
+            for k, b in raw.items()}
+
+
+def detect(grey, board: Board, up=2, sigma=3.0, win=10):
+    '''ChArUco corners in a picture (uint8 grey) -> (px N x 2, ids N, markers seen). Found 2x up (the
+    markers' cells are ~2-3 px), then refined on the picture blurred by `sigma` px in a +-`win` px window:
+    the mosaic's dot pattern and the dark band under bright edges pull a tight window around (repeat shots
+    2.2 px sd -> 0.2, 2026-11-28).'''
+    import cv2
+    big = cv2.resize(grey, None, fx=up, fy=up, interpolation=cv2.INTER_CUBIC)
+    params = cv2.aruco.DetectorParameters()
+    params.adaptiveThreshWinSizeMax = 63
+    cp = cv2.aruco.CharucoParameters()
+    cp.minMarkers = 1
+    cc, ci, _, mi = cv2.aruco.CharucoDetector(board.cv(), cp, params).detectBoard(big)
+    markers = 0 if mi is None else len(mi)
+    if ci is None:
+        return np.zeros((0, 2)), np.zeros(0, int), markers
+    soft = cv2.GaussianBlur(grey, (0, 0), sigma).astype(np.float32)
+    px = cv2.cornerSubPix(soft, (cc.reshape(-1, 2) / up).astype(np.float32), (win, win), (-1, -1),
+                          (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 100, 0.001))
+    return px.reshape(-1, 2).astype(float), ci.ravel().astype(int), markers
+
+
+@dataclass
+class Shot:
+    name: str
+    head: tuple[float, float]
+    px: np.ndarray
+    ids: np.ndarray
+    markers: int = 0
+
+
+def _rel(lens, P):
+    cx, cy, k1, k2, k3, a, b, c, d, g1, g2 = lens
+    dp = np.asarray(P, float) - (cx, cy)
+    r2 = (dp ** 2).sum(-1) / R0 ** 2
+    u = dp * (1 + k1 * r2 + k2 * r2 ** 2 + k3 * r2 ** 3)[..., None]
+    return (u @ np.array([[a, c], [b, d]])) / (1 + u @ np.array([g1, g2]) / R0)[..., None]
+
+
+def _pose(pose, X, mirror):
+    th, tx, ty, sx, sy = pose
+    R = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+    return (X * (sx, sy) * (1, mirror)) @ R.T + (tx, ty)
+
+
+@dataclass
+class Lens:
+    '''A fitted lens: px <-> bed mm for the head at `head`, on the plane at z.'''
+    params: dict
+    z_cal: float = 0.0                      # the plane it was fitted in
+    lens_z: float | None = None             # the lens' height (bed z): None = every plane like z_cal
+    offset: tuple[float, float] = (0.0, 0.0)    # mm: from marks of known place, 0 until then
+    picture: dict = field(default_factory=dict)  # the settings the px belong to (rotate, flip, size)
+    meta: dict = field(default_factory=dict)     # board, quality, date, registers, mount
+
+    @property
+    def q(self):
+        return np.array([self.params[k] for k in LENS_KEYS], float)
+
+    def h(self, z=None):
+        if z is None or self.lens_z is None:
+            return 1.0
+        return (self.lens_z - z) / (self.lens_z - self.z_cal)
+
+    def rel(self, px):
+        return _rel(self.q, px)
+
+    def px_of(self, rel, iters=40, max_step=40.0):
+        '''rel mm -> px: damped Newton from the linear guess, per point. Far outside the picture the
+        distortion's polynomial folds back: no answer there (NaN).'''
+        rel = np.atleast_2d(np.asarray(rel, float))
+        q = self.q
+        Ainv, g = np.linalg.inv(np.array([[q[5], q[7]], [q[6], q[8]]])), q[9:11]
+        u = rel @ Ainv
+        for _ in range(5):                  # the tilt undone
+            u = (rel * (1 + u @ g / R0)[:, None]) @ Ainv
+        ru = np.hypot(*u.T) / R0            # the radial factor undone: bisection on its rising part
+        lo, hi = np.zeros_like(ru), np.maximum(ru, 1e-9) * 3
+        for _ in range(50):
+            mid = (lo + hi) / 2
+            m2 = mid ** 2
+            over = mid * (1 + q[2] * m2 + q[3] * m2 ** 2 + q[4] * m2 ** 3) > ru
+            lo, hi = np.where(over, lo, mid), np.where(over, mid, hi)
+        p = q[:2] + u * (lo / np.maximum(ru, 1e-12))[:, None]
+        e = 1e-3
+        for _ in range(iters):
+            f0 = _rel(q, p)
+            f = f0 - rel
+            jx, jy = (_rel(q, p + (e, 0)) - f0) / e, (_rel(q, p + (0, e)) - f0) / e
+            det = jx[:, 0] * jy[:, 1] - jy[:, 0] * jx[:, 1]
+            det = np.where(np.abs(det) > 1e-12, det, np.nan)
+            step = np.stack([jy[:, 1] * f[:, 0] - jy[:, 0] * f[:, 1],
+                             jx[:, 0] * f[:, 1] - jx[:, 1] * f[:, 0]], -1) / det[:, None]
+            n = np.hypot(*step.T)[:, None]
+            p = p - step * np.minimum(1.0, max_step / np.maximum(n, 1e-12))
+            if np.nanmax(np.abs(f), initial=0) < 1e-7:
+                break
+        bad = ~np.isfinite(p).all(1) | (np.hypot(*(_rel(q, p) - rel).T) > 1e-4)
+        p[bad] = np.nan
+        return p
+
+    def to_bed(self, px, head, z=None):
+        '''Picture px (N x 2) seen with the head at `head` -> bed mm on the plane at z (None: z_cal).'''
+        return np.asarray(head, float) + self.rel(px) * self.h(z) + self.offset
+
+    def to_px(self, bed, head, z=None):
+        return self.px_of((np.asarray(bed, float) - head - self.offset) / self.h(z))
+
+    def centre(self, head=(0.0, 0.0), z=None):
+        '''Where the picture's middle looks: bed mm (with the head at `head`).'''
+        w, h = self.picture.get('size', (404, 408))
+        return self.to_bed(np.array([[(w - 1) / 2, (h - 1) / 2]]), head, z)[0]
+
+    def to_json(self):
+        return dict(params=self.params, z_cal=self.z_cal, lens_z=self.lens_z, offset=list(self.offset),
+                    picture=self.picture, meta=self.meta)
+
+    @classmethod
+    def from_json(cls, d):
+        return cls(params=d['params'], z_cal=d.get('z_cal', 0.0), lens_z=d.get('lens_z'),
+                   offset=tuple(d.get('offset', (0, 0))), picture=d.get('picture', {}), meta=d.get('meta', {}))
+
+
+def lm(fun, q, iters=200, free=None):
+    '''Levenberg-Marquardt on residuals fun(q); `free`: a mask of the parameters to move.'''
+    free = np.ones(len(q), bool) if free is None else np.asarray(free)
+    idx = np.flatnonzero(free)
+    lam, f = 1e-3, fun(q)
+    cost = f @ f
+    for _ in range(iters):
+        J = np.empty((len(f), len(idx)))
+        for j, i in enumerate(idx):
+            dq = q.copy()
+            dq[i] += 1e-6 * max(1.0, abs(q[i]))
+            J[:, j] = (fun(dq) - f) / (dq[i] - q[i])
+        g, A = J.T @ f, J.T @ J
+        while True:
+            step = np.zeros(len(q))
+            step[idx] = np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-12), -g)
+            f2 = fun(q + step)
+            if f2 @ f2 < cost:
+                q, f, cost, lam = q + step, f2, f2 @ f2, lam / 3
+                break
+            lam *= 10
+            if lam > 1e12:
+                return q, cost
+        if np.abs(step).max() < 1e-10:
+            break
+    return q, cost
+
+
+def _stack(shots, obj):
+    P = np.concatenate([s.px for s in shots])
+    X = np.concatenate([obj[s.ids] for s in shots])
+    H = np.concatenate([np.tile(s.head, (len(s.ids), 1)) for s in shots])
+    view = np.concatenate([[i] * len(s.ids) for i, s in enumerate(shots)])
+    return P, X, H, view
+
+
+def _fit_once(shots, obj, mm_per_px, size):
+    P, X, H, _ = _stack(shots, obj)
+    best = None
+    for mirror in (1, -1):
+        for th in np.radians((0, 90, 180, 270)):
+            q = np.array([(size[0] - 1) / 2, (size[1] - 1) / 2, 0, 0, 0, 0, mm_per_px, mm_per_px, 0, 0, 0,
+                          th, 0, 0, 1, 1], float)
+
+            def fun(q, mirror=mirror):
+                return (_pose(q[11:], X, mirror) - H - _rel(q[:11], P)).ravel()
+            q[12:14] -= fun(q).reshape(-1, 2).mean(0)         # T from the rest
+            q, cost = lm(fun, q)
+            if best is None or cost < best[1]:
+                best = (q, cost, mirror)
+    return best
+
+
+def fit(shots, board: Board, size=(404, 408), mm_per_px=1 / 17.0, min_corners=6, drop=3.5):
+    '''Lens + board pose from shots. Corners off by > drop x rms are dropped and the fit redone (once), then
+    shots whose own error stands out (> 2.5 x the median shot's). -> (Lens, report).'''
+    obj = board.corners()
+    shots = [s for s in shots if len(s.ids) >= min_corners]
+    if len(shots) < 8:
+        raise ValueError(f'{len(shots)} usable shots: 8 or more needed')
+    q, _, mirror = _fit_once(shots, obj, mm_per_px, size)
+    dropped_corners, dropped_shots = 0, []
+    for _ in range(2):
+        P, X, H, view = _stack(shots, obj)
+        err = np.hypot(*(_pose(q[11:], X, mirror) - H - _rel(q[:11], P)).T)
+        rms = np.sqrt((err ** 2).mean())
+        per = np.array([np.sqrt((err[view == i] ** 2).mean()) for i in range(len(shots))])
+        bad_shot = per > 2.5 * np.median(per)
+        keep = err <= max(drop * rms, 0.05)
+        if keep.all() and not bad_shot.any():
+            break
+        dropped_shots += [shots[i].name for i in np.flatnonzero(bad_shot)]
+        new = []
+        for i, s in enumerate(shots):
+            k = keep[view == i]
+            if not bad_shot[i] and k.sum() >= min_corners:
+                new.append(Shot(s.name, s.head, s.px[k], s.ids[k], s.markers))
+                dropped_corners += int((~k).sum())
+        shots = new
+        q, _, mirror = _fit_once(shots, obj, mm_per_px, size)
+    lens = Lens(params=dict(zip(LENS_KEYS, map(float, q[:11]))), z_cal=board.z,
+                picture=dict(size=list(size)))
+    pose = dict(zip(POSE_KEYS, map(float, q[11:])), mirror=mirror)
+    rep = report(lens, pose, shots, obj)
+    rep.update(dropped_corners=dropped_corners, dropped_shots=dropped_shots, board=board.name)
+    return lens, pose, rep
+
+
+def report(lens, pose, shots, obj):
+    P, X, H, view = _stack(shots, obj)
+    res = _pose(np.array([pose[k] for k in POSE_KEYS]), X, pose['mirror']) - H - lens.rel(P)
+    err = np.hypot(*res.T)
+    q = lens.q
+    mmpx = float(np.sqrt(abs(q[5] * q[8] - q[6] * q[7])))
+    d = np.hypot(*(P - q[:2]).T)
+    rings = []
+    for lo, hi in ((0, 80), (80, 150), (150, 220), (220, 400)):
+        m = (d >= lo) & (d < hi)
+        if m.any():
+            rings.append(dict(px=[lo, hi], corners=int(m.sum()), rms_mm=float(np.sqrt((err[m] ** 2).mean()))))
+    shifts = np.array([res[view == i].mean(0) for i in range(len(shots))])
+    worst = sorted(zip(shots, shifts), key=lambda t: -np.hypot(*t[1]))[:5]
+    return dict(rms_mm=float(np.sqrt((err ** 2).mean())), p95_mm=float(np.percentile(err, 95)),
+                max_mm=float(err.max()), corners=len(P), shots=len(shots), mm_per_px=mmpx, px_per_mm=1 / mmpx,
+                rings=rings, shift_rms_mm=float(np.sqrt((shifts ** 2).sum(1).mean())),
+                worst_shifts=[dict(name=s.name, head=list(s.head), shift=[float(v) for v in sh]) for s, sh in worst],
+                print_scale=[pose['sx'], pose['sy']], theta_deg=float(np.degrees(pose['theta']) % 360),
+                board_at=[pose['tx'], pose['ty']])
+
+
+def fit_offset(lens: Lens, marks, z=None, height=False):
+    '''Marks of known bed place seen in pictures: [(px (2,), head (2,), bed (2,))] -> the camera's offset
+    (and with height=True, h at z: the scale of that plane against the fitted one). -> (offset, h, rms).'''
+    px = np.array([m[0] for m in marks], float)
+    head = np.array([m[1] for m in marks], float)
+    bed = np.array([m[2] for m in marks], float)
+    rel = lens.rel(px)
+
+    def fun(v):
+        return (head + rel * v[2] + v[:2] - bed).ravel()
+    v = np.array([0.0, 0.0, 1.0])
+    v[:2] = (bed - head - rel).mean(0)
+    v, cost = lm(fun, v, free=[True, True, height])
+    return (float(v[0]), float(v[1])), float(v[2]), float(np.sqrt(cost / len(marks)))
+
+
+def save(lens: Lens, folder):
+    '''-> folder/lens.json; the one before kept as lens-<its date>.json.'''
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    p = folder / 'lens.json'
+    if p.exists():
+        old = json.loads(p.read_text()).get('meta', {}).get('date', time.strftime('%Y%m%d-%H%M%S'))
+        p.rename(folder / f'lens-{str(old).replace(":", "").replace(" ", "-")}.json')
+    lens.meta.setdefault('date', time.strftime('%Y-%m-%d %H:%M:%S'))
+    p.write_text(json.dumps(lens.to_json(), indent=1))
+    return p
+
+
+def load(folder):
+    p = Path(folder) / 'lens.json'
+    return Lens.from_json(json.loads(p.read_text())) if p.exists() else None

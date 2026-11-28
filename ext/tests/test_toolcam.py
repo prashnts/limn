@@ -180,7 +180,8 @@ def test_status():
     server, printer, cam = serve()
     g = Gcmd()
     cam.cmd_TOOLCAM_STATUS(g)
-    assert g.said == ['[Toolcam] connected, LEDs off, regs 01 00 10 23 89 01 00 00 (exposure 0x100, gain 2.00x), 3 frames']
+    assert g.said == ['[Toolcam] connected, LEDs off, regs 01 00 10 23 89 01 00 00 (exposure 0x100, gain 2.00x), 3 frames',
+                      '[Toolcam] no lens yet: TOOLCAM_CALIBRATE']
     server.shutdown()
 
 

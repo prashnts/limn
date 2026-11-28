@@ -113,6 +113,9 @@ class ToolCam:
                  "TOOLCAM_SLEEP [ON=1|0]: the sensor powered down (it forgets its registers) or woken (they are written again)"),
                 ('TOOLCAM_RESET', self.cmd_TOOLCAM_RESET,
                  "TOOLCAM_RESET: power the sensor off and on (its registers back to power-up)"),
+                ('TOOLCAM_CALIBRATE', self.cmd_TOOLCAM_CALIBRATE,
+                 "TOOLCAM_CALIBRATE [BOARD=a5-frame] [STOP=1] | FIT=<run>: the lens, from a sweep of the empty head "
+                 "over a ChArUco board (the plot server moves it; progress: TOOLCAM_STATUS); FIT= refits a kept run"),
                 ('TOOLCAM_STATUS', self.cmd_TOOLCAM_STATUS, "TOOLCAM_STATUS: the tool camera's state")):
             gcode.register_command(name, handler, desc=desc)
 
@@ -179,6 +182,21 @@ class ToolCam:
         self._try(gcmd, 'POST', '/reset')
         gcmd.respond_info('[Toolcam] sensor power cycle queued')
 
+    def cmd_TOOLCAM_CALIBRATE(self, gcmd):
+        '''Starts the plot server's job and returns: its moves come through Moonraker, after this.'''
+        if gcmd.get_int('STOP', 0):
+            self._try(gcmd, 'POST', '/calibrate/stop')
+            gcmd.respond_info('[Toolcam] calibration: stop asked')
+            return
+        run = gcmd.get('FIT', None)
+        if run:
+            rep = self._try(gcmd, 'POST', '/calibrate/fit', {'run': run})
+            gcmd.respond_info(f"[Toolcam] {lens_line(rep)}")
+            return
+        st = self._try(gcmd, 'POST', '/calibrate', {'board': gcmd.get('BOARD', 'a5-frame')})
+        gcmd.respond_info(f"[Toolcam] calibrating on {st['board']}: {st['n']} shots, run {st['run']} "
+                          "(TOOLCAM_STATUS: progress; TOOLCAM_CALIBRATE STOP=1)")
+
     def cmd_TOOLCAM_STATUS(self, gcmd):
         s = self._try(gcmd, 'GET', '')
         exp = '0x%03x' % s['exposure'] if s.get('exposure') is not None else '?'
@@ -188,6 +206,26 @@ class ToolCam:
             f"regs {s.get('regs')} (exposure {exp}, gain {gain}), {s.get('frames')} frames"
             + (f", {s['busy']}" if s.get('busy') else '') + (f"; {s['error']}" if s.get('error') else '')
             + (f"; {s['note']}" if s.get('note') else ''))
+        c, lens = s.get('calibration'), s.get('lens')
+        if c and not c.get('done'):
+            gcmd.respond_info(f"[Toolcam] calibrating ({c['what']}): {c['i']}/{c['n']} shots")
+        elif c and c.get('error'):
+            gcmd.respond_info(f"[Toolcam] calibration {c['run']}: {c['error']}")
+        if lens:
+            gcmd.respond_info(f"[Toolcam] lens {lens['date']} on {lens['board']}: rms {lens['rms_mm']:.3f} mm, "
+                              f"{lens['px_per_mm']:.1f} px/mm; offset "
+                              + ('not measured' if not any(lens['offset']) else
+                                 '%.2f, %.2f%s' % (*lens['offset'], ' (lens before: re-measure)' if lens['offset_stale'] else ''))
+                              + ('' if lens['picture_ok'] else '; picture turned since: recalibrate'))
+        else:
+            gcmd.respond_info('[Toolcam] no lens yet: TOOLCAM_CALIBRATE')
+
+
+def lens_line(rep):
+    out = (f"lens: rms {rep['rms_mm']:.3f} mm, p95 {rep['p95_mm']:.3f}, {rep['corners']} corners in "
+           f"{rep['shots']} shots, {rep['px_per_mm']:.1f} px/mm, board print x {rep['print_scale'][0]:.4f} "
+           f"y {rep['print_scale'][1]:.4f}")
+    return out + (f"; {rep['refused']}" if rep.get('refused') else f"; saved {rep['saved']}" if rep.get('saved') else '')
 
 
 def axes_map(text):
