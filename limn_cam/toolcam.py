@@ -397,7 +397,10 @@ class Camera:
         self.seq += 1
         self.changed.notify_all()
 
-    def queue(self, name, fn):
+    def queue(self, name, fn, wake=False):
+        '''wake: the job needs the sensor running (captures, writes): a sleeping one is woken first.'''
+        if wake and self.asleep:
+            self.queue('wake', lambda: self.sleep(False))
         if not any(n == name for n, _ in self.jobs) and self.busy != name:
             self.jobs.append((name, fn))
 

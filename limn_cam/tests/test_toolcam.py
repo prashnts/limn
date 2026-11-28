@@ -123,6 +123,8 @@ def test_regs_helpers():
     (0x010, 0x00, 1.8, 0x008, 0x00),
     (0x180, 0x1F, 0.01, None, None),        # nothing more to give
 ])
+
+
 def test_exposure_plan(e, gain, hi, want_e, want_gain):
     regs = toolcam.with_exposure([0x01, 0x80, gain, 0x23, 0x89, 0x01, 0, 0], e)
     out = toolcam.exposure_plan(regs, hi)
@@ -170,6 +172,16 @@ def test_idle_unless_asked(tmp_path, monkeypatch):
     assert cam.asleep and calls[-1] == ('sleep',)
     cam.keep()
     assert [n for n, _ in cam.jobs] == ['wake']
+
+
+def test_jobs_wake_first(tmp_path):
+    '''Asleep: a job that needs the sensor (captures, writes) wakes it first; an LED change doesn't.'''
+    cam = Camera('fake', tmp_path)
+    cam.asleep = True
+    cam.queue('leds 1', None)
+    cam.queue('regs', None, wake=True)
+    cam.queue('auto exposure', None, wake=True)
+    assert [n for n, _ in cam.jobs] == ['leds 1', 'wake', 'regs', 'auto exposure']
 
 
 @pytest.mark.parametrize('view', toolcam.VIEWS)

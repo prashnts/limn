@@ -88,8 +88,9 @@ def router(cam: Camera):
         return Response(buf.getvalue(), media_type='application/octet-stream',
                         headers={'Content-Disposition': 'attachment; filename="toolcam-raw.npz"'})
 
-    def job(name, fn):
-        cam.queue(name, fn)
+    def job(name, fn, wake=True):
+        '''wake: a sleeping sensor is woken first (captures and writes need it running).'''
+        cam.queue(name, fn, wake)
         return cam.state()
 
     @r.post('/leds')
@@ -99,7 +100,7 @@ def router(cam: Camera):
         else:
             bit = 1 << LEDS.index(str(body['led']).upper())
             mask = cam.leds | bit if body.get('on', True) else cam.leds & ~bit
-        return job(f'leds {mask}', lambda: cam.set_leds(mask & 0xF))
+        return job(f'leds {mask}', lambda: cam.set_leds(mask & 0xF), wake=False)
 
     @r.post('/regs')
     def regs(body: dict = Body(...)):
@@ -126,11 +127,11 @@ def router(cam: Camera):
     @r.post('/sleep')
     def sleep(body: dict = Body(default={})):
         on = bool(body.get('on', True))
-        return job('sleep' if on else 'wake', lambda: cam.sleep(on))
+        return job('sleep' if on else 'wake', lambda: cam.sleep(on), wake=False)
 
     @r.post('/white')
     def white():
-        return job('white', cam.white_ref)
+        return job('white', cam.white_ref, wake=False)     # from the frame there
 
     @r.post('/calib/{what}')
     def calib(what: str):
