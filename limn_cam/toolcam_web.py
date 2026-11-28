@@ -26,6 +26,10 @@
 #   POST /api/toolcam/calibrate {board, approach, settle}   the lens: a sweep over the board (moves the head,
 #                                         through Moonraker), fitted, saved if good enough (toolcam_cal.py)
 #   POST /api/toolcam/calibrate/stop   /calibrate/fit {run, board}: a kept run fitted again (no moves)
+#   POST /api/toolcam/calibrate/offset {x, y, pitch, z}  the camera's offset + the paper's scale from a 3 x 3
+#                                         grid of crosses a pen plotted there (pitch apart) on paper at z
+#   GET  /api/toolcam/rectified.jpg       ?ppm=16&view=color&fresh=1: a fresh picture on the bed's mm, +X right,
+#                                         +Y up, centred where the camera looks (X-Toolcam-Half: its half side, mm)
 #   GET  /api/toolcam/lens                the lens in force (lens.json)
 #   POST /api/toolcam/to_bed {px: [[x, y]..], head: [x, y], z}  -> bed mm   /to_px {bed, head, z} -> px
 # Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
@@ -36,6 +40,7 @@ import time
 
 import httpx
 import numpy as np
+from PIL import Image
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
@@ -286,6 +291,55 @@ def router(cam: Camera, moonraker=None):
         kw = {k: float(body[k]) for k in ('approach', 'settle') if body.get(k) is not None}
         calibration['job'] = toolcam_cal.Calibration(cam, Moonraker(moonraker()), board, **kw).start()
         return calibration['job'].state
+
+    @r.post('/calibrate/offset')
+    def calibrate_offset(body: dict = Body(...)):
+        from .moonraker import Moonraker
+        job = calibration.get('job')
+        if job and not job.state['done']:
+            raise HTTPException(409, f"calibrating already: {job.state['i']}/{job.state['n']}")
+        if moonraker is None:
+            raise HTTPException(400, 'no Moonraker here (LIMN_MOONRAKER)')
+        sites = body.get('sites') or toolcam_cal.grid_sites(float(body['x']), float(body['y']),
+                                                            float(body.get('pitch', 6.0)))
+        try:
+            calibration['job'] = toolcam_cal.Offset(cam, Moonraker(moonraker()), sites, float(body['z'])).start()
+        except (KeyError, ValueError) as e:
+            raise HTTPException(400, f'offset: {e}')
+        return calibration['job'].state
+
+    rect_cache = {}
+
+    @r.get('/rectified.jpg')
+    def rectified(ppm: float = 16.0, view: str = 'color', fresh: int = 1, quality: int = 90):
+        import cv2
+        lens = lens_or_404()
+        if view not in VIEWS:
+            raise HTTPException(400, f'view: one of {VIEWS}')
+        if fresh:
+            cam.fresh()
+            want = cam.ask(1, True)
+            try:
+                wait_count(want, 40)
+            finally:
+                cam.unask(want)
+        key = (lens.meta.get('date'), lens.meta.get('offset_date'), ppm)
+        if key not in rect_cache:
+            rect_cache.clear()
+            half = lens.square()
+            rect_cache[key] = (half, *lens.rect_map(half, ppm))
+        half, mx, my = rect_cache[key]
+        with cam.lock:
+            frame = cam.frame
+        if frame is None:
+            raise HTTPException(503, cam.error or 'no frame yet')
+        img = np.asarray(Image.open(io.BytesIO(cam.render(view, 'PNG', frame=frame))).convert('RGB'))
+        out = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+        buf = io.BytesIO()
+        Image.fromarray(out).save(buf, 'JPEG', quality=quality)
+        return Response(buf.getvalue(), media_type='image/jpeg', headers={
+            'Cache-Control': 'no-store', 'X-Toolcam-Half': f'{half:.3f}',
+            'X-Toolcam-Offset': ','.join(f'{v:.3f}' for v in lens.offset)})
 
     @r.post('/calibrate/stop')
     def calibrate_stop():

@@ -459,7 +459,7 @@ class Job:
         if self.camera.fixed:
             settle = self.s.settle if self.s.settle is not None else self.camera.settle
             cx, cy = self.camera.center
-            down = z is not None and self.over_paper(x, y)
+            down = z is not None and getattr(self.camera, 'moves_z', True) and self.over_paper(x, y)
             there = self.xy is not None and abs(self.xy[0] - x) < 1e-6 and abs(self.xy[1] - y) < 1e-6
             lines = ['G90']
             if self.z is not None and not there and (lift or not down):

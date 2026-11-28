@@ -114,8 +114,10 @@ class ToolCam:
                 ('TOOLCAM_RESET', self.cmd_TOOLCAM_RESET,
                  "TOOLCAM_RESET: power the sensor off and on (its registers back to power-up)"),
                 ('TOOLCAM_CALIBRATE', self.cmd_TOOLCAM_CALIBRATE,
-                 "TOOLCAM_CALIBRATE [BOARD=a5-frame] [STOP=1] | FIT=<run>: the lens, from a sweep of the empty head "
-                 "over a ChArUco board (the plot server moves it; progress: TOOLCAM_STATUS); FIT= refits a kept run"),
+                 "TOOLCAM_CALIBRATE [BOARD=a5-frame] [STOP=1] | FIT=<run> | OFFSET=1 X= Y= Z= [PITCH=6]: the lens, from "
+                 "a sweep of the empty head over a ChArUco board (the plot server moves it; progress: TOOLCAM_STATUS); "
+                 "FIT= refits a kept run; OFFSET=1: the camera's offset + the paper's scale from a 3 x 3 grid of crosses "
+                 "the reference pen plotted around X, Y (PITCH apart) on paper at Z (its touches)"),
                 ('TOOLCAM_STATUS', self.cmd_TOOLCAM_STATUS, "TOOLCAM_STATUS: the tool camera's state")):
             gcode.register_command(name, handler, desc=desc)
 
@@ -193,6 +195,13 @@ class ToolCam:
             rep = self._try(gcmd, 'POST', '/calibrate/fit', {'run': run})
             gcmd.respond_info(f"[Toolcam] {lens_line(rep)}")
             return
+        if gcmd.get_int('OFFSET', 0):
+            body = {'x': gcmd.get_float('X'), 'y': gcmd.get_float('Y'), 'z': gcmd.get_float('Z'),
+                    'pitch': gcmd.get_float('PITCH', 6.0, above=0.)}
+            st = self._try(gcmd, 'POST', '/calibrate/offset', body)
+            gcmd.respond_info(f"[Toolcam] offset from the crosses around {body['x']:g}, {body['y']:g}: "
+                              f"{st['n']} shots, run {st['run']} (TOOLCAM_STATUS: progress)")
+            return
         st = self._try(gcmd, 'POST', '/calibrate', {'board': gcmd.get('BOARD', 'a5-frame')})
         gcmd.respond_info(f"[Toolcam] calibrating on {st['board']}: {st['n']} shots, run {st['run']} "
                           "(TOOLCAM_STATUS: progress; TOOLCAM_CALIBRATE STOP=1)")
@@ -211,6 +220,10 @@ class ToolCam:
             gcmd.respond_info(f"[Toolcam] calibrating ({c['what']}): {c['i']}/{c['n']} shots")
         elif c and c.get('error'):
             gcmd.respond_info(f"[Toolcam] calibration {c['run']}: {c['error']}")
+        elif c and c.get('what') == 'offset' and c.get('report'):
+            r = c['report']
+            gcmd.respond_info(f"[Toolcam] offset {r['offset'][0]:.3f}, {r['offset'][1]:.3f} mm, paper scale "
+                              f"{r['h']:.4f}: rms {r['rms_mm']:.3f} mm over {r['crosses']} crosses")
         if lens:
             gcmd.respond_info(f"[Toolcam] lens {lens['date']} on {lens['board']}: rms {lens['rms_mm']:.3f} mm, "
                               f"{lens['px_per_mm']:.1f} px/mm; offset "

@@ -384,6 +384,7 @@ class Camera(Tool):
     settle: float = 0.4                 # s still before a shot (the tether, the frame the stream has queued)
     fixed: bool = False                 # on the carriage for good (the endoscope, its URL in the settings): never
                                         # picked up, its Z never moved: the plot tool takes the position as it is
+    moves_z: bool = True                # False: Z carries the pen, not this camera (the tool camera): never moved for it
     touches: ClassVar[bool] = False
     draws: ClassVar[bool] = False
     Z_TOP: ClassVar[float] = 9.8        # the Z axis's position_max 10, less a little

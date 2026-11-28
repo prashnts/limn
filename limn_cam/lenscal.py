@@ -25,6 +25,8 @@ BOARDS_FILE = Path(__file__).with_name('boards.toml')
 LENS_KEYS = ('cx', 'cy', 'k1', 'k2', 'k3', 'a', 'b', 'c', 'd', 'g1', 'g2')
 POSE_KEYS = ('theta', 'tx', 'ty', 'sx', 'sy')
 MAX_RMS = 0.3                               # mm: a lens fit worse than this is refused
+VALID_R = 215.0                             # px from the centre the board's corners reached (beyond: extrapolated)
+EDGE = 12                                   # px: the picture's own edge, left out
 
 
 @dataclass
@@ -116,6 +118,7 @@ class Lens:
     z_cal: float = 0.0                      # the plane it was fitted in
     lens_z: float | None = None             # the lens' height (bed z): None = every plane like z_cal
     offset: tuple[float, float] = (0.0, 0.0)    # mm: from marks of known place, 0 until then
+    z_ref: float | None = None              # the plane the offset was measured on (the paper): z=None means it
     picture: dict = field(default_factory=dict)  # the settings the px belong to (rotate, flip, size)
     meta: dict = field(default_factory=dict)     # board, quality, date, registers, mount
 
@@ -124,6 +127,7 @@ class Lens:
         return np.array([self.params[k] for k in LENS_KEYS], float)
 
     def h(self, z=None):
+        z = self.z_ref if z is None else z
         if z is None or self.lens_z is None:
             return 1.0
         return (self.lens_z - z) / (self.lens_z - self.z_cal)
@@ -179,12 +183,51 @@ class Lens:
 
     def to_json(self):
         return dict(params=self.params, z_cal=self.z_cal, lens_z=self.lens_z, offset=list(self.offset),
-                    picture=self.picture, meta=self.meta)
+                    z_ref=self.z_ref, picture=self.picture, meta=self.meta)
 
     @classmethod
     def from_json(cls, d):
         return cls(params=d['params'], z_cal=d.get('z_cal', 0.0), lens_z=d.get('lens_z'),
-                   offset=tuple(d.get('offset', (0, 0))), picture=d.get('picture', {}), meta=d.get('meta', {}))
+                   offset=tuple(d.get('offset', (0, 0))), z_ref=d.get('z_ref'), picture=d.get('picture', {}),
+                   meta=d.get('meta', {}))
+
+    def set_plane(self, offset, h, z):
+        '''The offset and the scale h measured on the plane at z (the paper): the lens' height follows.'''
+        self.offset, self.z_ref = (float(offset[0]), float(offset[1])), float(z)
+        self.lens_z = None if abs(h - 1) < 1e-4 else (h * self.z_cal - z) / (h - 1)
+
+    def valid(self, px):
+        '''Picture px the fit holds for: inside VALID_R of the centre, off the picture's edge.'''
+        px = np.atleast_2d(px)
+        w, hgt = self.picture.get('size', (404, 408))
+        return ((np.hypot(*(px - self.q[:2]).T) <= VALID_R) & (px[:, 0] >= EDGE) & (px[:, 1] >= EDGE)
+                & (px[:, 0] <= w - 1 - EDGE) & (px[:, 1] <= hgt - 1 - EDGE))
+
+    def square(self, z=None, n=720):
+        '''Half the side (mm) of the largest square, upright on the bed and centred where the picture's centre
+        looks, that the valid picture covers.'''
+        c = self.q[:2]
+        t = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        d = np.stack([np.cos(t), np.sin(t)], -1)
+        r = np.full(n, VALID_R)
+        for _ in range(40):                 # the boundary of the valid region along each ray
+            bad = ~self.valid(c + d * r[:, None])
+            if not bad.any():
+                break
+            r[bad] -= 1.0
+        rel = self.rel(c + d * r[:, None]) * self.h(z)
+        return float(np.abs(rel).max(1).min())
+
+    def rect_map(self, half, ppm, z=None):
+        '''For a picture resampled onto the bed: (map_x, map_y) float32 for cv2.remap, a square 2 half mm a
+        side at ppm px/mm, centred where the picture's centre looks, +X right and +Y up (scan.py: turn 0).'''
+        n = int(round(2 * half * ppm))
+        a = (np.arange(n) + 0.5) / ppm - half
+        X, Y = np.meshgrid(a, -a)
+        px = self.px_of(np.stack([X.ravel(), Y.ravel()], -1) / self.h(z))
+        px[~self.valid(np.nan_to_num(px, nan=-1e3))] = -1          # outside: black
+        m = px.reshape(n, n, 2).astype(np.float32)
+        return m[..., 0], m[..., 1]
 
 
 def lm(fun, q, iters=200, free=None):
@@ -297,20 +340,28 @@ def report(lens, pose, shots, obj):
                 board_at=[pose['tx'], pose['ty']])
 
 
-def fit_offset(lens: Lens, marks, z=None, height=False):
+def fit_offset(lens: Lens, marks, height=False, drop=3.0):
     '''Marks of known bed place seen in pictures: [(px (2,), head (2,), bed (2,))] -> the camera's offset
-    (and with height=True, h at z: the scale of that plane against the fitted one). -> (offset, h, rms).'''
+    (and with height=True, h: the scale of their plane against the fitted one). Marks off by > drop x rms
+    (a cross cut by the picture's edge, a pen's tail) are dropped once. -> (offset, h, rms mm, kept mask).'''
     px = np.array([m[0] for m in marks], float)
     head = np.array([m[1] for m in marks], float)
     bed = np.array([m[2] for m in marks], float)
     rel = lens.rel(px)
-
-    def fun(v):
-        return (head + rel * v[2] + v[:2] - bed).ravel()
-    v = np.array([0.0, 0.0, 1.0])
-    v[:2] = (bed - head - rel).mean(0)
-    v, cost = lm(fun, v, free=[True, True, height])
-    return (float(v[0]), float(v[1])), float(v[2]), float(np.sqrt(cost / len(marks)))
+    keep = np.ones(len(marks), bool)
+    for _ in range(2):
+        def fun(v):
+            return (head[keep] + rel[keep] * v[2] + v[:2] - bed[keep]).ravel()
+        v = np.array([0.0, 0.0, 1.0])
+        v[:2] = (bed - head - rel)[keep].mean(0)
+        v, _ = lm(fun, v, free=[True, True, height])
+        err = np.hypot(*(head + rel * v[2] + v[:2] - bed).T)
+        rms = np.sqrt((err[keep] ** 2).mean())
+        new = err <= max(drop * rms, 0.15)
+        if (new == keep).all():
+            break
+        keep = new
+    return (float(v[0]), float(v[1])), float(v[2]), float(np.sqrt((err[keep] ** 2).mean())), keep
 
 
 def save(lens: Lens, folder):

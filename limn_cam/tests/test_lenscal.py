@@ -61,7 +61,7 @@ def test_offset_and_height():
         bed = np.array([31.0 + k, 95.0])
         px = lens.to_px((bed - head - (-28.9, 4.7)) / 1.26, (0, 0)) + rng.normal(0, 0.1, 2)
         marks.append((px[0], head, bed))
-    off, h, rms = L.fit_offset(lens, marks, height=True)
+    off, h, rms, _ = L.fit_offset(lens, marks, height=True)
     assert off == pytest.approx((-28.9, 4.7), abs=0.02)
     assert h == pytest.approx(1.26, abs=0.01)
 

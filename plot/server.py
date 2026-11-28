@@ -10,6 +10,7 @@
 #
 #   uv run python -m plot serve [--port 4220] [--data plot-data]
 import base64
+import dataclasses
 import json
 import math
 import os
@@ -1472,6 +1473,9 @@ def create_app(data=None):
             cams['endoscope'] = REGISTRY['camera'](id='endoscope', kind='camera', **{**spec, 'fixed': True}, webcam=url,
                                                    name=load_pens().get('endo', {}).get('short', 'Endoscope'),
                                                    pen='endo', source='settings')
+        tc = toolcam_camera()
+        if tc is not None:
+            cams['toolcam'] = tc
         manual = manual_camera()
         if manual:                      # docked by hand: on the carriage until taken off, like the endoscope
             from .tools import REGISTRY
@@ -1481,6 +1485,44 @@ def create_app(data=None):
                                                 name=tag.get('name') or pen.get('short', ''), pen=tag['pen'],
                                                 source='tag')
         return machine, cams
+
+    toolcam_lens = {}                   # the tool camera's lens.json, a few seconds
+
+    def toolcam_base():
+        tc = getattr(app.state, 'toolcam', None)
+        if tc is None:
+            return None
+        return tc.rstrip('/') if isinstance(tc, str) else f"http://127.0.0.1:{os.environ.get('LIMN_PLOT_PORT', '4219')}"
+
+    def toolcam_camera():
+        '''The tool camera as a fixed camera of the Scan tab once its lens is calibrated: its pictures come
+        undistorted onto the bed's mm (/api/toolcam/rectified.jpg: +X right, +Y up, turn 0), centred where it
+        looks (center = the lens' offset), the square its fit holds for (fov). Z is never moved for it.'''
+        from limn_cam import lenscal
+        base = toolcam_base()
+        if base is None:
+            return None
+        now = time.monotonic()
+        if now - toolcam_lens.get('at', -1e9) > 10:
+            lens = None
+            try:
+                tc = app.state.toolcam
+                if isinstance(tc, str):
+                    r = requests.get(f'{base}/api/toolcam/lens', timeout=3)
+                    lens = lenscal.Lens.from_json(r.json()) if r.status_code == 200 else None
+                else:
+                    lens = lenscal.load(tc.data / 'calib')
+            except (requests.RequestException, ValueError):
+                lens = None
+            toolcam_lens.update(at=now, lens=lens, half=lens.square() if lens else None)
+        lens, half = toolcam_lens.get('lens'), toolcam_lens.get('half')
+        if lens is None or not any(lens.offset):
+            return None
+        from .tools import REGISTRY
+        return REGISTRY['camera'](id='toolcam', kind='camera', name='Tool camera', pen='', source='lens',
+                                  fixed=True, moves_z=False, webcam=f'{base}/api/toolcam/rectified.jpg?ppm=16&view=color&fresh=1',
+                                  fov=(round(2 * half, 3), round(2 * half, 3)), turn=0.0, settle=0.4,
+                                  center=(round(lens.offset[0], 3), round(lens.offset[1], 3)))
 
     @app.get('/api/camera')
     def camera_state():
@@ -1526,6 +1568,11 @@ def create_app(data=None):
             raise HTTPException(400, 'no camera tool: write a camera type (eg. cam-u20) onto a tool\'s tag first')
         if cam.holder is None and not cam.fixed:
             raise HTTPException(400, f'{cam.id}: which holder it is in is not known (its tag)')
+        if cam.id == 'toolcam':         # its Z is the pen's, not its own; its light its own; its lens calibrated
+            if fn_name in ('focus', 'calibrate'):
+                raise HTTPException(400, 'the tool camera: no focus, and its calibration is TOOLCAM_CALIBRATE '
+                                         '(the lens on a board, the offset on plotted crosses)')
+            settings = dataclasses.replace(settings, z=None, refocus=0.0, flicker='off', low=False)
         mr = Moonraker(machine.moonraker)
         try:
             state = mr.query(print_stats='state')['print_stats']['state']
@@ -2273,6 +2320,7 @@ def main(host='0.0.0.0', port=4220, data=None, reload=False):
     import uvicorn
     if data:
         os.environ['LIMN_PLOT_DATA'] = str(Path(data).resolve())
+    os.environ['LIMN_PLOT_PORT'] = str(port)        # the tool camera's scans fetch from this server (cameras())
     if reload:
         # Restarts when plot/ changes; the page itself is read from disk on every load
         uvicorn.run('plot.server:create_app', factory=True, host=host, port=port, reload=True,
