@@ -19,7 +19,7 @@
 # back to power-up.
 #
 # Commands (USB):
-#   led(<mask>)              bit k = LED k of node "leds"
+#   led(<mask>[, <level>..])  bit k = LED k of node "leds"; a level per LED in ‰ (PWM a line long)
 #   power(0|1)
 #   drive(<hz>)  stop()      VCLK on/off (drive wakes the sensor: XVCLK high `wake_ms`, then the clock)
 #   sleep()                  XVCLK held high: the sensor powers down; drive() wakes it
@@ -40,7 +40,7 @@ import binascii
 import rp2
 import machine
 from array import array
-from machine import Pin, Timer, WDT, reset
+from machine import Pin, Timer, WDT, PWM, reset
 from neopixel import NeoPixel
 from link import load_node, from_config, Guard, T_CMD, T_HELLO, T_LOG
 from bridge import Bridge, teeprint, bulk
@@ -61,10 +61,12 @@ ADC_CS, ADC_FCS, ADC_FIFO, ADC_DIV = (ADC_BASE + o for o in (0x00, 0x08, 0x0C, 0
 CLK_ADC_CTRL, CLK_ADC_DIV, DIV_SHIFT = (0x4001006C, 0x40010070, 16) if RP2350 else (0x40008060, 0x40008064, 8)
 SIO_SET, SIO_CLR = (0xD0000018, 0xD0000020) if RP2350 else (0xD0000014, 0xD0000018)
 PADS = 0x40038000 if RP2350 else 0x4001C000     # PADS_BANK0, GPIOn at 4 + 4n
+PWM_BASE = 0x400A8000 if RP2350 else 0x40050000  # slice s at + 0x14 s: CSR DIV CTR CC TOP
 
 XVCLK = NODE['xvclk']
 VOUT = NODE['vout']                 # one ADC pin per tip
-LEDS = [Pin(p, Pin.OUT, value=0) for p in NODE.get('leds', [])]    # gates without pull-downs: low first
+LED_PINS = NODE.get('leds', [])
+LEDS = [Pin(p, Pin.OUT, value=0) for p in LED_PINS]    # gates without pull-downs: low first, then PWM
 POWER = NODE.get('power', [])
 WAKE_MS = NODE.get('wake_ms', 0)   # XVCLK high before the clock starts (drive)
 npx = NeoPixel(Pin(NODE['led']), 1) if 'led' in NODE else None
@@ -192,6 +194,8 @@ def drive(hz=4_000_000, n=36, wake_ms=-1):
     _prog = clocks(n)
     _sm0 = rp2.StateMachine(0, _prog, freq=machine.freq() // div, sideset_base=Pin(XVCLK))
     _sm0.active(1)
+    if 144 * div * n <= 0x10000:
+        led_period(144 * div * n)   # the LEDs' PWM a line long
     _drive, _period = (hz, n, wake_ms), div * n
     return machine.freq() / div / n
 
@@ -383,9 +387,42 @@ def wiring():
     return out
 
 
-def led(mask=0):
-    for k, p in enumerate(LEDS):
-        p(mask >> k & 1)
+_lit = 0
+_levels = [1000] * len(LED_PINS)    # per LED, in ‰ (1000: on all the time)
+
+
+def _slice(p):
+    return PWM_BASE + 0x14 * (p >> 1 & 7)
+
+
+def led_period(cycles):
+    '''The LEDs' PWM period, sys cycles: one sensor line (144 VCLKs). A row integrates whole lines, so
+    whole periods: every row gets the same light at any level (as the P4). PWM not locked to the lines
+    beats with them: bands (the old "never PWM").'''
+    for p in LED_PINS:
+        machine.mem32[_slice(p) + 0x04] = 1 << 4      # DIV 1.0 (8.4 fixed point)
+        machine.mem32[_slice(p) + 0x10] = cycles - 1  # TOP
+    _led_apply()
+
+
+def _led_apply():
+    for k, p in enumerate(LED_PINS):
+        a = _slice(p)
+        cc = (machine.mem32[a + 0x10] + 1) * _levels[k] // 1000 if _lit >> k & 1 else 0
+        v = machine.mem32[a + 0x0C]                   # CC: channel A low half, B high
+        machine.mem32[a + 0x0C] = v & 0xFFFF0000 | cc if not p & 1 else v & 0xFFFF | cc << 16
+
+
+def led(mask=0, *levels):
+    '''bit k = LED k of node "leds" lit; levels: each one's in ‰, kept for the masks after. -> both'''
+    global _lit
+    if levels:
+        if len(levels) != len(LED_PINS) or not all(0 <= v <= 1000 for v in levels):
+            raise ValueError('a level per LED, 0..1000')
+        _levels[:] = levels
+    _lit = mask & (1 << len(LED_PINS)) - 1
+    _led_apply()
+    return {'mask': _lit, 'levels': _levels}
 
 
 def set_led(color=None):
@@ -410,8 +447,9 @@ def set_led(color=None):
 
 def info():
     return {'freq': machine.freq(), 'buf': len(BUF), 'drive': _drive, 'power': _powered, 'tip': _tip,
-            'leds': sum(p() << k for k, p in enumerate(LEDS)), 'armed': bool(_sm3), 'asleep': _asleep,
-            'stream': True, 'adc_hz': ADC_HZ}
+            'leds': _lit, 'levels': _levels, 'armed': bool(_sm3), 'asleep': _asleep,
+            'stream': True, 'adc_hz': ADC_HZ,
+            'led_period': machine.mem32[_slice(LED_PINS[0]) + 0x10] + 1 if LED_PINS else None}
 
 
 def log(text):
@@ -490,6 +528,8 @@ for p in POWER:                     # low first, then outputs: never one high ag
 for p in VOUT:
     Pin(p, Pin.IN)
 Pin(XVCLK, Pin.IN)
+LED_PWM = [PWM(p, freq=SYS // (144 * 36), duty_u16=0) for p in LEDS]   # still low: CC 0
+led_period(144 * 36)                # a line at 4 MHz VCLK; drive() sets it for its own
 if POWER:
     power(1)
 
