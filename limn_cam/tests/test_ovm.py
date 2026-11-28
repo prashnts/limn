@@ -136,6 +136,22 @@ def test_calibration():
     assert abs(np.mean(got[100, ovm.HEAD_CLK:] - cal['black']) - np.mean(scene[100, ovm.HEAD_CLK:] * gain[0, ovm.HEAD_CLK:])) < 0.02
 
 
+
+def test_calibration_uneven_flat():
+    '''A flat under a hotspot (the LEDs on paper): the stripes go, the hotspot stays in the picture.'''
+    rng = np.random.default_rng(4)
+    gain = 1 + rng.normal(0, 0.1, (4, ovm.LINE_CLK))
+    k = np.arange(ovm.FRAME_LINES) % 4
+    r, c = np.mgrid[:ovm.FRAME_LINES, :ovm.LINE_CLK]
+    spot = 0.2 + 0.5 * np.exp(-(((r - 460) / 300) ** 2 + ((c - 180) / 60) ** 2))
+    flat = 0.8 + spot * gain[k]
+    cal = ovm.calibration(np.full_like(flat, 0.8), flat)
+    got = ovm.calibrate(flat, cal, shifts=(0,)) - cal['black']
+    assert ovm.stripes(flat) > 0.01 and ovm.stripes(got + 0.8) < 0.002
+    mid = slice(ovm.HEAD_CLK + 15, ovm.LINE_CLK - 15)
+    assert np.max(np.abs(got[400:520, mid] / spot[400:520, mid] - 1)) < 0.05      # the shape kept
+
+
 def test_calibrate_shift():
     rng = np.random.default_rng(4)
     off = rng.normal(0, 0.03, (4, ovm.LINE_CLK))

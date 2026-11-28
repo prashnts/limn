@@ -364,17 +364,24 @@ def kind_columns(frame):
         return np.stack([np.nanmedian(frame[rows[rows % 4 == k]], 0) for k in range(4)])
 
 
-def calibration(dark, flat, lo=0.5, hi=2.0):
-    '''Dark and flat frames (volts) -> dict(dark=4 x 288 offsets, gain=4 x 288, black). Gains
-    held to lo..hi: a column the light doesn't reach (the picture's edge) isn't blown up.'''
+def calibration(dark, flat, lo=0.5, hi=2.0, deg=6):
+    '''Dark and flat frames (volts) -> dict(dark=4 x 288 offsets, gain=4 x 288, black). A column's
+    gain = its kind's level x the light's shape (one polynomial of degree `deg` for all kinds: no colour
+    cast) / the column: the stripes out, the light's own slow shape kept, so the flat needs no even
+    light (the LEDs on paper, 2026-11-28: their hotspot would otherwise be flattened along the columns
+    only). Gains held to lo..hi: a column the light doesn't reach (the picture's edge) isn't blown up.'''
     d = kind_columns(dark)
     span = kind_columns(flat) - d
     gain = np.ones_like(d)
-    data = span[:, HEAD_CLK:]
+    data = np.where(span[:, HEAD_CLK:] > 0.01, span[:, HEAD_CLK:], np.nan)
+    x = np.linspace(-1, 1, data.shape[1])
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)
-        m = np.nanmedian(data, 1, keepdims=True)
-        gain[:, HEAD_CLK:] = np.clip(np.nan_to_num(m / np.where(data > 0.01, data, np.nan), nan=1.0), lo, hi)
+        level = np.nanmedian(data, 1, keepdims=True)          # each kind's (colour's) own level
+        mean = np.nanmean(data / level, 0)                      # the light's shape: one for all kinds
+        have = ~np.isnan(mean)
+        shape = np.polyval(np.polyfit(x[have], mean[have], deg), x) if have.sum() > 3 * deg else 1.0
+        gain[:, HEAD_CLK:] = np.clip(np.nan_to_num(level * shape / data, nan=1.0), lo, hi)
     return dict(dark=np.nan_to_num(d, nan=float(np.nanmedian(d))), gain=gain, black=float(np.nanmedian(d[:, 40:70])))
 
 
