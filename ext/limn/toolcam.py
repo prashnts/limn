@@ -9,10 +9,21 @@
 #
 # [limn]
 #   toolcam_url: http://127.0.0.1:4219     # the plot server with LIMN_TOOLCAM set ('' : no commands)
+#   toolcam_imu_axes: y, -x, z             # the head's MPU (on the camera board) in machine axes
+#
+# The MPU is an accelerometer for Klipper as `toolcam_imu`: [resonance_tester] accel_chip: toolcam_imu,
+# then TEST_RESONANCES / SHAPER_CALIBRATE. A measurement records on the board (1 kHz) from its start to
+# finish_measurements; the samples come over HTTP with wall times, made print times here.
+import base64
 import json
 import logging
 import threading
+import time
 import urllib.request
+
+import numpy as np
+
+G = 9806.65                     # mm/s^2, as Klipper's accelerometers
 
 LEDS = 'WNES'
 
@@ -177,3 +188,103 @@ class ToolCam:
             f"regs {s.get('regs')} (exposure {exp}, gain {gain}), {s.get('frames')} frames"
             + (f", {s['busy']}" if s.get('busy') else '') + (f"; {s['error']}" if s.get('error') else '')
             + (f"; {s['note']}" if s.get('note') else ''))
+
+
+def axes_map(text):
+    '''"y, -x, z" -> ((1, 1.), (0, -1.), (2, 1.)): per machine axis, the chip's axis and its sign.'''
+    out = []
+    for part in text.replace(' ', '').lower().split(','):
+        sign = -1. if part.startswith('-') else 1.
+        out.append(('xyz'.index(part.lstrip('-')), sign))
+    if len(out) != 3 or sorted(a for a, _ in out) != [0, 1, 2]:
+        raise ValueError(f'axes map: x, y and z once each, e.g. "y, -x, z", not {text!r}')
+    return tuple(out)
+
+
+def to_machine(xyz, axes):
+    '''n x 3 chip g -> n x 3 machine mm/s^2.'''
+    xyz = np.asarray(xyz, float).reshape(-1, 3)
+    return np.stack([xyz[:, a] * s for a, s in axes], 1) * G
+
+
+class ImuClient:
+    '''What Klipper's resonance tester asks of an accelerometer's client (as adxl345.AccelQueryHelper):
+    recording from now; finish_measurements() ends it with the moves; then the samples.'''
+
+    def __init__(self, imu):
+        self.imu = imu
+        toolhead = imu.printer.lookup_object('toolhead')
+        self.request_start_time = self.request_end_time = toolhead.get_last_move_time()
+        self.samples = []
+        imu.cam.call('POST', '/imu/start', {'max_s': 900})
+
+    def finish_measurements(self):
+        toolhead = self.imu.printer.lookup_object('toolhead')
+        self.request_end_time = toolhead.get_last_move_time()
+        toolhead.wait_moves()
+        out = self.imu.cam.call('POST', '/imu/stop', None)
+        t = self.imu.print_times(out['t0'] + out['dt'] * np.arange(out['n']))
+        raw = np.frombuffer(base64.b64decode(out['data']), '>i2').reshape(-1, 3) / out['per_g']
+        acc = to_machine(raw, self.imu.axes)
+        keep = (t >= self.request_start_time) & (t <= self.request_end_time)
+        self.samples = [(float(a), float(b), float(c), float(d))
+                        for a, (b, c, d) in zip(t[keep], acc[keep])]
+        meta = out.get('meta') or {}
+        if meta.get('overflow'):
+            logging.info('[Toolcam] IMU FIFO overflowed %s times', meta['overflow'])
+
+    def has_valid_samples(self):
+        return len(self.samples) > 100
+
+    def get_samples(self):
+        return self.samples
+
+    def write_to_file(self, filename):
+        with open(filename, 'w') as f:
+            f.write('#time,accel_x,accel_y,accel_z\n')
+            for row in self.samples:
+                f.write('%.6f,%.6f,%.6f,%.6f\n' % row)
+
+
+class ToolcamImu:
+    '''The head's MPU as an accelerometer for Klipper (`toolcam_imu`).'''
+
+    def __init__(self, printer, cam, axes):
+        self.printer, self.cam, self.axes = printer, cam, axes
+        self.name = 'toolcam_imu'
+
+    def start_internal_client(self):
+        return ImuClient(self)
+
+    def print_times(self, wall):
+        '''Wall times (the Pi's, from the plot server) -> Klipper print times.'''
+        reactor = self.printer.get_reactor()
+        mcu = self.printer.lookup_object('mcu')
+        now_wall, now = time.time(), reactor.monotonic()
+        return np.array([mcu.estimated_print_time(now + w - now_wall) for w in np.asarray(wall, float)])
+
+    def register(self, gcode):
+        gcode.register_command('TOOLCAM_IMU', self.cmd_TOOLCAM_IMU, desc=(
+            "TOOLCAM_IMU [SECONDS=0]: the head's MPU now (machine axes, mm/s^2 and g); SECONDS=: a recording "
+            "that long, its mean, spread and peak per axis"))
+
+    def cmd_TOOLCAM_IMU(self, gcmd):
+        seconds = gcmd.get_float('SECONDS', 0., minval=0., maxval=60.)
+        try:
+            if not seconds:
+                r = self.cam.call('GET', '/imu')
+                a = to_machine([[r['x'], r['y'], r['z']]], self.axes)[0]
+                gcmd.respond_info('[Toolcam] IMU x %.0f y %.0f z %.0f mm/s^2 (|a| %.3f g), %.1f C' % (
+                    *a, np.linalg.norm(a) / G, r['temp']))
+                return
+            client = self.start_internal_client()
+            self.printer.lookup_object('toolhead').dwell(seconds)
+            client.finish_measurements()
+        except Exception as e:
+            raise gcmd.error(f'[Toolcam] IMU: {e}')
+        acc = np.array([s[1:] for s in client.samples])
+        if not len(acc):
+            raise gcmd.error('[Toolcam] IMU: no samples in the window')
+        gcmd.respond_info('[Toolcam] IMU %d samples: ' % len(acc) + ', '.join(
+            '%s mean %.0f sd %.0f peak %.0f' % (n, acc[:, k].mean(), acc[:, k].std(), np.abs(acc[:, k]).max())
+            for k, n in enumerate('xyz')) + ' mm/s^2')

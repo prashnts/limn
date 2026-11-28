@@ -5,7 +5,9 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from fakes import FakeReactor, run_tests
-from limn.toolcam import ToolCam, led_levels, led_mask, led_names
+import numpy as np
+
+from limn.toolcam import G, ToolCam, axes_map, led_levels, led_mask, led_names, to_machine
 
 
 class Api(BaseHTTPRequestHandler):
@@ -180,6 +182,20 @@ def test_status():
     cam.cmd_TOOLCAM_STATUS(g)
     assert g.said == ['[Toolcam] connected, LEDs off, regs 01 00 10 23 89 01 00 00 (exposure 0x100, gain 2.00x), 3 frames']
     server.shutdown()
+
+
+def test_imu_axes():
+    '''The MPU turned 180 degrees in XY from the old mount (-y, x, z): y, -x, z.'''
+    axes = axes_map('y, -x, z')
+    assert axes == ((1, 1.), (0, -1.), (2, 1.))
+    a = to_machine([[0.5, -0.25, 1.0]], axes)[0]
+    assert np.allclose(a, [-0.25 * G, -0.5 * G, G])
+    for bad in ('x, y', 'x, x, z', 'x, y, w'):
+        try:
+            axes_map(bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
 
 
 if __name__ == '__main__':

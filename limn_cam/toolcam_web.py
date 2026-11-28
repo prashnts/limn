@@ -15,8 +15,12 @@
 #   POST /api/toolcam/pause {paused}   /save {name}
 #   POST /api/toolcam/snap {frames, mode, name, save, moved}   `frames` new captures (default: the mode's average),
 #                                         saved unless save=false; moved=false: one under way counts (no move before)
+#   GET  /api/toolcam/imu                 the head's MPU now: accel x, y, z in g (its own axes), temperature
+#   POST /api/toolcam/imu/start {max_s}   records the MPU at 1 kHz (captures wait)   /imu/stop -> the samples:
+#                                         {t0: wall s, dt: s, n, data: base64 int16 big-endian x y z, per_g, meta}
 # Klipper's TOOLCAM_* macros (ext/limn/toolcam.py) call these on localhost.
 # A plot server elsewhere (LIMN_TOOLCAM=http://<pi>:4219) passes them through: proxy().
+import base64
 import io
 
 import httpx
@@ -24,7 +28,7 @@ import numpy as np
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
-from .toolcam import LEDS, VIEWS, Camera
+from .toolcam import IMU_PER_G, LEDS, VIEWS, BoardError, Camera
 
 
 def router(cam: Camera):
@@ -164,6 +168,28 @@ def router(cam: Camera):
     @r.post('/save')
     def save(body: dict = Body(default={})):
         return {'saved': cam.save(body.get('name'))}
+
+    def board_call(fn):
+        try:
+            return fn()
+        except BoardError as e:
+            raise HTTPException(503, str(e))
+
+    @r.get('/imu')
+    def imu():
+        return board_call(cam.imu_read)
+
+    @r.post('/imu/start')
+    def imu_start(body: dict = Body(default={})):
+        board_call(lambda: cam.imu_start(float(body.get('max_s', 600))))
+        return {'recording': True}
+
+    @r.post('/imu/stop')
+    def imu_stop():
+        out = board_call(cam.imu_stop)
+        raw = np.round(out['xyz'] * IMU_PER_G).astype('>i2')
+        return {'t0': out['t0'], 'dt': out['dt'], 'n': len(raw), 'per_g': IMU_PER_G, 'meta': out['meta'],
+                'data': base64.b64encode(raw.tobytes()).decode()}
 
     @r.post('/snap')
     def snap(body: dict = Body(default={})):

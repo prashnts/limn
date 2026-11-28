@@ -409,3 +409,25 @@ def test_render_oriented(tmp_path):
     cam = Camera('fake', tmp_path)
     cam.set_settings({'rotate': 90, 'resolution': 'half', 'view': 'grey'})
     assert Image.open(io.BytesIO(cam.render(frame=f))).size == (202, 204)
+
+
+def test_imu_samples_timing():
+    '''The chip's own rate from the board's times; the wall time from the chunk with the least delay.'''
+    rng = np.random.default_rng(5)
+    dt, t0_board, wall0 = 1003e-6, 0.002, 1000.0         # chip 0.3 % slow; board time 0 = wall 1000
+    chunks, k = [], 0
+    for _ in range(100):
+        n = int(rng.integers(10, 30))
+        k += n
+        us = (t0_board + dt * (k - 1)) * 1e6 + rng.uniform(0, 300)    # the count read up to 0.3 ms late
+        arrival = wall0 + us * 1e-6 + 0.004 + rng.exponential(0.003)   # USB 4 ms and more
+        body = np.tile(np.array([0, 0, 4096], '>i2'), n).tobytes()
+        chunks.append((arrival, us, body))
+    out = toolcam.imu_samples(chunks)
+    assert out['xyz'].shape == (k, 3) and np.allclose(out['xyz'][:, 2], 1.0)
+    assert abs(out['dt'] - dt) < 2e-6
+    assert abs(out['t0'] - (wall0 + t0_board + 0.004)) < 0.002
+
+
+def test_imu_samples_empty():
+    assert toolcam.imu_samples([])['xyz'].shape == (0, 3)

@@ -42,6 +42,7 @@ GAINS = (0x00, 0x08, 0x10, 0x18, 0x1F)  # REG2 steps, 1x .. 3.9x
 LEDS = 'WNES'               # LED k = bit k (nodes/toolcam.json "leds")
 LEASE_S = 10                # captures go on this long after a viewer's frame or picture
 SLEEP_AFTER_S = 600         # idle this long: the sensor sleeps (a wake + registers ~4 s)
+IMU_PER_G = 4096            # the head's MPU at +-8 g (micropython/limn_toolcam.py imu_init), 1 kHz
 SAT_V = 2.3                 # a sample this high (V) is at the sensor's top (~2.4 V): clipped
 # What a still is for -> the settings it sets. marks: lines and registration marks, black on white,
 # each pixel its own sample (ovm.luma); colour: inks; raw: the mosaic as sampled; preview: framing, fast.
@@ -249,6 +250,24 @@ class Sensor:
         self.start()
 
 
+def imu_samples(chunks, per_g=IMU_PER_G):
+    '''The MPU's stream -> dict(t0 wall s, dt s, xyz in g: n x 3). chunks: (arrival, us, bytes), `us`
+    the board's time when the chunk's newest sample was in. The chip's clock is its own: dt from a
+    line through (newest sample's index, us); the board's time to the wall by the chunk that came
+    soonest (the least USB delay).'''
+    if not chunks:
+        return dict(t0=None, dt=None, xyz=np.zeros((0, 3)))
+    xyz = np.frombuffer(b''.join(c[2] for c in chunks), '>i2').reshape(-1, 3) / per_g
+    last = np.cumsum([len(c[2]) // 6 for c in chunks]) - 1
+    us = np.array([c[1] for c in chunks], float)
+    if len(chunks) > 1 and last[-1] > last[0]:
+        dt, a = np.polyfit(last, us, 1)
+    else:
+        dt, a = 1000.0, us[0] - 1000.0 * last[0]
+    wall = float(np.min(np.array([c[0] for c in chunks]) - (a + dt * last) * 1e-6))
+    return dict(t0=wall + a * 1e-6, dt=dt * 1e-6, xyz=xyz)
+
+
 def hexs(regs):
     return ' '.join('%02x' % v for v in regs) if regs else 'none'
 
@@ -395,6 +414,7 @@ class Camera:
         self.board = self.sensor = None
         self.stop = threading.Event()
         self.poke = threading.Event()   # set by a lease or a job: the idle thread goes at once
+        self.imu_rec = None         # an IMU recording: its chunks, events
         self.thread = threading.Thread(target=self.run, daemon=True, name='toolcam')
 
     # the thread
@@ -525,6 +545,81 @@ class Camera:
         if not any(n == name for n, _ in self.jobs) and self.busy != name:
             self.jobs.append((name, fn))
         self.poke.set()
+
+    def wait_job(self, name, fn, timeout=30.0, wake=False):
+        '''A job run by the thread, waited for: -> its value (its error raised here).'''
+        done, out = threading.Event(), {}
+
+        def run():
+            try:
+                out['value'] = fn()
+            except Exception as e:
+                out['error'] = e
+                raise
+            finally:
+                done.set()
+        self.queue(name, run, wake)
+        if not done.wait(timeout):
+            raise BoardError(f'{name}: not done in {timeout:.0f} s')
+        if 'error' in out:
+            raise out['error']
+        return out.get('value')
+
+    # the head's MPU on the board: read and recorded by the thread (no captures meanwhile)
+
+    def imu_read(self, n=64):
+        '''-> accel x, y, z in g (the chip's axes), the mean of n reads, and its temperature.'''
+        r = self.wait_job('imu read', lambda: self.board.call('imu_read', n))
+        return dict(x=r['x'] / r['per_g'], y=r['y'] / r['per_g'], z=r['z'] / r['per_g'], temp=r['temp'])
+
+    def imu_start(self, max_s=600):
+        '''Streams the MPU until imu_stop (or max_s): -> once the first samples are in.'''
+        if self.imu_rec and not self.imu_rec['done'].is_set():
+            raise BoardError('the IMU records already')
+        rec = self.imu_rec = dict(chunks=[], meta=None, started=threading.Event(), stop=threading.Event(),
+                                  done=threading.Event())
+        self.queue('imu', lambda: self._imu_record(rec, max_s))
+        if not rec['started'].wait(10):
+            rec['stop'].set()
+            raise BoardError('no IMU samples: ' + (self.error or 'not started'))
+
+    def imu_stop(self, timeout=10):
+        '''-> imu_samples of the recording, + the board's meta (samples, overflow).'''
+        rec = self.imu_rec
+        if not rec:
+            raise BoardError('the IMU is not recording')
+        rec['stop'].set()
+        if not rec['done'].wait(timeout):
+            raise BoardError('the IMU recording did not end')
+        self.imu_rec = None
+        return dict(imu_samples(rec['chunks']), meta=rec['meta'])
+
+    def _imu_record(self, rec, max_s):
+        b = self.board
+        try:
+            self.light(False)
+            b.serial.reset_input_buffer()
+            b.rest = b''
+            b.serial.write(f'imu({int(max_s * 1000)})\n'.encode())
+            stopping = False
+            while True:
+                if rec['stop'].is_set() and not stopping:
+                    b.serial.write(b'stop\n')     # any line ends it
+                    stopping = True
+                kind, data = b._line()
+                if kind == 'imu':
+                    body = b.serial.read(data['n'])
+                    rec['chunks'].append((time.time(), data['us'], body))
+                    rec['started'].set()
+                elif kind == 'reply':
+                    if 'error' in data:
+                        raise BoardError(f"imu: {data['error']}")
+                    rec['meta'] = data.get('ok')
+                    return
+                else:
+                    b.log.append(f'{kind} {data}')
+        finally:
+            rec['done'].set()
 
     def fresh(self):
         with self.lock:

@@ -32,6 +32,7 @@
 #   lit_serial: /dev/serial/by-id/usb-MicroPython_...   # optional: LIT, the head's load cell (lit.py)
 #   lit_log_dir: ~/printer_data/logs/limn-cell          # LIT_LOG writes there (Moonraker serves logs/)
 #   toolcam_url: http://127.0.0.1:4219      # the tool camera's plot server (TOOLCAM_*, toolcam.py); '': none
+#   toolcam_imu_axes: y, -x, z             # the head's MPU on the camera board, in machine axes (toolcam_imu)
 #
 # Install: ln -sfn ~/limn/ext/limn ~/klipper/klippy/extras/limn
 #
@@ -73,7 +74,7 @@ from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_P
 from .drying import Drying
 from .boop import Boop
 from .buzzer import Buzzers, parse_voice
-from .toolcam import ToolCam
+from .toolcam import ToolCam, ToolcamImu, axes_map
 from .maintenance import Maintenance, LEVELS, FILE as MAINT_FILE
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
@@ -554,6 +555,13 @@ class Limn:
         self.toolcam = ToolCam(self.printer, url) if url else None
         if self.toolcam:
             self.toolcam.register(self.gcode)
+            try:
+                axes = axes_map(config.get('toolcam_imu_axes', 'y, -x, z'))
+            except ValueError as e:
+                raise config.error(f'[limn] toolcam_imu_axes: {e}')
+            self.toolcam_imu = ToolcamImu(self.printer, self.toolcam, axes)
+            self.printer.add_object('toolcam_imu', self.toolcam_imu)     # [resonance_tester] accel_chip
+            self.toolcam_imu.register(self.gcode)
         self.printer.register_event_handler("klippy:connect", self._on_connect)
         self.printer.register_event_handler("klippy:ready", self._on_ready)
         self.printer.register_event_handler("klippy:shutdown", self._on_shutdown)

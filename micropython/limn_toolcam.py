@@ -30,6 +30,12 @@
 #   arm(<ticks>, <offset>, <bits>, <word>..)  one register write onto VOUT
 #   tip(<k>)                 VOUT of tip k into the ADC (node "vout")
 #   wiring()                 which tip wires reach the sensor: pulls with it on, and the diode clamp with it off
+#   imu_scan()  imu_who()    the head's MPU-9250/9255 (node "imu": I2C bus, pins, address): the bus, WHO_AM_I
+#   imu_read(<n>)            accel x, y, z (raw, +-8 g: 4096 a g), the mean of n reads, and the temperature
+#   imu(<ms>)                accel streamed from the FIFO at 1 kHz until ms or any line from the host: per
+#                            read an `imu` line {n, us: the count's time} then n bytes (x, y, z int16
+#                            big-endian a sample; the oldest first, at most 84: a read takes ~13 ms);
+#                            the reply {samples, us, overflow}
 #   info()  ping()  reset()  debug_on()  debug_off()
 # Status pixel (node "led", LIT's colours): idle warm = asleep or not clocked, dim = awake,
 # teal = a capture, white = a register write pending, red = a command failed (5 s).
@@ -78,6 +84,10 @@ LED_HEARD = (0x30, 0x30, 0x30)
 FAULT_MS = 5000
 CHUNK = 4096                        # stream(): USB writes this big
 ZERO = memoryview(bytes(256))       # stream(): what pads a capture cut short (BUF leaves little heap)
+
+IMU = NODE.get('imu')                # {"i2c": 1, "sda": 10, "scl": 11, "int": 12, "addr": 104}
+IMU_FIFO = bytearray(504)           # 84 samples: under the chip's 512-byte FIFO, whole samples
+_i2c = None
 
 BUF = None
 for kb in (400, 320, 256, 192, 128):
@@ -445,10 +455,103 @@ def set_led(color=None):
         _led = color
 
 
+def _bus():
+    global _i2c
+    if not IMU:
+        raise ValueError('no "imu" in the node')
+    if _i2c is None:
+        _i2c = machine.I2C(IMU.get('i2c', 1), sda=Pin(IMU['sda']), scl=Pin(IMU['scl']), freq=IMU.get('hz', 400_000))
+    return _i2c
+
+
+def _imu_w(reg, v):
+    _bus().writeto_mem(IMU.get('addr', 0x68), reg, bytes((v,)))
+
+
+def _imu_r(reg, n):
+    return _bus().readfrom_mem(IMU.get('addr', 0x68), reg, n)
+
+
+def _s16(b, i):
+    v = b[i] << 8 | b[i + 1]
+    return v - 0x10000 if v & 0x8000 else v
+
+
+def imu_scan():
+    return _bus().scan()
+
+
+def imu_who():
+    '''WHO_AM_I: 0x71 MPU-9250, 0x73 MPU-9255.'''
+    return _imu_r(0x75, 1)[0]
+
+
+def imu_init():
+    '''Reset; accel only, +-8 g, 1 kHz (DLPF 218 Hz), FIFO on with accel only.'''
+    _imu_w(0x6B, 0x80)              # PWR_MGMT_1: reset
+    time.sleep_ms(100)
+    _imu_w(0x6B, 0x01)              # PLL clock
+    _imu_w(0x6C, 0x07)              # PWR_MGMT_2: gyro off
+    _imu_w(0x1A, 0x01)              # CONFIG: DLPF 1 -> 1 kHz internal
+    _imu_w(0x19, 0x00)              # SMPLRT_DIV: 1 kHz
+    _imu_w(0x1C, 0x10)              # ACCEL_CONFIG: +-8 g
+    _imu_w(0x1D, 0x01)              # ACCEL_CONFIG2: 1 kHz, 218 Hz bandwidth
+    time.sleep_ms(20)
+    _imu_w(0x23, 0x00)              # FIFO_EN off
+    _imu_w(0x6A, 0x04)              # USER_CTRL: FIFO reset
+    time.sleep_ms(2)
+
+
+def imu_read(n=16):
+    imu_init()
+    time.sleep_ms(30)
+    acc = [0, 0, 0]
+    for _ in range(n):
+        b = _imu_r(0x3B, 8)
+        for k in range(3):
+            acc[k] += _s16(b, 2 * k)
+        time.sleep_ms(2)
+    t = _s16(_imu_r(0x41, 2), 0) / 333.87 + 21
+    return {'x': acc[0] / n, 'y': acc[1] / n, 'z': acc[2] / n, 'per_g': 4096, 'temp': round(t, 1)}
+
+
+def imu(ms=600_000):
+    '''The FIFO streamed (see the header) until `ms` or a line from the host.'''
+    imu_init()
+    _imu_w(0x6A, 0x40)              # FIFO enable
+    _imu_w(0x23, 0x08)              # accel into the FIFO
+    out = sys.stdout.buffer
+    t0 = time.ticks_us()
+    total = over = 0
+    mv = memoryview(IMU_FIFO)
+    try:
+        while time.ticks_diff(time.ticks_us(), t0) < ms * 1000:
+            if _imu_r(0x3A, 1)[0] & 0x10:   # INT_STATUS: FIFO overflowed (read clears it)
+                over += 1
+            us = time.ticks_diff(time.ticks_us(), t0)     # when the FIFO's newest sample was in (~1 ms)
+            c = _imu_r(0x72, 2)
+            n = min((c[0] << 8 | c[1]) // 6 * 6, len(IMU_FIFO))
+            if n:
+                _bus().readfrom_mem_into(IMU.get('addr', 0x68), 0x74, mv[:n])
+                teeprint('imu', json.dumps({'n': n, 'us': us}))
+                out.write(mv[:n])
+                total += n // 6
+            wdt.feed()
+            if bridge.read_command():
+                break
+            if n < len(IMU_FIFO):
+                time.sleep_ms(20)
+    finally:
+        _imu_w(0x23, 0x00)
+        _imu_w(0x6A, 0x04)
+        _imu_w(0x6B, 0x40)          # sleep
+    return {'samples': total, 'us': time.ticks_diff(time.ticks_us(), t0), 'overflow': over}
+
+
 def info():
     return {'freq': machine.freq(), 'buf': len(BUF), 'drive': _drive, 'power': _powered, 'tip': _tip,
             'leds': _lit, 'levels': _levels, 'armed': bool(_sm3), 'asleep': _asleep,
-            'stream': True, 'adc_hz': ADC_HZ,
+            'stream': True, 'adc_hz': ADC_HZ, 'imu': bool(IMU),
             'led_period': machine.mem32[_slice(LED_PINS[0]) + 0x10] + 1 if LED_PINS else None}
 
 
@@ -472,7 +575,7 @@ def parse(cmd):
 
 
 COMMANDS = {'led': led, 'power': power, 'drive': drive, 'stop': stop, 'arm': arm, 'tip': tip, 'wiring': wiring, 'sleep': sleep, 'info': info,
-            'stream': stream, 'adc': adc}
+            'stream': stream, 'adc': adc, 'imu_scan': imu_scan, 'imu_who': imu_who, 'imu_read': imu_read, 'imu': imu}
 
 
 def handle(frame):
