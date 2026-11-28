@@ -74,6 +74,7 @@ from .drying import Drying
 from .boop import Boop
 from .buzzer import Buzzers, parse_voice
 from .toolcam import ToolCam
+from .maintenance import Maintenance, LEVELS, FILE as MAINT_FILE
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
 from .keyposts import (Posts, homing_action, sensed_state, survey_params, touch_report, LOCK, UNLOCK, CHECK_Y,
@@ -319,6 +320,12 @@ class Limn:
         # a refused jog left it on, the macros' ENABLE=0 never ran); 0: never
         self.k_off_s = float(config.get('k_off_s', 15.0))
         self._k_on_since = None
+        # Maintenance (maintenance.py): the level the panels show, a motion lock with locked / offline
+        start = getattr(self.printer, 'get_start_args', dict)()
+        path = config.get('maintenance_file', None) or os.path.join(
+            os.path.dirname(start.get('config_file', '') or ''), MAINT_FILE)
+        self.maint = Maintenance(os.path.expanduser(path), config.get('maintenance_default', 'dev'))
+        self.maint.load()
         if self.lit:
             self.lit.on_sample = self._on_force
             self.lit.on_rail = self._watch_rail
@@ -365,6 +372,10 @@ class Limn:
 
 
         for name, handler, desc in (
+            ('MAINTENANCE', self.cmd_MAINTENANCE,
+             "MAINTENANCE [LEVEL=off|dev|locked|offline] [BY=] [NOTE=]: the maintenance level (the panels' stripes); "
+             "locked and offline refuse all motion (XYZ, homing, K, FORCE_MOVE, the beam servo) until dev or off. "
+             "Kept over restarts (limn-maintenance.json by printer.cfg). No LEVEL: say it"),
             ('LRT_CONNECT', self.cmd_CONNECT, "Connect to the Dock"),
             ('LRT_DISCONNECT', self.cmd_DISCONNECT, "Disconnect from the Dock"),
             ('LRT_READ_BED_ID', self.cmd_READ_BED_ID, "Read which bed is on the plotter"),
@@ -626,6 +637,8 @@ class Limn:
 
     def _on_ready(self):
         self._guard_moves()
+        self._guard_steppers()
+        self.reactor.register_timer(self._maint_tick, self.reactor.NOW)
         if self.k_off_s:
             self.reactor.register_timer(self._k_tick, self.reactor.NOW)
         if self.holder:
@@ -2100,6 +2113,8 @@ class Limn:
             raise gcmd.error(str(e))
 
     def cmd_LIT_SERVO(self, gcmd):
+        if self.maint.locked:
+            raise gcmd.error(self.maint.refusal())
         lit = self._lit(gcmd)
         us = gcmd.get_int('US', minval=500, maxval=2500)
         ms = gcmd.get_int('MS', 500, minval=0, maxval=3000)
@@ -2872,6 +2887,8 @@ class Limn:
         check = self._check_move = kin.check_move
 
         def check_move(move):
+            if self.maint.locked:
+                raise move.move_error(self.maint.refusal())
             if self._fenced and move.end_pos[0] > self.manual_x_max:
                 raise move.move_error(f"A tool docked by hand is on: the dock is off limits, X up to "
                                       f"{self.manual_x_max:g} (DOCK_CLEAR once it is off)")
@@ -2967,6 +2984,73 @@ class Limn:
             what = (f"homing (homing_guard_g {limit:g}): into something (a key post?)" if self._homing_guard
                     else f"the guard on (LIT_GUARD G={limit:g}): caught on something?")
         self.printer.invoke_shutdown(f"LIT: {grams:+.0f} g on the head with {what} Look, then FIRMWARE_RESTART")
+
+    # Maintenance: the level (maintenance.py), its motion lock over what check_move doesn't see
+    def cmd_MAINTENANCE(self, gcmd):
+        level = gcmd.get('LEVEL', None)
+        m = self.maint
+        if level is None:
+            since = time.strftime('%Y-%m-%d %H:%M', time.localtime(m.since)) if m.since else 'the start'
+            gcmd.respond_info(f"[maintenance] {m.level} since {since}" + (f" ({m.by})" if m.by else '')
+                              + (f": {m.note}" if m.note else '') + (f"\n{m.refusal()}" if m.locked else ''))
+            return
+        level = level.strip().lower()
+        if level not in LEVELS:
+            raise gcmd.error(f"[maintenance] LEVEL: one of {', '.join(LEVELS)}")
+        if level in ('locked', 'offline') and not m.locked and self._plotting():
+            raise gcmd.error("[maintenance] a plot runs: end it first (a lock mid-stroke leaves the pen down)")
+        if level in ('locked', 'offline'):
+            self.printer.lookup_object('toolhead').wait_moves()     # what's queued ends first
+        try:
+            m.save(level, gcmd.get('BY', 'gcode'), gcmd.get('NOTE', ''))
+        except OSError as e:
+            raise gcmd.error(f"[maintenance] not saved: {e}")
+        logging.info("[maintenance] %s (%s)", level, m.by)
+        gcmd.respond_info(f"[maintenance] {level}" + (f": {m.refusal()}" if m.locked else ''))
+
+    def _maint_tick(self, eventtime):
+        '''The file changed under us (written while Klipper was down, or by hand): its level now.'''
+        try:
+            if self.maint.load():
+                self.gcode.respond_info(f"[maintenance] {self.maint.level} (from {MAINT_FILE})")
+        except Exception:
+            logging.exception("[maintenance] file")
+        return eventtime + 1.0
+
+    def _guard_steppers(self):
+        '''K, FORCE_MOVE and STEPPER_BUZZ, which check_move never sees: refused while motion is locked.
+        K is also turned off as soon as each of its moves ends (2026-11-28, the user: never left on).'''
+        mux = getattr(self.gcode, 'mux_commands', {}).get('MANUAL_STEPPER')
+        if mux and 'axis_k' in mux[1] and not getattr(mux[1]['axis_k'], 'limn_guard', False):
+            mux[1]['axis_k'] = self._k_command(mux[1]['axis_k'])
+        for name in ('FORCE_MOVE', 'STEPPER_BUZZ'):
+            old = self.gcode.register_command(name, None)
+            if old is not None:
+                self.gcode.register_command(name, self._unless_locked(old))
+
+    def _unless_locked(self, handler):
+        def run(gcmd):
+            if self.maint.locked:
+                raise gcmd.error(self.maint.refusal())
+            return handler(gcmd)
+        return run
+
+    def _k_command(self, handler):
+        def run(gcmd):
+            moves = gcmd.get('MOVE', None) is not None or gcmd.get('GCODE_AXIS', None) is not None
+            on = moves or gcmd.get_int('ENABLE', 0) == 1
+            if on and self.maint.locked:
+                raise gcmd.error(self.maint.refusal())
+            try:
+                handler(gcmd)
+            finally:
+                # SYNC=0 runs beside the head's next move (a key post push): off at its own end, by its caller
+                if on and gcmd.get_int('SYNC', 1) and gcmd.get('GCODE_AXIS', None) is None \
+                        and not self.printer.is_shutdown():
+                    handler(self.gcode.create_gcode_command(
+                        'MANUAL_STEPPER', 'MANUAL_STEPPER STEPPER=axis_k ENABLE=0', {'STEPPER': 'axis_k', 'ENABLE': '0'}))
+        run.limn_guard = True
+        return run
 
     def _k_tick(self, eventtime):
         '''K enabled for k_off_s in a row -> MANUAL_STEPPER ENABLE=0, whatever left it on.'''
@@ -3973,6 +4057,7 @@ class Limn:
                               'push_z': self.posts.push_z} if self.posts else
                              {'left_y': -1e9, 'right_y': 1e9, 'free_left': 1e9, 'free_right': 1e9, 'push_z': 1e9})},
             'key_posts_check': self.posts_check,
+            'maintenance': self.maint.status(self._activity in ('calibrate', 'probe', 'mesh')),
             'k_fraction': self._k_fraction,     # the rack's place as KEY_POSTS_SENSE read it (or a push left it)     # KEY_POSTS_CHECK's touches {left, right: Z or None}
         }
 

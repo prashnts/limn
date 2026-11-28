@@ -98,6 +98,8 @@ class FakeGcode:
         return self.mutex
 
     def register_command(self, name, handler, desc=None):
+        if handler is None:                 # Klipper's: unregistered, the old handler back
+            return self.commands.pop(name, None)
         self.commands[name] = handler
 
     def respond_info(self, msg):
