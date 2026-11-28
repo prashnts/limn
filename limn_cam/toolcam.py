@@ -285,6 +285,7 @@ class Camera:
         self.changed = threading.Condition(self.lock)   # notified when `seq` moves (the MJPEG stream waits on it)
         self.frames = deque(maxlen=8)
         self.frame = None           # the average of the last `average` frames, volts
+        self.live = None            # the newest frame, its gaps from the ones before (the stream)
         self.last = None            # the newest capture's samples + meta (the raw download)
         self.seq = 0
         self.frame_at = None        # when the newest capture ended (time.time())
@@ -392,8 +393,10 @@ class Camera:
             self.update()
 
     def update(self):
-        n = max(1, min(int(self.settings['average']), len(self.frames)))
-        self.frame = ovm.average(list(self.frames)[-n:]) if self.frames else None
+        frames = list(self.frames)
+        n = max(1, min(int(self.settings['average']), len(frames)))
+        self.frame = ovm.average(frames[-n:]) if frames else None
+        self.live = ovm.newest(frames) if frames else None
         self.seq += 1
         self.changed.notify_all()
 
@@ -599,10 +602,11 @@ class Camera:
 
     # pictures
 
-    def render(self, view=None, fmt='PNG', quality=90, frame=None):
+    def render(self, view=None, fmt='PNG', quality=90, frame=None, live=False):
+        '''live: the newest frame (a capture behind), not the average of `average` (that many behind).'''
         if frame is None:
             with self.lock:
-                frame = self.frame
+                frame = self.live if live else self.frame
         if frame is None:
             return None
         s = self.settings

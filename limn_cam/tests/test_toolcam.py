@@ -123,8 +123,6 @@ def test_regs_helpers():
     (0x010, 0x00, 1.8, 0x008, 0x00),
     (0x180, 0x1F, 0.01, None, None),        # nothing more to give
 ])
-
-
 def test_exposure_plan(e, gain, hi, want_e, want_gain):
     regs = toolcam.with_exposure([0x01, 0x80, gain, 0x23, 0x89, 0x01, 0, 0], e)
     out = toolcam.exposure_plan(regs, hi)
@@ -182,6 +180,20 @@ def test_jobs_wake_first(tmp_path):
     cam.queue('regs', None, wake=True)
     cam.queue('auto exposure', None, wake=True)
     assert [n for n, _ in cam.jobs] == ['leds 1', 'wake', 'regs', 'auto exposure']
+
+
+def test_live_frame_is_the_newest(tmp_path):
+    '''The stream's frame: the newest capture, its gaps from the one before; stills: the average.'''
+    old, new = np.full((4, 4), 1.0), np.full((4, 4), 3.0)
+    new[0, 0] = np.nan
+    cam = Camera('fake', tmp_path)
+    cam.set_settings({'average': 2})
+    cam.frames.extend([old, new])
+    with cam.lock:
+        cam.update()
+    assert cam.live[0, 0] == 1 and cam.live[1, 1] == 3
+    assert cam.frame[0, 0] == 1 and cam.frame[1, 1] == 2
+    assert np.isnan(new[0, 0])                  # the captures themselves untouched
 
 
 @pytest.mark.parametrize('view', toolcam.VIEWS)

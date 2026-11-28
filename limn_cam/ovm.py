@@ -337,6 +337,18 @@ def average(frames):
         return np.nanmean(np.stack(frames), 0)
 
 
+def newest(frames):
+    '''The newest frame, its gaps (~9 % of a capture) filled from the ones before: a live view one capture
+    behind the scene, where the average of n is n behind.'''
+    out = frames[-1].copy()
+    for f in reversed(frames[:-1]):
+        gap = np.isnan(out)
+        if not gap.any():
+            break
+        out[gap] = f[gap]
+    return out
+
+
 # Fixed pattern (the vertical stripes): each column has its own offset and gain, per line kind (B,
 # Gb, Gr, R). From two averaged frames: dark (the lens covered) and flat (an even light). The gain
 # keeps each kind's mean, so it evens the columns out and leaves the white balance alone.

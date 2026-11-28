@@ -66,15 +66,18 @@ def router(cam: Camera):
     @r.get('/stream.mjpg')
     def stream(view: str = '', quality: int = 85):
         def frames():
+            # each part closed by the next boundary at once: a browser shows a part only once that comes
+            yield b'--frame\r\n'
             seq = -1
             while True:                 # pulled only while the viewer is there: each frame renews the lease
                 cam.keep()
                 with cam.changed:
                     cam.changed.wait_for(lambda: cam.seq != seq, timeout=5)
                     seq = cam.seq
-                body = cam.render(view or None, 'JPEG', quality)
+                body = cam.render(view or None, 'JPEG', quality, live=True)
                 if body:
-                    yield b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n' % len(body) + body + b'\r\n'
+                    head = b'Content-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n' % len(body)
+                    yield head + body + b'\r\n--frame\r\n'
         return StreamingResponse(frames(), media_type='multipart/x-mixed-replace; boundary=frame')
 
     @r.get('/raw.npz')
