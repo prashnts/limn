@@ -304,6 +304,9 @@ class Limn:
         # much a press pushes back depends on where the head is (the Z axis' play, GEOMETRY.md). 0: off.
         self.probe_agree = float(config.get('probe_agree', 0.1))
         self.probe_agree_tries = int(config.get('probe_agree_tries', 4))
+        # Off by default (2026-11-28 later): slow descents ratchet (+3..+9 g builds, -8..-16 g snaps, every
+        # ~0.4 mm of Z: stick-slip on the cell's tool side), so retouches kept tripping in the air too
+        self.probe_agree_on = str(config.get('probe_agree_on', 'false')).strip().lower() in ('1', 'true', 'yes')
         self._last_touch_z = None
         self.probe_xy = None        # PROBE_XY's last contact
         self.guard = None           # GUARDED_MOVE's last result
@@ -768,7 +771,7 @@ class Limn:
 
         def agreed_touch(gcmd):
             '''Touches until two in a row agree within probe_agree; the last one is the answer.'''
-            agree = self.probe_agree if gcmd.get_int('AGREE', 1, minval=0, maxval=1) else 0.
+            agree = self.probe_agree if gcmd.get_int('AGREE', int(self.probe_agree_on), minval=0, maxval=1) else 0.
             epos = clean_touch(gcmd)
             if agree <= 0:
                 return epos

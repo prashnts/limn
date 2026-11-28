@@ -959,6 +959,7 @@ def test_a_touch_counts_once_the_next_agrees():
     probe = types.SimpleNamespace(probe_session=types.SimpleNamespace(_probe=touch),
                                   get_probe_params=lambda g: {'sample_retract_dist': 0.5, 'lift_speed': 5})
     printer.objects['toolhead'] = Head()
+    ext.probe_agree_on = True                   # off by default (the descent ratchet), on here
     ext._wrap_probe(probe)
     heights[:] = [3.70, 2.853, 2.848]
     assert probe.probe_session._probe(Gcmd()) == 2.848 and not heights
