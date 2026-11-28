@@ -21,6 +21,8 @@ body.tc { display: flex; flex-direction: column; overflow: hidden; }   /* app.cs
 .tcpage aside { border-left: 1px solid var(--line); padding: 2px 12px 16px; }
 .tcpage h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
 .tcpage .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tcpage #bright { flex: 1; min-width: 0; }
+.tcpage details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin: 6px 0; }
 .tcpage .row + .row { margin-top: 6px; }
 .tcpage input[type=text] { width: 6em; }
 .tcpage input.regs { width: 14em; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -71,21 +73,29 @@ body.tc { display: flex; flex-direction: column; overflow: hidden; }   /* app.cs
 
     <h3>Exposure</h3>
     <div class="row">
-      <button class="primary" data-act="auto" title="Exposure first, then gain, toward a top 0.9 V over black (a few captures)">Auto</button>
-      <input id="exp" type="text" placeholder="0x100" title="Exposure, 0..0x180 lines: 0 is black">
-      <button data-act="exp" title="Written over VOUT, checked by the sensor's read-back (~5 s)">Write</button>
+      <button class="primary" data-act="auto" title="Exposure first, then gain, until the brightest part is ~60 % (a few steps of ~6 s), then a snap">Auto</button>
+      <select id="bright" title="How bright the picture comes out, a step (x2 the light) apart. A choice is written (~5 s), then snapped"><option>…</option></select>
     </div>
-    <div class="row"><label>gain</label><div class="seg small" id="gains"></div></div>
-    <div class="row">
-      <input id="regs" class="regs" type="text" placeholder="01 49 10 23 89 01 00 00" title="All 8 registers, as the read-back shows them">
-      <button data-act="regs" title="The 8 registers written as they are, checked by the read-back">Write</button>
-    </div>
+    <p class="note" id="exp-note"></p>
+    <details>
+      <summary>exact settings</summary>
+      <div class="row">
+        <label for="exp">exposure</label>
+        <input id="exp" type="text" placeholder="0x100" title="Exposure, 4..0x180 lines: the light it gathers; 0 is black">
+        <button data-act="exp" title="Written over VOUT, checked by the sensor's read-back (~5 s)">Write</button>
+      </div>
+      <div class="row"><label>gain</label><div class="seg small" id="gains"></div></div>
+      <div class="row">
+        <input id="regs" class="regs" type="text" placeholder="01 49 10 23 89 01 00 00" title="All 8 registers, as the read-back shows them">
+        <button data-act="regs" title="The 8 registers written as they are, checked by the read-back">Write</button>
+      </div>
+    </details>
 
     <h3>Picture</h3>
     <div class="row"><div class="seg small" id="views"></div></div>
     <div class="row">
       <label for="average">average</label><input id="average" type="number" min="1" max="8" step="1" data-set="average"
-        title="Captures averaged into a picture: 1 fills ~90 % (gaps from the neighbours), 2 all of it, more: less noise">
+        title="Captures averaged into a picture: 1 fills it (ADC at 72 MHz), more: less noise">
       <div class="seg small" id="resolution" title="Full: the sensor's 408 x 404; half: 4 lines a pixel, less noise, colour and grey only"></div>
     </div>
     <div class="row">

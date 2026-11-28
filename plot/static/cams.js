@@ -110,8 +110,8 @@ $('#cams').addEventListener('click', (e) => {
   if (t.dataset.act === 'cams-close') hideCams();
   if (t.dataset.tcview || t.dataset.tcled || t.dataset.tcact) toolcamAct(t);
 });
-$('#cams').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.id === 'tc-exp') toolcamAct({ dataset: { tcact: 'exp' } });
+$('#cams').addEventListener('change', (e) => {
+  if (e.target.id === 'tc-bright') toolcamBright(e.target);
 });
 document.addEventListener('visibilitychange', () => {  // a hidden tab lets go of the stream: the tool camera idles
   if ($('#cams').hidden) return;
@@ -127,16 +127,15 @@ const TC_VIEWS = [['marks', 'Full-res brightness from the mosaic: lines, marks']
   ['frame', 'Raw: the whole frame as sampled: markers, blanking, the register read-back']];
 const tcStore = { get: (d) => store.get('toolcam-view', d), set: (v) => store.set('toolcam-view', v) };
 let tcPoll = null;
+let tcLadder = [];                      // the brightness steps shown (limn_cam/toolcam.py ladder)
 
 function toolcamBar() {
   const v = tcStore.get('color');
   return `<div class="vbar tc">
     <div class="seg small">${TC_VIEWS.map(([k, tip]) => `<button data-tcview="${k}" class="${k === v ? 'on' : ''}" title="${esc(tip)}">${k}</button>`).join('')}</div>
     <div class="seg small" title="The LEDs round the lens">${[...'WNES'].map((c) => `<button data-tcled="${c}">${c}</button>`).join('')}</div>
-    <input id="tc-exp" type="text" size="5" placeholder="0x100"
-      title="Exposure, 0..0x1ff lines: 0 is black, 0x100 a lit room. Written over VOUT and checked by its read-back (~5 s)">
-    <button data-tcact="exp">Expose</button>
-    <button data-tcact="auto" title="Auto exposure: a few steps toward a well-filled picture">Auto</button>
+    <select id="tc-bright" title="How bright the picture comes out, a step (x2 the light) apart: the brightest part as a share of what the sensor takes (past 100 %: white clips), forecast from the picture now. Written over VOUT (~5 s)"><option>exposure</option></select>
+    <button data-tcact="auto" title="Auto exposure: a few steps until the brightest part is ~60 %">Auto</button>
     <button data-tcact="sleep" title="Sleep: the sensor powered down, it forgets its registers. Wake: back, yours written again">Sleep</button>
     <button data-tcact="reset" title="Power the sensor off and on: registers to power-up, then yours written again">Reset</button>
     <button data-tcact="save" title="The averaged frame, its pictures and the raw samples, saved on the server">Save</button>
@@ -150,6 +149,16 @@ function toolcamState(s) {
   for (const b of $('#cams').querySelectorAll('[data-tcled]')) b.classList.toggle('on', !!((s.leds >> 'WNES'.indexOf(b.dataset.tcled)) & 1));
   const sl = $('#cams').querySelector('[data-tcact="sleep"]');
   if (sl) sl.textContent = s.asleep ? 'Wake' : 'Sleep';
+  const sel = $('#tc-bright');
+  const key = JSON.stringify((s.ladder || []).map((o) => [o.label, o.exposure, o.gain]));
+  if (sel && document.activeElement !== sel && sel.dataset.key !== key) {  // not while it is open
+    tcLadder = s.ladder || [];
+    sel.dataset.key = key;
+    sel.innerHTML = tcLadder.length
+      ? tcLadder.map((o, i) => `<option value="${i}" title="${esc(o.title)}"${o.stops === 0 ? ' selected' : ''}>${esc(o.label)}</option>`).join('')
+      : '<option>exposure</option>';
+    sel.disabled = !tcLadder.length;
+  }
   el.textContent = [s.connected ? '' : 'not connected', s.asleep ? 'asleep' : '',
     s.exposure != null ? `exposure 0x${s.exposure.toString(16)}, gain ${s.gain.toFixed(2)}×` : 'registers unknown',
     s.top != null ? `top ${Math.round(s.top * 1000)} mV over black` : '',
@@ -172,15 +181,20 @@ async function toolcamAct(t) {
       return showCams('toolcam');
     }
     if (d.tcled) await post('/leds', { led: d.tcled, on: !t.classList.contains('on') });
-    else if (d.tcact === 'exp') {
-      const v = $('#tc-exp').value.trim();
-      if (!v) return;
-      await post('/regs', { exposure: v });
-      toast(`Exposure ${v}: written over VOUT, checked by its read-back (~5 s)`);
-    } else if (d.tcact === 'auto') await post('/auto_exposure');
+    else if (d.tcact === 'auto') await post('/auto_exposure');
     else if (d.tcact === 'sleep') await post('/sleep', { on: t.textContent === 'Sleep' });
     else if (d.tcact === 'reset') await post('/reset');
     else if (d.tcact === 'save') toast(`Saved: ${(await post('/save')).saved}-*`);
+  } catch { /* api() told */ }
+  setTimeout(pollToolcam, 400);
+}
+async function toolcamBright(sel) {
+  const o = tcLadder[+sel.value];
+  sel.blur();                           // the list redrawn with the new forecast
+  if (!o || o.stops === 0) return;
+  try {
+    await api('POST', '/api/toolcam/regs', { exposure: o.exposure, gain: o.gain });
+    toast(`Writing ${o.title} (~5 s): the stream shows it after`);
   } catch { /* api() told */ }
   setTimeout(pollToolcam, 400);
 }

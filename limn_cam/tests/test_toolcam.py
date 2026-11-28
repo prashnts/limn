@@ -196,6 +196,26 @@ def test_exposure_plan(e, gain, hi, want_e, want_gain):
     assert out[3:] == regs[3:]
 
 
+def test_ladder():
+    '''Brightness steps round the setting now, forecast linear in exposure x gain: clamped ends merged and
+    labelled by their real factor; clipped now: the brighter clip, the darker at least; exposure 0: no forecast.'''
+    regs = [0x01, 0x62, 0x18, 0x23, 0x89, 0x01, 0, 0]       # 0x162 at 3x
+    lad = toolcam.ladder(regs, 0.75, 0.8)
+    now = next(o for o in lad if o['stops'] == 0)
+    assert (now['exposure'], now['gain']) == (0x162, 0x18) and abs(now['share'] - 0.5) < 0.01
+    assert [o['light'] for o in lad] == sorted(o['light'] for o in lad)
+    assert lad[-1]['exposure'] == toolcam.EXPOSURE_MAX and lad[-1]['label'].startswith('×1.4')
+    half = next(o for o in lad if o['stops'] == -1)
+    assert abs(half['share'] - 0.25) < 0.01 and half['label'].startswith('×½') and half['gain'] == 0x08
+    assert sum('Auto aims here' in o['label'] for o in lad) == 1
+    clipped = toolcam.ladder(regs, 1.5, 0.8, clipped=0.05)
+    assert all('clips' in o['label'] for o in clipped if o['stops'] >= 0)
+    assert '≥' in next(o for o in clipped if o['stops'] == -1)['label']
+    black = toolcam.ladder([0, 0, 0, 0x23, 0x89, 1, 0, 0], 0.01, 0.8)
+    assert black[0]['label'].startswith('now') and all(o['share'] is None for o in black)
+    assert toolcam.ladder(None) == []
+
+
 def test_want_kept(tmp_path):
     '''The registers asked for outlive the server: after a restart a wake still writes them.'''
     regs = [0x01, 0x31, 0x10, 0x23, 0x89, 0x01, 0, 0]

@@ -264,17 +264,70 @@ def with_exposure(regs, e):
     return regs
 
 
+def settings_for(light):
+    '''exposure x gain = light -> (exposure, gain register): exposure first; past EXPOSURE_MAX the
+    smallest GAINS step that gets there (gain adds noise; measured: 0x10 = 1.98x).'''
+    step = next((s for s in GAINS if light <= EXPOSURE_MAX * gain_of([0, 0, s])), GAINS[-1])
+    return max(4, min(EXPOSURE_MAX, round(light / gain_of([0, 0, step])))), step
+
+
 def exposure_plan(regs, hi):
-    '''Registers taking the picture's top `hi` (V above black) toward TARGET, or None when close enough.
-    Exposure first; past EXPOSURE_MAX the smallest GAINS step that gets there (measured: 0x10 = 1.98x).'''
+    '''Registers taking the picture's top `hi` (V above black) toward TARGET, or None when close enough.'''
     e, g = exposure_of(regs), gain_of(regs)
     light = e * g / 2 if hi > 1.4 else max(e, 4) * g * TARGET / max(hi, 0.02)
-    step = next((s for s in GAINS if light <= EXPOSURE_MAX * gain_of([0, 0, s])), GAINS[-1])
-    want = max(4, min(EXPOSURE_MAX, round(light / gain_of([0, 0, step]))))
+    want, step = settings_for(light)
     out = with_exposure(regs, want)
     out[2] = step
     if out == list(regs) or abs(light - e * g) <= max(2, e * g / 10):
         return None
+    return out
+
+
+WORDS = ((0.10, 'very dark'), (0.30, 'dark, noisy'), (0.50, 'dim'), (0.75, 'good'), (0.95, 'bright'))
+FACTORS = {-3: '×⅛', -2: '×¼', -1: '×½', 0: 'now', 1: '×2', 2: '×4', 3: '×8'}
+
+
+def ladder(regs, top=None, black=None, clipped=0.0, stops=tuple(FACTORS)):
+    '''Brightness choices round the setting now, a stop (x2 the light) apart: each one's exposure and
+    gain, and what the picture's brightest part (its top 1 %) should come to as a share of what the
+    sensor takes before it clips: the signal is linear in exposure x gain (auto exposure lands in one
+    step on that). From the picture there now; clipped now: the brighter ones clip, the darker are
+    at least that (the real top is unknown). Exposure 0 (power-up): round 0x100, no forecast.'''
+    if not regs:
+        return []
+    e0, g0 = exposure_of(regs), regs[2]
+    now = e0 * gain_of(regs)
+    full = SAT_V - (black if black is not None else 0.8)
+    known = now > 0 and top is not None and top > 0.005
+    clips = clipped > 0.01
+    out = []
+    for k in stops:
+        e, g = (e0, g0) if k == 0 else settings_for((now or 0x100) * 2.0 ** k)
+        if any((o['exposure'], o['gain']) == (e, g) for o in out):
+            continue                        # the ends: clamped to one setting
+        light = e * gain_of([0, 0, g])
+        share = top * light / now / full if known else None
+        if not now:                         # black: no factor to go by
+            factor = f'0x{e:03x} at {gain_of([0, 0, g]):.2g}×' if k else 'now: exposure 0, black'
+        elif k:                             # its real factor: the ends are clamped (most: 0x180 at 3.9x)
+            r = np.log2(light / now)
+            factor = FACTORS[round(r)] if abs(r - round(r)) < 0.1 and round(r) in FACTORS else f'×{light / now:.2g}'
+        else:
+            factor = 'now'
+        if share is None:
+            expect = ''
+        elif share >= 0.95 or (clips and k >= 0):
+            expect = 'clips: white areas flat'
+        else:
+            word = next(w for lim, w in WORDS if share < lim)
+            expect = f"brightest {'≥' if clips else '~'}{share * 100:.0f} %: {word}"
+        out.append(dict(stops=k, exposure=e, gain=g, share=share, light=light,
+                        label=f'{factor} — {expect}' if expect else factor,
+                        title=f'exposure 0x{e:03x}, gain {gain_of([0, 0, g]):.2g}×'))
+    out.sort(key=lambda o: o['light'])
+    if known and not clips:                 # where Auto would go
+        aim = min(out, key=lambda o: abs(o['share'] - TARGET / full))
+        aim['label'] += ' (Auto aims here)'
     return out
 
 
@@ -722,7 +775,7 @@ class Camera:
             'gain': gain_of(self.regs) if self.regs else None,
             'leds': self.leds, 'lit': bool(self.lit), 'live': time.monotonic() < self.want_until,
             'black': black, 'top': hi, 'frames': n, 'filled': filled, 'clipped': clipped, 'capturing': self.capturing,
-            'frame_at': self.frame_at,
+            'ladder': ladder(self.regs, hi, black, clipped or 0.0), 'frame_at': self.frame_at,
             'capture_s': sum(self.times) / len(self.times) if self.times else None,
             'settings': self.settings, 'white': self.white, 'views': VIEWS, 'modes': MODES, 'choices': CHOICES,
             'cal': {'regs': hexs(self.cal['regs']), 'same': self.cal['regs'] == self.regs} if self.cal else None,

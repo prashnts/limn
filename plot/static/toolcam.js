@@ -156,8 +156,8 @@ function render(s) {
   mark('white', st.white);
   mark('rotate', st.rotate);
   for (const b of document.querySelectorAll('[data-led]')) b.classList.toggle('on', !!((s.leds >> 'WNES'.indexOf(b.dataset.led)) & 1));
-  const gainReg = s.regs ? parseInt(s.regs.split(' ')[2], 16) : null;
-  mark('gain', gainReg);
+  mark('gain', gainOf(s));
+  renderLadder(s);
   $('#sleep').textContent = s.asleep ? 'Wake' : 'Sleep';
   $('#pause').textContent = s.paused ? 'Resume' : 'Pause';
   for (const k of ['average', 'sharpen', 'saturation', 'gamma', 'calibrated', 'flip']) setInput(k, st[k]);
@@ -179,6 +179,46 @@ function render(s) {
     .filter(Boolean).join('<br>');
   $('#log').textContent = (s.board_log || []).join('\n');
   info();
+}
+
+// Exposure as brightness steps (the server's ladder, limn_cam/toolcam.py): each with what the picture's
+// brightest part should come to, forecast from the picture there now
+let ladder = [];
+const gainOf = (s) => (s.regs ? parseInt(s.regs.split(' ')[2], 16) : null);
+function renderLadder(s) {
+  const sel = $('#bright');
+  const key = JSON.stringify((s.ladder || []).map((o) => [o.label, o.exposure, o.gain]));
+  if (document.activeElement !== sel && sel.dataset.key !== key) {   // not while it is open
+    ladder = s.ladder || [];
+    sel.dataset.key = key;
+    sel.innerHTML = ladder.length
+      ? ladder.map((o, i) => `<option value="${i}" title="${esc(o.title)}"${o.stops === 0 ? ' selected' : ''}>${esc(o.label)}</option>`).join('')
+      : '<option>registers not read yet</option>';
+    sel.disabled = !ladder.length;
+  }
+  const now = (s.ladder || []).find((o) => o.stops === 0);
+  const most = (s.ladder || []).at(-1);
+  $('#exp-note').textContent = [now ? `Now: ${now.title}.` : '',
+    most && most.share != null && most.share < 0.3 ? 'Too dark even at the most: more light (the LEDs, closer).' : '',
+    'Brightest = the picture\'s top 1 % as a share of what the sensor takes (past 100 %: white clips), forecast from the last picture.',
+  ].filter(Boolean).join(' ');
+}
+async function settled(done, ms = 60000) {
+  // until the job is over and done(state) holds; then a snap shows what it gives
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 500));
+    const s = await api('GET', '');
+    render(s);
+    if (s.error) return false;
+    if (!s.busy && done(s)) return true;
+  }
+  return false;
+}
+async function brightness(o) {
+  render(await api('POST', '/regs', { exposure: o.exposure, gain: o.gain }));
+  toast(`Writing ${o.title} (~5 s), then a snap`);
+  if (await settled((s) => s.exposure === o.exposure && gainOf(s) === o.gain) && !live) snap();
 }
 
 async function poll() {
@@ -234,7 +274,12 @@ async function act(t) {
       render(await post('/regs', { regs: $('#regs').value.trim() }));
       return toast('Registers: written, checked by the read-back (~5 s)');
     }
-    case 'auto': return render(await post('/auto_exposure'));
+    case 'auto': {
+      render(await post('/auto_exposure'));
+      toast('Auto exposure: a few steps of ~6 s, then a snap');
+      if (await settled(() => true) && !live) snap();
+      return;
+    }
     case 'white': return render(await post('/white'));
     case 'calib-dark': return render(await post('/calib/dark'));
     case 'calib-flat': return render(await post('/calib/flat'));
@@ -252,6 +297,12 @@ document.body.addEventListener('click', async (e) => {
   setTimeout(poll, 400);
 });
 document.body.addEventListener('change', async (e) => {
+  if (e.target.id === 'bright') {
+    const o = ladder[+e.target.value];
+    e.target.blur();                    // the list redrawn with the new forecast
+    if (o && o.stops !== 0) try { await brightness(o); } catch (err) { toast(err.message, true); }
+    return;
+  }
   const k = e.target.dataset.set;
   if (!k) return;
   const v = e.target.type === 'checkbox' ? e.target.checked : +e.target.value;
@@ -260,7 +311,7 @@ document.body.addEventListener('change', async (e) => {
 document.body.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'exp') $('[data-act="exp"]').click();
   if (e.key === 'Enter' && e.target.id === 'regs') $('[data-act="regs"]').click();
-  if ((e.key === 's' || e.key === 'S') && !/INPUT|TEXTAREA/.test(e.target.tagName)) snap();
+  if ((e.key === 's' || e.key === 'S') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) snap();
 });
 document.addEventListener('visibilitychange', () => {
   if (live) showLive();
