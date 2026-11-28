@@ -34,12 +34,13 @@ STEP = 101                  # ADC cycles a sample: every phase of a VCLK visited
 # The ADC from pll_sys / 2 = 72 MHz (out of spec; measured 2026-11-28: black noise +12 %, levels and
 # read-back the same) and the step that then fills every pixel in one capture: (src, div, step)
 ADC_FAST = (1, 2, 125)
+LED_SETTLE_S = 0.05         # LEDs lit: the frame being exposed was lit only in part
 EXPOSURE_MAX = 0x180        # 0x1ff lost the read-back: past the frame?
 TARGET = 0.9                # auto exposure: the picture's 99th percentile, V above black
 GAINS = (0x00, 0x08, 0x10, 0x18, 0x1F)  # REG2 steps, 1x .. 3.9x
 LEDS = 'WNES'               # LED k = bit k (nodes/toolcam.json "leds")
 LEASE_S = 10                # captures go on this long after a viewer's frame or picture
-SLEEP_AFTER_S = 600         # idle this long: the sensor sleeps (a wake + registers ~16 s)
+SLEEP_AFTER_S = 600         # idle this long: the sensor sleeps (a wake + registers ~4 s)
 SAT_V = 2.3                 # a sample this high (V) is at the sensor's top (~2.4 V): clipped
 # What a still is for -> the settings it sets. marks: lines and registration marks, black on white,
 # each pixel its own sample (ovm.luma); colour: inks; raw: the mosaic as sampled; preview: framing, fast.
@@ -164,8 +165,12 @@ class Sensor:
         if not info.get('power', True):
             self.board.call('power', 1)
         if not info.get('drive') or info['drive'][0] != self.hz:
-            self.board.call('drive', self.hz)
-            time.sleep(0.5)                 # the sensor's PLL: a few frames
+            if info.get('asleep'):          # powered down by XVCLK held high: clocked at once, frames found
+                self.board.call('drive', self.hz, 36, 0)    # from the first capture (2026-11-28)
+                time.sleep(0.1)
+            else:
+                self.board.call('drive', self.hz)
+                time.sleep(0.5)             # the sensor's PLL: a few frames
 
     def grab(self):
         '''One capture -> (ovm.equivalent's dict, the samples, meta). 924 lines forced if the start isn't found.'''
@@ -184,11 +189,14 @@ class Sensor:
         return None if out.get('forced') else ovm.to_volts(out['frame'], 8)
 
     def read_regs(self, reads=3):
-        '''REG0..7 by majority of `reads` captures per bit: one capture loses a bit now and then.'''
+        '''REG0..7: done once two captures agree, else by majority of `reads` per bit (one capture
+        loses a bit now and then).'''
         got = []
         for _ in range(reads):
             out, _, _ = self.grab()
             r = ovm.read_regs(ovm.to_volts(out['frame'], 8))
+            if r in got:
+                return r
             if r:
                 got.append(r)
         if len(got) * 2 <= reads:
@@ -325,6 +333,7 @@ class Camera:
         self.times = deque(maxlen=10)
         self.board = self.sensor = None
         self.stop = threading.Event()
+        self.poke = threading.Event()   # set by a lease or a job: the idle thread goes at once
         self.thread = threading.Thread(target=self.run, daemon=True, name='toolcam')
 
     # the thread
@@ -341,7 +350,6 @@ class Camera:
         if self.asleep:             # put to sleep before the reconnect: kept asleep
             self.sensor.sleep()
             return
-        self.regs = self.sensor.read_regs()
         self.restore()
 
     def run(self):
@@ -361,7 +369,7 @@ class Camera:
                     self.busy = ''
                 elif self.paused:
                     self.board.drain()
-                    time.sleep(0.1)
+                    self.wait()
                 elif time.monotonic() < self.want_until:
                     self.capture()
                 else:
@@ -379,6 +387,12 @@ class Camera:
         self.active_at = time.monotonic()
         if self.asleep:
             self.queue('wake', lambda: self.sleep(False))
+        self.poke.set()
+
+    def wait(self):
+        '''Up to 0.1 s, less if a lease or a job comes.'''
+        self.poke.wait(0.1)
+        self.poke.clear()
 
     def idle(self):
         self.light(False)
@@ -386,12 +400,14 @@ class Camera:
         if not self.asleep and time.monotonic() - self.active_at > SLEEP_AFTER_S:
             self.sleep(True)
             self.note = 'asleep (idle)'
-        time.sleep(0.1)
+        self.wait()
 
     def light(self, on):
         mask = self.leds if on else 0
         if self.lit != mask:
             self.board.call('led', mask)
+            if mask:                # the frame being exposed was lit only in part: its lines darker
+                time.sleep(LED_SETTLE_S)
             self.lit = mask
 
     def capture(self):
@@ -427,6 +443,7 @@ class Camera:
             self.queue('wake', lambda: self.sleep(False))
         if not any(n == name for n, _ in self.jobs) and self.busy != name:
             self.jobs.append((name, fn))
+        self.poke.set()
 
     def fresh(self):
         with self.lock:
@@ -485,10 +502,15 @@ class Camera:
             return None
         return regs if isinstance(regs, list) and len(regs) == 8 else None
 
-    def restore(self):
-        '''The registers asked for, if the sensor lost them (power-up values after a wake or a reset).'''
-        if self.want and self.regs != self.want:
+    def restore(self, lost=False):
+        '''The registers asked for, if the sensor lost them. lost: known lost (a wake, a reset), written
+        without reading them first; else read, and written if they differ.'''
+        if not lost:
+            self.regs = self.sensor.read_regs()
+        if self.want and (lost or self.regs != self.want):
             self.write(self.want)
+        elif lost:
+            self.regs = self.sensor.read_regs()
 
     def sleep(self, on=True):
         '''Asleep: no captures, the sensor powered down (it forgets its registers). Awake: woken, registers restored.'''
@@ -503,8 +525,7 @@ class Camera:
         self.sensor.start()
         self.asleep = self.paused = False   # capturing again even if the restore fails (the error says so)
         self.note = ''
-        self.regs = self.sensor.read_regs()
-        self.restore()
+        self.restore(lost=True)
 
     def set_regs(self, exposure=None, gain=None):
         regs = self.regs or self.sensor.read_regs()
@@ -519,9 +540,9 @@ class Camera:
 
     def reset_sensor(self):
         self.sensor.reset()
-        self.regs = self.sensor.read_regs()
+        self.regs = None
         self.fresh()
-        self.restore()
+        self.restore(lost=True)
 
     def auto_exposure(self):
         '''Exposure, then gain, toward TARGET (exposure_plan), up to 4 steps.'''

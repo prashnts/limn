@@ -129,6 +129,47 @@ def test_no_answer():
         b.call('info')
 
 
+def test_start_fast_adc_and_wake():
+    '''A board with `adc`: 72 MHz and step 125; asleep (XVCLK held high): clocked at once, no wait high.'''
+    ok = lambda cmd, v=None: line('reply', {'cmd': cmd, 'ok': v})
+    info = {'stream': True, 'adc_hz': 48_000_000, 'power': True, 'drive': None, 'asleep': True}
+    b = board({'info()': [ok('info', info)], 'adc(1, 2)': [ok('adc', {'hz': 72_000_000})],
+               'drive(4000000, 36, 0)': [ok('drive', 4e6)]})
+    s = toolcam.Sensor(b)
+    s.start()
+    assert b.serial.sent == ['info()', 'adc(1, 2)', 'drive(4000000, 36, 0)']
+    assert (s.step, s.capture) == (125, 'stream')
+    old = board({'info()': [ok('info', {'power': True, 'drive': [4_000_000, 36, 500]})]})
+    s = toolcam.Sensor(old)
+    s.start()
+    assert old.serial.sent == ['info()'] and (s.step, s.capture) == (toolcam.STEP, 'snap')
+
+
+def test_read_regs_two_agree(monkeypatch):
+    '''Done once two captures agree; a lost bit in one is outvoted by the next two.'''
+    reads = iter([[1, 2, 3, 0, 0, 0, 0, 0], [1, 2, 3, 0, 0, 0, 0, 0], None])
+    s = toolcam.Sensor(None)
+    monkeypatch.setattr(s, 'grab', lambda: ({'frame': np.zeros((2, 2))}, None, {}))
+    monkeypatch.setattr(ovm, 'read_regs', lambda f: next(reads))
+    assert s.read_regs() == [1, 2, 3, 0, 0, 0, 0, 0] and next(reads) is None    # 2 captures, not 3
+    reads = iter([[1, 2, 3, 0, 0, 0, 0, 0], [1, 2, 7, 0, 0, 0, 0, 0], [1, 2, 3, 0, 0, 0, 0, 0]])
+    assert s.read_regs() == [1, 2, 3, 0, 0, 0, 0, 0]
+
+
+def test_restore_lost_writes_without_reading(tmp_path):
+    '''After a wake or a reset the registers are power-up: the wanted ones written at once.'''
+    cam = Camera('fake', tmp_path)
+    cam.want = [0x01, 0x31, 0x10, 0x23, 0x89, 0x01, 0, 0]
+    calls = []
+    cam.sensor = type('S', (), {'write_regs': lambda self, r: calls.append('write'),
+                                'read_regs': lambda self: calls.append('read')})()
+    cam.restore(lost=True)
+    assert calls == ['write'] and cam.regs == cam.want
+    calls.clear()
+    cam.restore()                   # a reconnect: read first, written only if they differ
+    assert calls == ['read', 'write']
+
+
 def test_regs_helpers():
     regs = [0x01, 0x80, 0x10, 0x23, 0x89, 0x01, 0, 0]
     assert toolcam.exposure_of(regs) == 0x180 and toolcam.gain_of(regs) == 2.0
@@ -145,8 +186,6 @@ def test_regs_helpers():
     (0x010, 0x00, 1.8, 0x008, 0x00),
     (0x180, 0x1F, 0.01, None, None),        # nothing more to give
 ])
-
-
 def test_exposure_plan(e, gain, hi, want_e, want_gain):
     regs = toolcam.with_exposure([0x01, 0x80, gain, 0x23, 0x89, 0x01, 0, 0], e)
     out = toolcam.exposure_plan(regs, hi)

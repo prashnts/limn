@@ -16,10 +16,10 @@ const VIEWS = [['marks', 'Full-res brightness from the mosaic'], ['color', 'Colo
 const GAINS = [['1×', 0x00], ['1.5×', 0x08], ['2×', 0x10], ['3×', 0x18], ['3.9×', 0x1f]];
 const ZOOMS = [['fit', 0], ['1×', 1], ['2×', 2], ['4×', 4]];
 const BUSY = {                  // jobs that hold the pictures (measured on the Pi)
-  wake: 'Waking the sensor, its registers written again (~12 s): no new pictures till then.',
-  reset: 'Resetting the sensor, its registers written again (~12 s): no new pictures till then.',
-  regs: 'Writing the registers, checked by their read-back (~9 s): no new pictures till then.',
-  'auto exposure': 'Auto exposure: up to 4 steps of ~12 s (2 captures, then a register write).',
+  wake: 'Waking the sensor, its registers written again (~5 s): no new pictures till then.',
+  reset: 'Resetting the sensor, its registers written again (~5 s): no new pictures till then.',
+  regs: 'Writing the registers, checked by their read-back (~5 s): no new pictures till then.',
+  'auto exposure': 'Auto exposure: up to 4 steps of ~6 s (2 captures, then a register write).',
 };
 let S = null;                   // /api/toolcam
 let shown = -1;                 // the seq of the picture shown
@@ -174,7 +174,7 @@ function render(s) {
     ['port', esc(s.port)],
   ];
   $('#state').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('');
-  const wait = BUSY[s.busy] || (s.asleep ? 'Asleep: Snap or Live wakes it (~12 s).' : '');
+  const wait = BUSY[s.busy] || (s.asleep ? 'Asleep: Snap or Live wakes it (~5 s).' : '');
   $('#msg').innerHTML = [esc(wait), s.note ? esc(s.note) : '', s.error ? `<span class="err">⚠ ${esc(s.error)}</span>` : '']
     .filter(Boolean).join('<br>');
   $('#log').textContent = (s.board_log || []).join('\n');
@@ -208,7 +208,7 @@ async function act(t) {
   if (d.led) return render(await post('/leds', { led: d.led, on: !t.classList.contains('on') }));
   if (d.gain !== undefined) {
     render(await post('/regs', { gain: +d.gain }));
-    return toast('Gain: written, checked by its read-back (~9 s)');
+    return toast('Gain: written, checked by its read-back (~5 s)');
   }
   switch (d.act) {
     case 'snap': return snap();
@@ -228,11 +228,11 @@ async function act(t) {
       const e = $('#exp').value.trim();
       if (!e) return toast('An exposure first, eg. 0x100');
       render(await post('/regs', { exposure: e }));
-      return toast('Exposure: written, checked by its read-back (~9 s)');
+      return toast('Exposure: written, checked by its read-back (~5 s)');
     }
     case 'regs': {
       render(await post('/regs', { regs: $('#regs').value.trim() }));
-      return toast('Registers: written, checked by the read-back (~9 s)');
+      return toast('Registers: written, checked by the read-back (~5 s)');
     }
     case 'auto': return render(await post('/auto_exposure'));
     case 'white': return render(await post('/white'));

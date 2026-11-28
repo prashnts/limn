@@ -134,7 +134,7 @@ function toolcamBar() {
     <div class="seg small">${TC_VIEWS.map(([k, tip]) => `<button data-tcview="${k}" class="${k === v ? 'on' : ''}" title="${esc(tip)}">${k}</button>`).join('')}</div>
     <div class="seg small" title="The LEDs round the lens">${[...'WNES'].map((c) => `<button data-tcled="${c}">${c}</button>`).join('')}</div>
     <input id="tc-exp" type="text" size="5" placeholder="0x100"
-      title="Exposure, 0..0x1ff lines: 0 is black, 0x100 a lit room. Written over VOUT and checked by its read-back (~9 s)">
+      title="Exposure, 0..0x1ff lines: 0 is black, 0x100 a lit room. Written over VOUT and checked by its read-back (~5 s)">
     <button data-tcact="exp">Expose</button>
     <button data-tcact="auto" title="Auto exposure: a few steps toward a well-filled picture">Auto</button>
     <button data-tcact="sleep" title="Sleep: the sensor powered down, it forgets its registers. Wake: back, yours written again">Sleep</button>
@@ -176,7 +176,7 @@ async function toolcamAct(t) {
       const v = $('#tc-exp').value.trim();
       if (!v) return;
       await post('/regs', { exposure: v });
-      toast(`Exposure ${v}: written over VOUT, checked by its read-back (~9 s)`);
+      toast(`Exposure ${v}: written over VOUT, checked by its read-back (~5 s)`);
     } else if (d.tcact === 'auto') await post('/auto_exposure');
     else if (d.tcact === 'sleep') await post('/sleep', { on: t.textContent === 'Sleep' });
     else if (d.tcact === 'reset') await post('/reset');
