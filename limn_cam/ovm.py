@@ -75,7 +75,7 @@ def equivalent(x, step, clk=12, frame_lines=0):
     pos, ln = t % line, t // line
     mark = np.nanmedian(np.roll(w, -o)[:MIN_MARK_CLK * clk])
     black = np.nanmedian(np.roll(w, -o)[40 * clk:HEAD_CLK * clk])   # past most lines' markers
-    thr = (mark + np.nanmedian(w)) / 2
+    thr = (mark + black) / 2                # not the line's median: white paper took it over black (2026-11-28)
     # the frame's first line: its marker is 92 VCLKs, the others' 6..30: still low at 40..76
     m = (pos >= 40 * clk) & (pos < HEAD_CLK * clk)
     nl = int(ln.max()) + 1

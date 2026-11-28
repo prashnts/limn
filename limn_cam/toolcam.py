@@ -489,6 +489,7 @@ class Camera:
             self.lit, self.lit_levels = mask, levels
 
     def capture(self):
+        '''-> False if the frame's start wasn't found (the capture dropped).'''
         self.light(True)
         self.active_at = t0 = time.monotonic()
         self.capturing = True
@@ -498,7 +499,7 @@ class Camera:
             self.capturing = False
         if out.get('forced'):
             self.note = 'no frame start found: too much light? (or the sensor is scrambled: reset)'
-            return
+            return False
         self.note = ''
         with self.lock:
             self.frames.append(ovm.to_volts(out['frame'], 8))
@@ -507,6 +508,7 @@ class Camera:
             self.frame_at = time.time()
             self.count += 1
             self.update()
+        return True
 
     def update(self):
         frames = list(self.frames)
@@ -638,8 +640,7 @@ class Camera:
         last = None
         for _ in range(steps):
             self.fresh()
-            self.capture()
-            if self.frame is None:
+            if not self.capture() or self.frame is None:     # else the frame before it, stale
                 raise BoardError('no frame: too much light? Dim it, then try again')
             black, hi = levels(self.frame)
             if last:                # did the picture follow the LEDs?

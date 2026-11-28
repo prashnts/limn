@@ -5,14 +5,14 @@ import pytest
 from limn_cam import ovm
 
 
-def sensor(frame_lines=924, step=102, clk=12, extra=1.05, seed=2):
+def sensor(frame_lines=924, step=102, clk=12, extra=1.05, seed=2, lo=1.0, hi=1.8):
     '''The OVM6946 as the datasheet draws it, its clock 2x VCLK (`clk` ADC cycles), read every `step`
     ADC cycles from a random start: -> (8-bit samples, the picture in volts, one value a clock).'''
     rng = np.random.default_rng(seed)
     clk //= 2
     line = ovm.LINE_CLK * clk
     marks = np.array([92] + [30] * 20 + [11, 6, 17, 6] * frame_lines)[:frame_lines]
-    pic = rng.uniform(1.0, 1.8, (frame_lines, ovm.LINE_CLK - ovm.HEAD_CLK))
+    pic = rng.uniform(lo, hi, (frame_lines, ovm.LINE_CLK - ovm.HEAD_CLK))
     n = int(frame_lines * line / clk * extra)       # one sample per slot, ~step/6 frames long
     t = np.arange(n, dtype=np.int64) * step + rng.integers(0, frame_lines * line)
     ln, c = t // line % frame_lines, t % line
@@ -41,6 +41,13 @@ def test_equivalent():
 def test_equivalent_fine_step():
     x, _ = sensor(step=101)
     assert ovm.equivalent(x, 101)['frame_lines'] == 924
+
+
+def test_equivalent_white_paper():
+    '''A bright picture (white paper, LEDs) still finds its frame: the line's median well over black
+    took the marker threshold above black once, and every line looked like a frame start.'''
+    x, _ = sensor(lo=2.0, hi=2.4)
+    assert ovm.equivalent(x, 102)['frame_lines'] == 924
 
 
 def test_data_png(tmp_path):

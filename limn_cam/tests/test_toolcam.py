@@ -266,7 +266,7 @@ def test_auto_exposure_light_first(tmp_path, monkeypatch, regs, levels, led, roo
     def top(frame):                         # over black: (LED light x level + room) x exposure x gain, clipped
         e, g = toolcam.exposure_of(cam.regs), toolcam.gain_of(cam.regs)
         return 0.8, min((led * max(cam.levels) / 1000 + room) * e * g, 1.5)
-    monkeypatch.setattr(cam, 'capture', lambda: setattr(cam, 'frame', 1))
+    monkeypatch.setattr(cam, 'capture', lambda: setattr(cam, 'frame', 1) or True)
     monkeypatch.setattr(toolcam, 'levels', top)
     monkeypatch.setattr(cam, 'write', lambda r: (writes.append(r), setattr(cam, 'regs', list(r))))
     cam.auto_exposure()
