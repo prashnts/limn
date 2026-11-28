@@ -302,6 +302,11 @@ class Limn:
         # (2026-11-28: after a pick the first slow descents read a +/-8 g jolt ~0.2 mm in, 0.85 mm over the
         # paper: PRIME_PEN wiped in the air; the paper repeats to ~0.02). Not a press-and-feel check: how
         # much a press pushes back depends on where the head is (the Z axis' play, GEOMETRY.md). 0: off.
+        # A probe's touch holds probe_sustain ms over LIT's threshold before it counts (LIT's band trip,
+        # armed by LIT_ARM PROBE=1 in [probe]'s activate_gcode): slow descents ratchet, builds over the
+        # threshold for <= ~30 ms then a snap (2026-11-28); contact stays. Each result is put back by
+        # speed x probe_sustain, so touches read as before. 0: the plain threshold, at once.
+        self.probe_sustain = float(config.get('probe_sustain', 40.0))
         self.probe_agree = float(config.get('probe_agree', 0.1))
         self.probe_agree_tries = int(config.get('probe_agree_tries', 4))
         # Off by default (2026-11-28 later): slow descents ratchet (+3..+9 g builds, -8..-16 g snaps, every
@@ -487,7 +492,8 @@ class Limn:
              "BOOP_HANDS_OFF [S=3] [G=15]: beeps S s down; fails if the force moves G grams meanwhile (a hand)"),
             ('LIT_RESET', self.cmd_LIT_RESET, "LIT_RESET: restart LIT (USB back in ~3 s, tared on boot); Klipper's "
                                                "start does it too"),
-            ('LIT_ARM', self.cmd_LIT_ARM, "LIT_ARM: tare, then arm the touch line (before a probe)"),
+            ('LIT_ARM', self.cmd_LIT_ARM, "LIT_ARM [PROBE=1]: tare, then arm the touch line (before a probe; PROBE=1: "
+             "a touch holds probe_sustain ms over the threshold, [probe]'s activate_gcode)"),
             ('LIT_THRESHOLD', self.cmd_LIT_THRESHOLD,
              "LIT_THRESHOLD G=3 [RELEASE=] [NEG=]: grams that trigger the touch line, release (default 0.7 G), "
              "NEG: a pull under -NEG g too (default + only)"),
@@ -760,6 +766,9 @@ class Limn:
                     self._wait_lit(gcmd, 'the touch')
                 rails = lit.rails if lit else 0
                 epos = touch(gcmd)
+                if lit and self.probe_sustain > 0 and isinstance(epos, list) and len(epos) > 2:
+                    # tripped probe_sustain ms after the force crossed: the contact was that much higher
+                    epos[2] += probe.get_probe_params(gcmd)['probe_speed'] * self.probe_sustain / 1000.0
                 if not lit or not self._railed_since(rails):
                     return epos
                 z = toolhead.get_position()[2]
@@ -2004,6 +2013,13 @@ class Limn:
             raise gcmd.error(str(e))
         if not armed:
             raise gcmd.error("LIT: tare failed, not armed")
+        if gcmd.get_int('PROBE', 0, minval=0, maxval=1) and self.probe_sustain > 0:
+            try:                    # over the threshold for probe_sustain ms in a row: a touch (latched)
+                lit.trip('band', 0.0, self.lit_threshold[0], self.probe_sustain)
+            except (ValueError,) + ROUTINE_ERRORS as e:
+                raise gcmd.error(f"LIT: the probe's sustain not set: {e}")
+            gcmd.respond_info(f"[LIT] armed: a touch holds {self.probe_sustain:g} ms")
+            return
         gcmd.respond_info("[LIT] armed")
 
     def cmd_LIT_THRESHOLD(self, gcmd):

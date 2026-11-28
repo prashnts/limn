@@ -1159,6 +1159,49 @@ def test_a_rail_in_travel_waits_one_low_shuts_down():
     assert len(downs) == 1 and 'at Z1.20' in downs[0]
 
 
+def test_a_probe_touch_holds_its_sustain_and_reads_as_before():
+    # 2026-11-28: slow descents ratchet (builds over 5 g for <= ~30 ms, then a snap): a probe's arm makes
+    # a touch hold probe_sustain ms, and the result is put back by speed x sustain
+    ext, printer = make()
+    trips = []
+    ext.lit = types.SimpleNamespace(flags=0, arm=lambda: True, connect=lambda: True, rails=0, at=9e9,
+                                    trip=lambda mode, *v: trips.append((mode,) + v) or 'ok')
+    printer.objects['gcode'].run('LIT_ARM', PROBE='1')
+    assert trips == [('band', 0.0, ext.lit_threshold[0], 40.0)]
+    printer.objects['gcode'].run('LIT_ARM')
+    assert len(trips) == 1                      # a plain arm: the threshold's rule
+    pos = [0.0, 0.0, 1.0, 0.0]
+
+    class Head:
+        def get_position(self):
+            return list(pos)
+
+        def wait_moves(self):
+            pass
+
+        def manual_move(self, p, speed):
+            pos[2] = p[2]
+
+    class Gcmd:
+        error = RuntimeError
+
+        def respond_info(self, msg):
+            pass
+
+        def get_int(self, name, default, minval=None, maxval=None):
+            return 0 if name == 'DROP_FIRST' else default
+
+    def touch(gcmd):
+        pos[2] = 1.5 - 0.08                     # tripped 40 ms after crossing at 2 mm/s
+        return [0.0, 0.0, pos[2]]
+    probe = types.SimpleNamespace(probe_session=types.SimpleNamespace(_probe=touch),
+                                  get_probe_params=lambda g: {'probe_speed': 2.0, 'sample_retract_dist': 0.5,
+                                                              'lift_speed': 5})
+    printer.objects['toolhead'] = Head()
+    ext._wrap_probe(probe)
+    assert abs(probe.probe_session._probe(Gcmd())[2] - 1.5) < 1e-9
+
+
 def test_an_arm_waits_for_the_cell_to_read_again():
     ext, printer = make()
     reactor = ext.reactor
