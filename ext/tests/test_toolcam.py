@@ -5,7 +5,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from fakes import FakeReactor, run_tests
-from limn.toolcam import ToolCam, led_mask, led_names
+from limn.toolcam import ToolCam, led_levels, led_mask, led_names
 
 
 class Api(BaseHTTPRequestHandler):
@@ -30,7 +30,9 @@ class Api(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(n) or b'null')
         self.calls.append(('POST', self.path, body))
         if self.path.endswith('/leds'):
-            self.state['leds'] = body['mask']
+            self.state['leds'] = body.get('mask', self.state['leds'])
+            if 'levels' in body or 'level' in body:
+                self.state['levels'] = body.get('levels') or [body['level']] * 4
         if self.path.endswith('/snap'):
             return self._reply(200, {'saved': '/data/toolcam/shots/' + body.get('name', 'x')})
         if self.path.endswith('/regs') and body.get('exposure') == 'bad':
@@ -70,7 +72,7 @@ class Gcmd:
         return self.params.get(name, default)
 
     def get_int(self, name, default=None, minval=None, maxval=None):
-        return int(self.params.get(name, default))
+        return int(self.params[name]) if name in self.params else default
 
     def respond_info(self, text):
         self.said.append(text)
@@ -84,6 +86,7 @@ def serve():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     Api.calls.clear()
     Api.state['leds'] = 0
+    Api.state.pop('levels', None)
     printer = Printer()
     return server, printer, ToolCam(printer, f'http://127.0.0.1:{server.server_port}/', timeout=5)
 
@@ -94,6 +97,28 @@ def test_led_mask():
     assert led_mask({'ALL': '1'}) == 0xF and led_mask({'ALL': '0'}, 0xF) == 0
     assert led_mask({'MASK': '0x5'}) == 5
     assert led_names(0b1001) == 'WS' and led_names(0) == 'off'
+
+
+def test_led_levels():
+    assert led_levels({'LEVEL': '250'}) == [250] * 4
+    assert led_levels({'LEVELS': '1000, 0,250,5'}) == [1000, 0, 250, 5]
+    assert led_levels({'W': '1'}) is None
+    for bad in ({'LEVEL': '1001'}, {'LEVELS': '1,2'}):
+        try:
+            led_levels(bad)
+            assert False, bad
+        except ValueError:
+            pass
+
+
+def test_led_level_alone_keeps_the_mask():
+    server, printer, cam = serve()
+    Api.state['leds'] = 0b0101
+    g = Gcmd(LEVEL=250)
+    cam.cmd_TOOLCAM_LED(g)
+    assert ('POST', '/api/toolcam/leds', {'levels': [250] * 4}) in Api.calls
+    assert g.said == ['[Toolcam] LEDs WE, levels [250, 250, 250, 250] per mille']
+    server.shutdown()
 
 
 def test_led_keeps_the_others():
@@ -113,6 +138,8 @@ def test_snap_waits_for_the_moves_and_sets_the_leds():
     assert printer.waited == 1
     posts = [(p, b) for m, p, b in Api.calls if m == 'POST']
     assert posts == [('/api/toolcam/leds', {'mask': 0b1010}), ('/api/toolcam/snap', {'frames': 2, 'name': 'part'})]
+    cam.cmd_TOOLCAM_SNAP(Gcmd(LEDS='W', LEVEL=300))
+    assert ('POST', '/api/toolcam/leds', {'mask': 0b0001, 'level': 300}) in Api.calls
     assert g.said == ['[Toolcam] saved /data/toolcam/shots/part']
     server.shutdown()
 

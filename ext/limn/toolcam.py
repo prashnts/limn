@@ -34,6 +34,20 @@ def led_names(mask):
     return ''.join(c for k, c in enumerate(LEDS) if mask >> k & 1) or 'off'
 
 
+def led_levels(params):
+    '''{'LEVEL': '250'} -> [250] * 4; {'LEVELS': '1000,0,250,250'} (W N E S) -> those; neither -> None.
+    Per mille: the LEDs' PWM, a sensor line a period (no bands); the light is linear in it.'''
+    if 'LEVELS' in params:
+        levels = [int(v, 0) for v in str(params['LEVELS']).replace(' ', '').split(',')]
+    elif 'LEVEL' in params:
+        levels = [int(str(params['LEVEL']), 0)] * len(LEDS)
+    else:
+        return None
+    if len(levels) != len(LEDS) or not all(0 <= v <= 1000 for v in levels):
+        raise ValueError(f'LEVEL=0..1000 or LEVELS= {len(LEDS)} of them (W,N,E,S), per mille')
+    return levels
+
+
 class ToolCam:
     def __init__(self, printer, url, timeout=30.):
         self.printer = printer
@@ -77,10 +91,11 @@ class ToolCam:
     def register(self, gcode):
         for name, handler, desc in (
                 ('TOOLCAM_LED', self.cmd_TOOLCAM_LED,
-                 "TOOLCAM_LED [W=1] [N=0] [E=1] [S=1] | ALL=0|1 | MASK=: the tool camera's LEDs (others kept)"),
+                 "TOOLCAM_LED [W=1] [N=0] [E=1] [S=1] | ALL=0|1 | MASK= [LEVEL=0..1000 | LEVELS=w,n,e,s]: "
+                 "the tool camera's LEDs (others kept) and their level in per mille (kept)"),
                 ('TOOLCAM_SNAP', self.cmd_TOOLCAM_SNAP,
-                 "TOOLCAM_SNAP [MODE=marks|colour|raw|preview] [FRAMES=] [NAME=] [LEDS=WNES]: after the moves, "
-                 "fresh frames (default: the mode's average) averaged and saved"),
+                 "TOOLCAM_SNAP [MODE=marks|colour|raw|preview] [FRAMES=] [NAME=] [LEDS=WNES] [LEVEL=0..1000]: "
+                 "after the moves, fresh frames (default: the mode's average) averaged and saved"),
                 ('TOOLCAM_EXPOSURE', self.cmd_TOOLCAM_EXPOSURE,
                  "TOOLCAM_EXPOSURE [E=0x100] [GAIN=0x10] | AUTO=1: the sensor's registers, checked by its read-back"),
                 ('TOOLCAM_SLEEP', self.cmd_TOOLCAM_SLEEP,
@@ -99,20 +114,36 @@ class ToolCam:
 
     def cmd_TOOLCAM_LED(self, gcmd):
         params = {k.upper(): v for k, v in gcmd.get_command_parameters().items()}
+        try:
+            levels = led_levels(params)
+        except ValueError as e:
+            raise gcmd.error(f'[Toolcam] {e}')
         state = self._try(gcmd, 'GET', '')
-        mask = led_mask(params, state.get('leds', 0))
-        self._try(gcmd, 'POST', '/leds', {'mask': mask})
-        gcmd.respond_info(f'[Toolcam] LEDs {led_names(mask)}')
+        body = {}
+        if any(k in params for k in ('MASK', 'ALL') + tuple(LEDS)):
+            body['mask'] = led_mask(params, state.get('leds', 0))
+        if levels is not None:
+            body['levels'] = levels
+        if body:
+            self._try(gcmd, 'POST', '/leds', body)
+        mask = body.get('mask', state.get('leds', 0))
+        levels = levels or state.get('levels')
+        gcmd.respond_info(f'[Toolcam] LEDs {led_names(mask)}' + (f", levels {levels} per mille" if levels else ''))
 
     def cmd_TOOLCAM_SNAP(self, gcmd):
         frames = gcmd.get_int('FRAMES', None, minval=1, maxval=8)
         mode = gcmd.get('MODE', None)
         name = gcmd.get('NAME', None)
         leds = gcmd.get('LEDS', None)
+        level = gcmd.get_int('LEVEL', None, minval=0, maxval=1000)
         self.printer.lookup_object('toolhead').wait_moves()
+        light = {}
         if leds is not None:                # exactly these on, the others off (LEDS=OFF: none)
-            mask = sum(1 << k for k, c in enumerate(LEDS) if c in leds.upper().replace('OFF', ''))
-            self._try(gcmd, 'POST', '/leds', {'mask': mask})
+            light['mask'] = sum(1 << k for k, c in enumerate(LEDS) if c in leds.upper().replace('OFF', ''))
+        if level is not None:
+            light['level'] = level
+        if light:
+            self._try(gcmd, 'POST', '/leds', light)
         body = {k: v for k, v in (('frames', frames), ('mode', mode and mode.lower()), ('name', name)) if v}
         out = self._try(gcmd, 'POST', '/snap', body)
         gcmd.respond_info(f"[Toolcam] saved {out['saved']}")
