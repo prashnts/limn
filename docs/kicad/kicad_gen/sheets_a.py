@@ -81,12 +81,18 @@ def host_sheet(s):
     CAM = s.add_block(*boards.uvc('UVC_camera', 'USB (UVC) camera', 'UVC camera'))
     s.place(CAM, 'U203', 'UVC camera 0 (which one? ask)', 182.88, 50.8)
     s.connect('U201', 'USB-A 1', 'U203', 'USB')
-    s.glabel('USB_ENDO', 'U201', 'USB-A 2', stub=10.16)
-    s.text('USB_ENDO: the toolhead camera (sheet Toolhead\ncamera): a thin USB cable in the chain.', 147.32, 66.04)
+    W = s.add_block(*boards.cat6_usb_plugs())   # 2026-11-28: the camera's cable through the chain
+    a2 = s.P('U201', 'USB-A 2')
+    s.place(W, 'W201', 'CAT6 UTP 32 AWG: the camera\'s USB', g(a2[0] + 33.02 + s.boxes[W][0] + 2.54), a2[1])
+    s.wire(a2, s.P('W201', 'USB-A'))
+    s.glabel('USB_ENDO', 'W201', 'USB-C', stub=5.08)
+    s.text('USB_ENDO: the toolhead camera (sheet Toolhead camera), 12 Mbit/s, over W201 in the\nchain: '
+           'CAT6 UTP 32 AWG, blue D+ (white) / D-, orange, green, brown VBUS (white) / GND;\n'
+           'a DIY USB-C plug (cablecc) into the camera\'s Zero, a USB-A plug here.', 157.48, 63.5)
     s.glabel('USB_HUB', 'U201', 'USB-A 3', stub=10.16)
-    s.text('USB_HUB: the hub (U990, sheet Plot bed board):\nthe Melzi, the tool, LIT, the beam slide. The hub runs on this port\'s 5 V\n(a reboot or uhubctl resets it).', 147.32, 83.82)
+    s.text('USB_HUB: the hub (U990, sheet Plot bed board):\nthe Melzi, the tool, LIT, the beam slide. The hub runs on this port\'s 5 V\n(a reboot or uhubctl resets it).', 147.32, 93.98)
     s.nc('U201', 'USB-A 4')
-    s.text('USB-A 4: free (cameras that come and go). Camera 0:\nthe overhead one, always there.', 147.32, 99.06)
+    s.text('USB-A 4: free (cameras that come and go). Camera 0:\nthe overhead one, always there.', 147.32, 106.68)
     s.enclose(55.88, 68.58, 132.08, 111.76, 'Raspberry Pi 4')
 
 

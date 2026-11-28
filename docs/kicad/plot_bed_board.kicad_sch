@@ -6080,7 +6080,7 @@
 		)
 		(uuid "7603f9ed-dc43-4680-a6fe-66c17eb81553")
 	)
-	(text "The tool's USB-C cable (W501)\ninto U959: +5V_TOOL from U957,\nits data the hub's DN2 (U990)."
+	(text "The tool's CAT6 USB (W501)\ninto U959: +5V_TOOL from U957,\nits data the hub's DN2 (U990)."
 		(exclude_from_sim no)
 		(at 104.14 177.8 0)
 		(effects

@@ -23,8 +23,20 @@ FFC = {1: ('GND', 'gnd'), 2: ('CELL_EXC_P', 'g'), 3: ('CELL_SIG_P', 'g'), 4: ('C
 
 
 def _ffc_pins(s, ref):
-    bus = [s.P(ref, str(n)) for n, (_, kind) in FFC.items() if kind == '5v']     # 13-15 joined, one rail symbol
-    d = -1 if s.away(ref, '13') == 180 else 1
+    _tool_bus(s, ref, [str(n) for n, (_, kind) in FFC.items() if kind == '5v'])     # 13-15
+    for n, (net, kind) in FFC.items():
+        if kind == 'gnd':
+            gnd(s, ref, str(n), stub=2.54)
+        elif kind == '5v':
+            continue
+        else:
+            s.glabel(net, ref, str(n), shape='output' if kind == 'o' else 'bidirectional', stub=5.08)
+
+
+def _tool_bus(s, ref, pins):
+    '''Three pins side by side joined, one +5V_TOOL symbol off the middle one (wires join only at their ends).'''
+    bus = [s.P(ref, p) for p in pins]
+    d = -1 if s.away(ref, pins[0]) == 180 else 1
     bx = g(bus[0][0] + d * 2.54)
     for p in bus:
         s.wire(p, (bx, p[1]))
@@ -34,13 +46,6 @@ def _ffc_pins(s, ref):
     end = (g(bx + d * 5.08), bus[1][1])
     s.wire((bx, bus[1][1]), end)
     _tool_rail(s, end, d)
-    for n, (net, kind) in FFC.items():
-        if kind == 'gnd':
-            gnd(s, ref, str(n), stub=2.54)
-        elif kind == '5v':
-            continue
-        else:
-            s.glabel(net, ref, str(n), shape='output' if kind == 'o' else 'bidirectional', stub=5.08)
 
 
 def _tool_rail(s, end, d):
@@ -54,8 +59,8 @@ def toolhead_sheet(s, standalone=False):
     '''The toolhead (the user, 2026-10-29). The toolchanger (it hangs on the load cell) is a PCB of its own
     (toolhead_board.kicad_pcb, tools/mkboard.py head): the coupling (3 screws, 4 pogo pins), the K lock\'s motor
     on 4 pogo pins and its key switch, the cell\'s pads, a 20-pin FFC on a breakout. The FFC (<= 15 cm) ends on a
-    second breakout on the axis by the cable chain, wired to the harness: a USB-C cable (the tool\'s 5 V and
-    USB, to the hub board), CAT6 (the cell, the ID, to LIT), a ribbon (K, to the Melzi). The axis\'s own parts
+    second breakout on the axis by the cable chain, wired to the harness: CAT6 as USB (the tool\'s 5 V and USB,
+    to LIT\'s U959), CAT6 (the cell, the ID, to LIT), a ribbon (K, to the Melzi). The axis\'s own parts
     (Z, the endstops, the accelerometer) run in the chain to the back.
     standalone: the root of the board\'s own project (toolhead_board.kicad_sch, gen.py): the PCB\'s parts on board
     there, so the board and its schematic are linked (F8, cross-probing).'''
@@ -137,27 +142,26 @@ def toolhead_sheet(s, standalone=False):
     s.text('FFC 20P, 0.5 mm, <= 15 cm', 238.76, 104.14)
     _ffc_pins(s, 'U507')
 
-    W = s.add_block(*boards.usb_c_cable_cut())
-    s.place(W, 'W501', 'USB-C cable (3 A, USB 2.0)', 381.0, 63.5)
-    v = s.P('W501', 'VBUS')
-    s.wire(v, (g(v[0] - 5.08), v[1]))
-    _tool_rail(s, (g(v[0] - 5.08), v[1]), -1)
-    s.glabel('TOOL_USB_DP', 'W501', 'D+', stub=5.08)
-    s.glabel('TOOL_USB_DN', 'W501', 'D-', stub=5.08)
-    gnd(s, 'W501', 'GND', stub=2.54)
-    s.label('TOOL_CC', 'W501', 'CC', stub=5.08)
-    s.nc('W501', 'shield')
+    W = s.add_block(*boards.cat6_usb())       # 2026-11-28: CAT6 in place of the Apple USB-C cable (too stiff)
+    s.place(W, 'W501', 'CAT6 UTP 32 AWG: USB 2.0, 1 A', 393.7, 71.12)
+    _tool_bus(s, 'W501', ('VBUS w-orange', 'VBUS w-green', 'VBUS w-brown'))
+    s.glabel('TOOL_USB_DP', 'W501', 'D+ w-blue', stub=5.08)
+    s.glabel('TOOL_USB_DN', 'W501', 'D- blue', stub=5.08)
+    for n in ('GND orange', 'GND green', 'GND brown'):
+        gnd(s, 'W501', n, stub=2.54)
     s.glabel('USB_TOOL', 'W501', 'plug', stub=5.08)   # into LIT's USB-C breakout U959 (2026-11-10)
-    s.place(R, 'R502', '5k1', 342.9, 101.6)
-    s.label('TOOL_CC', 'R502', '1', stub=2.54)
+    cc = s.P('W501', 'CC')
+    s.place(R, 'R502', '5k1', g(cc[0] + 5.08), g(cc[1] + 6.35))        # on the plug's board
+    s.wire(cc, (g(cc[0] + 5.08), cc[1]), s.P('R502', '1'))
     gnd(s, 'R502', '2')
-    s.text('Cut at this end, soldered to the breakout;\nthe plug into LIT\'s USB-C breakout (U959).\n'
-           'R502: Rd on CC, so a PC\'s USB-C port turns\nVBUS on (a test straight on the computer).\n'
-           'Shield: open here (grounded at the plug).', 355.6, 93.98)
+    s.text('W501: soldered to this breakout, a DIY USB-C plug (cablecc) at\nLIT\'s end, into U959. '
+           'R502 on the plug\'s board: Rd on CC, so a\nPC\'s USB-C port turns VBUS on (a test straight on the computer).\n'
+           'No shield. 1 A: ~0.37 V over 1 m (3 + 3 wires), the FFC ~0.1 V.', 355.6, 101.6)
 
     s.title_text('THE HARNESS, FROM THIS BREAKOUT', 355.6, 124.46)
-    s.text('USB-C cable: VBUS on 13-15, GND on the GND pads, D+/D- on 9/10\n(untwisted <= 1 cm), CC: R502. To LIT (U959).\n'
-           'CAT6 UTP 32 AWG, MX1.25 at LIT (J952): orange E+ (white) / E-,\nblue S+ (white) / S-, green the ID (white) + GND (its\n'
+    s.text('The tool\'s USB, W501 (CAT6 UTP 32 AWG): blue D+ (white) / D- on 9/10, twisted\nup to the pads '
+           '(<= 1 cm open); orange, green, brown: VBUS (white) on 13-15,\nGND on the GND pads. To LIT (U959).\n'
+           'The cell\'s CAT6 (W951), MX1.25 at LIT (J952): orange E+ (white) / E-,\nblue S+ (white) / S-, green the ID (white) + GND (its\n'
            'return), brown spare (open at both ends).\n'
            'Ribbon 26 AWG to the Melzi: K\'s 4 wires, ENDSTOP_K, GND.', 355.6, 129.54)
     s.enclose(246.38, 27.94, 513.08, 185.42, 'On the axis by the cable chain: the FFC\'s end, wired (the breakout only)')
@@ -205,7 +209,7 @@ def toolhead_sheet(s, standalone=False):
     notes = [
         (15.24, 'THE FFC', 'Pin = the breakouts\' printed numbers, the same on both ends:\n'
                  '1 GND (guard), 2 E+, 3-4 S+/S-, 5 E-, 6 GND, 7 ENDSTOP_K,\n8 GND, 9-10 D+/D-, 11 GND, 12 TOOL_ID, 13-15 +5V_TOOL,\n'
-                 '16 GND, 17-20 K (A1 A2 B1 B2). 0.5 mm FFC: ~0.5 A a contact,\nso 1.5 A on 13-15: the tool gets 1 A (F1001).\n'
+                 '16 GND, 17-20 K (A1 A2 B1 B2). 0.5 mm FFC: ~0.5 A a contact,\nso 1.5 A on 13-15: the tool gets 1 A (F953).\n'
                  'Check 1 -> 1 with a meter before power: reversed, 13-15 land\non 6-8.'),
         (152.4, 'THE TOOLS (THE ID ON THE SCREW AND THE POGO)', 'Simple: GND and the ID bridged (copper tape, a\ntemplate): there, never powered; the RFID tag says which.\n'
                  'Passive: a resistor GND-ID, powered, no link.\nActuator: a resistor >= 4.7k, powered, the half-duplex link\n'
@@ -214,8 +218,8 @@ def toolhead_sheet(s, standalone=False):
         (297.18, 'THE TOOL 5 V', 'Read the ID with the 5 V off, then switch it on (GP9, U957\n+ F953 1 A on the plot bed board: +5V_TOOL); off before undocking.\n'
                  'A tool with a chip on the ID line keeps it high-Z while\nunpowered (74LVC2G07 / a 2N7002): else the line clamps\n'
                  'at ~0.6 V and reads as a low band. USB pins: fine.'),
-        (424.18, 'THE DRAG CHAIN', 'Toolchanger: the USB-C cable, CAT6, the K ribbon.\nThe axis: Z (4), the Y/Z endstops, the MPU9250\n'
-                 '(I2C + 3V3 + GND), the endoscope\'s USB.\nEvery cable anchored on the fixed side (HS) first;\n'
+        (424.18, 'THE DRAG CHAIN', 'Toolchanger: CAT6 x2 (USB W501, the cell), the K ribbon.\nThe camera: CAT6 (USB, W201 on sheet Host).\n'
+                 'The axis: Z (4), the Y/Z endstops, the MPU9250\n(I2C + 3V3 + GND).\nEvery cable anchored on the fixed side (HS) first;\n'
                  'across the cell only the FFC (a slack U-loop).'),
     ]
     for x, head, body in notes:
@@ -630,7 +634,7 @@ def plot_bed_board_sheet(s):
            'All DC.\n'
            'Head end: the axis breakout\n(sheet Toolhead).', 104.14, 106.68)
     s.title_text('TOOL 5 V + USB', 104.14, 172.72)
-    s.text('The tool\'s USB-C cable (W501)\ninto U959: +5V_TOOL from U957,\nits data the hub\'s DN2 (U990).', 104.14, 177.8)
+    s.text('The tool\'s CAT6 USB (W501)\ninto U959: +5V_TOOL from U957,\nits data the hub\'s DN2 (U990).', 104.14, 177.8)
 
     s.place(J8, 'J952', 'CAT6', 180.34, 124.46)      # pads 2, 6, 7 spare: split to 1x1s below, without them
     pin_rail('J952', '1', '+3V3', V)

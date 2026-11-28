@@ -219,11 +219,23 @@ def fpc20_breakout(mirror=False):
                  value='FPC-20P 0.5 mm breakout')
 
 
-def usb_c_cable_cut():
-    return block('USB_C_cable_cut', 'A USB-C cable (USB 2.0, 3 A) cut at one end, its wires soldered there; '
-                 'the plug end into a USB-C receptacle', left=[('VBUS', P), ('D+', B), ('D-', B), ('GND', P),
-                                                               ('CC', P), ('shield', P)],
-                 right=[('plug', P)], ref='W', value='USB-C cable (cut)')
+CAT6_USB = ('CAT6 UTP 32 AWG as a USB cable: the blue pair D+ (white) / D-, the other three pairs '
+            'VBUS (white) + GND each')
+
+
+def cat6_usb():
+    '''The tool's USB cable (2026-11-28, the Apple USB-C cable was too stiff): CAT6 soldered at one end (left,
+    its wires), a DIY USB-C plug at the other (right: the plug and its CC pad).'''
+    return block('CAT6_USB_cable', CAT6_USB + '; soldered at one end, a DIY USB-C plug (cablecc) at the other',
+                 left=[('VBUS w-orange', P), ('VBUS w-green', P), ('VBUS w-brown', P), None, ('D+ w-blue', B),
+                       ('D- blue', B), None, ('GND orange', P), ('GND green', P), ('GND brown', P)],
+                 right=[('plug', P), None, None, ('CC', P)], ref='W', value='CAT6 USB cable')
+
+
+def cat6_usb_plugs():
+    '''A CAT6 USB cable with a plug on each end: just its plugs (a USB link is one pin).'''
+    return block('CAT6_USB_link', CAT6_USB + '; a plug soldered on at each end', left=[('USB-A', P)],
+                 right=[('USB-C', P)], ref='W', value='CAT6 USB cable')
 
 
 def cat6_bridge():

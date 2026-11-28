@@ -37,7 +37,7 @@ def toolhead_camera_sheet(s, standalone=False):
     s.title_text('TOOLHEAD CAMERA: OVM6946 tips on one MCU, stills over USB', 15.24, 15.24)
     s.text('One MCU under the carriage, 1-4 bare OVM6946 tips (~10 cm wires, never past the steppers), ~30 mm over the bed, fixed.\n'
            'Equivalent-time capture on the MCU\'s ADC (the Pico driver, 2026-10-03), one tip at a time; every tip clocked + powered.\n'
-           'Stills over one thin flexible USB cable in the chain, straight to the Pi (USB_ENDO, sheet Host). The slicer asks for them.\n'
+           'Stills over USB (12 Mbit/s) in the chain, straight to the Pi: CAT6 with a DIY USB-C plug into the Zero (W201, sheet Host).\n'
            'Plan, numbers, decisions: lab Projects/endoscope/Toolhead camera.', 15.24, 22.86)
     R, C = s.use('Device', 'R'), s.use('Device', 'C')
 
