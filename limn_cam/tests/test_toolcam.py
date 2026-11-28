@@ -216,6 +216,64 @@ def test_ladder():
     assert toolcam.ladder(None) == []
 
 
+def test_light_levels(tmp_path):
+    '''Levels go to the board with the mask (lit: at once), and are kept over a restart.'''
+    calls = []
+    cam = Camera('fake', tmp_path)
+    cam.board = type('B', (), {'call': lambda self, *a: calls.append(a)})()
+    cam.sensor = type('S', (), {'dim': True})()
+    cam.set_leds(0b0011, [500, 250, 1000, 1000])
+    assert calls == []                      # not capturing: at the next capture
+    cam.light(True)
+    assert calls[-1] == ('led', 3, 500, 250, 1000, 1000)
+    cam.set_leds(levels=[100] * 4)
+    assert calls[-1] == ('led', 3, 100, 100, 100, 100)
+    again = Camera('fake', tmp_path)
+    assert (again.leds, again.levels) == (3, [100] * 4)
+
+
+def test_leds_api(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from limn_cam.toolcam_web import router
+    cam = Camera('fake', tmp_path)
+    app = FastAPI()
+    app.include_router(router(cam))
+    c = TestClient(app)
+    assert c.post('/api/toolcam/leds', json={'level': 250}).status_code == 200
+    cam.jobs[-1][1]()
+    assert cam.levels == [250] * 4 and cam.leds == 0xF
+    assert c.post('/api/toolcam/leds', json={'led': 'W', 'on': False, 'levels': [10, 20, 30, 40]}).status_code == 200
+    cam.jobs[-1][1]()
+    assert cam.leds == 0b1110 and cam.levels == [10, 20, 30, 40]
+    for bad in ({'levels': [1, 2]}, {'level': 2000}, {}):
+        assert c.post('/api/toolcam/leds', json=bad).status_code == 400
+
+
+@pytest.mark.parametrize('regs, levels, led, room, want_levels, want_writes', [
+    ([0x01, 0x00, 0x00], 1000, 0.008, 0, 500, 0),      # too bright at 1x: the LEDs dim, no write
+    ([0x00, 0x80, 0x10], 1000, 0.008, 0, 1000, 1),     # too bright at 2x: the gain down first
+    ([0x01, 0x00, 0x00], 250, 0.004, 0, 880, 0),       # too dark: the LEDs up first
+    ([0x01, 0x00, 0x00], 1000, 0.0001, 0.008, 500, 1), # the room light rules: dimmed once, then the registers
+])
+def test_auto_exposure_light_first(tmp_path, monkeypatch, regs, levels, led, room, want_levels, want_writes):
+    cam = Camera('fake', tmp_path)
+    cam.sensor = type('S', (), {'dim': True})()
+    cam.board = type('B', (), {'call': lambda self, *a: None})()
+    cam.regs, cam.leds, cam.levels = regs + [0x23, 0x89, 0x01, 0, 0], 0xF, [levels] * 4
+    writes = []
+
+    def top(frame):                         # over black: (LED light x level + room) x exposure x gain, clipped
+        e, g = toolcam.exposure_of(cam.regs), toolcam.gain_of(cam.regs)
+        return 0.8, min((led * max(cam.levels) / 1000 + room) * e * g, 1.5)
+    monkeypatch.setattr(cam, 'capture', lambda: setattr(cam, 'frame', 1))
+    monkeypatch.setattr(toolcam, 'levels', top)
+    monkeypatch.setattr(cam, 'write', lambda r: (writes.append(r), setattr(cam, 'regs', list(r))))
+    cam.auto_exposure()
+    assert abs(max(cam.levels) - want_levels) <= 5 and len(writes) == want_writes
+    assert abs(top(None)[1] / toolcam.TARGET - 1) <= 0.15
+
+
 def test_want_kept(tmp_path):
     '''The registers asked for outlive the server: after a restart a wake still writes them.'''
     regs = [0x01, 0x31, 0x10, 0x23, 0x89, 0x01, 0, 0]

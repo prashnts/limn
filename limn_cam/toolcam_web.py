@@ -8,7 +8,7 @@
 #                                         &lease=0: the frame there is drawn again, no captures for it
 #   GET  /api/toolcam/stream.mjpg         ?view=..  a picture each time the averaged frame moves (a webcam for Fluidd)
 #   GET  /api/toolcam/raw.npz             the newest capture's samples + meta
-#   POST /api/toolcam/leds {mask} | {led: 'W', on: true}
+#   POST /api/toolcam/leds {mask} | {led: 'W', on: true}, and/or {level: ‰} (all) | {levels: [w, n, e, s]}
 #   POST /api/toolcam/regs {exposure, gain} | {regs: '01 49 10 ..'}   /auto_exposure   /reset   /white   /calib/{dark|flat}
 #   POST /api/toolcam/sleep {on}          asleep: no captures, the sensor powered down; awake: its registers restored
 #   POST /api/toolcam/settings {..}       {mode: marks|colour|raw|preview} sets that mode's own first
@@ -95,12 +95,21 @@ def router(cam: Camera):
 
     @r.post('/leds')
     def leds(body: dict = Body(...)):
+        mask = levels = None
         if 'mask' in body:
-            mask = int(body['mask'])
-        else:
+            mask = int(body['mask']) & 0xF
+        elif 'led' in body:
             bit = 1 << LEDS.index(str(body['led']).upper())
             mask = cam.leds | bit if body.get('on', True) else cam.leds & ~bit
-        return job(f'leds {mask}', lambda: cam.set_leds(mask & 0xF), wake=False)
+        if 'levels' in body:
+            levels = [int(v) for v in body['levels']]
+        elif 'level' in body:
+            levels = [int(body['level'])] * len(LEDS)
+        if levels is not None and (len(levels) != len(LEDS) or not all(0 <= v <= 1000 for v in levels)):
+            raise HTTPException(400, f'levels: {len(LEDS)} of 0..1000 (‰), or level: one for all')
+        if mask is None and levels is None:
+            raise HTTPException(400, 'mask, led + on, level or levels')
+        return job(f'leds {mask} {levels}', lambda: cam.set_leds(mask, levels), wake=False)
 
     @r.post('/regs')
     def regs(body: dict = Body(...)):

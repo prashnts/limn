@@ -35,6 +35,7 @@ STEP = 101                  # ADC cycles a sample: every phase of a VCLK visited
 # read-back the same) and the step that then fills every pixel in one capture: (src, div, step)
 ADC_FAST = (1, 2, 125)
 LED_SETTLE_S = 0.05         # LEDs lit: the frame being exposed was lit only in part
+LED_MIN = 5                 # ‰: the dimmest level (the P4's floor); levels are linear (measured 2026-11-28)
 EXPOSURE_MAX = 0x180        # 0x1ff lost the read-back: past the frame?
 TARGET = 0.9                # auto exposure: the picture's 99th percentile, V above black
 GAINS = (0x00, 0x08, 0x10, 0x18, 0x1F)  # REG2 steps, 1x .. 3.9x
@@ -153,12 +154,14 @@ class Sensor:
     def __init__(self, board, hz=HZ, step=STEP):
         self.board, self.hz, self.step = board, hz, step
         self.capture = 'snap'               # 'stream' where the firmware has it: sent while taken
+        self.dim = False                    # the firmware takes LED levels (line-locked PWM)
 
     def start(self):
         '''VCLK on, unless it runs already (a restart loses the frame tick of a register write); the ADC
         at 72 MHz where the firmware has `adc`.'''
         info = self.board.call('info')
         self.capture = 'stream' if info.get('stream') else 'snap'
+        self.dim = 'levels' in info
         if 'adc_hz' in info:
             src, div, self.step = ADC_FAST
             self.board.call('adc', src, div)
@@ -376,8 +379,9 @@ class Camera:
         self.regs = None
         self.want = self.load_want()  # the registers asked for: written again after a wake, a reset or a reconnect
         self.asleep = False
-        self.leds = 0xF             # the LEDs asked for: lit only while capturing
+        self.leds, self.levels = self.load_light()  # the LEDs asked for (lit only while capturing), ‰ each
         self.lit = None             # what the board has (None: unknown)
+        self.lit_levels = None
         self.want_until = 0.0       # captures until (monotonic): a viewer's lease
         self.count = 0              # captures done (seq also moves when a setting changes)
         self.want_count = 0         # captures until `count` gets there: a snap's, none after it
@@ -476,12 +480,13 @@ class Camera:
         self.wait()
 
     def light(self, on):
-        mask = self.leds if on else 0
-        if self.lit != mask:
-            self.board.call('led', mask)
+        mask, levels = self.leds if on else 0, tuple(self.levels)
+        dim = getattr(self.sensor, 'dim', False)        # the firmware takes levels
+        if self.lit != mask or (dim and mask and self.lit_levels != levels):
+            self.board.call('led', mask, *(levels if dim else ()))
             if mask:                # the frame being exposed was lit only in part: its lines darker
                 time.sleep(LED_SETTLE_S)
-            self.lit = mask
+            self.lit, self.lit_levels = mask, levels
 
     def capture(self):
         self.light(True)
@@ -525,8 +530,13 @@ class Camera:
 
     # jobs (run by the thread)
 
-    def set_leds(self, mask):
-        self.leds = mask
+    def set_leds(self, mask=None, levels=None):
+        '''Which LEDs, and/or their levels (‰ each): kept over restarts.'''
+        if mask is not None:
+            self.leds = mask & 0xF
+        if levels is not None:
+            self.levels = [max(0, min(1000, int(v))) for v in levels]
+        self.save_settings()
         if self.lit:                # capturing: now, else at the next capture
             self.light(True)
         self.fresh()
@@ -618,15 +628,35 @@ class Camera:
         self.fresh()
         self.restore(lost=True)
 
-    def auto_exposure(self):
-        '''Exposure, then gain, toward TARGET (exposure_plan), up to 4 steps.'''
-        for _ in range(4):
+    def auto_exposure(self, steps=8):
+        '''Toward TARGET, a capture a step. The lit LEDs' level is instant (no register write) and light
+        costs no noise, gain does: too dark, the LEDs up to 1000 ‰ first, then exposure, then gain; too
+        bright, the gain down to 1x first, then the LEDs to LED_MIN, then exposure (exposure_plan does
+        the registers). The LEDs only while they move the picture as much as their level (the room light
+        may outweigh them). As the P4, but gain before light when too bright.'''
+        led = bool(getattr(self.sensor, 'dim', False) and self.leds)
+        last = None
+        for _ in range(steps):
             self.fresh()
-            for _ in range(2):
-                self.capture()
+            self.capture()
             if self.frame is None:
                 raise BoardError('no frame: too much light? Dim it, then try again')
             black, hi = levels(self.frame)
+            if last:                # did the picture follow the LEDs?
+                h0, l0, l1 = last
+                led = abs(np.log(max(hi, 1e-3) / max(h0, 1e-3))) >= 0.5 * abs(np.log(l1 / l0))
+                last = None
+            r = 0.5 if hi > 1.4 else TARGET / max(hi, 0.02)
+            if abs(r - 1) <= 0.15:
+                return
+            lit = [k for k in range(4) if self.leds >> k & 1]
+            lv = max(self.levels[k] for k in lit) if lit else 0
+            new = max(LED_MIN, min(1000, round(lv * min(max(r, 0.5), 2)))) if lv else 0
+            if led and new != lv and (r > 1 or not self.regs or gain_of(self.regs) <= 1):
+                self.set_leds(levels=[max(1, round(v * new / lv)) if k in lit else v
+                                      for k, v in enumerate(self.levels)])     # their ratios kept
+                last = (hi, lv, new)
+                continue
             regs = exposure_plan(self.regs, hi)
             if regs is None:
                 return
@@ -656,10 +686,23 @@ class Camera:
         white = got.get('white')
         return settings, white if isinstance(white, list) and len(white) == 3 else None
 
+    def load_light(self):
+        '''The LEDs and their levels asked for last (all on, full, if none).'''
+        try:
+            got = json.loads((self.data / 'settings.json').read_text())['light']
+            levels = [max(0, min(1000, int(v))) for v in got['levels']]
+            if len(levels) == 4:
+                return int(got['mask']) & 0xF, levels
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return 0xF, [1000] * 4
+
     def save_settings(self):
+        '''The settings, the white reference and the light.'''
         p = self.data / 'settings.json'
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({'settings': self.settings, 'white': self.white}))
+        p.write_text(json.dumps({'settings': self.settings, 'white': self.white,
+                                 'light': {'mask': self.leds, 'levels': self.levels}}))
 
     def set_settings(self, changes):
         '''Some settings (bad values raise ValueError); a mode first sets its own, then the rest.'''
@@ -775,7 +818,8 @@ class Camera:
             'regs': hexs(self.regs) if self.regs else None,
             'exposure': exposure_of(self.regs) if self.regs else None,
             'gain': gain_of(self.regs) if self.regs else None,
-            'leds': self.leds, 'lit': bool(self.lit), 'live': time.monotonic() < self.want_until,
+            'leds': self.leds, 'levels': self.levels, 'dim': bool(getattr(self.sensor, 'dim', False)),
+            'lit': bool(self.lit), 'live': time.monotonic() < self.want_until,
             'black': black, 'top': hi, 'frames': n, 'filled': filled, 'clipped': clipped, 'capturing': self.capturing,
             'ladder': ladder(self.regs, hi, black, clipped or 0.0), 'frame_at': self.frame_at,
             'capture_s': sum(self.times) / len(self.times) if self.times else None,
