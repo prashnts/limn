@@ -63,30 +63,56 @@ class Board:
         self.port = port
         self.serial = serial.Serial(port, timeout=timeout)
         self.log = deque(maxlen=50)         # the board's other lines: hello, log, errors
+        self.rest = b''                     # drain(): a line not ended yet
 
     def close(self):
         self.serial.close()
+
+    def _parse(self, raw):
+        '''A line -> (kind, data), or None (logged). The tag is looked for anywhere: a line the board
+        cut short runs into the next one, maybe the reply waited for.'''
+        text = raw.decode(errors='replace').strip()
+        i = text.rfind(TAG)
+        if i < 0:
+            if text:
+                self.log.append(text)
+            return None
+        if i > 0:
+            self.log.append(text[:i])
+            text = text[i:]
+        kind, _, body = text[len(TAG):].partition('>>')
+        body = body[:-2] if body.endswith('>>') else body
+        try:
+            return kind, json.loads(body)
+        except ValueError:
+            self.log.append(text)
+            return None
 
     def _line(self):
         while True:
             raw = self.serial.readline()
             if not raw:
                 raise BoardError('no answer from the tool camera')
-            text = raw.decode(errors='replace').strip()
-            if not text.startswith(TAG):
-                if text:
-                    self.log.append(text)
-                continue
-            kind, _, body = text[len(TAG):].partition('>>')
-            body = body[:-2] if body.endswith('>>') else body
-            try:
-                return kind, json.loads(body)
-            except ValueError:
-                self.log.append(text)
+            got = self._parse(raw)
+            if got:
+                return got
+
+    def drain(self):
+        '''Reads what came unasked (a hello every 12 s). Unread, they fill the port's buffer in ~10 min:
+        the board's writes then give up mid-line, and its next reply runs into the cut line.'''
+        n = self.serial.in_waiting
+        if not n:
+            return
+        *lines, self.rest = (self.rest + self.serial.read(n)).split(b'\n')
+        for raw in lines:
+            got = self._parse(raw)
+            if got:
+                self.log.append(f'{got[0]} {got[1]}')
 
     def request(self, cmd):
         '''-> the reply's value, or (bytes, meta) for a bulk answer.'''
         self.serial.reset_input_buffer()
+        self.rest = b''
         self.serial.write((cmd + '\n').encode())
         while True:
             kind, data = self._line()
@@ -312,6 +338,7 @@ class Camera:
                         traceback.print_exc()
                     self.busy = ''
                 elif self.paused:
+                    self.board.drain()
                     time.sleep(0.1)
                 elif time.monotonic() < self.want_until:
                     self.capture()
@@ -333,6 +360,7 @@ class Camera:
 
     def idle(self):
         self.light(False)
+        self.board.drain()
         if not self.asleep and time.monotonic() - self.active_at > SLEEP_AFTER_S:
             self.sleep(True)
             self.note = 'asleep (idle)'

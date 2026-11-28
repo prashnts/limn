@@ -25,6 +25,10 @@ class FakeSerial:
     def reset_input_buffer(self):
         self.out = b''
 
+    @property
+    def in_waiting(self):
+        return len(self.out)
+
     def readline(self):
         i = self.out.find(b'\n')
         line, self.out = (self.out, b'') if i < 0 else (self.out[:i + 1], self.out[i + 1:])
@@ -44,7 +48,7 @@ def line(kind, data):
 
 def board(script):
     b = Board.__new__(Board)
-    b.port, b.serial, b.log = 'fake', FakeSerial(script), toolcam.deque(maxlen=50)
+    b.port, b.serial, b.log, b.rest = 'fake', FakeSerial(script), toolcam.deque(maxlen=50), b''
     return b
 
 
@@ -53,6 +57,28 @@ def test_reply_and_stray_lines():
                           line('reply', {'cmd': 'info', 'ok': {'leds': 5}})]})
     assert b.call('info') == {'leds': 5}
     assert b.log[0] == 'debug text' and b.log[1].startswith('hello')
+
+
+def test_reply_after_a_cut_line():
+    '''Writes the board gave up mid-line (nobody read its port): the reply runs into the cut line, still found.'''
+    cut = b'!LRT>>hello>>{"hop": 0, "ro'
+    b = board({'info()': [cut + line('reply', {'cmd': 'info', 'ok': {'leds': 1}})]})
+    assert b.call('info') == {'leds': 1}
+    assert b.log[-1] == cut.decode()
+
+
+def test_drain():
+    '''Unasked lines read while idle, a line not ended yet kept for the next read.'''
+    b = board({})
+    hello = line('hello', {'hop': 0, 'role': 'toolcam'})
+    b.serial.out = hello + b'debug\r\n' + hello[:9]
+    b.drain()
+    assert list(b.log) == ["hello {'hop': 0, 'role': 'toolcam'}", 'debug'] and b.serial.out == b''
+    b.serial.out = hello[9:]
+    b.drain()
+    assert b.log[-1].startswith('hello') and len(b.log) == 3 and b.rest == b''
+    b.drain()
+    assert len(b.log) == 3
 
 
 def test_bulk():
@@ -124,7 +150,7 @@ def test_idle_unless_asked(tmp_path, monkeypatch):
     and a lease wakes it.'''
     calls = []
     cam = Camera('fake', tmp_path)
-    cam.board = type('B', (), {'call': lambda self, *a: calls.append(a)})()
+    cam.board = type('B', (), {'call': lambda self, *a: calls.append(a), 'drain': lambda self: None})()
     cam.sensor = type('S', (), {'grab': lambda self: ({'forced': True}, None, {}),
                                 'sleep': lambda self: calls.append(('sleep',))})()
     cam.idle()
