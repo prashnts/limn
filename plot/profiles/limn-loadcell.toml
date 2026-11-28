@@ -10,14 +10,14 @@ bed = [135, 180]                    # PrusaSlicer's bed_shape
 bed_art = "../../slicer/limn-bed-art-combined.svg"   # under the preview, stretched to the bed
 
 travel_area = [0, 0, 180, 177]      # [stepper_x/y] position_max
-draw_area = [5, 35, 88, 155]        # BED_5's paper 5 mm in (and the move guard's Y >= 30): the mesh box stays in it
+draw_area = [5, 5, 125, 150]        # with no bed: the A5 frame's window short of the holders and the purge band (the beds below rule)
 # With a bed placed (bed_id, or what Klipper says in the web UI) the draw area
 # is its paper: its `paper_mesh` in `beds`, inside draw_limit, and the plot
 # loads that mesh.
 beds = "../../ext/limn/beds.py"
-bed_id = ""                         # BED_3, BED_5, ..; "" or NONE: no bed
+bed_id = ""                         # "": beds.py DEFAULT_BED (BED_A5, the A5 frame; the old beds are history), NONE: no bed
 paper_mesh = "lrt_paper"
-draw_limit = [0, 0, 110, 177]       # short of the holders (MARKS_MAX_X)
+draw_limit = [0, 0, 125, 177]       # short of the holders: the dock's approach line X125, a carried tool clear of the docked ones (2026-11-28)
 tool_max_dxy = 5                    # the tags' dx/dy (TOOL_MAX_DXY), kept inside travel_area
 
 # Z limits. Every z the plot has is checked against them (and against the
@@ -85,7 +85,7 @@ _BUZZ_711
 # no z: keep out, a travel over it is a problem.
 [[zones]]
 name = "tool holders"
-rect = [112, 0, 180, 177]
+rect = [125, 0, 180, 177]
 
 # [[zones]]
 # name = "bed clip"

@@ -520,5 +520,7 @@ def test_the_a5_frame_notch_is_not_drawn_on():
     from plot.job import Placement
     m, problems = load_machine(), []                    # no bed id: BED_A5, its touch strip's notch
     out = _on_paper(m, 'o', 'T3', [np.array([[60, 160, 0], [120, 160, 0], [120, 100, 0]], float)], Placement(), problems)
-    assert [p[:, :2].round(2).tolist() for p in out] == [[[60, 160], [79.48, 160]], [[120, 148.42], [120, 100]]]
+    assert [p[:, :2].round(2).tolist() for p in out] == [[[120, 148.42], [120, 100]]]     # the purge band left of it too
+    out = _on_paper(m, 'o', 'T3', [np.array([[30, 140, 0], [30, 160, 0]], float)], Placement(), [])
+    assert [p[:, :2].round(2).tolist() for p in out] == [[[30, 140], [30, 150]]]
     assert problems
