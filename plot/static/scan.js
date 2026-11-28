@@ -128,6 +128,7 @@ function renderCamera() {
     return;
   }
   const c = cam(), s = C.settings, r = s.region || ['', '', '', ''];
+  if (c.id === 'toolcam') return renderToolcam(P, c, cams, s, r);
   const [lo, hi] = c.z_limits, sw = sweepOf(c);
   const n = scanTiles().length;
   const per = (s.settle ?? c.settle) + 1.5 + (s.refocus > 0 ? (2 * s.refocus / s.refocus_step + 1) * 1.6 : 0);
@@ -179,6 +180,79 @@ function renderCamera() {
 `)}
     <label></label><div class="note">${n ? `${n} shot${n > 1 ? 's' : ''}, about ${Math.ceil(n * per / 60)} min` : 'Draw a region on the bed (R)'}</div>`);
 }
+// The tool camera (on the carriage, its lens calibrated: limn_cam/lenscal.py): its pictures come undistorted
+// onto the bed's mm, centred where it looks; no focus, no Z. Its calibration: the lens on a board
+// (TOOLCAM_CALIBRATE), then its offset on crosses the reference pen plots (Offset crosses, Measure offset).
+function renderToolcam(P, c, cams, s, r) {
+  const T = C.toolcam || {}, L = T.lens, job = T.calibration, busy = job && !job.done;
+  const n = scanTiles().length, per = (s.settle ?? c.settle) + 2.2;
+  const age = (d) => d ? `${esc(d)}` : '?';
+  const lens = L ? `<div class="mono note" title="The lens fitted on the board ${esc(L.board)} (run ${esc(L.run)})">
+      ${age(L.date)} · ${num(L.rms_mm, 3)} mm rms (p95 ${num(L.p95_mm, 2)}) · ${num(L.px_per_mm, 1)} px/mm on the board</div>`
+    : '<div class="note warn">no lens yet: Calibrate lens</div>';
+  const off = L && L.offset && (L.offset[0] || L.offset[1]);
+  const centre = off ? `<div class="mono" title="Where the middle of a picture is, from the head (the reference pen's point): a drawing placed on a scan lands there">
+      ${num(L.offset[0], 3)}, ${num(L.offset[1], 3)} mm</div>
+      <label></label><div class="note">measured ${age(L.offset_date)} on paper at Z ${num(L.z_ref ?? 0, 2)} (lens ${num(L.lens_z - (L.z_ref ?? 0), 1)} mm above it)${
+        L.offset_stale ? ' · <b class="warn">from the lens before: measure again</b>' : ''}</div>`
+    : '<div class="note warn">not measured: plot the Offset crosses with the reference pen, then Measure offset</div>';
+  const pct = job && job.n ? Math.round(100 * job.i / job.n) : 0;
+  const rep = job && job.report;
+  const jobLine = !job ? '' : busy ? `<b>${esc(job.what)}…</b> ${job.i} / ${job.n}<div class="bar"><i style="width:${pct}%"></i></div>`
+    : job.error ? `<span class="bad">⚠ ${esc(job.what)}: ${esc(job.error)}</span>`
+    : job.what === 'offset' && rep ? `offset ${num(rep.offset[0], 3)}, ${num(rep.offset[1], 3)} mm · ${num(rep.rms_mm, 3)} mm rms over ${rep.crosses} crosses`
+    : rep ? `lens ${num(rep.rms_mm, 3)} mm rms, ${rep.corners} corners in ${rep.shots} shots${rep.saved ? ' · saved' : ''}` : `${esc(job.what)}: done`;
+  const mark = C.mark, z0 = (L && L.z_ref) ?? store.get('paperZ', 0.7);
+  fill(P, `
+    <label for="s-tool" title="Which camera takes the shots">Camera</label>
+    <select id="s-tool" data-s="tool" title="Which camera takes the shots">${cams.map((t) => opt(t.id, c.id, `${t.id} ${t.name}`)).join('')}</select>
+    <label title="The lens: picture px to bed mm (limn_cam/lenscal.py)">Lens</label>${lens}
+    <label title="The camera's calibrated centre: where the middle of its picture looks, mm from the head">Centre</label>${centre}
+    <label title="One picture, undistorted onto the bed: the square the lens fit holds for">One shot</label>
+    <div class="mono note">${num(c.fov[0], 1)} × ${num(c.fov[1], 1)} mm, undistorted, +X right, +Y up</div>
+    <label title="The region to scan, mm: drag on the bed with the Region tool (R), move or resize it there, or type it">Region</label>
+    <div class="row region" title="From x, y to x, y (mm)">
+      <input data-s="r0" type="number" step="0.05" value="${num(r[0], 2)}" title="Region: from X (mm)">
+      <input data-s="r1" type="number" step="0.05" value="${num(r[1], 2)}" title="Region: from Y (mm)">
+      <input data-s="r2" type="number" step="0.05" value="${num(r[2], 2)}" title="Region: to X (mm)">
+      <input data-s="r3" type="number" step="0.05" value="${num(r[3], 2)}" title="Region: to Y (mm)">
+    </div>
+    ${fld('overlap', 'Overlap %', num(s.overlap * 100, 0), 'step="5" min="0" max="80"', 'How much of a shot the next one shares: more for stitching, less for fewer shots')}
+    <label></label><div class="note">${n ? `${n} shot${n > 1 ? 's' : ''}, about ${Math.ceil(n * per / 60)} min` : 'Draw a region on the bed (R)'} · Z is never moved: it carries the pen, not this camera</div>
+    <label title="Calibration: the lens on a ChArUco board (the empty head sweeps it), then the centre on crosses a pen plotted">Calibrate</label>
+    <div class="buttons wrap">
+      <select id="tc-board" title="The board (limn_cam/boards.toml): a fixed one the empty head sweeps">${(T.fixed_boards || []).map((b) => opt(b, L && L.board)).join('')}</select>
+      <button data-tc="lens" ${busy ? 'disabled' : ''} title="The empty head sweeps the board (about 2 min, ${'~'}50 shots), the lens is fitted and saved when under 0.3 mm rms. The centre stays, marked as from the lens before">Calibrate lens</button>
+      <button data-tc="crosses" title="Put the offset crosses (3 × 3, 6 mm apart, an 18 mm drawing) at the middle of the region: plot them with the reference pen">Offset crosses</button>
+      <span class="row"><input id="tc-z" type="number" step="0.01" value="${num(z0, 2)}" title="The paper's Z where the crosses are (the plot's touches there; the live log has them)" style="width:5em"><span class="note">paper Z</span></span>
+      <button data-tc="offset" ${busy || !mark ? 'disabled' : ''} title="${mark ? `Shoot the crosses at ${num(mark[0], 1)}, ${num(mark[1], 1)} from 9 head positions and fit the centre + the paper's scale` : 'Put the offset crosses first and plot them'}">Measure offset</button>
+      <button data-tc="stop" ${busy ? '' : 'disabled'} title="Stop after the shot it is taking">Stop</button>
+    </div>
+    ${jobLine ? `<label></label><div class="job">${jobLine}</div>` : ''}
+    ${T.error ? `<label></label><div class="note bad">tool camera: ${esc(T.error)}</div>` : ''}`);
+  if (busy) setTimeout(() => loadCamera(true), 2000);
+}
+$('#camera').addEventListener('click', async (e) => {
+  const t = e.target, act = t.dataset.tc;
+  if (!act) return;
+  const r = C.settings.region, mid = r ? { x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2 } : null;
+  if (act === 'lens') {
+    if (!twice('tc-lens', t, 'The empty head sweeps the board: about 2 minutes of moves')) return;
+    await api('POST', '/api/toolcam/calibrate', { board: $('#tc-board').value });
+  } else if (act === 'crosses') {
+    if (!mid) return toast('Draw a region on the bed first: the crosses go at its middle');
+    setState(await api('POST', '/api/camera/mark', { ...mid, grid: true }));
+    toast('The offset crosses are on the bed: plot them with the reference pen, then Measure offset');
+  } else if (act === 'offset') {
+    const z = +$('#tc-z').value;
+    store.set('paperZ', z);
+    if (!twice('tc-offset', t, `Shoot the crosses at ${num(C.mark[0], 1)}, ${num(C.mark[1], 1)} (paper Z ${num(z, 2)}): 9 shots`)) return;
+    await api('POST', '/api/toolcam/calibrate/offset', { x: C.mark[0], y: C.mark[1], z });
+  } else if (act === 'stop') {
+    await api('POST', '/api/toolcam/calibrate/stop');
+  }
+  loadCamera(true);
+});
 $('#camera').addEventListener('change', async (e) => {
   const t = e.target, k = t.dataset.s;
   if (t.id === 's-margin') { store.set('filmMargin', +t.value || 0); return; }
@@ -255,11 +329,11 @@ function renderJob() {
   fill(P, `
     <div class="buttons wrap">
       <button data-act="look" ${busy || !has || !C.settings.region ? 'disabled' : ''} title="One shot at the middle of the region, at the focus z (or click the bed with Look, L)">Look</button>
-      <button data-act="focus" ${busy || !has || !C.settings.region ? 'disabled' : ''} title="Sweep z at the middle of the region and find where it is sharpest (or click the bed with Focus, K)">Find focus</button>
+      <button data-act="focus" ${busy || !has || !C.settings.region || cam().id === 'toolcam' ? 'disabled' : ''} title="Sweep z at the middle of the region and find where it is sharpest (or click the bed with Focus, K)">Find focus</button>
       <button data-act="corners" ${busy || !has || !C.settings.region ? 'disabled' : ''} title="A shot on each corner of the region: see where its edges fall on what is there, and click to set them (4 shots)">Check corners</button>
       <button data-act="scan" class="primary" ${busy || !has || !C.settings.region ? 'disabled' : ''} title="Take every tile of the region: it picks up the camera first if it isn't on the carriage">Scan region</button>
       <button data-act="mark" ${busy || !C.settings.region ? 'disabled' : ''} title="Put the calibration cross (a drawing, 12 mm) at the middle of the region. Plot it with a pen before the camera goes on: a camera docked by hand keeps the dock out of reach">Calibration cross</button>
-      <button data-act="calibrate" ${busy || !has || !(C.mark || C.settings.region) ? 'disabled' : ''} title="${C.mark ? `Measure the camera on the cross at ${num(C.mark[0], 1)}, ${num(C.mark[1], 1)}: focus, shot size and turn, its center` : 'Measure the camera at the middle of the region: focus, shot size and turn (no cross: not its center)'}">Calibrate</button>
+      <button data-act="calibrate" ${busy || !has || !(C.mark || C.settings.region) || cam().id === 'toolcam' ? 'disabled' : ''} title="${C.mark ? `Measure the camera on the cross at ${num(C.mark[0], 1)}, ${num(C.mark[1], 1)}: focus, shot size and turn, its center` : 'Measure the camera at the middle of the region: focus, shot size and turn (no cross: not its center)'}">Calibrate</button>
       <button data-act="stop" ${busy ? '' : 'disabled'} title="Stop after the shot it is taking">Stop</button>
       <button data-act="park" ${busy || !has ? 'disabled' : ''} title="Put the camera back in its holder">Put away</button>
     </div>

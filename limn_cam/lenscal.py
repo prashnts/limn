@@ -369,10 +369,13 @@ def save(lens: Lens, folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     p = folder / 'lens.json'
-    if p.exists():
-        old = json.loads(p.read_text()).get('meta', {}).get('date', time.strftime('%Y%m%d-%H%M%S'))
+    if p.exists():                          # by when it was saved (the lens' own date: when it was fitted)
+        meta = json.loads(p.read_text()).get('meta', {})
+        old = meta.get('saved') or meta.get('date') or time.strftime('%Y-%m-%d %H:%M:%S')
         p.rename(folder / f'lens-{str(old).replace(":", "").replace(" ", "-")}.json')
-    lens.meta.setdefault('date', time.strftime('%Y-%m-%d %H:%M:%S'))
+    now = time.strftime('%Y-%m-%d %H:%M:%S')
+    lens.meta.setdefault('date', now)
+    lens.meta['saved'] = now
     p.write_text(json.dumps(lens.to_json(), indent=1))
     return p
 

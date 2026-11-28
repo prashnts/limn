@@ -81,6 +81,12 @@ CAL_AGREE = 0.08    # its two measures of px/mm may differ by this much
 MARK_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="12mm" height="12mm" viewBox="0 0 12 12">'
             '<path d="M1 6 H11 M6 1 V11" stroke="#000000" stroke-width="0.4" fill="none"/></svg>')
 MARK_MID = (6.0, 6.0)
+# The tool camera's offset (toolcam_cal.Offset): a 3 x 3 grid of crosses 6 mm apart, 3 mm across, the same middle
+MARK_GRID_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="18mm" height="18mm" viewBox="0 0 18 18">'
+                 + ''.join(f'<path d="M{x - 1.5:g} {y:g} H{x + 1.5:g} M{x:g} {y - 1.5:g} V{y + 1.5:g}"/>'
+                           for x in (3, 9, 15) for y in (3, 9, 15))
+                 .replace('<path ', '<path stroke="#000000" stroke-width="0.25" fill="none" ') + '</svg>')
+MARK_GRID_MID = (9.0, 9.0)
 
 
 def px_to_mm(du, dv, ppm, turn):

@@ -55,6 +55,11 @@ function drawHead() {
   if (c) {
     const [fx, fy] = footprint(c.fov, c.turn || 0), [cx, cy] = c.center || [0, 0];
     svgEl('rect', { class: 'head-view', x: tx + cx - fx / 2, y: ty + cy - fy / 2, width: fx, height: fy }, L);
+    if (c.id === 'toolcam') {                 // its calibrated centre: where the middle of its picture looks
+      const a = 1.2;
+      svgEl('line', { class: 'head-view', x1: tx + cx - a, x2: tx + cx + a, y1: ty + cy, y2: ty + cy }, L);
+      svgEl('line', { class: 'head-view', x1: tx + cx, x2: tx + cx, y1: ty + cy - a, y2: ty + cy + a }, L);
+    }
   }
   const s = mmPerPx();            // the crosshair keeps its size on the screen
   const r = 9 * s;

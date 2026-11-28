@@ -243,7 +243,6 @@ class Offset(Calibration):
             lens.set_plane(off, h, self.z_paper)
             rep['lens_z'] = lens.lens_z
             lens.meta.update(offset_date=time.strftime('%Y-%m-%d %H:%M:%S'), offset_report=rep, offset_stale=False)
-            lens.meta.pop('date', None)
             rep['saved'] = str(lenscal.save(lens, self.cam.data / 'calib'))
             self.state['report'] = rep
         except Exception as e:
@@ -263,5 +262,5 @@ def summary(cam):
     return dict(date=lens.meta.get('date'), board=lens.meta.get('board'), run=lens.meta.get('run'),
                 rms_mm=rep.get('rms_mm'), p95_mm=rep.get('p95_mm'), px_per_mm=rep.get('px_per_mm'),
                 offset=list(lens.offset), offset_date=lens.meta.get('offset_date'),
-                offset_stale=bool(lens.meta.get('offset_stale')), lens_z=lens.lens_z, z_cal=lens.z_cal,
+                offset_stale=bool(lens.meta.get('offset_stale')), lens_z=lens.lens_z, z_cal=lens.z_cal, z_ref=lens.z_ref,
                 picture_ok=same, stale=bool(lens.meta.get('stale')))

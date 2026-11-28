@@ -1533,7 +1533,20 @@ def create_app(data=None):
                 'job': job.state if job else None, 'captures': captures().list(),
                 'store': {'volatile': captures().volatile, 'mb': round(captures().size() / 1e6, 1), 'max_mb': captures().max_mb},
                 'travel_area': machine.travel_area, 'zones': [z.model_dump() for z in machine.zones],
-                'mark': mark_spot()}
+                'mark': mark_spot(), 'toolcam': toolcam_status()}
+
+    def toolcam_status():
+        '''The tool camera's lens + calibration job (its own API, here or on the Pi), None without one.'''
+        base = toolcam_base()
+        if base is None:
+            return None
+        try:
+            st = requests.get(f'{base}/api/toolcam', timeout=3).json()
+            boards = requests.get(f'{base}/api/toolcam/boards', timeout=3).json()
+        except (requests.RequestException, ValueError) as e:
+            return {'error': str(e)}
+        return {'lens': st.get('lens'), 'calibration': st.get('calibration'), 'boards': sorted(boards),
+                'fixed_boards': sorted(k for k, b in boards.items() if b.get('head_x'))}
 
     @app.patch('/api/camera')
     def camera_settings(body: dict = Body(...)):
@@ -1700,11 +1713,12 @@ def create_app(data=None):
 
     def mark_spot():
         '''Where the calibration cross's middle is on the bed, None: it isn't in the job.'''
-        from limn_cam.scan import MARK_MID
+        from limn_cam.scan import MARK_GRID_MID, MARK_MID
         o = next((o for o in ws.job.objects if o.id == MARK), None)
         if o is None:
             return None
-        p = o.placement.apply([[MARK_MID[0] * o.scale, MARK_MID[1] * o.scale, 0]])[0]
+        mid = MARK_GRID_MID if str(o.svg).endswith('-grid.svg') else MARK_MID
+        p = o.placement.apply([[mid[0] * o.scale, mid[1] * o.scale, 0]])[0]
         return round(float(p[0]), 3), round(float(p[1]), 3)
 
     @app.post('/api/camera/mark')
@@ -1712,17 +1726,20 @@ def create_app(data=None):
         '''{x, y}: the calibration cross as a drawing, its middle there (one only: moved when it is there).
         Plotted like any drawing, with a pen, before the camera goes on: a camera docked by hand keeps
         the dock out of reach.'''
-        from limn_cam.scan import MARK_MID, MARK_SVG
+        from limn_cam.scan import MARK_GRID_MID, MARK_GRID_SVG, MARK_MID, MARK_SVG
         x, y = float(body['x']), float(body['y'])
+        grid = bool(body.get('grid'))      # the tool camera's offset: 3 x 3 crosses (toolcam_cal.Offset)
+        name = f'{MARK}-grid' if grid else MARK
+        mid = MARK_GRID_MID if grid else MARK_MID
         with ws.lock:
-            (ws.uploads / f'{MARK}.svg').write_text(MARK_SVG)
+            (ws.uploads / f'{name}.svg').write_text(MARK_GRID_SVG if grid else MARK_SVG)
             ws.remember()
-            at = Placement(x=x - MARK_MID[0], y=y - MARK_MID[1])
+            at = Placement(x=x - mid[0], y=y - mid[1])
             old = next((o for o in ws.job.objects if o.id == MARK), None)
             if old is not None:
-                old.placement, old.scale = at, 1.0
+                old.placement, old.scale, old.svg = at, 1.0, f'uploads/{name}.svg'
             else:
-                ws.job.objects.append(Obj(id=MARK, svg=f'uploads/{MARK}.svg', placement=at))
+                ws.job.objects.append(Obj(id=MARK, svg=f'uploads/{name}.svg', placement=at))
             ws.save()
             return ws.state()
 
