@@ -217,8 +217,8 @@ function renderToolcam(P, c, cams, s, r) {
       <input data-s="r2" type="number" step="0.05" value="${num(r[2], 2)}" title="Region: to X (mm)">
       <input data-s="r3" type="number" step="0.05" value="${num(r[3], 2)}" title="Region: to Y (mm)">
     </div>
-    ${fld('overlap', 'Overlap %', num(s.overlap * 100, 0), 'step="5" min="0" max="80"', 'How much of a shot the next one shares: more for stitching, less for fewer shots')}
-    <label></label><div class="note">${n ? `${n} shot${n > 1 ? 's' : ''}, about ${Math.ceil(n * per / 60)} min` : 'Draw a region on the bed (R)'} · Z is never moved: it carries the pen, not this camera</div>
+    ${fld('overlap', 'Overlap %', num(s.overlap * 100, 0), 'step="5" min="0" max="80"', 'How much of a shot the next one shares. 50 % or more: every spot is seen ~4 times, so the LEDs\' glints on glossy things are out-voted, and the overlaps tell the paper\'s height (each tile drawn at its true scale)')}
+    <label></label><div class="note">${n ? `${n} shot${n > 1 ? 's' : ''}, about ${Math.ceil(n * per / 60)} min` : 'Draw a region on the bed (R)'} · Z is never moved: it carries the pen, not this camera${s.overlap < 0.5 ? ' · <b>overlap under 50 %: glints stay</b>' : ''}</div>
     <label title="Calibration: the lens on a ChArUco board (the empty head sweeps it), then the centre on crosses a pen plotted">Calibrate</label>
     <div class="buttons wrap">
       <select id="tc-board" title="The board (limn_cam/boards.toml): a fixed one the empty head sweeps">${(T.fixed_boards || []).map((b) => opt(b, L && L.board)).join('')}</select>
@@ -324,6 +324,9 @@ function renderJob() {
       <div class="row"><span class="note">was ${num(c.fov[0], 2)} × ${num(c.fov[1], 2)} mm, turn ${num(c.turn || 0, 1)}°</span>
       <button data-act="cal-save" class="primary" ${k.pen ? '' : 'disabled'} title="Write fov, turn, focus_z${k.center ? ' and center' : ''} into [${esc(k.pen || '?')}] of pens.toml">Save to ${esc(k.pen || '?')}</button></div></div>`;
   }
+  const pinnable = j && !busy && !j.error && j.scan && j.what === 'scanning';
+  const pinned = pinnable && unders().includes(j.scan);
+  const pin = pinnable ? `<button data-act="pin-last" class="${pinned ? 'primary' : ''}" title="Show this scan on the other tabs (Draw, Plot..) under the drawings, where it was taken: place a drawing on what is on the bed. The View menu's 'scans' hides them all">${pinned ? '✓ on the other tabs' : 'Show on the other tabs'}</button>` : '';
   const last = j && j.scan ? `<img class="last" data-open="${esc(j.scan)}" src="/api/captures/${encodeURIComponent(j.scan)}/thumb/${
     j.what === 'finding the focus' ? 'best.jpg' : j.what === 'looking' ? 'look.jpg' : j.what === 'calibrating the camera' ? 'base.jpg' : 'latest'}?t=${j.i}" alt="" title="The last shot: click to open" onerror="this.remove()">` : '';
   fill(P, `
@@ -337,7 +340,7 @@ function renderJob() {
       <button data-act="stop" ${busy ? '' : 'disabled'} title="Stop after the shot it is taking">Stop</button>
       <button data-act="park" ${busy || !has ? 'disabled' : ''} title="Put the camera back in its holder">Put away</button>
     </div>
-    <div class="job">${status}</div>${flick(j)}${focus}${cal}${last}`);
+    <div class="job">${status} ${pin}</div>${flick(j)}${focus}${cal}${last}`);
 }
 function flick(j) {
   const f = j && j.flicker;
@@ -351,6 +354,12 @@ $('#camera-job').addEventListener('click', async (e) => {
   if (!act) return;
   const r = C.settings.region, mid = r ? { x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2 } : null;
   if (act === 'use-z') return patchScan({ z: +t.dataset.z });
+  if (act === 'pin-last') {
+    const id = C.job.scan, pinned = unders().includes(id);
+    setUnders(pinned ? unders().filter((x) => x !== id) : [id, ...unders()]);
+    toast(pinned ? 'Not on the other tabs any more' : 'On the other tabs under the drawings (View menu: scans)');
+    return renderJob();
+  }
   if (act === 'stop') { await api('POST', '/api/camera/stop'); return loadCamera(); }
   if (act === 'park') {
     if (!twice('park', t, 'Put the camera back in its holder')) return;
@@ -525,7 +534,9 @@ async function renderViewer() {
     let size = '';
     try {
       const inf = await api('GET', `/api/captures/${id}/stitch/info?px_per_mm=${ppm}`);
-      size = `${inf.width} × ${inf.height} px, ${inf.mp} MP · ${inf.used} of ${inf.of} overlaps matched, tiles moved up to ${num(inf.moved_max, 2)} mm`
+      size = `${inf.width} × ${inf.height} px, ${inf.mp} MP · ${inf.used} of ${inf.of} overlaps matched, ` + (inf.scale
+        ? `tiles where they were sent, drawn ${num(inf.scale[0] * 100, 1)}–${num(inf.scale[1] * 100, 1)} % (the paper's height, from the overlaps), neighbours ${num(inf.residual_mm, 2)} mm apart`
+        : `tiles moved up to ${num(inf.moved_max, 2)} mm`)
         + (inf.too_big ? ' · too big: pick a lower px/mm' : '');
     } catch { size = 'no tiles yet'; }
     body = `<div class="row stitchbar">

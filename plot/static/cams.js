@@ -143,6 +143,7 @@ function toolcamBar() {
     <div class="seg small" title="The LEDs round the lens">${[...'WNES'].map((c) => `<button data-tcled="${c}">${c}</button>`).join('')}</div>
     <select id="tc-level" title="The lit LEDs' brightness (PWM a sensor line long: no bands; instant)"></select>
     <select id="tc-bright" title="How bright the picture comes out, a step (x2 the light) apart: the brightest part as a share of what the sensor takes (past 100 %: white clips), forecast from the picture now. Written over VOUT (~5 s)"><option>exposure</option></select>
+    <button data-tcact="undistort" title="Undistorted through the lens' fit (TOOLCAM_CALIBRATE): straight lines straight, true mm, the same way up">flat</button>
     <button data-tcact="auto" title="Auto exposure: a few steps until the brightest part is ~60 %">Auto</button>
     <button data-tcact="sleep" title="Sleep: the sensor powered down, it forgets its registers. Wake: back, yours written again">Sleep</button>
     <button data-tcact="reset" title="Power the sensor off and on: registers to power-up, then yours written again">Reset</button>
@@ -155,6 +156,11 @@ function toolcamState(s) {
   const el = $('#tc-state');
   if (!el) return;
   for (const b of $('#cams').querySelectorAll('[data-tcled]')) b.classList.toggle('on', !!((s.leds >> 'WNES'.indexOf(b.dataset.tcled)) & 1));
+  const ud = $('#cams').querySelector('[data-tcact="undistort"]');
+  if (ud) {
+    ud.classList.toggle('on', !!(s.settings && s.settings.undistort));
+    ud.disabled = !(s.lens && s.lens.picture_ok);
+  }
   const sl = $('#cams').querySelector('[data-tcact="sleep"]');
   if (sl) sl.textContent = s.asleep ? 'Wake' : 'Sleep';
   const lsel = $('#tc-level');
@@ -207,6 +213,7 @@ async function toolcamAct(t) {
     else if (d.tcact === 'auto') await post('/auto_exposure');
     else if (d.tcact === 'sleep') await post('/sleep', { on: t.textContent === 'Sleep' });
     else if (d.tcact === 'reset') await post('/reset');
+    else if (d.tcact === 'undistort') await post('/settings', { undistort: !t.classList.contains('on') });
     else if (d.tcact === 'save') toast(`Saved: ${(await post('/save')).saved}-*`);
   } catch { /* api() told */ }
   setTimeout(pollToolcam, 400);

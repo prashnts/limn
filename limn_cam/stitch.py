@@ -12,6 +12,16 @@
 # where they agree (the first stays), pairs that disagree too much or match too
 # weakly left out. Then they are drawn at the resolution asked for, each seam
 # a cross-fade over the overlap.
+#
+# A calibrated scan (the tool camera: its tiles undistorted onto true mm, placed
+# by its lens and offset to ~0.05 mm) is not registered: its places are better
+# than what overlaps of plain paper would say. Its tiles are blended (blend()):
+# every pixel the weighted mean of the tiles that saw it, each weighted by how
+# far in from its edge it is (the lens and the light best in the middle) and
+# down when it is much brighter than the darkest of them: a glint (the LEDs
+# mirrored in a glossy sticker) sits at the same place in every tile, so on the
+# bed it moves from tile to tile and the others out-vote it. Overlap 50 %: each
+# spot is seen ~4 times.
 import json
 import math
 
@@ -92,34 +102,44 @@ def _neighbours(tiles):
                 yield i, at[nb]
 
 
-def register(tiles, load_image, fov, turn, ppm=REGISTER_PPM):
+def register(tiles, load_image, fov, turn, ppm=REGISTER_PPM, scales=None, deglint=None):
     '''Where each tile really is -> ([(x, y) mm], [pair]). tiles: meta.json's,
-    load_image(file) -> PIL image. pair: {a, b, off (mm), peak, used}.'''
+    load_image(file) -> PIL image. pair: {a, b, off (mm), peak, used}. scales: each
+    tile drawn that many times its fov (a calibrated scan's heights: tile_scales()). deglint: mm, bright
+    spots smaller than this taken out first (a grey opening): glints sit at the same place in every tile,
+    and where two tiles' glints land on one spot they would match each other.'''
     fx, fy = _axes(fov, turn)
-    size = (max(8, round(fx * ppm)), max(8, round(fy * ppm)))
+    k = scales if scales is not None else [1.0] * len(tiles)
     imgs = {}
 
     def gray(i):
         if i not in imgs:
-            imgs[i] = load(upright(load_image(tiles[i]['file']), turn).resize(size))
+            size = (max(8, round(fx * k[i] * ppm)), max(8, round(fy * k[i] * ppm)))
+            g = load(upright(load_image(tiles[i]['file']), turn).resize(size))
+            if deglint:
+                import cv2
+                n = 2 * int(deglint * ppm / 2) + 1
+                g = cv2.morphologyEx(g.astype(np.float32), cv2.MORPH_OPEN, np.ones((n, n), np.uint8))
+            imgs[i] = g
         return imgs[i]
 
     pairs, eqs = [], []
     for a, b in _neighbours(tiles):
         ta, tb = tiles[a], tiles[b]
         # The overlap, mm, where they were sent
-        x0 = max(ta['x'], tb['x']) - fx / 2
-        x1 = min(ta['x'], tb['x']) + fx / 2
-        y0 = max(ta['y'], tb['y']) - fy / 2
-        y1 = min(ta['y'], tb['y']) + fy / 2
+        x0 = max(ta['x'] - fx * k[a] / 2, tb['x'] - fx * k[b] / 2)
+        x1 = min(ta['x'] + fx * k[a] / 2, tb['x'] + fx * k[b] / 2)
+        y0 = max(ta['y'] - fy * k[a] / 2, tb['y'] - fy * k[b] / 2)
+        y1 = min(ta['y'] + fy * k[a] / 2, tb['y'] + fy * k[b] / 2)
         if x1 - x0 < 1 or y1 - y0 < 1:
             continue
 
-        def crop(t, img):
-            u0, u1 = (x0 - (t['x'] - fx / 2)) * ppm, (x1 - (t['x'] - fx / 2)) * ppm
-            v0, v1 = ((t['y'] + fy / 2) - y1) * ppm, ((t['y'] + fy / 2) - y0) * ppm
+        def crop(i, img):
+            t = tiles[i]
+            u0, u1 = (x0 - (t['x'] - fx * k[i] / 2)) * ppm, (x1 - (t['x'] - fx * k[i] / 2)) * ppm
+            v0, v1 = ((t['y'] + fy * k[i] / 2) - y1) * ppm, ((t['y'] + fy * k[i] / 2) - y0) * ppm
             return img[int(round(v0)):int(round(v1)), int(round(u0)):int(round(u1))]
-        ca, cb = crop(ta, gray(a)), crop(tb, gray(b))
+        ca, cb = crop(a, gray(a)), crop(b, gray(b))
         h, w = min(ca.shape[0], cb.shape[0]), min(ca.shape[1], cb.shape[1])
         if h < 8 or w < 8:
             continue
@@ -210,6 +230,97 @@ def compose(tiles, load_image, fov, turn, ppm, positions=None, max_mp=MAX_MP, fl
     return canvas, (x0, y1 - H / ppm, x0 + W / ppm, y1)
 
 
+GLINT = 0.06                # blend(): a sample this much brighter (0..1) than the darkest there weighs 1/e
+BLEND_MP = 30               # megapixels blend() takes at most (its sums: ~20 bytes a pixel), else compose()
+DEGLINT = 1.2               # mm: calibrated scans' overlaps compared without bright spots this small (glints)
+SMOOTH = 2.0                # tile_scales(): neighbours' scales kept alike this strongly (the paper bends slowly)
+
+
+def tile_scales(tiles, pairs, smooth=SMOOTH):
+    '''Each tile's scale from its overlaps (register() at scale 1): a calibrated tile is true mm only on the
+    plane its lens was measured on; paper higher shows bigger (lens ~12 mm up: 1 mm ~ 9 %), so neighbours
+    then disagree by a share of their step. off_ab = step_ab (s_a + s_b) / 2, neighbours' s alike, s -> 0
+    where nothing was matched (blank paper) -> [k = 1 / (1 + s)]: draw each tile k x its fov.'''
+    n = len(tiles)
+    c = np.array([[t['x'], t['y']] for t in tiles], float)
+    rows, rhs = [], []
+    for p in pairs:
+        if not p['used']:
+            continue
+        a, b = p['a'], p['b']
+        step = c[b] - c[a]
+        for ax in (0, 1):
+            if abs(step[ax]) > 1e-6:
+                r = np.zeros(n)
+                r[a] = r[b] = step[ax] / 2 * p['peak']
+                rows.append(r)
+                rhs.append(p['off'][ax] * p['peak'])
+    if not rows:
+        return [1.0] * n
+    rows, rhs = np.array(rows), np.array(rhs)
+    w = max(np.abs(rows).max(), 1e-6) * smooth
+    smooth_rows = []
+    for a, b in _neighbours(tiles):
+        r = np.zeros(n)
+        r[a], r[b] = w, -w
+        smooth_rows.append(r)
+    fixed = np.vstack(smooth_rows + [np.eye(n) * w * 1e-3]) if smooth_rows else np.eye(n) * w * 1e-3
+    keep = np.ones(len(rows), bool)
+    for _ in range(3):                          # pairs far off the rest (two tiles' glints matched): out
+        A = np.vstack([rows[keep], fixed])
+        B = np.concatenate([rhs[keep], np.zeros(len(fixed))])
+        s = np.linalg.lstsq(A, B, rcond=None)[0]
+        res = np.abs(rows @ s - rhs)
+        new = res <= max(3 * np.median(res[keep]), 0.05 * np.abs(rows).max())
+        if (new == keep).all() or new.sum() < 2:
+            break
+        keep = new
+    return [float(1 / (1 + v)) for v in np.clip(s, -0.3, 0.3)]      # off = step (1 / k - 1)
+
+
+def blend(tiles, load_image, fov, ppm, positions=None, glint=GLINT, flat=None, scales=None):
+    '''Upright tiles (turn 0) on one canvas at `ppm`, each drawn `scales` x its fov: per pixel the mean of
+    every tile there, weighted by the distance in from the tile's edge, and down for a glint (much brighter
+    than the darkest there: glints of several tiles can land on one spot, a mean would keep them; the tiles
+    first at their scales, else the darkest doubles every line). Black tile pixels (past the lens' fit) count as unseen.
+    -> (image, (x0, y0, x1, y1) mm).'''
+    fx, fy = fov
+    pos = positions or [(t['x'], t['y']) for t in tiles]
+    k = scales if scales is not None else [1.0] * len(tiles)
+    x0 = min(p[0] - fx * kk / 2 for p, kk in zip(pos, k))
+    x1 = max(p[0] + fx * kk / 2 for p, kk in zip(pos, k))
+    y0 = min(p[1] - fy * kk / 2 for p, kk in zip(pos, k))
+    y1 = max(p[1] + fy * kk / 2 for p, kk in zip(pos, k))
+    W, H = int(round((x1 - x0) * ppm)), int(round((y1 - y0) * ppm))
+    if W * H > BLEND_MP * 1e6:
+        raise ValueError('too big to blend')
+
+    def placed():
+        for t, (x, y), kk in zip(tiles, pos, k):
+            tw, th = max(1, int(round(fx * kk * ppm))), max(1, int(round(fy * kk * ppm)))
+            im = load_image(t['file']).convert('RGB')
+            seen = np.asarray(im.resize((tw, th)), np.float32).max(-1) > 5     # past the lens' fit: black
+            a = np.asarray(flatten(im, flat).resize((tw, th), Image.LANCZOS), np.float32) / 255
+            yy, xx = np.mgrid[0:th, 0:tw].astype(np.float32)
+            edge = np.clip(np.minimum(np.minimum(xx + 0.5, tw - 0.5 - xx) / (tw / 2),
+                                      np.minimum(yy + 0.5, th - 0.5 - yy) / (th / 2)), 0.02, 1.0) * seen
+            left, top = int(round((x - fx * kk / 2 - x0) * ppm)), int(round((y1 - (y + fy * kk / 2)) * ppm))
+            sl = (slice(max(top, 0), min(top + th, H)), slice(max(left, 0), min(left + tw, W)))
+            ts = (slice(sl[0].start - top, sl[0].stop - top), slice(sl[1].start - left, sl[1].stop - left))
+            yield sl, a[ts], a[ts].mean(-1), edge[ts]
+    darkest = np.full((H, W), np.inf, np.float32)
+    for sl, _, lum, e in placed():
+        darkest[sl] = np.where(e > 0, np.minimum(darkest[sl], lum), darkest[sl])
+    acc, wsum = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)
+    for sl, a, lum, e in placed():
+        w = e * np.exp(-np.maximum(lum - darkest[sl], 0) / glint)
+        acc[sl] += a * w[..., None]
+        wsum[sl] += w
+    out = acc / np.maximum(wsum, 1e-6)[..., None]
+    img = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
+    return img, (x0, y0, x1, y1)
+
+
 def info(store, sid, ppm=None):
     '''Where the scan's tiles really are (registered, kept in stitch.json) and, with
     `ppm`, how big a stitch would be -> {used, of, moved_max, extent, width, height, mp}.'''
@@ -219,31 +330,51 @@ def info(store, sid, ppm=None):
     if not tiles:
         raise KeyError('no tiles yet')
     fov, turn = meta['fov'], meta.get('turn', 0.0)
-    got = _registered(d, tiles, fov, turn)
-    fx, fy = _axes(fov, turn)
-    xs, ys = [p[0] for p in got['positions']], [p[1] for p in got['positions']]
-    out = {k: got[k] for k in ('used', 'of', 'moved_max')}
-    out['extent'] = [min(xs) - fx / 2, min(ys) - fy / 2, max(xs) + fx / 2, max(ys) + fy / 2]
+    got = _registered(d, tiles, fov, turn, calibrated=bool(meta.get('calibrated')))
+    out = {k: got[k] for k in ('used', 'of', 'moved_max') if k in got}
+    out.update({k: got[k] for k in ('scale', 'residual_mm') if k in got})
+    out['extent'] = _extent(got, fov, turn)
     out['native_ppm'] = round(max(Image.open(d / tiles[0]['file']).size) / max(fov), 1)
     if ppm:
-        w, h = size_at(tiles, fov, turn, ppm, got['positions'])
+        x0, y0, x1, y1 = out['extent']
+        w, h = int(round((x1 - x0) * ppm)), int(round((y1 - y0) * ppm))
         out.update(width=w, height=h, mp=round(w * h / 1e6, 1), px_per_mm=ppm, too_big=w * h > MAX_MP * 1e6)
     return out
 
 
-def _registered(d, tiles, fov, turn, refine=True):
+def _extent(got, fov, turn):
+    fx, fy = _axes(fov, turn)
+    k = got.get('scales') or [1.0] * len(got['positions'])
+    pos = got['positions']
+    return [min(p[0] - fx * s / 2 for p, s in zip(pos, k)), min(p[1] - fy * s / 2 for p, s in zip(pos, k)),
+            max(p[0] + fx * s / 2 for p, s in zip(pos, k)), max(p[1] + fy * s / 2 for p, s in zip(pos, k))]
+
+
+def _registered(d, tiles, fov, turn, refine=True, calibrated=False):
+    '''Where the tiles are (stitch.json, kept): registered by their overlaps, or for a calibrated scan
+    (the tool camera) where they were sent, each at its scale (tile_scales()), the overlaps' disagreement
+    left at that reported (residual_mm: the median pair's).'''
     info_path = d / 'stitch.json'
     if info_path.exists() and info_path.stat().st_mtime >= (d / 'meta.json').stat().st_mtime:
-        return json.loads(info_path.read_text())
+        got = json.loads(info_path.read_text())
+        if not calibrated or 'scales' in got or len(tiles) < 2:     # from before the scales: again
+            return got
     load_image = lambda f: Image.open(d / f)
-    if refine and len(tiles) > 1:
+    sent = [(t['x'], t['y']) for t in tiles]
+    got = {'positions': sent, 'pairs': [], 'used': 0, 'of': 0, 'moved_max': 0.0}
+    if calibrated and len(tiles) > 1:
+        _, pairs = register(tiles, load_image, fov, turn, deglint=DEGLINT)
+        scales = tile_scales(tiles, pairs)
+        _, after = register(tiles, load_image, fov, turn, scales=scales, deglint=DEGLINT)
+        used = [p for p in after if p['used']]
+        got.update(scales=scales, pairs=after, used=len(used), of=len(after), scale=[min(scales), max(scales)],
+                   residual_mm=round(float(np.median([math.hypot(*p['off']) for p in used])) if used else 0.0, 3))
+    elif refine and len(tiles) > 1:
         positions, pairs = register(tiles, load_image, fov, turn)
-    else:
-        positions, pairs = [(t['x'], t['y']) for t in tiles], []
-    used = [p for p in pairs if p['used']]
-    got = {'positions': positions, 'pairs': pairs, 'used': len(used), 'of': len(pairs),
-           'moved_max': round(max((math.hypot(px - t['x'], py - t['y']) for t, (px, py) in zip(tiles, positions)),
-                                  default=0.0), 3)}
+        used = [p for p in pairs if p['used']]
+        got.update(positions=positions, pairs=pairs, used=len(used), of=len(pairs),
+                   moved_max=round(max((math.hypot(px - t['x'], py - t['y']) for t, (px, py) in zip(tiles, positions)),
+                                       default=0.0), 3))
     info_path.write_text(json.dumps(got))
     return got
 
@@ -256,25 +387,20 @@ def stitch(store, sid, ppm, refine=True):
     if not tiles:
         raise KeyError('no tiles yet')
     out = d / f'stitch-{ppm:g}.jpg'
-    info_path = d / 'stitch.json'
-    fresh = lambda p: p.exists() and p.stat().st_mtime >= (d / 'meta.json').stat().st_mtime
     load_image = lambda f: Image.open(d / f)
     fov, turn = meta['fov'], meta.get('turn', 0.0)
-    if fresh(info_path):
-        info = json.loads(info_path.read_text())
-    else:
-        if refine and len(tiles) > 1:
-            positions, pairs = register(tiles, load_image, fov, turn)
-        else:
-            positions, pairs = [(t['x'], t['y']) for t in tiles], []
-        used = [p for p in pairs if p['used']]
-        info = {'positions': positions, 'pairs': pairs, 'used': len(used), 'of': len(pairs),
-                'moved_max': round(max((math.hypot(px - t['x'], py - t['y']) for t, (px, py) in zip(tiles, positions)),
-                                       default=0.0), 3)}
-        info_path.write_text(json.dumps(info))
+    calibrated = bool(meta.get('calibrated')) and abs(turn) < 1e-6
+    info = _registered(d, tiles, fov, turn, refine, calibrated)
+    fresh = lambda p: p.exists() and p.stat().st_mtime >= (d / 'stitch.json').stat().st_mtime
     if not fresh(out):
         flat = flat_field([load_image(t['file']) for t in tiles[:40]])
-        img, extent = compose(tiles, load_image, fov, turn, ppm, info['positions'], flat=flat)
+        if calibrated:
+            x0, y0, x1, y1 = _extent(info, fov, turn)
+            at = min(ppm, math.sqrt(BLEND_MP * 1e6 / max((x1 - x0) * (y1 - y0), 1e-6)))   # too big: coarser
+            img, _ = blend(tiles, load_image, fov, at, info['positions'], flat=flat, scales=info.get('scales'))
+        else:
+            img, _ = compose(tiles, load_image, fov, turn, ppm, info['positions'], flat=flat)
         img.save(out, quality=92)
     w, h = Image.open(out).size
-    return out, {**{k: info[k] for k in ('used', 'of', 'moved_max')}, 'width': w, 'height': h, 'px_per_mm': ppm}
+    keys = ('used', 'of', 'moved_max', 'scale', 'residual_mm')
+    return out, {**{k: info[k] for k in keys if k in info}, 'width': w, 'height': h, 'px_per_mm': ppm}

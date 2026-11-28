@@ -196,36 +196,54 @@ class Lens:
         self.offset, self.z_ref = (float(offset[0]), float(offset[1])), float(z)
         self.lens_z = None if abs(h - 1) < 1e-4 else (h * self.z_cal - z) / (h - 1)
 
-    def valid(self, px):
-        '''Picture px the fit holds for: inside VALID_R of the centre, off the picture's edge.'''
+    def valid(self, px, r=VALID_R):
+        '''Picture px the fit holds for: inside r px of the centre (VALID_R: where the board's corners
+        reached), off the picture's edge.'''
         px = np.atleast_2d(px)
         w, hgt = self.picture.get('size', (404, 408))
-        return ((np.hypot(*(px - self.q[:2]).T) <= VALID_R) & (px[:, 0] >= EDGE) & (px[:, 1] >= EDGE)
+        return ((np.hypot(*(px - self.q[:2]).T) <= r) & (px[:, 0] >= EDGE) & (px[:, 1] >= EDGE)
                 & (px[:, 0] <= w - 1 - EDGE) & (px[:, 1] <= hgt - 1 - EDGE))
 
-    def square(self, z=None, n=720):
+    def square(self, z=None, n=720, r=VALID_R):
         '''Half the side (mm) of the largest square, upright on the bed and centred where the picture's centre
-        looks, that the valid picture covers.'''
+        looks, that the picture covers within r px of its centre.'''
         c = self.q[:2]
         t = np.linspace(0, 2 * np.pi, n, endpoint=False)
         d = np.stack([np.cos(t), np.sin(t)], -1)
-        r = np.full(n, VALID_R)
-        for _ in range(40):                 # the boundary of the valid region along each ray
-            bad = ~self.valid(c + d * r[:, None])
+        rr = np.full(n, float(r))
+        for _ in range(400):                # the boundary of the region along each ray
+            bad = ~self.valid(c + d * rr[:, None], r)
             if not bad.any():
                 break
-            r[bad] -= 1.0
-        rel = self.rel(c + d * r[:, None]) * self.h(z)
+            rr[bad] -= 1.0
+        rel = self.rel(c + d * rr[:, None]) * self.h(z)
         return float(np.abs(rel).max(1).min())
 
-    def rect_map(self, half, ppm, z=None):
+    def axes(self, frame='bed'):
+        '''Bed directions of an output picture's x and y (its y down). bed: +X right, +Y up (scan.py's turn 0);
+        picture: the camera's own, to the nearest quarter turn (the view as it is shown, undistorted).'''
+        if frame == 'bed':
+            return np.array([1.0, 0.0]), np.array([0.0, -1.0])
+        q = self.q
+
+        def snap(v):
+            i = int(np.argmax(np.abs(v)))
+            out = np.zeros(2)
+            out[i] = np.sign(v[i])
+            return out
+        return snap(np.array([q[5], q[7]])), snap(np.array([q[6], q[8]]))
+
+    def rect_map(self, half, ppm, z=None, frame='bed', r=VALID_R):
         '''For a picture resampled onto the bed: (map_x, map_y) float32 for cv2.remap, a square 2 half mm a
-        side at ppm px/mm, centred where the picture's centre looks, +X right and +Y up (scan.py: turn 0).'''
+        side at ppm px/mm, centred where the picture's centre looks, its axes by `frame` (axes()). Picture px
+        past r from the centre: black.'''
         n = int(round(2 * half * ppm))
         a = (np.arange(n) + 0.5) / ppm - half
-        X, Y = np.meshgrid(a, -a)
-        px = self.px_of(np.stack([X.ravel(), Y.ravel()], -1) / self.h(z))
-        px[~self.valid(np.nan_to_num(px, nan=-1e3))] = -1          # outside: black
+        ex, ey = self.axes(frame)
+        I, J = np.meshgrid(a, a)
+        rel = I.ravel()[:, None] * ex + J.ravel()[:, None] * ey
+        px = self.px_of(rel / self.h(z))
+        px[~self.valid(np.nan_to_num(px, nan=-1e3), r)] = -1          # outside: black
         m = px.reshape(n, n, 2).astype(np.float32)
         return m[..., 0], m[..., 1]
 

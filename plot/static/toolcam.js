@@ -161,7 +161,8 @@ function render(s) {
   renderLevel($('#level'), s);
   $('#sleep').textContent = s.asleep ? 'Wake' : 'Sleep';
   $('#pause').textContent = s.paused ? 'Resume' : 'Pause';
-  for (const k of ['average', 'sharpen', 'saturation', 'gamma', 'calibrated', 'flip']) setInput(k, st[k]);
+  for (const k of ['average', 'sharpen', 'saturation', 'gamma', 'calibrated', 'flip', 'undistort']) setInput(k, st[k]);
+  $('#undistort').disabled = !(s.lens && s.lens.picture_ok);
   setInput('regs', s.regs);
   $('#calibrated').disabled = !s.cal;
   $('#cal').textContent = s.cal ? `dark/flat at ${s.cal.regs}${s.cal.same ? '' : ' (not these registers)'}` : 'no dark/flat yet';

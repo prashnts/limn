@@ -56,7 +56,7 @@ MODES = {
     'preview': dict(view='grey', average=1, resolution='half', sharpen=0.0),
 }
 SETTINGS = dict(MODES['marks'], mode='marks', saturation=1.5, gamma=1.0, white='grey-world', calibrated=True,
-                rotate=0, flip=False)
+                rotate=0, flip=False, undistort=False)     # undistort: pictures shown through the lens' fit
 CHOICES = {'view': ('marks', 'color', 'grey', 'mosaic', 'frame'), 'mode': tuple(MODES), 'resolution': ('full', 'half'),
            'white': ('grey-world', 'reference'), 'rotate': (0, 90, 180, 270)}
 VIEWS = CHOICES['view']     # frame and mosaic: raw, no white balance or tone

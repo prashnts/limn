@@ -681,4 +681,5 @@ class Job:
     def _meta(self, kind, region, z=None):
         c = self.camera
         return {'kind': kind, 'region': list(region), 'z': z, 'camera': c.name, 'tool': c.id, 'webcam': c.webcam,
-                'fov': list(c.fov), 'turn': c.turn, 'overlap': self.s.overlap, 'started': time.time(), 'done': False}
+                'fov': list(c.fov), 'turn': c.turn, 'overlap': self.s.overlap, 'started': time.time(), 'done': False,
+                'calibrated': c.source == 'lens'}     # tiles already on true mm where they are (the tool camera)

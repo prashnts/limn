@@ -56,6 +56,34 @@ def router(cam: Camera, moonraker=None):
     calibration = {}                # the newest: toolcam_cal.Calibration
 
     polled = {}                     # lease=auto: a client's last snapshot (monotonic)
+    shown_map = {}                  # the undistorted view's remap, by the lens and the picture's turn
+
+    def show(view, fmt, quality=90, frame=None, live=False):
+        '''A picture as cam.render() draws it, undistorted when the settings say (undistort) and there is a
+        lens for these settings: the same axes as the picture, square pixels, true mm (lenscal.rect_map).'''
+        import cv2
+        body = cam.render(view, fmt, quality, frame=frame, live=live)
+        view = view or cam.settings['view']
+        if body is None or not cam.settings.get('undistort') or view in ('frame', 'mosaic'):
+            return body
+        lens = lenscal.load(cam.data / 'calib')
+        s = cam.settings
+        if lens is None or lens.picture.get('rotate') != s.get('rotate') or lens.picture.get('flip') != s.get('flip'):
+            return body
+        key = (lens.meta.get('date'), lens.meta.get('saved'), s.get('resolution'))
+        if key not in shown_map:
+            shown_map.clear()
+            half = 1.2 * lens.square(r=300)
+            ppm = lens.picture.get('size', (404, 408))[0] / (2 * half)
+            shown_map[key] = lens.rect_map(half, ppm, frame='picture', r=300)
+        mx, my = shown_map[key]
+        img = Image.open(io.BytesIO(body))
+        if img.size != tuple(lens.picture.get('size', img.size)):
+            return body                     # half resolution: as it is
+        out = cv2.remap(np.asarray(img), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+        buf = io.BytesIO()
+        Image.fromarray(out).save(buf, fmt, **({'quality': quality} if fmt == 'JPEG' else {}))
+        return buf.getvalue()
 
     def lease_s(lease, client=''):
         '''lease=1|true: the usual 10 s of captures; 0|false: none; a number of seconds: that long;
@@ -83,7 +111,7 @@ def router(cam: Camera, moonraker=None):
             cam.keep(seconds or LEASE_S)    # a snapshot poller (Fluidd) keeps it capturing that long
         with cam.changed:           # none yet (idle since the start): the first one
             cam.changed.wait_for(lambda: cam.frame is not None, 10)
-        body = cam.render(view or None, fmt, quality)
+        body = show(view or None, fmt, quality)
         still = cam.why_still()
         old = cam.frame_at is None or time.time() - cam.frame_at > 3
         if not still and not seconds and old and str(lease).lower() == 'auto':
@@ -125,7 +153,7 @@ def router(cam: Camera, moonraker=None):
                 with cam.changed:
                     fresh = cam.changed.wait_for(lambda: cam.seq != seq, timeout=5)
                     seq = cam.seq
-                body = cam.render(view or None, 'JPEG', quality, live=True)
+                body = show(view or None, 'JPEG', quality, live=True)
                 still = None if fresh else cam.why_still() or 'no new frame'
                 if still:                   # nothing new in 5 s: the last picture dimmed, and why
                     body = cam.card(body, still, 'JPEG', quality)
