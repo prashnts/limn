@@ -103,7 +103,8 @@ class Settings:
                                     #   the holders: 2026-11-24 it stayed at the dock, then idled out unhomed)
     jam_max: int = 3            # a knife's jams (LIT past knife_crash_g, 110 g: Klipper shuts down) recovered in a run;
                                 # one more stops it. A jammed stroke is left for this pass, the next goes on
-    keep_knife: bool = True     # a knife stays on at the end, a stop and pauses (docked by hand, 2026-11-20)
+    keep_knife: bool = False    # a knife stays on at the end, a stop and pauses (2026-11-20: docked by hand; 2026-11-29: the dock
+                                # picks and returns it, holder 44 tuned)
     keep_tool: bool = False     # the tool stays on at the end, a stop and pauses (one seated by hand: its holder
                                 # can't take it, 2026-11-20 the knife came back out with the head)
     pump_g: float = 100.0       # a valve pen's first push stops at this force (crash_g 150: a dried blob under it
