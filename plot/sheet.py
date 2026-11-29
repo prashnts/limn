@@ -60,15 +60,20 @@ class Frame:
     what the tool camera sees (empty head), each as the halves see them in both passes.'''
 
     def __init__(self, machine, camera=CAMERA):
-        bed = getattr(profile._beds_module(machine), 'BEDS', {}).get(machine.bed_id) or {}
+        # A sheet goes on the A5 frame whatever bed the job has (the Pi's job: BED_5)
+        beds = profile._beds_module(machine)
+        table = getattr(beds, 'BEDS', {})
+        name = machine.bed_id if (table.get(machine.bed_id) or {}).get('paper') else getattr(beds, 'DEFAULT_BED', None)
+        bed = table.get(name) or {}
         if not bed.get('paper'):
             raise ValueError(f'{machine.bed_id}: no paper frame to put a sheet on')
         wx0, wy0, wx1, wy1 = bed['paper']
         self.window = box(wx0, wy0, wx1, wy1)
         self.corner = (wx0 - (A5[0] - (wx1 - wx0)) / 2, wy0 - (A5[1] - (wy1 - wy0)) / 2)
         covered = unary_union([box(*c['rect']) for c in bed.get('cutouts', []) if c.get('top', 0) > 0])
-        low = unary_union([box(*r) for r in bed.get('low_areas', [])]) or box(*machine.draw_area)
-        self.knife = box(*machine.draw_area).intersection(low).difference(covered)
+        paper = box(*profile._inside(profile.bed_papers(machine)[name], profile.reach(machine)))
+        low = unary_union([box(*r) for r in bed.get('low_areas', [])]) or paper
+        self.knife = paper.intersection(low).difference(covered)
         barred = unary_union([box(*z.rect) for z in machine.zones if z.z is None and not z.carried])
         head = box(*machine.travel_area).difference(barred)
         self.camera = affinity.translate(head, *camera).intersection(self.window).difference(covered)
