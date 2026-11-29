@@ -28,7 +28,8 @@ PPM = 16.0                  # px/mm the pictures are asked at
 APPROACH = 0.5              # mm: each mark from -X -Y (Y backlash)
 TRAVEL_Z = 8.0              # the empty head's Z
 CUT = dict(g=65.0, passes=2, alternate=False, dig_max=1.5)      # 2026-11-29: what cut the sticker paper clean
-LIVE = dict(hop=2.0, travel_clear=3.0, keep_knife=False, keep_tool=False, prime=False, spacing=3.0)
+# over live's defaults, not the screen's saved settings (mesh_fill there touched the knife on a 10 mm grid)
+LIVE = dict(hop=2.0, travel_clear=3.0, keep_knife=False, keep_tool=False, prime=False, spacing=3.0, mesh_fill=False)
 
 
 def expected(frame, half, turned):

@@ -300,7 +300,7 @@ def router(ws, hooks=None):
             raise HTTPException(409, 'nothing to cut in this pass')
         opts = {k: body[k] for k in ('g', 'passes', 'alternate', 'dig_max') if k in body}
         steps = B.knife_steps(items, knife_tool(), **{**B.CUT, **opts})
-        ws.run.begin(steps, {'xy': False, 'pause_after': [], 'live': B.LIVE,
+        ws.run.begin(steps, {'xy': False, 'pause_after': [], 'live': B.LIVE, 'live_base': 'defaults',
                              'sheet': {'printed': bed['printed'], 'half': bed['half'], 'pass': bed['pass'], **opts}})
         return hooks['launch'](new=True)
 

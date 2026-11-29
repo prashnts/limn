@@ -1285,9 +1285,12 @@ def create_app(data=None):
             error = None
         return {'fluidd': fluidd.rstrip('/'), 'guessed': guessed, 'set': bool(set_url), 'webcams': cams, 'error': error}
 
-    def live_settings(over=None):
+    def live_settings(over=None, defaults=False):
+        '''The live settings: this screen's (Settings page), or the defaults (defaults: a run that brings its own,
+        the Sheet tab's knife cut: 2026-11-29 the saved mesh-first touched the knife on a 10 mm grid over the
+        printed stickers), with a run's own over them.'''
         from . import live as lv
-        return lv.Settings(**{**ws.settings()['live'], **(over or {})})
+        return lv.Settings(**{**({} if defaults else ws.settings()['live']), **(over or {})})
 
     @app.get('/api/settings')
     def settings_get():
@@ -1970,7 +1973,8 @@ def create_app(data=None):
 
         def go():
             try:
-                run.execute(lv.Moonraker(url), live_settings(opts.get('live')), strip, new=new, op=op, done=done,
+                run.execute(lv.Moonraker(url), live_settings(opts.get('live'), opts.get('live_base') == 'defaults'),
+                            strip, new=new, op=op, done=done,
                             progress=progress,
                             pause_after=tuple(opts.get('pause_after') or ()))
                 err = run.meta.get('error')
