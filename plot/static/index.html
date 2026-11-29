@@ -81,6 +81,7 @@
     <button role="tab" data-tab="plot" data-page="plot" title="Plot: the run, its order, pauses and passes (g l)">Plot</button>
     <button role="tab" data-tab="plot" data-page="machine" title="Machine: console, jog, dock, live info (g m)">Machine</button>
     <button role="tab" data-tab="scan" data-page="scan" title="Scan: photos of the bed with the camera tool (g s)">Scan</button>
+    <button role="tab" data-tab="plot" data-page="sheet" title="Sheet: stickers on an A4 page to print, then cut half by half (g h)">Sheet</button>
     <button role="tab" data-tab="plot" data-page="settings" title="Settings: the plotter, live plots, this screen (g ,)">Settings</button>
   </nav>
   <div class="grow"></div>
@@ -204,6 +205,15 @@
       <button data-dialog="dlg-fonts">Fonts…</button><button data-dialog="dlg-display">LEDs…</button>
     </div><span class="rlabel">Also</span></div>
   </div>
+  <div class="rtab" data-pages="sheet">
+    <div class="rgroup"><div class="rrow">
+      <label class="button big" title="Add SVG files: click to pick, or drop them on the page">
+        <input type="file" id="sheet-input" accept=".svg,image/svg+xml" multiple hidden>Add stickers</label>
+      <button id="sheet-print" title="The page at its size in a new tab, its print dialog open: print at 100 %, no fitting">Print…</button>
+      <a class="button" href="/api/sheet/pdf" title="The page as a PDF (vector), to print from elsewhere at 100 %">PDF</a>
+      <button id="sheet-fit" title="Fit the page (0)">Fit</button>
+    </div><span class="rlabel">Sheet</span></div>
+  </div>
   <div class="rtab" data-pages="scan">
     <div class="rgroup"><div class="rrow"><button id="scan-cams" title="Klipper's cameras, in a window you can move">Cameras</button></div><span class="rlabel">Open</span></div>
   </div>
@@ -218,6 +228,10 @@
 
   <section data-pages="cut" data-panel="cuts"><h2>Cuts</h2><ul id="cuts" class="list"></ul>
     <p class="note">Cut lines show dashed in the knife's colour. The knife runs after every pen; live, a material cuts by force.</p></section>
+
+  <section data-pages="sheet"><h2>Stickers</h2><ul id="sheet-items" class="list sheet-items"></ul></section>
+  <section data-pages="sheet"><h2>Sticker</h2><div id="sheet-item"></div></section>
+  <section data-pages="sheet"><h2>Sheet</h2><div id="sheet-info"></div></section>
 
   <section data-pages="pens"><h2>In the holders</h2><div id="rack" class="rack"></div></section>
   <section data-pages="pens"><h2>Colours to pens</h2><div id="colours"></div></section>
@@ -252,6 +266,8 @@
       <div id="nas" class="form"></div>
     </section>
 </aside>
+
+<main id="sheet-page" class="sheet-page" data-pages="sheet"><svg id="sheet-svg" xmlns="http://www.w3.org/2000/svg"></svg></main>
 
 <main id="machine-page" class="machine" data-pages="machine">
   <section class="m-console" id="console-home"><div id="console" class="console">
@@ -332,5 +348,6 @@
 <script src="/static/pens.js"></script>
 <script src="/static/runs.js"></script>
 <script src="/static/machine.js"></script>
+<script src="/static/sheet.js"></script>
 </body>
 </html>

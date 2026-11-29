@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 
 from . import pens as pen_library
-from . import cuts, kicad, poster, profile, svg
+from . import cuts, kicad, poster, profile, sheet_api, svg
 from .emit import ink_boxes, job_machine, load, plot
 from .fonts import HERSHEY, FontStore
 from .job import Group, Job, Obj, Pcb, PlanPen, Placement, Poster, ProgramStep, ShapePaint
@@ -373,6 +373,7 @@ def create_app(data=None):
     app = FastAPI(title='limn plot')
     app.state.ws = ws
     app.mount('/static', StaticFiles(directory=STATIC), name='static')
+    app.include_router(sheet_api.router(ws))
     toolcam = os.environ.get('LIMN_TOOLCAM')
     if toolcam and re.match(r'https?://', toolcam):    # plugged into the plot server there (the Pi): passed through
         from limn_cam.toolcam_web import proxy
@@ -396,7 +397,7 @@ def create_app(data=None):
     @app.get('/', response_class=HTMLResponse)
     def index():
         return page('index.html', ('app.js', 'zoom.js', 'scan.js', 'cams.js', 'head.js', 'leds.js', 'shell.js',
-                                   'pens.js', 'runs.js', 'machine.js', 'app.css', 'shell.css'))
+                                   'pens.js', 'runs.js', 'machine.js', 'sheet.js', 'app.css', 'shell.css'))
 
     @app.get('/toolcam', response_class=HTMLResponse)
     def toolcam_page():

@@ -7,8 +7,8 @@ let curPage = store.get('page', 'draw');
 let viewBefore = null;
 let fitPending = false;         // asked to fit with no canvas on the page: done when it is back
 const pageIs = (p) => curPage === p;
-const PAGE_KEYS = { d: 'draw', c: 'cut', p: 'pens', l: 'plot', m: 'machine', s: 'scan', ',': 'settings' };
-const noCanvas = () => curPage === 'machine' || curPage === 'settings';
+const PAGE_KEYS = { d: 'draw', c: 'cut', p: 'pens', l: 'plot', m: 'machine', s: 'scan', h: 'sheet', ',': 'settings' };
+const noCanvas = () => curPage === 'machine' || curPage === 'settings' || curPage === 'sheet';
 
 function showPage(p) {
   if (p === 'plot' && curPage !== 'plot') { viewBefore = view; setView('paths'); }
@@ -29,6 +29,7 @@ function showPage(p) {
   renderShell();
   if (p === 'machine') onMachinePage();
   if (p === 'settings') renderSettings();
+  if (p === 'sheet') onSheetPage();
 }
 $('#ribbon').addEventListener('click', (e) => {
   const b = e.target.closest('[data-page]');
@@ -48,7 +49,7 @@ function insets() {
   const narrow = matchMedia('(max-width: 760px)').matches;
   const bars = ['#penstrip', '#rb'].map((s) => $(s)).find((el) => el.getClientRects().length);
   const side = $('#side');
-  const sideOn = !narrow && !noCanvas();
+  const sideOn = !narrow && (!noCanvas() || curPage === 'sheet');
   const top = narrow ? 0 : Math.round(bars.getBoundingClientRect().bottom);
   const r = sideOn ? Math.round(side.getBoundingClientRect().width) : 0;
   const st = narrow ? 0 : Math.round($('#statusbar').getBoundingClientRect().height);
@@ -247,6 +248,8 @@ addEventListener('keydown', (e) => {
   if (Date.now() - chordAt < 1000 && PAGE_KEYS[e.key]) { chordAt = 0; stop(); return showPage(PAGE_KEYS[e.key]); }
   if (e.key === 'g' && !mod && !e.altKey) { chordAt = Date.now(); return stop(); }
   if (noCanvas()) {
+    if (curPage === 'sheet' && sheetKey(e)) return stop();
+    if (mod && curPage === 'sheet') return stop();
     if (e.key === '?') return;
     if (curPage === 'machine' && machineKey(e)) return stop();
     if (!mod) e.stopImmediatePropagation();
@@ -339,7 +342,8 @@ function renderHint() {
   const plan = Object.keys(S.job.pens || {}).length;
   const stats = preview && preview.stats;
   let h = '';
-  if (curPage === 'settings') h = 'This screen\'s settings stay in this browser; live plot settings are the plotter\'s.';
+  if (curPage === 'sheet') h = 'Drag stickers · R turns · F finds a spot · Del removes · Ctrl+D copies · blue A, orange B, red: not cut';
+  else if (curPage === 'settings') h = 'This screen\'s settings stay in this browser; live plot settings are the plotter\'s.';
   else if (curPage === 'machine') h = `Arrows jog · PgUp/PgDn Z · [ ] step · \` console${twoPresses() ? ' · two presses for anything that moves a lot' : ''}`;
   else if (!S.job.objects.length) h = 'Start: Add drawing, or drop an SVG anywhere.';
   else if (!plan) h = 'Next: Pens page: Use loaded, or Plan from drawing.';

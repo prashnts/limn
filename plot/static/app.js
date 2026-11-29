@@ -3375,6 +3375,7 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   $('#drop').classList.remove('over');
   if (innerDrag) return;
+  if (curPage === 'sheet') return sheetAdd(e.dataTransfer.files);
   const dt = e.dataTransfer, files = [...dt.files];
   const isSvg = (f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml';
   const svgs = files.filter((f) => (isSvg(f) && !/font/i.test(f.name)) || isKicad(f));
