@@ -367,11 +367,75 @@ def weeding(paths, tool):
     return out
 
 
+def halves(pts, avoid=(0.0,), cone=45.0, lead=1.5, join=0.3, eps=0.02):
+    '''A closed cut as two chains, each from its far end along the avoided heading to its near end (+X: the
+    right end to the left): neither goes the avoided way where the shape is convex along it. Both start in
+    the middle of that far end (a rect's straight right side, not a corner), each going in over `lead` mm of
+    the other's first stretch (on the outline: never off it), and run `join` mm past the near end, so they
+    meet. 2026-11-29: avoiding() split a rounded rect into a +X run cut backwards and the rest, started
+    mid-corner with no lead; the swivels at those starts hooked the paper ~2 mm off the outline and the rects
+    came out wedges. -> [(pts, ramp)], None: not closed, or a chain would go the avoided way (concave there:
+    avoiding() as before).'''
+    pts = _clean(pts)
+    if not avoid or len(pts) < 4 or not closed(pts):
+        return None
+    pts = np.vstack([pts[:-1], pts[:1]])
+    h = np.array([math.cos(math.radians(avoid[0])), math.sin(math.radians(avoid[0]))])
+    cum = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts[:, :2], axis=0), axis=1))]
+    total = cum[-1]
+    proj = pts[:-1, :2] @ h
+
+    def middle(sel):
+        '''The arc-length middle of the ring's points picked (one stretch of them, maybe over the start).'''
+        s = cum[:-1][sel]
+        if len(s) == 1:
+            return float(s[0])
+        gaps = np.diff(np.r_[s, s[0] + total])
+        k = int(np.argmax(gaps))                    # the stretch runs from after the biggest gap round to it
+        s0, s1 = s[(k + 1) % len(s)], s[k]
+        return float(((s0 + (s1 + total if s1 < s0 else s1)) / 2) % total)
+
+    far, near = middle(proj >= proj.max() - eps), middle(proj <= proj.min() + eps)
+    if near < far:
+        near += total
+    P = np.vstack([pts[:-1], pts[:-1], pts[:-1], pts[:1]])     # three times round: spans may cross the start
+    C = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(P[:, :2], axis=0), axis=1))]
+    far, near = far + total, near + total
+    back_near = near - total                       # the near end, the other way round from far
+
+    def heading_ok(a, b):
+        '''Going from arc length a to b (either way) never heads the avoided way.'''
+        q = _span(P, C, a, b)
+        return not any(_bad(v[:2], avoid, cone) for v in np.diff(q, axis=0) if np.hypot(*v[:2]) > 1e-9)
+
+    if not (heading_ok(far, near) and heading_ok(far, back_near)):
+        return None
+
+    def reach(a, sign, most, toward=False):
+        '''How far from a, sign-wise round, stays clear of the avoided heading (to `most` mm), cut away from a,
+        or toward it (a lead: cut from its far end into a).'''
+        got = 0.0
+        while got < most - 1e-9:
+            nxt = min(most, got + 0.1)
+            ends = (a + sign * nxt, a + sign * got) if toward else (a + sign * got, a + sign * nxt)
+            if not heading_ok(*ends):
+                break
+            got = nxt
+        return got
+
+    lf, lb = reach(far, -1, lead, True), reach(far, 1, lead, True)     # leads: in over the other chain's start
+    jf, jb = reach(near, 1, join), reach(back_near, -1, join)          # joins: on past the near end
+    return [(_span(P, C, far - lf, near + jf), lf), (_span(P, C, far + lb, back_near - jb), lb)]
+
+
 def runs(paths, tool, start=(0.0, 0.0)):
-    '''Every cut as the tip goes, in order, +X stretches cut backwards: [(pts, ramp mm)].'''
+    '''Every cut as the tip goes, in order, never the avoided way (+X): a closed cut convex along it in two
+    halves (halves), else its +X stretches cut backwards (avoiding): [(pts, ramp mm)].'''
     out = []
     for p in order(paths, start):
-        r = avoiding(p, tool.avoid, tool.avoid_cone, tool.lead, tool.join)
+        r = halves(p, tool.avoid, tool.avoid_cone, tool.lead, tool.join)
+        if r is None:
+            r = avoiding(p, tool.avoid, tool.avoid_cone, tool.lead, tool.join)
         out += r if r is not None else [prepare(p, tool.ramp, tool.overcut, tool.lead)]
     return out
 
