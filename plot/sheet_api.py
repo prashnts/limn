@@ -5,6 +5,9 @@
 #
 # Kept in <data>/sheet: sheet.json, the stickers' files (files/), each print's sheet as it was printed
 # (printed/<stamp>.json): what is on a paper put on the bed later, whatever the layout became since.
+# The bed step (sheet_bed.py): a printed half on the frame, its marks found by the tool camera, the fit,
+# its stickers cut by force as a live run (the Plot tab's run card). hooks: the server's moonraker(),
+# toolcam_base() and launch(new) (a run begun in ws.run).
 import json
 import re
 import shutil
@@ -17,8 +20,9 @@ from fastapi import APIRouter, Body, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
 
 from . import sheet as S
+from . import sheet_bed as B
 from . import svg
-from .emit import job_machine
+from .emit import job_machine, load
 
 
 class Store:
@@ -59,8 +63,10 @@ class Store:
         (out / f'{stamp}.json').write_text(self.sheet.model_dump_json(indent=2) + '\n')
 
 
-def router(ws):
+def router(ws, hooks=None):
     st = Store(ws.data)
+    hooks = hooks or {}
+    bed = {}                                # the paper on the bed: printed, half, pass, finder
     api = APIRouter()
     frame = lambda: S.Frame(job_machine(ws.job))
 
@@ -215,5 +221,87 @@ def router(ws):
             raise HTTPException(500, f'rsvg-convert: {out.stderr.decode(errors="replace")[-300:]}')
         return Response(out.stdout, media_type='application/pdf',
                         headers={'Content-Disposition': f'attachment; filename="limn-sheet-{stamp}.pdf"'})
+
+    # The bed: a printed half on the frame
+
+    @api.get('/api/sheet/printed')
+    def printed():
+        out = []
+        for f in sorted((st.data / 'printed').glob('*.json'), reverse=True):
+            try:
+                n = len(S.Sheet.model_validate_json(f.read_text()).items)
+            except ValueError:
+                continue
+            out.append({'stamp': f.stem, 'items': n})
+        return out
+
+    def busy():
+        job = ws.printer_job
+        if ws.run.live or (job and not job['done']):
+            raise HTTPException(409, f"the printer is busy with {job['what'] if job else 'a run'}")
+        f = bed.get('finder')
+        if f and not f.state['done']:
+            raise HTTPException(409, 'the marks are being found')
+
+    def knife_tool():
+        with ws.lock:
+            ws.fetch_tags()
+            _, tools = load(ws.job, ws.tags)
+        knives = [t for t in tools.values() if t.kind == 'knife' and t.holder]
+        if not knives:
+            raise HTTPException(409, 'no knife in the holders (a tag naming a knife pen)')
+        t = knives[0]
+        return {'id': t.id, 'call': t.call, 'holder': t.holder, 'pen': t.pen, 'd': t.d, 'name': t.name, 'color': t.color}
+
+    def bed_state():
+        f = bed.get('finder')
+        out = {k: bed.get(k) for k in ('printed', 'half', 'pass')}
+        out['finder'] = f.state if f else None
+        out['cut'] = B.CUT
+        fit = f.state.get('fit') if f and f.state['done'] and not f.state['error'] else None
+        if fit:
+            sheet = S.Sheet.model_validate_json((st.data / 'printed' / f"{bed['printed']}.json").read_text())
+            items, left = B.stickers(sheet, st.data, frame(), bed['half'] - 1, bed['pass'], fit['matrix'])
+            out['plan'] = {'items': [{'id': i['id'], 'name': i['name']} for i in items], 'left': left}
+        return out
+
+    @api.get('/api/sheet/bed')
+    def get_bed():
+        return bed_state()
+
+    @api.post('/api/sheet/bed/find')
+    def find_marks(body: dict = Body(...)):
+        '''{printed, half 1|2, pass A|B}: the empty head finds that half's marks (moves the printer).'''
+        stamp, half, pass_ = str(body.get('printed', '')), int(body.get('half', 0)), str(body.get('pass', ''))
+        if not (st.data / 'printed' / f'{stamp}.json').exists() or half not in (1, 2) or pass_ not in ('A', 'B'):
+            raise HTTPException(400, 'printed: a printed sheet, half: 1 or 2, pass: A or B')
+        if not hooks.get('toolcam') or not hooks['toolcam']():
+            raise HTTPException(409, 'no tool camera (LIMN_TOOLCAM) with a lens')
+        busy()
+        keep = st.data / 'bed' / f"{time.strftime('%Y%m%d-%H%M%S')}-{stamp}-h{half}{pass_}"
+        f = B.Finder(hooks['moonraker'](), hooks['toolcam'](), frame(), half - 1, pass_ == 'B', keep=keep)
+        bed.update({'printed': stamp, 'half': half, 'pass': pass_, 'finder': f})
+        f.thread.start()
+        return bed_state()
+
+    @api.post('/api/sheet/bed/cut')
+    def cut(body: dict = Body(default={})):
+        '''The found half's stickers cut by force, as a live run: {g, passes, alternate, dig_max, ids}.'''
+        f = bed.get('finder')
+        fit = f.state.get('fit') if f and f.state['done'] and not f.state['error'] else None
+        if not fit:
+            raise HTTPException(409, 'find the marks first')
+        busy()
+        sheet = S.Sheet.model_validate_json((st.data / 'printed' / f"{bed['printed']}.json").read_text())
+        items, _ = B.stickers(sheet, st.data, frame(), bed['half'] - 1, bed['pass'], fit['matrix'])
+        if body.get('ids'):
+            items = [i for i in items if i['id'] in set(body['ids'])]
+        if not items:
+            raise HTTPException(409, 'nothing to cut in this pass')
+        opts = {k: body[k] for k in ('g', 'passes', 'alternate', 'dig_max') if k in body}
+        steps = B.knife_steps(items, knife_tool(), **{**B.CUT, **opts})
+        ws.run.begin(steps, {'xy': False, 'pause_after': [], 'live': B.LIVE,
+                             'sheet': {'printed': bed['printed'], 'half': bed['half'], 'pass': bed['pass'], **opts}})
+        return hooks['launch'](new=True)
 
     return api

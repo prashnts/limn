@@ -208,3 +208,61 @@ $('#sheet-print').addEventListener('click', () => {
   window.open('/sheet/print', '_blank');
 });
 $('#sheet-fit').addEventListener('click', sheetFit);
+
+// Bed: a printed half on the frame (plot/sheet_bed.py). Find its marks (the empty head, the tool camera), then
+// cut its stickers by force: a live run, followed in the Plot tab's run card.
+let SHBED = null, SHPRINTED = [], shBedPoll = null;
+const shBedForm = store.get('sheetBed', { printed: '', half: 1, pass: 'A' });
+
+async function sheetBedLoad() {
+  [SHPRINTED, SHBED] = await Promise.all([api('GET', '/api/sheet/printed'), api('GET', '/api/sheet/bed')]);
+  if (!SHPRINTED.some((p) => p.stamp === shBedForm.printed)) shBedForm.printed = SHPRINTED.length ? SHPRINTED[0].stamp : '';
+  renderSheetBed();
+  const f = SHBED.finder;
+  clearTimeout(shBedPoll);
+  if (f && !f.done) shBedPoll = setTimeout(() => { if (curPage === 'sheet') sheetBedLoad(); }, 1000);
+}
+function renderSheetBed() {
+  const el = $('#sheet-bed');
+  if (!el) return;
+  if (!SHPRINTED.length) { el.innerHTML = '<p class="note">Print the sheet first: each print is kept as printed.</p>'; return; }
+  const f = SHBED && SHBED.finder, fit = f && f.done && !f.error && f.fit, plan = SHBED && SHBED.plan;
+  const sel = (k, opts) => `<select data-b="${k}">${opts.map(([v, l]) => `<option value="${v}"${String(shBedForm[k]) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const marks = f ? f.marks.map((m) => `<li class="mono">#${m.id} ${m.found ? `off ${num(m.off[0], 2)}, ${num(m.off[1], 2)} mm` : f.done ? '<b class="sh-prob">not found</b>' : '…'}</li>`).join('') : '';
+  const cut = SHBED ? SHBED.cut : {};
+  el.innerHTML = `<div class="sheet-form">
+      <label>Printed${sel('printed', SHPRINTED.map((p) => [p.stamp, `${p.stamp} · ${p.items}`]))}</label>
+      <label>Half${sel('half', [[1, 'half 1 (top)'], [2, 'half 2 (bottom)']])}</label>
+      <label>Pass${sel('pass', [['A', 'A: top edge to low X'], ['B', 'B: turned 180°']])}</label>
+      <div class="row"><button data-bact="find" title="The empty head goes over the half's 4 marks (the tool camera): moves the printer">Find marks</button></div>
+      ${f ? `<p class="note">${f.done ? (f.error ? `<b class="sh-prob">${esc(f.error)}</b>` : `Fit on ${fit.n} marks: ${num(fit.rms, 3)} mm rms, print ×${num(fit.scale[0], 4)} / ×${num(fit.scale[1], 4)}`) : `Finding marks ${f.i}/${f.n}…`}
+        (${esc(SHBED.printed)}, half ${SHBED.half}, pass ${esc(SHBED.pass)})</p><ul class="list">${marks}</ul>` : ''}
+      ${plan ? `<p class="note">${plan.items.length} to cut: ${esc(plan.items.map((i) => i.name).join(', '))}</p>
+        ${Object.keys(plan.left).length ? `<p class="note">Left: ${esc(Object.entries(plan.left).map(([k, v]) => `${k} (${v})`).join(', '))}</p>` : ''}
+        <label>Force g<input type="number" data-c="g" step="5" min="5" max="95" value="${num(cut.g, 1)}"></label>
+        <label>Passes<input type="number" data-c="passes" step="1" min="1" max="4" value="${cut.passes}"></label>
+        <label>Depth max<input type="number" data-c="dig_max" step="0.1" min="0.2" max="2.5" value="${num(cut.dig_max, 2)}"></label>
+        <label class="check"><input type="checkbox" data-c="alternate"${cut.alternate ? ' checked' : ''}> passes alternate direction</label>
+        <div class="row"><button data-bact="cut" class="primary" ${plan.items.length ? '' : 'disabled'}>Cut ${plan.items.length}</button></div>` : ''}
+    </div>`;
+}
+$('#sheet-bed').addEventListener('change', (e) => {
+  const k = e.target.dataset.b;
+  if (k) { shBedForm[k] = k === 'half' ? +e.target.value : e.target.value; store.set('sheetBed', shBedForm); }
+});
+$('#sheet-bed').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-bact]');
+  if (!b) return;
+  if (b.dataset.bact === 'find') {
+    if (!twice('sheet-find', b, 'Find marks: the empty head goes over the half\'s marks')) return;
+    SHBED = await api('POST', '/api/sheet/bed/find', shBedForm);
+    return sheetBedLoad();
+  }
+  const val = (k) => $(`#sheet-bed [data-c="${k}"]`);
+  const body = { g: +val('g').value, passes: +val('passes').value, dig_max: +val('dig_max').value, alternate: val('alternate').checked };
+  if (!twice('sheet-cut', b, `Cut ${SHBED.plan.items.length} stickers at ${body.g} g × ${body.passes}: the knife comes from its holder`)) return;
+  await api('POST', '/api/sheet/bed/cut', body);
+  toast('Cutting: the run is on the Plot page');
+});
+const sheetPageWas = onSheetPage;
+onSheetPage = async () => { await sheetPageWas(); sheetBedLoad(); };

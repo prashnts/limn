@@ -373,7 +373,6 @@ def create_app(data=None):
     app = FastAPI(title='limn plot')
     app.state.ws = ws
     app.mount('/static', StaticFiles(directory=STATIC), name='static')
-    app.include_router(sheet_api.router(ws))
     toolcam = os.environ.get('LIMN_TOOLCAM')
     if toolcam and re.match(r'https?://', toolcam):    # plugged into the plot server there (the Pi): passed through
         from limn_cam.toolcam_web import proxy
@@ -1286,9 +1285,9 @@ def create_app(data=None):
             error = None
         return {'fluidd': fluidd.rstrip('/'), 'guessed': guessed, 'set': bool(set_url), 'webcams': cams, 'error': error}
 
-    def live_settings():
+    def live_settings(over=None):
         from . import live as lv
-        return lv.Settings(**ws.settings()['live'])
+        return lv.Settings(**{**ws.settings()['live'], **(over or {})})
 
     @app.get('/api/settings')
     def settings_get():
@@ -1971,7 +1970,8 @@ def create_app(data=None):
 
         def go():
             try:
-                run.execute(lv.Moonraker(url), live_settings(), strip, new=new, op=op, done=done, progress=progress,
+                run.execute(lv.Moonraker(url), live_settings(opts.get('live')), strip, new=new, op=op, done=done,
+                            progress=progress,
                             pause_after=tuple(opts.get('pause_after') or ()))
                 err = run.meta.get('error')
                 job['error'] = err['message'] if err else None
@@ -2333,6 +2333,8 @@ def create_app(data=None):
             raise HTTPException(502, f'Moonraker at {url}: {e}')
         return {'ok': True, 'file': name, 'started': bool(body.get('start')), 'result': r.json()}
 
+    # the Sheet tab (sheet_api.py): its bed step moves the printer, shoots the tool camera, runs live
+    app.include_router(sheet_api.router(ws, {'moonraker': moonraker, 'toolcam': toolcam_base, 'launch': launch}))
     return app
 
 
