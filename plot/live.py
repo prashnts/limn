@@ -1193,7 +1193,7 @@ class Live:
         self.sense()
         self.note(kind='pick', call=step['call'], holder=step.get('holder'))
         if step.get('inks', True) is False:     # a knife: where it cuts against the pens, as measured
-            self.dxy = tuple(step.get('dxy') or (0.0, 0.0))  # (the vernier, knife.py): the strip would dull it
+            self.dxy = self.knife_dxy(step)     # (tools.toml, else its tag): the strip would dull it
             self.note(kind='xy', holder=step.get('holder'), d=self.dxy, given=True)
         elif self.strip:
             self.ui('xy')
@@ -1278,6 +1278,19 @@ class Live:
             return (self.p.query('limn')['limn'].get('lit') or {}).get('grams')
         except Exception:
             return None
+
+    def knife_dxy(self, step):
+        '''Where a knife cuts against the pens (its tip from where it is sent): its step's (tools.toml), else its
+        tag's, read at the pick. The tag holds the opposite (_APPLY_OFFSETS' G-code offset: a file gets it from
+        Klipper; live zeroes that offset and moves by this itself). 2026-11-29: knife-60 in 44, +1.25 / +0.97.'''
+        given = tuple(step.get('dxy') or (0.0, 0.0))
+        if any(given):
+            return given
+        try:
+            tag = (self.p.query('limn')['limn'].get('tools') or {}).get(str(step.get('holder'))) or {}
+            return -float(tag.get('dx') or 0.0), -float(tag.get('dy') or 0.0)
+        except Exception:
+            return given
 
     def ink_of(self, step):
         '''The carried pen's key in ink.json: its tag's uid (the physical pen), else holder and pen.'''
