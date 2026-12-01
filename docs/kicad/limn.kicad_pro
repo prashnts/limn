@@ -655,6 +655,10 @@
     [
       "7a272f69-d2af-53f6-9df4-4326c348ddd4",
       "Toolhead camera"
+    ],
+    [
+      "409329a6-503b-5a1e-8444-946a69080db3",
+      "Vacuum"
     ]
   ],
   "text_variables": {}
