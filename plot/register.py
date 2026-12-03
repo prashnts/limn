@@ -206,7 +206,7 @@ def main():
     ap.add_argument('cmd', choices=['holes', 'find', 'apply'])
     ap.add_argument('obj', help='the board drawing (its drills), e.g. camera_board-2')
     ap.add_argument('--plot', default='http://localhost:4221', help='the plot server (the job)')
-    ap.add_argument('--printer', default='https://limn.nb.malow.im')
+    ap.add_argument('--printer', default='https://limn.lan.malow.im')
     ap.add_argument('--also', nargs='*', default=[], help="other drawings whose holes count too (fiducial rings in the "
                     "clad's margin): the fit is a move of the bed, whichever drawing a hole is in")
     ap.add_argument('--holes', default='', help='find: hole indexes (holes lists them); default the 3 spread widest')

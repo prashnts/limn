@@ -2140,7 +2140,7 @@ def main():
     import argparse
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('drawing', choices=DRAWINGS)
-    ap.add_argument('--moon', default='https://limn.nb.malow.im')
+    ap.add_argument('--moon', default='https://limn.lan.malow.im')
     ap.add_argument('--dry', action='store_true', help='print the G-code, no moves')
     ap.add_argument('--out', default='notebooks/live-20261116')
     ap.add_argument('--at', type=lambda v: tuple(map(float, v.split(','))), help='X,Y of the drawing\'s corner')

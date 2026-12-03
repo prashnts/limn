@@ -691,7 +691,7 @@ def main():
     ap.add_argument('--write-tag', action='store_true', help='measure: the offset against --ref into the '
                     'carried tool\'s tag (for G-code plots: _APPLY_OFFSETS); the reference itself gets 0')
     ap.add_argument('--out', type=Path, default=OUT)
-    ap.add_argument('--moon', default='https://limn.nb.malow.im')
+    ap.add_argument('--moon', default='https://limn.lan.malow.im')
     ap.add_argument('--sim', action='store_true', help='on plot.xysim\'s fake strip and pen')
     a = ap.parse_args()
     path = a.out / 'strip.json'
