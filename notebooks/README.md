@@ -39,3 +39,4 @@ Most scripts talk to Moonraker and expect to run from the repo root (`uv run pyt
 | `v24-20261119/` | the limn 2.4 card |
 | `pcb-20261117/` | marker resist on copper clad from KiCad footprints |
 | `xmas-cards-20261115/` | card templates and pens |
+| `xmas-cards-20261205/` | cards over an inkjet print: designs, A4 print sheets, camera registration (marks → fit → plot), `registration.md`: how well the print and the pens line up |

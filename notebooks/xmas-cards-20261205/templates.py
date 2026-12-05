@@ -152,11 +152,13 @@ def side(name, halves, part):
 
 
 
-def reg_plot(colour='Micron black', name='T1-reg'):
-    '''T1's crosses to plot over the printed ones in one pen (plot_cards.py T1-reg[-red])'''
+def reg_plot(colour='Micron black', name='T1-reg', du=0.0, dv=0.0):
+    '''T1's crosses to plot over the printed ones in one pen (plot_cards.py T1-reg[-red]); du, dv: beside them instead
+    (a second pen on a sheet already plotted: both crosses in one camera picture, measured apart)'''
     c = cards.pen(colour)
-    body = ''.join(f'<polyline points="{a5.pts(q)}" stroke="{c}" stroke-width="0.25" fill="none"/>'
-                   for u, v in GRID for q in ([(u - 2.5, v), (u + 2.5, v)], [(u, v - 2.5), (u, v + 2.5)]))
+    body = ''.join(f'<polyline points="{a5.pts(q)}" stroke="{c}" stroke-width="{cards.width(c)}" fill="none"/>'
+                   for u, v in GRID for q in ([(u + du - 2.5, v + dv), (u + du + 2.5, v + dv)],
+                                              [(u + du, v + dv - 2.5), (u + du, v + dv + 2.5)]))
     pens, a5.PENS = a5.PENS, []
     (cards.OUT / f'{name}.svg').write_text(a5.page(a5.layer(f'{colour.replace(" ", "-")} {c}', body), marks=False))
     a5.PENS = pens
@@ -167,3 +169,4 @@ if __name__ == '__main__':
         print(side(name, front, '1-front').name, side(name, back, '2-back').name)
     reg_plot()
     reg_plot('Micron red', 'T1-reg-red')
+    reg_plot('Posca silver', 'T1-reg-silver5', du=5.0)
