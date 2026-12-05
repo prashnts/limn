@@ -2769,6 +2769,7 @@ class Limn:
             return
         self._apply_tag(tag, tries)
         gcmd.respond_info(f"[Tag] {self._describe(tag)}")
+        self._tag_unfiled(gcmd)
 
     def cmd_TOOL_TAG_WRITE(self, gcmd):
         self._require_holder(gcmd)
@@ -2799,6 +2800,14 @@ class Limn:
             raise gcmd.error(f"[Tag] write failed after {tries} tries: {error}")
         self._apply_tag(tag, tries)
         gcmd.respond_info(f"[Tag] wrote {self._describe(tag)}")
+        self._tag_unfiled(gcmd)
+
+    def _tag_unfiled(self, gcmd):
+        '''A tag read or written with no carried tool on record goes to no holder (printer.limn.tools, the pens the
+        plot uses): say so (2026-12-05: written after a bare TOOL_PICK, the holder kept its old pen).'''
+        if not self._carried():
+            gcmd.respond_info("[Tag] no carried tool on record: not filed under a holder. "
+                              "TOOL_SCAN T=<holder> reads it into the table")
 
     def cmd_TOOL_TAGS(self, gcmd):
         tags = self._tags()
