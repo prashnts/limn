@@ -152,13 +152,13 @@ def side(name, halves, part):
 
 
 
-def reg_plot():
-    '''T1's crosses to plot over the printed ones, Micron black (plot_cards.py T1-reg)'''
-    c = cards.pen('Micron black')
+def reg_plot(colour='Micron black', name='T1-reg'):
+    '''T1's crosses to plot over the printed ones in one pen (plot_cards.py T1-reg[-red])'''
+    c = cards.pen(colour)
     body = ''.join(f'<polyline points="{a5.pts(q)}" stroke="{c}" stroke-width="0.25" fill="none"/>'
                    for u, v in GRID for q in ([(u - 2.5, v), (u + 2.5, v)], [(u, v - 2.5), (u, v + 2.5)]))
     pens, a5.PENS = a5.PENS, []
-    (cards.OUT / 'T1-reg.svg').write_text(a5.page(a5.layer(f'Micron-black {c}', body), marks=False))
+    (cards.OUT / f'{name}.svg').write_text(a5.page(a5.layer(f'{colour.replace(" ", "-")} {c}', body), marks=False))
     a5.PENS = pens
 
 
@@ -166,3 +166,4 @@ if __name__ == '__main__':
     for name, front, back in SHEETS:
         print(side(name, front, '1-front').name, side(name, back, '2-back').name)
     reg_plot()
+    reg_plot('Micron red', 'T1-reg-red')

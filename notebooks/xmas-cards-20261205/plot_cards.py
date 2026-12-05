@@ -2,7 +2,8 @@
 # crop ticks, no registration rings: the print carries the registration), each stroke colour to the holder whose
 # tag has that colour (pens.toml colours), every stroke through the camera's fit (register.py) onto the print.
 # PYTHONPATH=. .venv/bin/python notebooks/xmas-cards-20261205/plot_cards.py A1 [--fit <fit.json>] [--only "#c9a227,..."]
-#   [--demo-tags] [--go [--resume | --same] [--demo]]
+#   [--nudge dx,dy] [--old-fit] [--demo-tags] [--go [--resume | --same] [--demo]]
+# 2026-12-05 T1 test (Micron red): the plot sat 0.23 mm -X of the print everywhere (spread 0.04/0.07): --nudge 0.23,0
 # Without --go: slices, maps the pens, checks the reach, writes the preview (out/plot) and the estimate.
 import json
 import re
@@ -21,6 +22,10 @@ from plot.job import Job, Obj, Placement  # noqa: E402
 
 OUT = cards.OUT / 'plot'
 KIND = {'Micron': 'mic-01', 'Lumocolor': 'std-perm', 'Stabilo': 'stb-88', 'Posca': 'pc-1mr'}
+# the job's purge areas lie on the A5 sheet (2026-12-05: prime lines + figure eights landed inside the card): here
+# they go to the purge band over the card (Y150+, the print ends at Y149), left of the strip, under marks 40/41 (Y170.5)
+PURGE, PAPER_PURGE = (8.0, 159.0, 78.0, 168.0), (8.0, 151.5, 78.0, 157.5)
+FIT_MAX_AGE = 20 * 60          # s: an older fit is most likely another sheet's
 
 
 def art_only(src, only=None):
@@ -66,7 +71,8 @@ def build(svg, pens, tags):
     order = sorted(pens.values(), key=lambda t: list(pens.values()).index(t))
     obj = Obj(id=svg.stem, svg=str(svg), groups=groups, placement=Placement(x=cards.a5.SHEET[0], y=cards.a5.SHEET[1]))
     keep = {t: {'small': 'draw', 'dense': 'exact'} for t in pens.values()}     # cards: every detail is meant
-    job = Job(**{**base, 'objects': [obj.model_dump()], 'program': [], 'tool_order': order, 'tool_overrides': keep})
+    job = Job(**{**base, 'objects': [obj.model_dump()], 'program': [], 'tool_order': order, 'tool_overrides': keep,
+                 'purge': PURGE, 'paper_purge': PAPER_PURGE})
     job._root = HERE
     r, _ = plot(job, tags=tags)
     if r.unsafe:
@@ -74,24 +80,30 @@ def build(svg, pens, tags):
     return lv.job_steps(r), r.problems
 
 
-def through(steps, m):
-    '''every point through the fit (template machine mm -> bed mm)'''
+def through(steps, m, nudge=(0.0, 0.0)):
+    '''every point through the fit (template machine mm -> bed mm), then nudged (bed mm)'''
     (a, b, c), (d, e, f) = m
     for s in steps:
-        s['paths'] = [[(a * x + b * y + c, d * x + e * y + f) for x, y in p] for p in s['paths']]
+        s['paths'] = [[(a * x + b * y + c + nudge[0], d * x + e * y + f + nudge[1]) for x, y in p] for p in s['paths']]
     return steps
 
 
 def main():
     args = sys.argv[1:]
-    name = next(a for a in args if not a.startswith('--') and args[args.index(a) - 1] not in ('--fit', '--only'))
+    name = next(a for a in args if not a.startswith('--') and args[args.index(a) - 1] not in ('--fit', '--only', '--nudge'))
     src = Path(name) if name.endswith('.svg') else cards.OUT / f'{name}.svg'
     only = {c.strip().lower() for c in args[args.index('--only') + 1].split(',')} if '--only' in args else None
     fit = json.loads(Path(args[args.index('--fit') + 1]).read_text()) if '--fit' in args else None
     import register
-    fit = fit or register.latest()
+    if fit is None:
+        fit = register.latest()
+        age = time.time() - float(fit.get('ended') or fit.get('started') or 0) if fit else None
+        if fit and age > FIT_MAX_AGE and '--old-fit' not in args:
+            raise SystemExit(f'the camera fit is {age / 60:.0f} min old: run register.py for the sheet on the frame '
+                             '(or --old-fit)')
     if not fit or not fit.get('fit'):
         raise SystemExit('no camera fit: run register.py with the printed half on the frame')
+    nudge = tuple(float(v) for v in args[args.index('--nudge') + 1].split(',')) if '--nudge' in args else (0.0, 0.0)
     svg, colours = art_only(src, only)
     base = json.loads((P.DATA / 'job.json').read_text())
     job = Job(**base)
@@ -103,7 +115,7 @@ def main():
     if missing:
         raise SystemExit('put these pens in holders (their tags in these colours), or --only the others')
     steps, problems = build(svg, pens, tags)
-    steps = through(steps, fit['fit']['matrix'])
+    steps = through(steps, fit['fit']['matrix'], nudge)
     P.check(steps)
     est, n = P.seconds(steps)
     P.preview(steps, OUT / f'{src.stem}-preview.png', trim=cards.a5.TRIM)
