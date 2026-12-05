@@ -1,0 +1,133 @@
+# Christmas cards 2026-12-05: a card's lines plotted over its printed half. The card SVG's art layers only (no
+# crop ticks, no registration rings: the print carries the registration), each stroke colour to the holder whose
+# tag has that colour (pens.toml colours), every stroke through the camera's fit (register.py) onto the print.
+# PYTHONPATH=. .venv/bin/python notebooks/xmas-cards-20261205/plot_cards.py A1 [--fit <fit.json>] [--only "#c9a227,..."]
+#   [--demo-tags] [--go [--resume | --same] [--demo]]
+# Without --go: slices, maps the pens, checks the reach, writes the preview (out/plot) and the estimate.
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / 'xmas-cards-20261115'))
+sys.path.insert(0, str(HERE))
+import cards  # noqa: E402
+import plot_a5 as P  # noqa: E402  (the 11-20 card's helpers: tags, check, preview, estimate)
+from plot import live as lv  # noqa: E402
+from plot.emit import job_machine, plot  # noqa: E402
+from plot.job import Job, Obj, Placement  # noqa: E402
+
+OUT = cards.OUT / 'plot'
+KIND = {'Micron': 'mic-01', 'Lumocolor': 'std-perm', 'Stabilo': 'stb-88', 'Posca': 'pc-1mr'}
+
+
+def art_only(src, only=None):
+    '''the card SVG with its art layers only (the guides, marks and empty layers out); only: these colours'''
+    s = Path(src).read_text()
+    keep = []
+    for m in re.finditer(r'<g inkscape:groupmode="layer"[^>]*inkscape:label="([^"]*)"[^>]*>(.*?)</g>\n', s, re.S):
+        hx = m.group(1).split()[-1].lower()
+        if hx in cards.PALETTE and m.group(2) and (not only or hx in only):
+            keep.append(m.group(0))
+    head = s[:s.index('>', s.index('<svg')) + 1]
+    out = OUT / f'{Path(src).stem}-art.svg'
+    OUT.mkdir(parents=True, exist_ok=True)
+    out.write_text(head + '\n' + ''.join(keep) + '</svg>\n')
+    return out, [re.search(r'label="[^"]* (#[0-9a-f]{6})"', k).group(1) for k in keep]
+
+
+def demo_tags(colours, holders):
+    '''tags as if each colour's pen sat in a holder, in order: to try the pipeline with no pens'''
+    out = {}
+    for h, c in zip(holders, colours):
+        brand = cards.PALETTE[c][0].split()[0].split('/')[0]
+        out[str(h)] = dict(pen=KIND[brand], color=c, name=cards.PALETTE[c][0], here=True, stale=False)
+    return out
+
+
+def pens_for(colours, tags, holders):
+    '''colour -> tool id (T<i> = the i-th holder) from the tags; what no holder has'''
+    tid = {str(h): f'T{i}' for i, h in enumerate(holders)}
+    got, missing = {}, []
+    for c in colours:
+        hit = [h for h, t in tags.items() if (t.get('color') or '').lower() == c and t.get('here') and h in tid]
+        if hit:
+            got[c] = tid[hit[0]]
+        else:
+            missing.append(f'{cards.PALETTE[c][0]} {c}')
+    return got, missing
+
+
+def build(svg, pens, tags):
+    base = json.loads((P.DATA / 'job.json').read_text())
+    groups = {f'{p} {c}': {'tool': t} for c, t in pens.items() for p in ('stroke', 'fill')}
+    order = sorted(pens.values(), key=lambda t: list(pens.values()).index(t))
+    obj = Obj(id=svg.stem, svg=str(svg), groups=groups, placement=Placement(x=cards.a5.SHEET[0], y=cards.a5.SHEET[1]))
+    keep = {t: {'small': 'draw', 'dense': 'exact'} for t in pens.values()}     # cards: every detail is meant
+    job = Job(**{**base, 'objects': [obj.model_dump()], 'program': [], 'tool_order': order, 'tool_overrides': keep})
+    job._root = HERE
+    r, _ = plot(job, tags=tags)
+    if r.unsafe:
+        raise SystemExit(f'unsafe: {r.unsafe[:3]}')
+    return lv.job_steps(r), r.problems
+
+
+def through(steps, m):
+    '''every point through the fit (template machine mm -> bed mm)'''
+    (a, b, c), (d, e, f) = m
+    for s in steps:
+        s['paths'] = [[(a * x + b * y + c, d * x + e * y + f) for x, y in p] for p in s['paths']]
+    return steps
+
+
+def main():
+    args = sys.argv[1:]
+    name = next(a for a in args if not a.startswith('--') and args[args.index(a) - 1] not in ('--fit', '--only'))
+    src = Path(name) if name.endswith('.svg') else cards.OUT / f'{name}.svg'
+    only = {c.strip().lower() for c in args[args.index('--only') + 1].split(',')} if '--only' in args else None
+    fit = json.loads(Path(args[args.index('--fit') + 1]).read_text()) if '--fit' in args else None
+    import register
+    fit = fit or register.latest()
+    if not fit or not fit.get('fit'):
+        raise SystemExit('no camera fit: run register.py with the printed half on the frame')
+    svg, colours = art_only(src, only)
+    base = json.loads((P.DATA / 'job.json').read_text())
+    job = Job(**base)
+    job._root = HERE
+    holders = job_machine(job).holders
+    tags = demo_tags(colours, holders) if '--demo-tags' in args else P.tags()
+    pens, missing = pens_for(colours, tags, holders)
+    print('pens:', {cards.PALETTE[c][0]: t for c, t in pens.items()}, '| missing:', missing)
+    if missing:
+        raise SystemExit('put these pens in holders (their tags in these colours), or --only the others')
+    steps, problems = build(svg, pens, tags)
+    steps = through(steps, fit['fit']['matrix'])
+    P.check(steps)
+    est, n = P.seconds(steps)
+    P.preview(steps, OUT / f'{src.stem}-preview.png', trim=cards.a5.TRIM)
+    print('fit rms', fit['fit']['rms'], 'problems', [p for p in problems if not p.startswith('ink:')][:8])
+    for s in steps:
+        print(s['call'], s['holder'], s['name'], 'press', s['press'], 'feed', s['feed'], len(s['paths']), 'strokes')
+    print(f"{n} strokes, {lv.touch_preview(steps)['touches']} touches, ~{est / 60:.1f} min -> {OUT / (src.stem + '-preview.png')}")
+    if '--go' not in args:
+        return
+    if '--demo-tags' in args:
+        raise SystemExit('--demo-tags: a dry run only')
+    t0 = time.monotonic()
+
+    def progress(l):
+        if l.done % 20 == 0:
+            print(f'{round(time.monotonic() - t0)} s: {l.done}/{l.total} {l.touches}', flush=True)
+    strip = lv.load_strip(P.DATA / 'xy' / 'strip.json')
+    run = OUT / f'run-{src.stem}'
+    run.mkdir(parents=True, exist_ok=True)
+    same = '--resume' in args or '--same' in args
+    live, log = lv.plot_job(lv.Moonraker(P.URL), steps, lv.Settings(xy_side=True, demo='--demo' in args), run, new=not same,
+                            strip=strip, resume='--resume' in args, progress=progress)
+    print('done', round(time.monotonic() - t0), live.touches, live.lengths, log)
+
+
+if __name__ == '__main__':
+    main()
