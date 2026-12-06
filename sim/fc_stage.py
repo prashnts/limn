@@ -3,6 +3,8 @@
 # which holder's tool rides on the head. Pen tools are the th7 holders (body + clamp v5, registered onto the old
 # tool body, register_tool.py); the cutter and the laser stay as they are.
 # freecad.cmd sim/fc_stage.py   -> sim/build/limn-stage.FCStd   (SIM_STEP, SIM_TH7, SIM_OUT override the paths)
+# With the GUI (QT_QPA_PLATFORM=offscreen freecad sim/fc_stage.py): the STEP's colours and the view state are kept
+# (a console-built file has no GuiDocument.xml: 2026-12-06 the user saw no bodies in it); quits once saved.
 import os
 
 import numpy as np
@@ -30,8 +32,16 @@ PENS = {41: 'cyan', 42: 'magenta', 43: 'black'}
 SPECIAL = {44: 'Limn-Laser-Pointer-Tool v3', 45: 'Plot-Cutter-Tool v11'}
 OLD_PEN_TOOLS = ('[F] Limn-plot-tool-object-staedtler v4', '[F] Limn-plot-tool-object-stabio v2', 'PEN Stabilo v1')
 
+def insert(path, name):
+    if App.GuiUp:
+        import ImportGui
+        ImportGui.insert(path, name)
+    else:
+        Import.insert(path, name)
+
+
 doc = App.newDocument('limn_stage')
-Import.insert(STEP, doc.Name)
+insert(STEP, doc.Name)
 part = lambda label: next(o for o in doc.Objects if o.Label == label and o.TypeId == 'App::Part')
 feat = lambda label: next(o for o in doc.Objects if o.Label == label and o.isDerivedFrom('Part::Feature'))
 
@@ -131,7 +141,7 @@ for label in OLD_PEN_TOOLS:
 
 # th7 parts, from the clamp STEP into the carried pose
 before = set(doc.Objects)
-Import.insert(TH7, doc.Name)
+insert(TH7, doc.Name)
 th7 = [o for o in doc.Objects if o not in before and o.isDerivedFrom('Part::Feature') and o.Shape.Solids]
 th7_root = [o for o in doc.Objects if o not in before and o.TypeId == 'App::Part']
 body = next(o for o in th7 if o.Label == 'limn holder body')
@@ -191,3 +201,7 @@ part_tmp = OUT.replace('.FCStd', '.part.FCStd')
 doc.saveAs(part_tmp)
 os.replace(part_tmp, OUT)
 print('saved', OUT, len(doc.Objects), 'objects; th7 move', [round(v, 3) for v in move], flush=True)
+if App.GuiUp:
+    import FreeCADGui
+    from PySide import QtCore
+    QtCore.QTimer.singleShot(0, FreeCADGui.getMainWindow().close)
