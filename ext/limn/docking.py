@@ -11,10 +11,11 @@
 # lock 2 mm out, between the walls, was tried on 41 on 2026-11-17: it hung tilted 4 picks out of 4;
 # the holders sit at an angle to X, the brushing is heard: the dock plate's screws first.) Then lock 2 turns the key on:
 # a slotted tool in the air (magnets seat it on the kinematics), a pogo tool (TOOL_ID to GND through
-# a resistor) still in the holder, leaning in, or the pogos twist it around the key. Return (2026-12-06, the
-# user's rule): K open at the approach point, before going in: the head's magnets carry the tool in, the holder's
-# take it at the switch, out. No pogo tools yet: opened inside the holder (open_first=False, the old way) the
-# tool had started into the rack, tilted, and loaded the key so it couldn't open (42, th7 holder).
+# a resistor) still in the holder, leaning in, or the pogos twist it around the key. Return: in at the carried
+# Z, locked, K open at unlock_at mm before the lock X (4.2 from 2026-12-06, the user's CAD: the rack's jaws hold
+# the tool there, it can't fall; at 3 the th7 tool had started tilting onto the key and it wouldn't open), on to
+# the switch and the seat (the lock X), out. open_first (K open at the approach, the head's magnets alone carry
+# it in) dropped a th7 tool the same day: top heavy, shaken off by the guarded steps.
 #
 # Moves go to (holder x, holder y) at SAFE_Z first (lower next to the key posts: keyposts.py), then
 # in and out along X only: the carried tool reaches into the dock. A guard trip clears by homing Z, then X, then Y (a stall loses X steps).
@@ -329,7 +330,7 @@ class Docking:
             pass
         self.io.run("M84")
 
-    def put_back(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=True, seat_it=True):
+    def put_back(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=False, seat_it=True):
         '''Return the carried tool to holder h. -> a summary dict. open_first: K opens at the approach
         point, before going in (the head's magnets hold the tool, the holder's take it). Else (a pogo
         tool: the pins push it off once open) inside: unlock_at mm before the lock X once the holder
@@ -417,7 +418,7 @@ class Docking:
         raise DockError(f"holder {h.tool}: the key won't open (K's switch never triggered): the tool is in its holder, "
                         f"locked to the head; the head stays (motors on). Open the key by hand (M84 frees K), then home")
 
-    def put_back_safe(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=True, seat_it=True):
+    def put_back_safe(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=False, seat_it=True):
         '''put_back(), recovering: a return tripped at a check goes again a little higher (+ force: the
         tool rode low) or lower (-), out and homed in between. The last failure leaves the tool on, the
         head out of the dock and homed (motors on: TOOL_HANDOFF, or a retry). -> its dict + 'dz'.'''

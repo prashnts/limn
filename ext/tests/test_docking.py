@@ -233,7 +233,7 @@ def test_return_opens_the_key_at_the_approach_then_goes_in():
     n, opened_at = len(sim.ran), []
     run = sim.run
     sim.run = lambda script: (opened_at.append(sim.pos[0]) if script.startswith('K_UNLOCK') else None, run(script))
-    r = d.put_back(Holder(**{**H42.__dict__}))
+    r = d.put_back(Holder(**{**H42.__dict__}), open_first=True)
     assert opened_at == [H42.x] and r['unlocked_at'] == H42.x       # once, at the approach point, before going in
     assert r['switch_x'] == 173.0 and r['seat_x'] == H42.lock_x and not sim.on_head     # on to its seat
     assert sim.ran[n:].count('K_UNLOCK IN_HOLDER=1') == 1
@@ -245,11 +245,24 @@ def test_a_key_shut_at_the_approach_stops_the_return_before_it_goes_in():
     d.pick(Holder(**{**H42.__dict__}))
     sim.jam = 99
     try:
-        d.put_back(Holder(**{**H42.__dict__}))
+        d.put_back(Holder(**{**H42.__dict__}), open_first=True)
         assert False
     except DockError as e:
         assert "won't open at the approach" in str(e)
     assert sim.on_head and sim.pos[0] == H42.x
+
+
+def test_return_opens_in_the_jaws_then_seats_the_tool():
+    # 2026-12-06 (user's CAD): 4.2 mm before the lock X the rack's jaws hold the tool; then on to the seat
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    opened_at = []
+    run = sim.run
+    sim.run = lambda script: (opened_at.append(sim.pos[0]) if script.startswith('K_UNLOCK') else None, run(script))
+    r = d.put_back(Holder(**{**H42.__dict__}), unlock_at=4.2)
+    assert opened_at == [H42.lock_x - 4.2] * 2 and r['unlocked_at'] == H42.lock_x - 4.2
+    assert r['seat_x'] == H42.lock_x and not sim.on_head
 
 
 def test_return_steps_to_the_switch_then_unlocks_twice():
