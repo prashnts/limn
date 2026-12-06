@@ -73,6 +73,7 @@ feed = 3000
 press = 0.1
 press_max = 0.25
 dry = 10
+tip = 0.5                   # needle radius, touch strip: a guess from the Micron's (~1 mm across), to measure
 colors = { black = "#1b1b1b", cyan = "#00a0e0", magenta = "#d4006e" }
 
 [stb-88]
