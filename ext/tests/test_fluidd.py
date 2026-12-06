@@ -20,7 +20,16 @@ def test_every_command_is_a_macro_that_runs_it():
     for n in names:
         sec = cfg[f'gcode_macro {n}']
         assert sec['rename_existing'] == '_LIMN_' + n
-        assert sec['gcode'].strip().endswith(f'_LIMN_{n} {{rawparams}}')
+        call = f'_LIMN_{n} {{rawparams}}'
+        after = '\n'.join(l.strip() for l in fluidd.AFTER.get(n, ('', []))[1] if not l.strip().startswith('#'))
+        assert sec['gcode'].strip().endswith('\n'.join(x for x in (call, after) if x))
+
+
+def test_pick_and_return_keep_the_carried_tool():
+    cfg = configparser.ConfigParser(interpolation=None)
+    cfg.read(CFG)
+    assert 'currently_docked_tool VALUE={t}' in cfg['gcode_macro TOOL_PICK']['gcode']
+    assert 'currently_docked_tool VALUE=0' in cfg['gcode_macro TOOL_RETURN']['gcode']
 
 
 def test_the_parameters_are_the_ones_the_command_reads():

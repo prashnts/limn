@@ -525,9 +525,14 @@ class Limn:
              "LIT: in along X, the nudge, lock 1 (the grab), lock 2 in the air or, a pogo tool, in the holder. "
              "The motion of DOCK; the macro keeps the checks and variables"),
             ('TOOL_RETURN', self.cmd_TOOL_RETURN,
-             "TOOL_RETURN T=41 [DEPTH=0]: put the carried tool back into its holder: in at the carried Z "
-             "(force read at 5 and 1.5 mm before the lock X) until the holder's switch, DEPTH mm on, unlock, out. "
+             "TOOL_RETURN T=41 [DEPTH=0] [OPEN=approach|holder]: put the carried tool back into its holder: the key "
+             "open at the approach (OPEN=holder: inside, the pogo way), in at the carried Z (force read at 5 and 1.5 mm "
+             "before the lock X) until the holder's switch, DEPTH mm on, out. "
              "The motion of UNDOCK"),
+            ('TOOL_HOLDER_ADJUST', self.cmd_TOOL_HOLDER_ADJUST,
+             "TOOL_HOLDER_ADJUST T=41 [X=] [Y=] [Z=] [ZC=]: move a holder's lock X, Y, Z (empty head) or carried Z by "
+             "these mm, from what was seen (2026-12-06: 41's head didn't mate before locking, +1.2 X). Saved as "
+             "dock_holders, as a calibration is"),
             ('TOOL_HOLDER_CALIBRATE', self.cmd_TOOL_HOLDER_CALIBRATE,
              "TOOL_HOLDER_CALIBRATE T=41 [Y=] [Z=] [X=] [PROOF=1] [RESET=1]: find the holder's Y, Z, lock X "
              "(X: a guess of it) and carried Z with the head's cell, from the given or current values within "
@@ -2261,8 +2266,11 @@ class Limn:
         depth = gcmd.get_float('DEPTH', 0., minval=0., maxval=1.)
         unlock_at = gcmd.get_float('UNLOCK_AT', -1., maxval=9.)
         unlock_at = unlock_at if unlock_at >= 0 else None
+        # approach: K opens before going in (the magnets carry the tool, 2026-12-06); holder: inside, the pogo way
+        open_first = gcmd.get('OPEN', 'approach').lower() != 'holder'
         h, saved = self._holder_geometry(tool)
-        r = self._dock_run(gcmd, lambda d: d.put_back_safe(h, depth=depth, unlock_at=unlock_at), motors_off=False)
+        r = self._dock_run(gcmd, lambda d: d.put_back_safe(h, depth=depth, unlock_at=unlock_at, open_first=open_first),
+                           motors_off=False)
         gcmd.respond_info(f"[Dock] returned {tool}: switch at X{r['switch_x']:g}, key opened at X{r['unlocked_at']:g}, "
                           f"ride {r['ride_g']:.0f} g")
 
@@ -2285,6 +2293,24 @@ class Limn:
         self.reactor.pause(self.reactor.monotonic() + wait)
         self.gcode.run_script_from_command("K_UNLOCK IN_HOLDER=1\nK_UNLOCK IN_HOLDER=1\nDOCK_RESET")
         gcmd.respond_info(f"[Dock] {tool} handed off: put it into its holder by hand")
+
+    def cmd_TOOL_HOLDER_ADJUST(self, gcmd):
+        tool = gcmd.get_int('T')
+        moves = {k: gcmd.get_float(k.upper(), 0., minval=-3., maxval=3.) for k in ('x', 'y', 'z', 'zc')}
+        if not any(moves.values()):
+            raise gcmd.error("[Dock] give X=, Y=, Z= or ZC= (mm, -3..3)")
+        try:
+            h, _ = self._holder_geometry(tool)
+        except DockError as e:
+            raise gcmd.error(f"[Dock] {e}")
+        before = (h.lock_x, h.y, h.z, h.zc)
+        h.dx, h.y, h.z, h.zc = (round(h.dx + moves['x'], 3), round(h.y + moves['y'], 3), round(h.z + moves['z'], 3),
+                                round(h.zc + moves['zc'] + moves['z'], 3))
+        saved = dict(self._vars().get('dock_holders') or {})
+        saved[str(tool)] = dict(holder_dict(h), at=time.strftime('%Y-%m-%d %H:%M'), by='adjust')
+        self._save_vars({'dock_holders': saved})
+        gcmd.respond_info(f"[Dock] holder {tool}: lock X{before[0]:g} -> {h.lock_x:g}, Y{before[1]:g} -> {h.y:g}, "
+                          f"Z{before[2]:g} -> {h.z:g}, carried Z{before[3]:g} -> {h.zc:g} (saved)")
 
     def cmd_TOOL_HOLDER_CALIBRATE(self, gcmd):
         tool = gcmd.get_int('T')

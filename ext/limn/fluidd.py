@@ -67,17 +67,37 @@ def _default(v):
     return repr(v)
 
 
+# What a macro does after its command (and says in its description): 2026-12-05, a bare TOOL_PICK left
+# currently_docked_tool at 0 with the tool on (a tag written then went to no holder; "empty head" checks passed)
+AFTER = {
+    'TOOL_PICK': ('; records the carried tool once its holder reads empty', [
+        '  {% set t = params.T|default(0)|int %}',
+        '  # saved once the holder reads empty, as DOCK does',
+        '  TOOL_HOLDER_CHECK T={t} EXPECT=empty',
+        '  SAVE_VARIABLE VARIABLE=currently_docked_tool VALUE={t}']),
+    'TOOL_RETURN': ('; clears the carried tool once its holder reads occupied', [
+        '  {% set t = params.T|default(0)|int %}',
+        '  # cleared once the holder reads occupied, as UNDOCK does (see TOOL_PICK)',
+        '  TOOL_HOLDER_CHECK T={t} EXPECT=occupied',
+        '  SAVE_VARIABLE VARIABLE=currently_docked_tool VALUE=0',
+        '  SAVE_VARIABLE VARIABLE=tool_offset_x VALUE=0',
+        '  SAVE_VARIABLE VARIABLE=tool_offset_y VALUE=0',
+        '  SAVE_VARIABLE VARIABLE=tool_offset_z VALUE=0']),
+}
+
+
 def render(cmds=None):
     cmds = commands() if cmds is None else cmds
     out = ['# Made by ext/limn/fluidd.py from the extension (ext/limn/__init__.py): do not edit, make it again.',
            '# Its commands as macros, so Fluidd lists them with their parameters. Each one runs the command',
            f'# (renamed {PREFIX}<NAME>) with what it was given.', '']
     for name, desc, params in cmds:
-        out += [f'[gcode_macro {name}]', f'description: {desc}', f'rename_existing: {PREFIX}{name}', 'gcode:']
+        tail, after = AFTER.get(name, ('', []))
+        out += [f'[gcode_macro {name}]', f'description: {desc}{tail}', f'rename_existing: {PREFIX}{name}', 'gcode:']
         if params:
             out.append('  # what Fluidd shows as its parameters (the command reads them)')
             out += [f'  {{% set _ = params.{p}|default({_default(v)}) %}}' for p, v in params]
-        out += [f'  {PREFIX}{name} {{rawparams}}', '']
+        out += [f'  {PREFIX}{name} {{rawparams}}', *after, '']
     return '\n'.join(out)
 
 

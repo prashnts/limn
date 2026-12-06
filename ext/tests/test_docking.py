@@ -217,11 +217,38 @@ def test_a_pickup_after_a_return_does_not_unlock_again():
     assert 'K_UNLOCK' not in sim.ran[n:] and sim.ran[n:].count('K_LOCK') == 2
 
 
+def test_return_opens_the_key_at_the_approach_then_goes_in():
+    # 2026-12-06 (user): opened inside, the tool had started into the rack, tilted and loaded the key (42, th7)
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    n, opened_at = len(sim.ran), []
+    run = sim.run
+    sim.run = lambda script: (opened_at.append(sim.pos[0]) if script.startswith('K_UNLOCK') else None, run(script))
+    r = d.put_back(Holder(**{**H42.__dict__}))
+    assert opened_at == [H42.x] and r['unlocked_at'] == H42.x       # once, at the approach point, before going in
+    assert r['switch_x'] == 173.0 and not sim.on_head
+    assert sim.ran[n:].count('K_UNLOCK IN_HOLDER=1') == 1
+
+
+def test_a_key_shut_at_the_approach_stops_the_return_before_it_goes_in():
+    sim = SimHolder()
+    d = Docking(sim)
+    d.pick(Holder(**{**H42.__dict__}))
+    sim.jam = 99
+    try:
+        d.put_back(Holder(**{**H42.__dict__}))
+        assert False
+    except DockError as e:
+        assert "won't open at the approach" in str(e)
+    assert sim.on_head and sim.pos[0] == H42.x
+
+
 def test_return_steps_to_the_switch_then_unlocks_twice():
     sim = SimHolder()
     d = Docking(sim)
     d.pick(Holder(**{**H42.__dict__}))
-    r = d.put_back(Holder(**{**H42.__dict__}))
+    r = d.put_back(Holder(**{**H42.__dict__}), open_first=False)
     assert r['switch_x'] == 173.0 and not sim.on_head
     assert sim.ran[-3:-1] == ['K_UNLOCK IN_HOLDER=1', 'K_UNLOCK IN_HOLDER=1']
 
@@ -231,7 +258,7 @@ def test_return_can_open_the_key_once_the_holder_has_the_tool():
     d = Docking(sim)
     d.pick(Holder(**{**H42.__dict__}))
     n = len(sim.ran)
-    r = d.put_back(Holder(**{**H42.__dict__}), unlock_at=1.5)
+    r = d.put_back(Holder(**{**H42.__dict__}), unlock_at=1.5, open_first=False)
     assert sim.ran[n:].count('K_UNLOCK IN_HOLDER=1') == 2 and not sim.on_head
     assert r['unlocked_at'] == H42.lock_x - 1.5 and r['unlocked_at'] < r['switch_x']
 
@@ -276,7 +303,7 @@ def test_a_key_held_shut_eases_off_and_opens_again():
     d = Docking(sim)
     d.pick(Holder(**{**H42.__dict__}))
     sim.jam = 2
-    d.put_back(Holder(**{**H42.__dict__}))
+    d.put_back(Holder(**{**H42.__dict__}), open_first=False)
     assert not sim.on_head and any('stayed shut' in m for m in sim.said)
 
 
@@ -286,7 +313,7 @@ def test_a_key_that_stays_shut_never_leaves_with_the_tool():
     d.pick(Holder(**{**H42.__dict__}))
     sim.jam = 99
     try:
-        d.put_back(Holder(**{**H42.__dict__}))
+        d.put_back(Holder(**{**H42.__dict__}), open_first=False)
         assert False
     except DockError as e:
         assert "won't open" in str(e)

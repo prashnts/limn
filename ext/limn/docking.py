@@ -11,8 +11,10 @@
 # lock 2 mm out, between the walls, was tried on 41 on 2026-11-17: it hung tilted 4 picks out of 4;
 # the holders sit at an angle to X, the brushing is heard: the dock plate's screws first.) Then lock 2 turns the key on:
 # a slotted tool in the air (magnets seat it on the kinematics), a pogo tool (TOOL_ID to GND through
-# a resistor) still in the holder, leaning in, or the pogos twist it around the key. Return: in at
-# the carried Z until the holder's switch, a bit deeper, K open twice, out.
+# a resistor) still in the holder, leaning in, or the pogos twist it around the key. Return (2026-12-06, the
+# user's rule): K open at the approach point, before going in: the head's magnets carry the tool in, the holder's
+# take it at the switch, out. No pogo tools yet: opened inside the holder (open_first=False, the old way) the
+# tool had started into the rack, tilted, and loaded the key so it couldn't open (42, th7 holder).
 #
 # Moves go to (holder x, holder y) at SAFE_Z first (lower next to the key posts: keyposts.py), then
 # in and out along X only: the carried tool reaches into the dock. A guard trip clears by homing Z, then X, then Y (a stall loses X steps).
@@ -316,12 +318,16 @@ class Docking:
             pass
         self.io.run("M84")
 
-    def put_back(self, h, depth=UNLOCK_DEPTH, unlock_at=None):
-        '''Return the carried tool to holder h. -> a summary dict. unlock_at: mm before the lock X
-        to open the key at, once the holder has the tool (the pogos can't push it off there), so the
-        magnets seat it with the key open; None: at the switch, as before.'''
+    def put_back(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=True):
+        '''Return the carried tool to holder h. -> a summary dict. open_first: K opens at the approach
+        point, before going in (the head's magnets hold the tool, the holder's take it). Else (a pogo
+        tool: the pins push it off once open) inside: unlock_at mm before the lock X once the holder
+        has the tool, None: at the switch.'''
         io = self.io
         self._to_holder(h, h.zc)
+        if open_first:
+            self._open_carried(h)
+            unlock_at = None
         io.pause(0.2)
         base = io.grams(0.2)
         if base is None:
@@ -329,7 +335,7 @@ class Docking:
         self._x(h.lock_x - RETURN_FROM, FAST_IN)
         # through the lip ride without stopping, the force read at a few points only
         checks = sorted(set(RETURN_CHECKS) | ({unlock_at} if unlock_at is not None else set()), reverse=True)
-        rows, unlocked = [], False
+        rows, unlocked = [], open_first
         for back in checks:
             x = h.lock_x - back
             g = self._at(x) - base
@@ -339,7 +345,7 @@ class Docking:
                 self.trip_g = g
                 raise DockError(f"holder {h.tool}: {g:+.0f} g at X{x:g} going in carried (Z{h.zc:g}"
                                 f"{', key open' if unlocked else ''}): out, X/Y homed, the tool still on")
-            if back == unlock_at and not unlocked:
+            if back == unlock_at and not unlocked:      # (never with open_first: unlock_at is None)
                 self._unlock_in_holder(h, x)
                 unlocked = True
             if rows[-1][2]:
@@ -363,8 +369,20 @@ class Docking:
         io.run("TOOL_CHANGE_PHASE PHASE=leave")
         self._x(h.x, LEAVE)
         io.wait()
-        return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows),
-                'unlocked_at': h.lock_x - unlock_at if unlocked else switch_x}
+        opened = h.x if open_first else h.lock_x - unlock_at if unlock_at is not None else switch_x
+        return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows), 'unlocked_at': opened}
+
+    def _open_carried(self, h, tries=2):
+        '''K open at the approach point with the tool on (out of any holder: nothing loads the key), checked on
+        K's switch; still shut after `tries`: the return stops here, the tool locked on, nothing went in.'''
+        for i in range(tries):
+            self.io.run("K_UNLOCK IN_HOLDER=1")
+            if self.io.k_open() is not False:
+                return
+            self.io.say(f"[Dock] {h.tool}: the key stayed shut at the approach (K switch open)"
+                        f"{': again' if i + 1 < tries else ''}")
+        raise DockError(f"holder {h.tool}: the key won't open at the approach (K's switch never triggered): the "
+                        f"tool is still locked on, nothing went in")
 
     def _unlock_in_holder(self, h, x, tries=3):
         '''K open (twice) with the tool in its holder at x, checked on K's switch (the unlock end): a key
@@ -383,7 +401,7 @@ class Docking:
         raise DockError(f"holder {h.tool}: the key won't open (K's switch never triggered): the tool is in its holder, "
                         f"locked to the head; the head stays (motors on). Open the key by hand (M84 frees K), then home")
 
-    def put_back_safe(self, h, depth=UNLOCK_DEPTH, unlock_at=None):
+    def put_back_safe(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=True):
         '''put_back(), recovering: a return tripped at a check goes again a little higher (+ force: the
         tool rode low) or lower (-), out and homed in between. The last failure leaves the tool on, the
         head out of the dock and homed (motors on: TOOL_HANDOFF, or a retry). -> its dict + 'dz'.'''
@@ -394,14 +412,14 @@ class Docking:
             dz = offsets[-1]
             h.zc = round(zc + dz, 3)
             try:
-                r = self.put_back(h, depth=depth, unlock_at=unlock_at)
+                r = self.put_back(h, depth=depth, unlock_at=unlock_at, open_first=open_first)
                 r['dz'] = dz
                 if dz:
                     self.io.say(f"[Dock] {h.tool}: back at carried Z{h.zc:g} ({dz:+g}): set zc for this pen/holder?")
                 return r
             except DockError as e:
                 errors.append(f"Z{h.zc:g}: {e}")
-                if self.trip_g is None or 'never closed' in str(e):
+                if self.trip_g is None or 'never closed' in str(e) or "won't open" in str(e):
                     break
                 steps = RETURN_TRIES_UP if self.trip_g > 0 else RETURN_TRIES_DOWN
                 tried = [o for o in offsets if (o > 0) == (self.trip_g > 0) and o]
