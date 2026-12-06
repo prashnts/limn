@@ -37,6 +37,14 @@ def test_lock_x_is_the_deepest_under_70g_near_the_onset():
     assert better(judge(Y56_5), judge(Y55_5)) and not better(judge(Y55_5), judge(Y56_5))
 
 
+def test_lock_x_counts_from_the_wall_not_a_lip_on_the_way_in():
+    # 2026-12-06, holder 41 (th7), Y16 Z7.3: a lip at 169.5-170.5, free again, the wall at 174
+    rows = [(169.0, 3, True), (169.5, 14, True), (170.0, 19, True), (170.5, 17, True), (171.0, 5, True),
+            (171.5, 7, True), (172.0, 3, True), (172.5, 1, True), (173.0, 2, True), (173.5, 3, True),
+            (174.0, -30, True), (174.25, -55, True), (174.5, -90, True)]
+    assert lock_x_from(rows) == 174.25         # was 171.0: 1.5 past the lip
+
+
 class SimHolder(DockIO):
     '''One holder, its tool and the head, with the force shapes of 2026-11-08.'''
 
@@ -227,7 +235,7 @@ def test_return_opens_the_key_at_the_approach_then_goes_in():
     sim.run = lambda script: (opened_at.append(sim.pos[0]) if script.startswith('K_UNLOCK') else None, run(script))
     r = d.put_back(Holder(**{**H42.__dict__}))
     assert opened_at == [H42.x] and r['unlocked_at'] == H42.x       # once, at the approach point, before going in
-    assert r['switch_x'] == 173.0 and not sim.on_head
+    assert r['switch_x'] == 173.0 and r['seat_x'] == H42.lock_x and not sim.on_head     # on to its seat
     assert sim.ran[n:].count('K_UNLOCK IN_HOLDER=1') == 1
 
 

@@ -525,9 +525,9 @@ class Limn:
              "LIT: in along X, the nudge, lock 1 (the grab), lock 2 in the air or, a pogo tool, in the holder. "
              "The motion of DOCK; the macro keeps the checks and variables"),
             ('TOOL_RETURN', self.cmd_TOOL_RETURN,
-             "TOOL_RETURN T=41 [DEPTH=0] [OPEN=approach|holder]: put the carried tool back into its holder: the key "
-             "open at the approach (OPEN=holder: inside, the pogo way), in at the carried Z (force read at 5 and 1.5 mm "
-             "before the lock X) until the holder's switch, DEPTH mm on, out. "
+             "TOOL_RETURN T=41 [DEPTH=0] [OPEN=approach|holder] [SEAT=1]: put the carried tool back into its holder: "
+             "the key open at the approach (OPEN=holder: inside, the pogo way), in at the carried Z (force read at 5 and "
+             "1.5 mm before the lock X) until the holder's switch, on to the lock X (SEAT=0: DEPTH mm on), out. "
              "The motion of UNDOCK"),
             ('TOOL_HOLDER_ADJUST', self.cmd_TOOL_HOLDER_ADJUST,
              "TOOL_HOLDER_ADJUST T=41 [X=] [Y=] [Z=] [ZC=]: move a holder's lock X, Y, Z (empty head) or carried Z by "
@@ -2268,11 +2268,12 @@ class Limn:
         unlock_at = unlock_at if unlock_at >= 0 else None
         # approach: K opens before going in (the magnets carry the tool, 2026-12-06); holder: inside, the pogo way
         open_first = gcmd.get('OPEN', 'approach').lower() != 'holder'
+        seat_it = bool(gcmd.get_int('SEAT', 1))     # on from the switch to the lock X before leaving (2026-12-06)
         h, saved = self._holder_geometry(tool)
-        r = self._dock_run(gcmd, lambda d: d.put_back_safe(h, depth=depth, unlock_at=unlock_at, open_first=open_first),
-                           motors_off=False)
-        gcmd.respond_info(f"[Dock] returned {tool}: switch at X{r['switch_x']:g}, key opened at X{r['unlocked_at']:g}, "
-                          f"ride {r['ride_g']:.0f} g")
+        r = self._dock_run(gcmd, lambda d: d.put_back_safe(h, depth=depth, unlock_at=unlock_at, open_first=open_first,
+                                                           seat_it=seat_it), motors_off=False)
+        gcmd.respond_info(f"[Dock] returned {tool}: switch at X{r['switch_x']:g}, seated to X{r['seat_x']:g}, key opened "
+                          f"at X{r['unlocked_at']:g}, ride {r['ride_g']:.0f} g")
 
     def cmd_TOOL_HANDOFF(self, gcmd):
         '''The carried tool into a hand: the head to X Y at Z (homed, out of the dock), beeps, WAIT s,

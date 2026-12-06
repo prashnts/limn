@@ -46,6 +46,9 @@ ANGLES = (-0.02, -0.01, 0.01, 0.02)    # calibration: slot angles tried (mm Y pe
 PICK_TRIES = 2          # a pick that leaves the tool behind (or hanging): back in, and once more
 UNLOCK_DEPTH = 0.0      # mm past where the switch closes (the holder's magnets pull the tool home)
 RETURN_CHECKS = (5.0, 1.5)  # mm before the lock X: one force check each, moving between them
+SEAT_G = 150.0          # a return pushes the tool on from its switch to the lock X (its seat) until this
+                        #   much more than riding in (2026-12-06: left at the switch, 5 mm out, with the key
+                        #   open, the head's magnets held the th7 tool ~2 mm proud of its seat)
 RETURN_CHECK_G = 250.0  #   off by more than this at a check: out (rides up to ~+193; 150 until 2026-11-19)
 RETURN_TRIES_UP = (0.2, 0.4)    # a return tripped by + (the nose pushed up: riding low): again this much
 RETURN_TRIES_DOWN = (-0.2,)     #   higher; by -: lower (2026-11-19: a Lumocolor in 45 rode +150..+178 at
@@ -120,13 +123,21 @@ def judge(rows, clean_g=CLEAN_G):
 
 def lock_x_from(rows, lock_g=LOCK_G, past=LOCK_PAST, clean_g=CLEAN_G):
     '''The lock X from a fine pass at the found (y, z): the deepest x still under lock_g,
-    at most `past` mm beyond where contact starts.'''
+    at most `past` mm beyond where the wall starts: the last run of contact that lasts to the end
+    of the pass (2026-12-06, holder 41 with th7 tools: a +19 g lip at X169.5-170.5, free again to
+    173.5, the wall at 174; counted from the lip, the lock X came out ~3 mm short of where the head
+    mates, and the key closed on nothing).'''
     deepest = None
     for x, g, _ in rows:
         if abs(g) > lock_g:
             break
         deepest = x
-    onset = next((x for x, g, _ in rows if abs(g) >= clean_g), None)
+    onset = None
+    for x, g, _ in rows:
+        if abs(g) >= clean_g:
+            onset = x if onset is None else onset
+        else:
+            onset = None
     if deepest is None:
         return None
     return min(deepest, onset + past) if onset is not None else deepest
@@ -318,11 +329,12 @@ class Docking:
             pass
         self.io.run("M84")
 
-    def put_back(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=True):
+    def put_back(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=True, seat_it=True):
         '''Return the carried tool to holder h. -> a summary dict. open_first: K opens at the approach
         point, before going in (the head's magnets hold the tool, the holder's take it). Else (a pogo
         tool: the pins push it off once open) inside: unlock_at mm before the lock X once the holder
-        has the tool, None: at the switch.'''
+        has the tool, None: at the switch. seat_it: from the switch on to the lock X (the seat) before
+        leaving, so the holder's magnets have it home.'''
         io = self.io
         self._to_holder(h, h.zc)
         if open_first:
@@ -362,15 +374,19 @@ class Docking:
             raise DockError(f"holder {h.tool}: its switch never closed (to X{h.lock_x + 1:g}): out, the tool still on"
                             f"{' (the key is open: take it off by hand)' if unlocked else ''}")
         switch_x = rows[-1][0]
-        if depth > 0 and abs(rows[-1][1]) < RETURN_GUARD - 30:
-            self._at(switch_x + depth)
+        seat = max(h.lock_x if seat_it else switch_x, switch_x + depth)
+        if seat > switch_x + 1e-6 and abs(rows[-1][1]) < RETURN_GUARD - 30:
+            # on to the seat (the macro's full depth), softly: stops early once the tool bottoms out
+            rows += self._crawl(h, switch_x, seat, RETURN_GUARD, base, step=0.5,
+                                until=lambda rows: abs(rows[-1][1]) > SEAT_G)
         if not unlocked:
             self._unlock_in_holder(h, io.position()[0])
         io.run("TOOL_CHANGE_PHASE PHASE=leave")
         self._x(h.x, LEAVE)
         io.wait()
         opened = h.x if open_first else h.lock_x - unlock_at if unlock_at is not None else switch_x
-        return {'tool': h.tool, 'switch_x': switch_x, 'ride_g': max(abs(r[1]) for r in rows), 'unlocked_at': opened}
+        return {'tool': h.tool, 'switch_x': switch_x, 'seat_x': rows[-1][0], 'ride_g': max(abs(r[1]) for r in rows),
+                'unlocked_at': opened}
 
     def _open_carried(self, h, tries=2):
         '''K open at the approach point with the tool on (out of any holder: nothing loads the key), checked on
@@ -401,7 +417,7 @@ class Docking:
         raise DockError(f"holder {h.tool}: the key won't open (K's switch never triggered): the tool is in its holder, "
                         f"locked to the head; the head stays (motors on). Open the key by hand (M84 frees K), then home")
 
-    def put_back_safe(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=True):
+    def put_back_safe(self, h, depth=UNLOCK_DEPTH, unlock_at=None, open_first=True, seat_it=True):
         '''put_back(), recovering: a return tripped at a check goes again a little higher (+ force: the
         tool rode low) or lower (-), out and homed in between. The last failure leaves the tool on, the
         head out of the dock and homed (motors on: TOOL_HANDOFF, or a retry). -> its dict + 'dz'.'''
@@ -412,7 +428,7 @@ class Docking:
             dz = offsets[-1]
             h.zc = round(zc + dz, 3)
             try:
-                r = self.put_back(h, depth=depth, unlock_at=unlock_at, open_first=open_first)
+                r = self.put_back(h, depth=depth, unlock_at=unlock_at, open_first=open_first, seat_it=seat_it)
                 r['dz'] = dz
                 if dz:
                     self.io.say(f"[Dock] {h.tool}: back at carried Z{h.zc:g} ({dz:+g}): set zc for this pen/holder?")
