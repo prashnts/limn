@@ -40,3 +40,8 @@ Most scripts talk to Moonraker and expect to run from the repo root (`uv run pyt
 | `pcb-20261117/` | marker resist on copper clad from KiCad footprints |
 | `xmas-cards-20261115/` | card templates and pens |
 | `xmas-cards-20261205/` | cards over an inkjet print: designs, A4 print sheets, camera registration (marks → fit → plot), `registration.md`: how well the print and the pens line up |
+
+## Docking, 2026-12
+| | |
+|---|---|
+| `dock-sim-20261207/` | the dock sim's bench on holders 41/42 (`bench.py`): approach and ride profiles, the holder switch, switch-led unlocks (trials A-D) and the unlock ladder (back off, lift); records in `run-20261207/` (untracked) |
