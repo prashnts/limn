@@ -249,6 +249,28 @@ def carry_probe(sim, act, moves=6, f=12000):
     return {'lock_load_Nmm': lock.get('load_Nmm'), 'key_after_lock': lock.get('to_deg')}
 
 
+def relock(sim, act, moves=2, f=12000):
+    '''The user's observation (2026-12-07): a short pick leaves the tool hanging tilted on a part-turned key; back
+    at the holder, K locks it after all, most of the time. A short pick (today's macro), a carry, then in again
+    to the saved lock X at the pick Z and K_LOCK: did the key reach its detent, is the tool square?'''
+    h = sim.h
+    macro(sim, 'pick')
+    first = sim.k_log[-2] if len(sim.k_log) >= 2 else {}
+    sim.g1(z=TRAVEL_Z, f=600)
+    for i in range(moves):
+        sim.g1(x=60.0 + (30 if i % 2 else 0), y=90.0 + (40 if i % 2 else -40), f=f)
+    _, _, tilt_out = sim.tool_pose()
+    _to_front(sim, h.z)
+    sim.g1(x=FRONT_X + (h.lock_x - FRONT_X) / 2, f=5500)
+    sim.g1(x=h.lock_x, f=2500)
+    sim.k_lock()
+    again = sim.k_log[-1]
+    sim.g1(x=FRONT_X, f=2000)
+    return {'key_after_pick': first.get('to_deg'), 'tilt_carried_deg': round(float(tilt_out), 2),
+            'key_after_relock': again.get('to_deg'), 'k_switch_after_relock': again.get('k_switch'),
+            'relock_peak_Nmm': again.get('peak_Nmm')}
+
+
 def open_first(sim, act, guarded=True):
     '''The ext's return with return_open 'approach' (12-06): the key opened at the approach point, the tool held
     only by the head's magnets, then in through the guarded steps (move, stop, read) to the switch.'''
@@ -268,4 +290,5 @@ def open_first(sim, act, guarded=True):
 
 
 FLOWS = {'old_macro': old_macro, 'macro': macro, 'ext': ext, 'proposed': proposed, 'bench_unlock': bench_unlock,
-         'unlock_probe': unlock_probe, 'carry_probe': carry_probe, 'open_first': open_first}
+         'unlock_probe': unlock_probe, 'carry_probe': carry_probe, 'relock': relock,
+         'open_first': open_first}

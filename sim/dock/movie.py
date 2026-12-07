@@ -1,6 +1,7 @@
 # A flow as a video, rendered offscreen (EGL): the head, the key, the tool and the holder from one side, at the
 # sim's own pace (or faster). Works with no display: for SSH, the lab, the outbox.
-#   python -m dock.movie <flow> <pick|return> [--dx 0 --dz 0 --zc ..] [--speed 1] [--out file.mp4]
+#   python -m dock.movie <flow> <pick|return> [--dx 0 --dz 0 --zc ..] [--card cam__overlap_flat_mm=0.15 ...]
+#                                             [--follow] [--distance 0.12] [--speed 1] [--out file.mp4]
 import argparse
 import os
 import subprocess
@@ -26,12 +27,15 @@ def camera(azimuth=-40.0, elevation=-20.0, distance=0.12):
     return cam
 
 
-def render(flow, act, out, speed=1.0, dx=0.0, dz=0.0, zc=None):
-    case = Case(flow=flow, act=act, dx=dx, dz=dz, zc=zc)
+def render(flow, act, out, speed=1.0, dx=0.0, dz=0.0, zc=None, card=(), follow=False, distance=0.12):
+    case = Case(flow=flow, act=act, dx=dx, dz=dz, zc=zc, card=tuple(card))
     saved, truth = _holders(case)
-    sim = Sim(params=load(), holder=saved, truth=truth, start='docked' if act == 'pick' else 'carried')
+    p = load().but(**dict(case.card)) if case.card else load()
+    sim = Sim(params=p, holder=saved, truth=truth, start='docked' if act == 'pick' else 'carried')
     renderer = mujoco.Renderer(sim.model, HEIGHT, WIDTH)
-    cam = camera()
+    cam = camera(distance=distance)
+    head = sim.fr.head if follow else None
+    look0 = cam.lookat.copy()
     every = max(1, round(speed / (FPS * sim.dt)))
     out = Path(out)
     tmp = out.with_name('.' + out.name + '.part')
@@ -45,14 +49,19 @@ def render(flow, act, out, speed=1.0, dx=0.0, dz=0.0, zc=None):
         step()
         count['n'] += 1
         if count['n'] % every == 0:
+            if head is not None:
+                # the camera rides with the head: a mated head sits at the dock frame's origin, so its
+                # world position is its offset from the mate
+                cam.lookat[:] = look0 + sim.data.xpos[head]
             renderer.update_scene(sim.data, cam)
             ffmpeg.stdin.write(renderer.render().tobytes())
     sim.step = filmed
-    FLOWS[flow](sim, act)
+    log = FLOWS[flow](sim, act)
     ffmpeg.stdin.close()
     ffmpeg.wait()
     tmp.replace(out)
-    return judge(sim, act)['verdict']
+    j = judge(sim, act)
+    return j['verdict'], {**(log or {}), 'max_tilt_deg': j.get('max_tilt_deg')}
 
 
 def main():
@@ -62,12 +71,17 @@ def main():
     ap.add_argument('--dx', type=float, default=0.0)
     ap.add_argument('--dz', type=float, default=0.0)
     ap.add_argument('--zc', type=float)
+    ap.add_argument('--card', action='append', default=[], metavar='SECTION__KEY=VALUE',
+                    help='a model-card number changed for this run (as atlas cards)')
+    ap.add_argument('--follow', action='store_true', help='the camera rides with the head (carries)')
+    ap.add_argument('--distance', type=float, default=0.12, help='camera distance (m)')
     ap.add_argument('--speed', type=float, default=1.0)
     ap.add_argument('--out')
     a = ap.parse_args()
     out = a.out or f'{a.flow}-{a.act}.mp4'
-    verdict = render(a.flow, a.act, out, a.speed, a.dx, a.dz, a.zc)
-    print(f'{verdict} -> {out}')
+    card = [(k, float(v)) for k, v in (c.split('=', 1) for c in a.card)]
+    verdict, log = render(a.flow, a.act, out, a.speed, a.dx, a.dz, a.zc, card, a.follow, a.distance)
+    print(f'{verdict} {log} -> {out}')
 
 
 if __name__ == '__main__':

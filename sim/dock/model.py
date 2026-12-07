@@ -237,7 +237,7 @@ def build(p: Params, features, case: Case = Case()):
         <joint name="hx" type="slide" axis="1 0 0" stiffness="{k_x}" damping="{k_x * 0.01}"/>
         <inertial pos="-0.01 0 0" mass="{head_mass}" diaginertia="5e-5 5e-5 5e-5"/>
         {chr(10).join(head_geoms)}
-        <site name="key_axis" pos="0 0 0"/>
+        <site name="key_axis" pos="0 0 0" size="0.0006" rgba="1 0.3 0.3 1"/>   <!-- a dot; the default 5 mm sphere read as a ball -->
         <body name="key" gravcomp="1">
           <joint name="key" type="hinge" axis="1 0 0" range="{unlock_end} {unlock_end + travel}" damping="1e-5"/>
           <!-- K's rotor seen through its 18:1 gearbox and the 1:1 rack: ~1e-5 kg m2 at the key -->
