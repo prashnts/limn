@@ -220,6 +220,10 @@ def build(p: Params, features, case: Case = Case()):
     k_ax = kb.get('axial_stiffness_N_per_mm', 50.0) * 1e3
     tilt_y = np.radians(err.get('key_tilt_y_deg', 0.0))
     tilt_z = np.radians(err.get('key_tilt_z_deg', 0.0))
+    d_tilt = np.radians(err.get('dowel_tilt_deg', 0.0))
+    d_dir = np.array([np.sin(d_tilt), np.cos(d_tilt), 0.0])
+    d_off = err.get('dowel_offset_mm', 0.0) * MM
+    dowel_a, dowel_b = (d_off - 5.03 * MM) * d_dir, (d_off + 5.03 * MM) * d_dir      # 12.06 long, r 1 caps
     yaw = np.radians(err.get('holder_yaw_deg', 0.0))
     hpitch = np.radians(err.get('holder_pitch_deg', 0.0))
 
@@ -267,6 +271,8 @@ def build(p: Params, features, case: Case = Case()):
             <joint name="key" type="hinge" axis="1 0 0" range="{unlock_end} {unlock_end + travel}" damping="1e-5"/>
             <!-- K's rotor seen through its 18:1 gearbox and the 1:1 rack: ~1e-5 kg m2 at the key -->
             <inertial pos="0 0 0" mass="0.003" diaginertia="1.5e-5 1e-5 1e-5"/>
+            <!-- the dowel, drawn only (its contact is forces.CamGeo, on the plate's height map) -->
+            <geom name="dowel" type="capsule" size="0.001" fromto="{_vec(dowel_a)} {_vec(dowel_b)}" contype="0" conaffinity="0" group="1" rgba="0.85 0.15 0.15 1"/>
           </body>
         </body>
       </body>
