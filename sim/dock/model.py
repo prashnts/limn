@@ -213,6 +213,10 @@ def build(p: Params, features, case: Case = Case()):
   <option timestep="{tc}" gravity="0 0 -9.81" cone="elliptic" impratio="10" integrator="implicitfast">
     <flag multiccd="enable"/>
   </option>
+  <visual>
+    <global offwidth="1280" offheight="800"/>
+    <headlight ambient="0.35 0.35 0.35" diffuse="0.6 0.6 0.6"/>
+  </visual>
   <default>
     <geom solref="{p.si('sim', 'contact_timeconst_s')} 1" solimp="0.95 0.99 0.0002" condim="4"/>
   </default>

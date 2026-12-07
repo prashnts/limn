@@ -20,6 +20,7 @@ def main():
     ap.add_argument('--dz', type=float, default=0.0)
     ap.add_argument('--zc', type=float)
     ap.add_argument('--speed', type=float, default=0.5, help='sim seconds per wall second')
+    ap.add_argument('--seconds', type=float, help='close the window this long after the flow ends')
     a = ap.parse_args()
     case = Case(flow=a.flow, act=a.act, dx=a.dx, dz=a.dz, zc=a.zc)
     saved, truth = _holders(case)
@@ -29,7 +30,8 @@ def main():
         wall0, sim0 = time.time(), sim.t
 
         def paced():
-            step()
+            with viewer.lock():             # the viewer's thread reads the same data
+                step()
             if int(sim.t / sim.dt) % 20 == 0:
                 viewer.sync()
                 ahead = (sim.t - sim0) / a.speed - (time.time() - wall0)
@@ -38,7 +40,8 @@ def main():
         sim.step = paced
         log = FLOWS[a.flow](sim, a.act)
         print(log, sim.state())
-        while viewer.is_running():
+        end = time.time() + (a.seconds if a.seconds is not None else float('inf'))
+        while viewer.is_running() and time.time() < end:
             time.sleep(0.1)
 
 

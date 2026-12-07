@@ -41,6 +41,9 @@ def play(path, fps=20.0):
     play.timer = timer          # keep it alive
 
 
-path, _ = QtGui.QFileDialog.getOpenFileName(None, 'A dock run (dock.trace JSON)', '', 'JSON (*.json)')
+# desktop.sh passes the run in SIM_REPLAY; else ask for it
+import os
+path = os.environ.get('SIM_REPLAY') or QtGui.QFileDialog.getOpenFileName(None, 'A dock run (dock.trace JSON)', '',
+                                                                          'JSON (*.json)')[0]
 if path:
     play(path)
