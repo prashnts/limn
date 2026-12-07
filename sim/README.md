@@ -33,6 +33,9 @@ Physics in MuJoCo (rigid bodies, soft contacts with friction, joint springs and 
   /models/outbox/sim). The `Machine` spreadsheet drives it: X (gantry), Y (carriage), Z (head), Key (deg),
   Carried (the holder whose tool is on the head, 0: none). th7 pen tools in 41-43, laser 44, cutter 45.
   STEP +Y = machine +X, STEP -X = machine +Y; the STEP pose is machine X10.9 Y21.95 Z11.22 (anchored on 41).
+- `fc_rig_base.py`, `fc_rig.py`: **the rig**: the STEP as it is, as a FreeCAD Assembly (rigid groups + joints) to
+  drag with the mouse or play (`Tour`); `build/rig/limn-rig.FCStd`, a copy in /models/outbox/sim. Run both through
+  `vgui.sh` (FreeCAD's GUI on a private invisible desktop). What ships locked and why: the header of `fc_rig.py`.
 - `sweep.py`: the head moved along the docking axis, first contacts and what touches.
 - `pyproject.toml`: the sim's own environment (`uv sync` here; MuJoCo, trimesh, scipy, fcl; Python 3.13).
 
