@@ -439,6 +439,87 @@ CORE2350B = [(1, 0, 0, 'GND'), (2, 1, 0, 'GP0'), (3, 2, 0, 'VBUS'), (4, 3, 0, '3
              (31, 0, 6, 'GP12'), (32, 0, 5, 'GP10'), (33, 0, 4, 'GP8'), (34, 0, 3, 'GP6'), (35, 0, 2, 'GP4'),
              (36, 0, 1, 'GP2')]
 
+# the inner ring (pad, col, row, name), clockwise from its own top-left corner (37-64), top view
+CORE2350B_INNER = [(37, 1, 1, 'GP1'), (38, 2, 1, '3V3'), (39, 3, 1, 'GND'), (40, 4, 1, 'ADC_VREF'), (41, 5, 1, 'SWCLK'),
+                   (42, 6, 1, 'GND'), (43, 7, 1, 'SWDIO'), (44, 8, 1, 'GP46'), (45, 8, 2, 'GP43'), (46, 8, 3, 'GP41'),
+                   (47, 8, 4, 'GP39'), (48, 8, 5, 'GP37'), (49, 8, 6, 'GP35'), (50, 8, 7, 'GP33'), (51, 8, 8, 'GP31'),
+                   (52, 7, 8, 'GP28'), (53, 6, 8, 'GP26'), (54, 5, 8, 'GP24'), (55, 4, 8, 'GP22'), (56, 3, 8, 'GP20'),
+                   (57, 2, 8, 'GP18'), (58, 1, 8, 'GP16'), (59, 1, 7, 'GP13'), (60, 1, 6, 'GP11'), (61, 1, 5, 'GP9'),
+                   (62, 1, 4, 'GP7'), (63, 1, 3, 'GP5'), (64, 1, 2, 'GP3')]
+# The stack (user, 2026-12-07; mounting and soldering: the user's): pins in the holes we use, DOWN to the driver
+# board under the module or UP to the power board over it; the rest stay bare (traces pass between them).
+# Pad numbers = hole positions (outer 1-36, inner 37-64).
+CORE_DOWN = [36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 28, 19, 12, 38]        # the stream, GND, TS's ADC, 3V3
+CORE_UP = [3, 5, 6, 7, 8, 1, 10, 13, 14, 15, 16, 17, 18, 25, 24, 23, 11]   # VBUS, USB, RUN/BOOT, GND, power/link, F_EN
+# the copper-tape lanes on the cart's face, left to right facing it (the plate side first): x in mm, ~/limn-shot/inkjet/
+# hp302_flex.py; the driver board's direct-link pads land on their ends
+LINK = [('F3', -10.5), ('GND', -9.1), ('D2', -7.7), ('TS', -6.3), ('D1', -4.9), ('DCLK', -3.5), ('S3', -1.96), ('F5', 1.15),
+        ('S5', 2.79), ('D3', 4.49), ('CSYNC', 5.89), ('S1', 7.29), ('S4', 8.69), ('S2', 10.09), ('GND', 11.49)]
+
+
+def _core_pos():
+    return {n: (c, r, name) for n, c, r, name in CORE2350B + CORE2350B_INNER}
+
+
+def _module_fp(name, descr, pads, labels):
+    # the module's outline (silk + fab) and its name; no courtyard: parts under 2.5 mm may sit beneath it
+    out = [f'(footprint "{name}"', '\t(version 20241229)', '\t(generator "limn_gen")', '\t(layer "F.Cu")',
+           f'\t(descr "{descr}")',
+           f'\t(property "Reference" "REF**" (at 11.43 -2.8 0) (layer "F.SilkS") {_font()})',
+           f'\t(property "Value" "{name}" (at 11.43 25.6 0) (layer "F.Fab") {_font()})', '\t(attr smd)']
+    e0, e1 = -1.27, round(9 * P + 1.27, 2)
+    for layer, w in (('F.SilkS', 0.12), ('F.Fab', 0.1)):
+        out.append(f'\t(fp_rect (start {e0} {e0}) (end {e1} {e1}) (stroke (width {w}) (type solid)) (fill no) (layer "{layer}"))')
+    out.append(f'\t(fp_circle (center {e0 - 0.6} {e0 - 0.6}) (end {e0 - 0.3} {e0 - 0.6}) (stroke (width 0.12) (type solid)) '
+               '(fill no) (layer "F.SilkS"))')
+    for x, y, t in labels:
+        out.append(f'\t(fp_text user "{t}" (at {x} {y} 0) (layer "F.Fab") {_font(0.4)})')
+    out.extend(pads)
+    out.append(')')
+    return '\n'.join(out) + '\n'
+
+
+def core2350b_down():
+    # the driver board's half: a round 1.6 pad (0.94 gaps) under each DOWN pin; how it's joined is the user's
+    pos = _core_pos()
+    pads, labels = [], []
+    for n in CORE_DOWN:
+        c, r, name = pos[n]
+        x, y = round(c * P, 2), round(r * P, 2)
+        pads.append(f'\t(pad "{n}" smd circle (at {x} {y}) (size 1.6 1.6) (layers "F.Cu" "F.Paste" "F.Mask"))')
+        labels.append((x, round(y + 1.15, 2), name))
+    return _module_fp('Waveshare_Core2350B_down', 'Waveshare Core2350B, the board under it: pads at the DOWN pins only (pad '
+                      '= hole position: outer ring 1-36, inner 37-64, top view); low parts may sit beneath it', pads, labels)
+
+
+def core2350b_up():
+    # the power board's half, over the module: a round 1.6 pad at each UP pin, same origin as _down (top view)
+    pos = _core_pos()
+    pads, labels = [], []
+    for n in CORE_UP:
+        c, r, name = pos[n]
+        x, y = round(c * P, 2), round(r * P, 2)
+        pads.append(f'\t(pad "{n}" smd circle (at {x} {y}) (size 1.6 1.6) (layers "F.Cu" "F.Paste" "F.Mask"))')
+        labels.append((x, round(y - 1.15, 2), name))
+    return _module_fp('Waveshare_Core2350B_up', 'Waveshare Core2350B, the board over it: pads at the UP pins only (pad = hole '
+                      'position, top view, same origin as _down); how it\'s joined is the user\'s', pads, labels)
+
+
+def pads_row(n, pitch=P):
+    # n round 1.7 pads in a row (the spine through the stack): neutral, how each board joins it is the user's
+    pads = [(str(i + 1), round(i * pitch, 2), 0, 1.7, 1.7, False) for i in range(n)]
+    end = round((n - 1) * pitch, 2)
+    return _smd_fp(f'Pads_1x{n:02d}_P2.54', f'{n} round 1.7 pads on 2.54 (a spine through the stack), pin 1 left', pads,
+                   (-1.0, -1.0, end + 1.0, 1.0), (-1.1, -1.1, end + 1.1, 1.1), [(0, -1.5, '1', 0.6)])
+
+
+def link_pads():
+    # the driver board's edge: one pad per copper-tape lane, 0.8 x 3.0 at the lanes' own x (gaps >= 0.6), pad 1 = F3
+    pads = [(str(i), x, 0, 0.8, 3.0, False) for i, (name, x) in enumerate(LINK, 1)]
+    texts = [(x, 2.2, name, 0.45) for name, x in LINK]
+    return _smd_fp('Link_pads_1x15_HP302', 'Direct link to the HP 302 flex: 15 pads on the copper-tape lanes (0.8 wide, '
+                   'gaps >= 0.6), the board edge on the pads\' -y side', pads, (-11.0, -1.5, 12.0, 1.5), (-11.15, -1.75, 12.15, 1.75), texts)
+
 
 def core2350b_flat():
     # 2026-12-07 (inkjet driver board): the Waveshare Core2350B (25.4 square, 64 plated holes in two rings) soldered
@@ -486,6 +567,9 @@ ALL = {'FPC20_breakout': fpc20_breakout, 'Pogo_pin_D2.0_L5.0': pogo_pin, 'Micro_
        'Adafruit_USB_C_breakout': usb_c_breakout, 'USB_cable_pads': usb_cable, 'FE1.1s_USB_hub_breakout': fe11s_hub,
        'Adafruit_CH334F_hub': ch334f_hub, 'Wire_pad': wire_pad,
        'Waveshare_Core2350B_flat': core2350b_flat, 'SOT-23-5_Narrow': sot235_narrow, 'SOT-89-3_Etch': sot89_etch,
+       'Waveshare_Core2350B_down': core2350b_down, 'Waveshare_Core2350B_up': core2350b_up,
+       'Link_pads_1x15_HP302': link_pads, 'Wire_pads_1x07_SMD': lambda: wire_pads_smd(7),
+       'Pads_1x09_P2.54': lambda: pads_row(9),
        'Wire_pads_1x05_SMD': lambda: wire_pads_smd(5), 'Wire_pads_1x03_SMD': lambda: wire_pads_smd(3),
        'Wire_pads_1x02_SMD': lambda: wire_pads_smd(2),
        'Cable_tie_5.08': lambda: cable_tie(2), 'Cable_tie_7.62': lambda: cable_tie(3), 'Pololu_Mini_MOSFET_Slide_Switch': pololu_slide_switch, 'ADS1220_module': ads1220_module, 'SparkFun_Pro_Micro_RP2040': pro_micro_rp2040, 'Mini_buck_3A': mini_buck}

@@ -35,8 +35,9 @@ SHEETS = [  # file, name, builder, title, root position (x, y), size (w, h)
     ('beam_slide.kicad_sch', 'Beam slide (XY)', sheets_b.beam_slide_sheet, 'Limn: the beam slide, XY by two IR break-beams', (266.7, 165.1), (50.8, 25.4)),
     ('toolhead_camera.kicad_sch', 'Toolhead camera', sheets_c.toolhead_camera_sheet, 'Limn: toolhead camera, OVM6946 tips on one MCU', (190.5, 109.22), (50.8, 25.4)),
     ('vacuum.kicad_sch', 'Vacuum', sheets_d.vacuum_sheet, 'Limn: the vacuum bed\'s fans', (266.7, 50.8), (50.8, 25.4)),
-    ('inkjet_driver.kicad_sch', 'Inkjet driver', sheets_e.inkjet_driver_sheet, 'Limn: the inkjet tool\'s driver board', (342.9, 50.8), (50.8, 25.4)),
-    ('inkjet_fire_v1.kicad_sch', 'Inkjet fire v1', sheets_e.inkjet_fire_v1_sheet, 'Limn: the inkjet tool\'s fire board v1 (switched)', (342.9, 109.22), (50.8, 25.4)),
+    ('inkjet_driver.kicad_sch', 'Inkjet driver', sheets_e.inkjet_driver_sheet, 'Limn: the inkjet tool\'s driver board (bottom of the stack)', (342.9, 50.8), (50.8, 25.4)),
+    ('inkjet_power.kicad_sch', 'Inkjet power', sheets_e.inkjet_power_sheet, 'Limn: the inkjet tool\'s power board (over the RP2350)', (342.9, 88.9), (50.8, 25.4)),
+    ('inkjet_fire_v1.kicad_sch', 'Inkjet fire v1', sheets_e.inkjet_fire_v1_sheet, 'Limn: the inkjet tool\'s fire board v1 (switched)', (342.9, 127.0), (50.8, 25.4)),
     ('inkjet_fire_v0.kicad_sch', 'Inkjet fire v0', sheets_e.inkjet_fire_v0_sheet, 'Limn: the inkjet fire board v0 (RC, bench)', (342.9, 165.1), (50.8, 25.4)),
 ]
 
@@ -47,6 +48,7 @@ STANDALONE = [  # file, project, builder, title
     ('toolhead_board.kicad_sch', 'toolhead_board', sheets_b.toolhead_sheet, 'Limn: the toolhead PCB (its own project)'),
     ('camera_board.kicad_sch', 'camera_board', sheets_c.toolhead_camera_sheet, 'Limn: the toolhead camera board (its own project)'),
     ('inkjet_driver_board.kicad_sch', 'inkjet_driver_board', sheets_e.inkjet_driver_sheet, 'Limn: the inkjet driver board (its own project)'),
+    ('inkjet_power_board.kicad_sch', 'inkjet_power_board', sheets_e.inkjet_power_sheet, 'Limn: the inkjet power board (its own project)'),
     ('inkjet_fire_v1_board.kicad_sch', 'inkjet_fire_v1_board', sheets_e.inkjet_fire_v1_sheet, 'Limn: the inkjet fire board v1 (its own project)'),
     ('inkjet_fire_v0_board.kicad_sch', 'inkjet_fire_v0_board', sheets_e.inkjet_fire_v0_sheet, 'Limn: the inkjet fire board v0 (its own project)'),
 ]
@@ -62,7 +64,8 @@ DESCRIPTIONS = [
     'RP2040-Tiny on LIT\'s link\n(GP8/9), two IR LEDs + PT1206BS\nin an L, a servo slide.',
     'Camera MCU (abstract), 1-4\nOVM6946 tips, LEDs; stills\nover USB_ENDO to the Pi.',
     'Two 5015 fans, 12 V, a Pololu\nlatch over PC817s, a seesaw +\nBMP180 on LIT\'s Qwiic.',
-    'HP 302 tool: Core2350B, 16 V\nboost, 9 V, 5 x TC4427, cart\n+ fire + spare headers.',
+    'HP 302 tool, bottom: link\npads, 5 x TC4427, 9 V, the\nRP2350\'s down pins, spine.',
+    'Over the RP2350: coupling,\n16 V boost, sense, ID link,\nthe up pins, spine.',
     'F3/F5 switched: AO3407A +\nAO3400 (AC gate, ~10 us\nlimit), bank, shunt.',
     'Bench: F3/F5 on RC caps\n(no switch), the first fire.',
 ]

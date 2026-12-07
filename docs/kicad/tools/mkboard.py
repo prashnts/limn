@@ -3,7 +3,7 @@
 # board's: these sheets' parts are "not on board" there (sheets_b.own_board), so Update PCB never brings them in.
 # Never writes over an existing board (--force does); later changes: by hand, or a sync like tools/sync.py.
 #
-#   python3 tools/mkboard.py aux|beam|head|cam|ink|fire1|fire0 [--force]
+#   python3 tools/mkboard.py aux|beam|head|cam|ink|power|fire1|fire0 [--force]
 import json, re, sys, subprocess, tempfile
 from pathlib import Path
 import pcbnew
@@ -39,12 +39,14 @@ BOARDS = {   # sheet name, file, title, perfboard args
     # the inkjet tool (2026-12-07): plotted boards, first outlines until the tool body's CAD sets them
     'ink': ('', 'inkjet_driver_board.kicad_pcb', 'Limn inkjet tool: driver board (plotted)',
             dict(cols=25, rows=17, margin=1.27, holes=False)),        # 63.5 x 43 mm
+    'power': ('', 'inkjet_power_board.kicad_pcb', 'Limn inkjet tool: power board (plotted)',
+              dict(cols=25, rows=17, margin=1.27, holes=False)),       # 63.5 x 43 mm
     'fire1': ('', 'inkjet_fire_v1_board.kicad_pcb', 'Limn inkjet tool: fire board v1 (plotted)',
               dict(cols=13, rows=9, margin=1.27, holes=False)),       # 33 x 23 mm
     'fire0': ('', 'inkjet_fire_v0_board.kicad_pcb', 'Limn inkjet tool: fire board v0, bench (plotted)',
               dict(cols=9, rows=7, margin=1.27, holes=False)),        # 23 x 18 mm
 }
-PLOTTED_BOARDS = ('cam', 'ink', 'fire1', 'fire0')
+PLOTTED_BOARDS = ('cam', 'ink', 'power', 'fire1', 'fire0')
 
 # Boards made on limn (marker resist, notebooks/pcb-20261117): what the 0.5 pen draws. Traces < 0.7 came out dashed
 # (0.5 only as a fan-out between fine pads), gaps 0.5 not yet proven by an etch. One copper side; B.Cu = wire links

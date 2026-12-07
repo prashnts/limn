@@ -276,7 +276,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Connector_Generic:Conn_01x06"
+		(symbol "Connector_Generic:Conn_01x09"
 			(pin_names
 				(offset 1.016)
 				(hide yes)
@@ -285,15 +285,15 @@
 			(in_bom yes)
 			(on_board yes)
 			(property "Reference" "J"
-				(at 0 7.62 0)
+				(at 0 12.7 0)
 				(effects
 					(font
 						(size 1.27 1.27)
 					)
 				)
 			)
-			(property "Value" "Conn_01x06"
-				(at 0 -10.16 0)
+			(property "Value" "Conn_01x09"
+				(at 0 -12.7 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -318,7 +318,7 @@
 					(hide yes)
 				)
 			)
-			(property "Description" "Generic connector, single row, 01x06, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(property "Description" "Generic connector, single row, 01x09, script generated (kicad-library-utils/schlib/autogen/connector/)"
 				(at 0 0 0)
 				(effects
 					(font
@@ -345,16 +345,38 @@
 					(hide yes)
 				)
 			)
-			(symbol "Conn_01x06_1_1"
+			(symbol "Conn_01x09_1_1"
 				(rectangle
-					(start -1.27 6.35)
-					(end 1.27 -8.89)
+					(start -1.27 11.43)
+					(end 1.27 -11.43)
 					(stroke
 						(width 0.254)
 						(type default)
 					)
 					(fill
 						(type background)
+					)
+				)
+				(rectangle
+					(start -1.27 10.287)
+					(end 0 10.033)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(rectangle
+					(start -1.27 7.747)
+					(end 0 7.493)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
 					)
 				)
 				(rectangle
@@ -423,8 +445,19 @@
 						(type none)
 					)
 				)
+				(rectangle
+					(start -1.27 -10.033)
+					(end 0 -10.287)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
 				(pin passive line
-					(at -5.08 5.08 0)
+					(at -5.08 10.16 0)
 					(length 3.81)
 					(name "Pin_1"
 						(effects
@@ -442,7 +475,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 2.54 0)
+					(at -5.08 7.62 0)
 					(length 3.81)
 					(name "Pin_2"
 						(effects
@@ -460,7 +493,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 0 0)
+					(at -5.08 5.08 0)
 					(length 3.81)
 					(name "Pin_3"
 						(effects
@@ -478,7 +511,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 -2.54 0)
+					(at -5.08 2.54 0)
 					(length 3.81)
 					(name "Pin_4"
 						(effects
@@ -496,7 +529,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 -5.08 0)
+					(at -5.08 0 0)
 					(length 3.81)
 					(name "Pin_5"
 						(effects
@@ -514,7 +547,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 -7.62 0)
+					(at -5.08 -2.54 0)
 					(length 3.81)
 					(name "Pin_6"
 						(effects
@@ -524,6 +557,60 @@
 						)
 					)
 					(number "6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -5.08 -5.08 0)
+					(length 3.81)
+					(name "Pin_7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -5.08 -7.62 0)
+					(length 3.81)
+					(name "Pin_8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -5.08 -10.16 0)
+					(length 3.81)
+					(name "Pin_9"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "9"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -758,6 +845,177 @@
 						)
 					)
 					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "Connector_Generic:Conn_01x03"
+			(pin_names
+				(offset 1.016)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "J"
+				(at 0 5.08 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "Conn_01x03"
+				(at 0 -5.08 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Generic connector, single row, 01x03, script generated (kicad-library-utils/schlib/autogen/connector/)"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "connector"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "Connector*:*_1x??_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "Conn_01x03_1_1"
+				(rectangle
+					(start -1.27 3.81)
+					(end 1.27 -3.81)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+				(rectangle
+					(start -1.27 2.667)
+					(end 0 2.413)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(rectangle
+					(start -1.27 0.127)
+					(end 0 -0.127)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(rectangle
+					(start -1.27 -2.413)
+					(end 0 -2.667)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(pin passive line
+					(at -5.08 2.54 0)
+					(length 3.81)
+					(name "Pin_1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -5.08 0 0)
+					(length 3.81)
+					(name "Pin_2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -5.08 -2.54 0)
+					(length 3.81)
+					(name "Pin_3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1972,7 +2230,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "907ec790-9b8f-4303-b6dc-987ce1ea59fe")
+		(uuid "5622459f-2afc-4afe-8eb9-490a4223372b")
 	)
 	(text "F3/F5 = 16 V pulses (~1-2 us, up to ~1 A) from a ceramic bank next to the switches. High side AO3407A (Vgs +-20 V:\nthe gate sees -16 V); its gate pulled down by an AO3400, up by 470R (off in ~0.7 us). The AO3400's gate is AC-coupled:\n10n + 1k = a hardware limit of ~10 us however long F_EN stays high (a hung MCU can't cook a heater); 1N4148W\nrestores it after each pulse, so the on level holds at any duty. Snubber 2.7R + 10n per output (Sprite).\nR1520 (0.1R) in the bank's return: the pulse current on the scope (J1502). After v0 (energy, misfires) is known."
 		(exclude_from_sim no)
@@ -1983,11 +2241,11 @@
 			)
 			(justify left top)
 		)
-		(uuid "22baf4ff-d29b-42fb-b384-38372b730317")
+		(uuid "d2678f9b-647a-4192-a54f-d80aba4946c0")
 	)
 	(symbol
-		(lib_id "Connector_Generic:Conn_01x06")
-		(at 45.72 71.12 0)
+		(lib_id "Connector_Generic:Conn_01x09")
+		(at 45.72 78.74 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -1995,7 +2253,7 @@
 		(dnp no)
 		(uuid "e9bb12e3-3c19-557e-85e1-03085c6b74e7")
 		(property "Reference" "J1501"
-			(at 48.26 69.85 0)
+			(at 48.26 77.47 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2003,8 +2261,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "fire header (socket), 1 x 6"
-			(at 48.26 72.39 0)
+		(property "Value" "spine (9 pads, every board)"
+			(at 48.26 80.01 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2012,8 +2270,8 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_PinSocket_2.54mm:PinSocket_1x06_P2.54mm_Vertical_SMD_Pin1Left"
-			(at 45.72 71.12 0)
+		(property "Footprint" "limn:Pads_1x09_P2.54"
+			(at 45.72 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2022,7 +2280,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 45.72 71.12 0)
+			(at 45.72 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2031,7 +2289,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 45.72 71.12 0)
+			(at 45.72 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2040,22 +2298,31 @@
 			)
 		)
 		(pin "1"
-			(uuid "24830560-3092-4d90-8731-2c17e2d57c8f")
+			(uuid "ef0bee6c-8ce0-4fc1-acff-a82a4fc2693f")
 		)
 		(pin "2"
-			(uuid "e3643593-74fe-41c1-9718-7d4e7749c661")
+			(uuid "17f87df6-5f91-4a23-8ae2-023567a11185")
 		)
 		(pin "3"
-			(uuid "232e7de3-269b-412c-937e-6f0dae9df836")
+			(uuid "ef43642a-107f-4d32-b76c-d9acee25ad41")
 		)
 		(pin "4"
-			(uuid "c759b3fe-9d6c-4fe9-8ada-fdb7299ca414")
+			(uuid "9da12cd1-1ffd-4d27-9b51-32c3054db9f0")
 		)
 		(pin "5"
-			(uuid "8e74c95d-6e0e-4b58-9b8f-7ef1ed7eedeb")
+			(uuid "1617dc4d-b2a7-4571-ba1e-9c533dde2856")
 		)
 		(pin "6"
-			(uuid "b34d833c-96cb-4d23-b0d1-b05602a4d89e")
+			(uuid "371b4d32-643b-4bf9-b6bb-836af54f9017")
+		)
+		(pin "7"
+			(uuid "bb38eb45-fad6-4e1b-b596-846fa1997888")
+		)
+		(pin "8"
+			(uuid "25376065-f89f-464e-a646-e312693e9a63")
+		)
+		(pin "9"
+			(uuid "0b922de8-2bd6-41a0-871e-5a9ebbec537f")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -2068,37 +2335,37 @@
 	)
 	(wire
 		(pts
-			(xy 40.64 66.04)
-			(xy 38.1 66.04)
+			(xy 40.64 68.58)
+			(xy 38.1 68.58)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "328e9a2b-9e33-446d-ac41-f2424b0251b6")
+		(uuid "b3facd5e-58d3-42f6-86ce-38b18e65ef42")
 	)
 	(wire
 		(pts
-			(xy 38.1 66.04)
-			(xy 38.1 60.96)
+			(xy 38.1 68.58)
+			(xy 38.1 63.5)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "9ce2455f-0c47-45d2-9d65-4b1a04982608")
+		(uuid "80d47ddd-8c09-49c9-a95b-0840c2829fcc")
 	)
 	(symbol
 		(lib_id "power:+15V")
-		(at 38.1 60.96 0)
+		(at 38.1 63.5 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "5f715922-38b0-4a3b-a6ce-62e9bc644883")
+		(uuid "25ab6def-a455-4236-bc89-9d40cb6c7fe7")
 		(property "Reference" "#PWR001"
-			(at 38.1 60.96 0)
+			(at 38.1 63.5 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2107,7 +2374,7 @@
 			)
 		)
 		(property "Value" "+16V_INK"
-			(at 38.1 55.88 0)
+			(at 38.1 58.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2115,7 +2382,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 38.1 60.96 0)
+			(at 38.1 63.5 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2124,7 +2391,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 38.1 60.96 0)
+			(at 38.1 63.5 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2133,7 +2400,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 38.1 60.96 0)
+			(at 38.1 63.5 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2142,7 +2409,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "5814b793-5b69-4539-b5c4-4266267c029c")
+			(uuid "927f1c74-f937-4325-a3dc-981f911e9b71")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -2155,39 +2422,6 @@
 	)
 	(wire
 		(pts
-			(xy 40.64 68.58)
-			(xy 35.56 68.58)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8c456ec7-344d-4ae4-a722-85bd68d14a72")
-	)
-	(global_label "INK_F3_EN"
-		(shape bidirectional)
-		(at 35.56 68.58 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "f2842d90-ee6e-4076-9c63-510830770cc3")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 22.86 68.58 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-				(hide yes)
-			)
-		)
-	)
-	(wire
-		(pts
 			(xy 40.64 71.12)
 			(xy 35.56 71.12)
 		)
@@ -2195,7 +2429,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8f1e2934-96c7-4ca3-90a2-f1a0f9242a9e")
+		(uuid "7ea90d26-b21a-4a89-b97f-5352fb117078")
 	)
 	(global_label "INK_F3"
 		(shape bidirectional)
@@ -2207,7 +2441,7 @@
 			)
 			(justify right)
 		)
-		(uuid "16ca5fc3-d04e-4169-b322-8060ead9a48e")
+		(uuid "fd6f613c-d41d-40f0-a9c3-796256ac99a9")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 22.86 71.12 0)
 			(effects
@@ -2228,7 +2462,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "6e1a52bb-8f32-48ff-b162-ad4c01502896")
+		(uuid "0ef91a5e-1ee4-45b9-8386-53e78bd75993")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -2238,7 +2472,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "75647485-c8ac-4604-b9b7-7bc4399f431c")
+		(uuid "39cdd261-aa09-4260-b714-799d8abb1a1d")
 		(property "Reference" "#PWR002"
 			(at 35.56 73.66 0)
 			(effects
@@ -2286,7 +2520,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "4979892e-562f-41ef-8372-5e90ef3bc40f")
+			(uuid "e7f8c545-fdbe-4a93-9555-db5497227d08")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -2306,7 +2540,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "1f4e25f7-ef2c-4e95-950b-b6e9aa04d461")
+		(uuid "67e82e2d-895a-47a3-93d9-1d1120b9b371")
 	)
 	(global_label "INK_F5"
 		(shape bidirectional)
@@ -2318,7 +2552,7 @@
 			)
 			(justify right)
 		)
-		(uuid "6854ad20-3719-418d-b7d0-2727535e23df")
+		(uuid "f3736d28-3a86-4a09-8f13-11eedb43c6be")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 22.86 76.2 0)
 			(effects
@@ -2339,11 +2573,89 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "ee58132d-5b85-474d-bac9-5e453a6d93b9")
+		(uuid "6b9b7f03-50f1-4280-8302-36fb5d5a688e")
 	)
-	(global_label "INK_F5_EN"
+	(symbol
+		(lib_id "power:GND")
+		(at 35.56 78.74 270)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "41c99f98-c525-4401-88ca-4a68b1dc4b54")
+		(property "Reference" "#PWR003"
+			(at 35.56 78.74 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "GND"
+			(at 30.48 78.74 270)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
+		(property "Footprint" ""
+			(at 35.56 78.74 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 35.56 78.74 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 35.56 78.74 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "dceef423-949d-4a11-ade6-92bad69f1fc8")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "#PWR003")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 40.64 81.28)
+			(xy 35.56 81.28)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "622fa5b6-b020-48fe-abcf-d65d24e44868")
+	)
+	(global_label "INK_F3_EN"
 		(shape bidirectional)
-		(at 35.56 78.74 180)
+		(at 35.56 81.28 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2351,9 +2663,9 @@
 			)
 			(justify right)
 		)
-		(uuid "a834c0b4-6de5-4071-8544-6e99db6d6bac")
+		(uuid "ee8b6583-6296-4435-bff0-869525c7ff1d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 22.86 78.74 0)
+			(at 22.86 81.28 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2363,56 +2675,134 @@
 			)
 		)
 	)
-	(text "J1501: the socket on the driver's J1304,\nshort traces: F3/GND/F5 carry the pulses."
-		(exclude_from_sim no)
-		(at 22.86 86.36 0)
+	(wire
+		(pts
+			(xy 40.64 83.82)
+			(xy 35.56 83.82)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "044215e3-6099-45d6-a564-af52e955a5eb")
+	)
+	(global_label "INK_F5_EN"
+		(shape bidirectional)
+		(at 35.56 83.82 180)
+		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left top)
+			(justify right)
 		)
-		(uuid "62b0fd41-1f55-4a96-a30c-12f5b68eacce")
+		(uuid "fbc97cdc-9f9d-45ce-a24c-3c9f713f283e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 22.86 83.82 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
 	)
-	(text "F3"
-		(exclude_from_sim no)
-		(at 27.94 101.6 0)
+	(wire
+		(pts
+			(xy 40.64 86.36)
+			(xy 35.56 86.36)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "bf8dac0a-b0db-444c-8e3f-1c414ca1502d")
+	)
+	(global_label "FX_IO"
+		(shape bidirectional)
+		(at 35.56 86.36 180)
+		(fields_autoplaced yes)
 		(effects
 			(font
-				(size 2 2)
-				(bold yes)
+				(size 1.27 1.27)
 			)
-			(justify left top)
+			(justify right)
 		)
-		(uuid "20eb01e9-6285-45da-8b03-4f3fefa4c1ee")
+		(uuid "090e1415-fc51-42a6-aaf1-5c75b61b9fd1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 22.86 86.36 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 40.64 88.9)
+			(xy 35.56 88.9)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "892a409a-de08-4573-a011-b757e46c2317")
+	)
+	(global_label "FX_ADC"
+		(shape bidirectional)
+		(at 35.56 88.9 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "934bd675-181a-4816-b362-1db00fd72e7d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 22.86 88.9 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
 	)
 	(symbol
-		(lib_id "Device:C")
-		(at 63.5 132.08 90)
+		(lib_id "Connector_Generic:Conn_01x03")
+		(at 45.72 99.06 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a26ac84b-becd-5970-8f6c-9b6f49e5d119")
-		(property "Reference" "C1501"
-			(at 63.5 129.54 90)
+		(uuid "470aeecc-4236-5fb3-9d80-7b2dd784ae15")
+		(property "Reference" "J1504"
+			(at 48.26 97.79 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Value" "10n"
-			(at 63.5 134.62 90)
+		(property "Value" "experiments: FX_IO, FX_ADC, GND"
+			(at 48.26 100.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
-			(at 63.5 132.08 0)
+		(property "Footprint" "limn:Wire_pads_1x03_SMD"
+			(at 45.72 99.06 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2421,7 +2811,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 63.5 132.08 0)
+			(at 45.72 99.06 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2430,7 +2820,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 63.5 132.08 0)
+			(at 45.72 99.06 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2439,10 +2829,256 @@
 			)
 		)
 		(pin "1"
-			(uuid "bdff23ee-04af-43c0-be45-798b50ea6698")
+			(uuid "c390aa0d-451d-4323-a4ce-7fc612328d90")
 		)
 		(pin "2"
-			(uuid "d5afa7e1-1447-4c85-8748-c1c8d2dc5823")
+			(uuid "dd23a4dd-dd13-425d-a2c6-d79135f6476f")
+		)
+		(pin "3"
+			(uuid "5d5e46a3-f74e-4fb9-913b-bfe8f228d8b1")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "J1504")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 40.64 96.52)
+			(xy 35.56 96.52)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "91d2a31a-9b82-4343-baf7-dcfa0225686d")
+	)
+	(global_label "FX_IO"
+		(shape bidirectional)
+		(at 35.56 96.52 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "0930cfa3-8e16-4fe3-b60e-9a23ba44ed20")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 22.86 96.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 40.64 99.06)
+			(xy 35.56 99.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0cfc2e6f-f80c-4c62-93a8-b4fd34301116")
+	)
+	(global_label "FX_ADC"
+		(shape bidirectional)
+		(at 35.56 99.06 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "223b4ad3-d6b5-40a9-be45-22f6fe6aa887")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 22.86 99.06 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 40.64 101.6)
+			(xy 38.1 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ef9b4d96-d710-4936-89b7-8c16b01edd69")
+	)
+	(wire
+		(pts
+			(xy 38.1 101.6)
+			(xy 38.1 106.68)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0bdb4ccf-e047-4aac-8808-70ee5b196254")
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 38.1 106.68 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "9c90cdbe-6b2e-49ec-a7ab-072cfcf1bc4e")
+		(property "Reference" "#PWR004"
+			(at 38.1 106.68 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "GND"
+			(at 38.1 111.76 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 38.1 106.68 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 38.1 106.68 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 38.1 106.68 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "f84b1b8f-8e4f-4918-834c-67c41e45fe89")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "#PWR004")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(text "J1501: the top of the spine (F3/GND/F5\ncarry the pulses). J1504: a GPIO + ADC5\nfor whatever the bench asks."
+		(exclude_from_sim no)
+		(at 22.86 109.22 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "e05285cd-fc7b-46aa-ab5d-9c571ad1c290")
+	)
+	(text "F3"
+		(exclude_from_sim no)
+		(at 27.94 124.46 0)
+		(effects
+			(font
+				(size 2 2)
+				(bold yes)
+			)
+			(justify left top)
+		)
+		(uuid "27406138-f759-4dbd-b89b-1e97b0103ca2")
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 63.5 154.94 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a26ac84b-becd-5970-8f6c-9b6f49e5d119")
+		(property "Reference" "C1501"
+			(at 63.5 152.4 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10n"
+			(at 63.5 157.48 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
+			(at 63.5 154.94 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 63.5 154.94 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 63.5 154.94 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "e6b22872-fbec-489e-b621-ba37de4829f8")
+		)
+		(pin "2"
+			(uuid "17336743-251d-4d19-a6b6-557192306a96")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -2455,18 +3091,18 @@
 	)
 	(wire
 		(pts
-			(xy 59.69 132.08)
-			(xy 57.15 132.08)
+			(xy 59.69 154.94)
+			(xy 57.15 154.94)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "2418889d-9d53-4e3f-9a6b-ad0ea1546bb3")
+		(uuid "46210a07-83b0-43a6-9661-e955b7f5deff")
 	)
 	(global_label "INK_F3_EN"
 		(shape bidirectional)
-		(at 57.15 132.08 180)
+		(at 57.15 154.94 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2474,9 +3110,9 @@
 			)
 			(justify right)
 		)
-		(uuid "73062c98-2b32-42de-9849-0c12dedfae31")
+		(uuid "b8228b19-95b8-4d73-9da1-bb38f1cf3011")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 44.45 132.08 0)
+			(at 44.45 154.94 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2488,17 +3124,17 @@
 	)
 	(wire
 		(pts
-			(xy 67.31 132.08)
-			(xy 69.85 132.08)
+			(xy 67.31 154.94)
+			(xy 69.85 154.94)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "418d8e05-03ab-4065-a650-7c4cf3b08b39")
+		(uuid "cdacdbba-59cc-4384-b79e-7502ed96a54e")
 	)
 	(label "F3_PG"
-		(at 69.85 132.08 0)
+		(at 69.85 154.94 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2506,11 +3142,11 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "bd116f99-08a1-43df-94f3-d1cf10fb1c08")
+		(uuid "78ae65ea-bb60-4bd2-a7a5-0ed4d4d36877")
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 78.74 139.7 0)
+		(at 78.74 162.56 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -2518,7 +3154,7 @@
 		(dnp no)
 		(uuid "02714f0c-8027-533f-add9-8f824fd1c420")
 		(property "Reference" "R1502"
-			(at 81.28 138.43 0)
+			(at 81.28 161.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2527,7 +3163,7 @@
 			)
 		)
 		(property "Value" "1k"
-			(at 81.28 140.97 0)
+			(at 81.28 163.83 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2536,7 +3172,7 @@
 			)
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
-			(at 78.74 139.7 0)
+			(at 78.74 162.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2545,7 +3181,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 78.74 139.7 0)
+			(at 78.74 162.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2554,7 +3190,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 78.74 139.7 0)
+			(at 78.74 162.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2563,10 +3199,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "7d4b79d6-c067-4bc7-b96f-7e864136833a")
+			(uuid "a2620d0c-7d73-41d4-af5f-c0d07a1b315c")
 		)
 		(pin "2"
-			(uuid "4802982b-e433-4128-8d1d-51a4a29dc11a")
+			(uuid "0bc73a40-315e-4715-9297-fec0e4713f73")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -2579,17 +3215,17 @@
 	)
 	(wire
 		(pts
-			(xy 78.74 135.89)
-			(xy 78.74 133.35)
+			(xy 78.74 158.75)
+			(xy 78.74 156.21)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "c4ded7f6-b2f8-4a93-86ca-8cb6fd41c5b0")
+		(uuid "ee456f89-da9d-4924-b448-9f3778f1ed6f")
 	)
 	(label "F3_PG"
-		(at 78.74 133.35 90)
+		(at 78.74 156.21 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2597,19 +3233,19 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "e7f582ef-5ede-438f-b319-aa13f33ad9d7")
+		(uuid "0b4c8317-d676-4aca-91f1-e77a70f9e239")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 78.74 143.51 0)
+		(at 78.74 166.37 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "f85c8c80-8f1b-49bb-94f3-5f9d94339f9e")
-		(property "Reference" "#PWR003"
-			(at 78.74 143.51 0)
+		(uuid "cadc0b00-1730-426f-8379-9df8ebe48c22")
+		(property "Reference" "#PWR005"
+			(at 78.74 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2618,7 +3254,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 78.74 148.59 0)
+			(at 78.74 171.45 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2626,7 +3262,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 78.74 143.51 0)
+			(at 78.74 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2635,7 +3271,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 78.74 143.51 0)
+			(at 78.74 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2644,7 +3280,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 78.74 143.51 0)
+			(at 78.74 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2653,12 +3289,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "9d284709-a35f-44e0-b95f-720916d16921")
+			(uuid "0d75ee3f-9466-412d-a53e-43ac352268d8")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR003")
+					(reference "#PWR005")
 					(unit 1)
 				)
 			)
@@ -2666,7 +3302,7 @@
 	)
 	(symbol
 		(lib_id "Diode:1N4148W")
-		(at 91.44 139.7 270)
+		(at 91.44 162.56 270)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -2674,7 +3310,7 @@
 		(dnp no)
 		(uuid "9ee79be0-5091-5df6-88c3-94d4d5fa1a8c")
 		(property "Reference" "D1501"
-			(at 91.44 137.16 270)
+			(at 91.44 160.02 270)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2682,7 +3318,7 @@
 			)
 		)
 		(property "Value" "1N4148W"
-			(at 91.44 142.24 270)
+			(at 91.44 165.1 270)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2690,7 +3326,7 @@
 			)
 		)
 		(property "Footprint" "Diode_SMD:D_SOD-123"
-			(at 91.44 139.7 0)
+			(at 91.44 162.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2699,7 +3335,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 91.44 139.7 0)
+			(at 91.44 162.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2708,7 +3344,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 91.44 139.7 0)
+			(at 91.44 162.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2717,10 +3353,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "40f80dda-4664-4d04-8462-cd0093bef73f")
+			(uuid "26cbdaa1-17a0-41b0-9ac0-97dc832b255c")
 		)
 		(pin "2"
-			(uuid "c7f40baa-2e0d-4224-aedb-d0e3ad944de3")
+			(uuid "cf0f1b5b-8d8e-4e97-8736-fb89aaa886be")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -2733,17 +3369,17 @@
 	)
 	(wire
 		(pts
-			(xy 91.44 135.89)
-			(xy 91.44 133.35)
+			(xy 91.44 158.75)
+			(xy 91.44 156.21)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "c40300f6-4b4f-4938-a7ff-58e10dfb853b")
+		(uuid "ab078451-0f20-4e09-8063-c183073e0389")
 	)
 	(label "F3_PG"
-		(at 91.44 133.35 90)
+		(at 91.44 156.21 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2751,19 +3387,19 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "3770750b-fbcb-4b03-b023-1ec8f68cf420")
+		(uuid "472742a1-0d09-40ff-8d63-95d9e2cfdd6b")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 91.44 143.51 0)
+		(at 91.44 166.37 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "86c22131-f0aa-4d30-96ae-3931ce636e6f")
-		(property "Reference" "#PWR004"
-			(at 91.44 143.51 0)
+		(uuid "2802c7b4-54b5-48a1-aed4-0765e0fb8990")
+		(property "Reference" "#PWR006"
+			(at 91.44 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2772,7 +3408,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 91.44 148.59 0)
+			(at 91.44 171.45 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2780,7 +3416,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 91.44 143.51 0)
+			(at 91.44 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2789,7 +3425,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 91.44 143.51 0)
+			(at 91.44 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2798,7 +3434,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 91.44 143.51 0)
+			(at 91.44 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2807,12 +3443,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "2305cddf-7e54-4072-8f18-705e40b94bbb")
+			(uuid "ef6ef280-75ee-4e93-891e-b7dd4401b40d")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR004")
+					(reference "#PWR006")
 					(unit 1)
 				)
 			)
@@ -2820,7 +3456,7 @@
 	)
 	(symbol
 		(lib_id "Transistor_FET:Q_NMOS_GSD")
-		(at 116.84 127 0)
+		(at 116.84 149.86 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -2828,7 +3464,7 @@
 		(dnp no)
 		(uuid "ce12a0b7-0cf5-54b6-86e3-2cbc48751925")
 		(property "Reference" "Q1502"
-			(at 119.38 125.73 0)
+			(at 119.38 148.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2837,7 +3473,7 @@
 			)
 		)
 		(property "Value" "AO3400A"
-			(at 119.38 128.27 0)
+			(at 119.38 151.13 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2846,7 +3482,7 @@
 			)
 		)
 		(property "Footprint" "limn:SOT-23_HandSolder"
-			(at 116.84 127 0)
+			(at 116.84 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2855,7 +3491,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 116.84 127 0)
+			(at 116.84 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2864,7 +3500,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 116.84 127 0)
+			(at 116.84 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2873,13 +3509,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "99ccc17f-cf54-4492-8478-82e65b2cf54d")
+			(uuid "5680aef9-0046-418a-b54c-f51f667c9516")
 		)
 		(pin "3"
-			(uuid "9325b9b4-6349-4560-b608-7e7c1ca40ea9")
+			(uuid "1a364d95-89cb-4c9e-b4a5-d06c4f87d76b")
 		)
 		(pin "2"
-			(uuid "a2a33843-0f21-43b3-bff7-2dd1d7baf78d")
+			(uuid "fe3af639-1bdf-4319-a6cb-0071fa3927ca")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -2892,17 +3528,17 @@
 	)
 	(wire
 		(pts
-			(xy 119.38 121.92)
-			(xy 119.38 119.38)
+			(xy 119.38 144.78)
+			(xy 119.38 142.24)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "4bb58839-9944-4705-b3ec-aa14389c8be0")
+		(uuid "dfa29bff-9518-4ee4-81e5-d8c9b4413efd")
 	)
 	(label "F3_GATE"
-		(at 119.38 119.38 90)
+		(at 119.38 142.24 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -2910,19 +3546,19 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "4fd64e8c-bc3f-4253-b376-9fcdc73022d5")
+		(uuid "8726497b-4b3f-490d-abe7-4b13277b4d67")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 119.38 132.08 0)
+		(at 119.38 154.94 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "627d097f-345c-4084-94ef-af7aa3bdf86b")
-		(property "Reference" "#PWR005"
-			(at 119.38 132.08 0)
+		(uuid "5e3ed227-c8bd-4a19-bd36-836d973bdd0e")
+		(property "Reference" "#PWR007"
+			(at 119.38 154.94 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2931,7 +3567,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 119.38 137.16 0)
+			(at 119.38 160.02 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2939,7 +3575,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 119.38 132.08 0)
+			(at 119.38 154.94 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2948,7 +3584,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 119.38 132.08 0)
+			(at 119.38 154.94 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2957,7 +3593,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 119.38 132.08 0)
+			(at 119.38 154.94 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2966,322 +3602,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "de9815b9-63ab-4456-ae64-7d4b2e3f18fd")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR005")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 111.76 127)
-			(xy 106.68 127)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "027ffb42-4947-4e5b-9711-5e4549dfde8e")
-	)
-	(label "F3_PG"
-		(at 106.68 127 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "1d1fe450-e8bd-4d15-8dc5-26c7f0e940a8")
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 129.54 111.76 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "5c123c95-0ac4-5637-95e2-9b848af2d785")
-		(property "Reference" "R1501"
-			(at 132.08 110.49 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "470R"
-			(at 132.08 113.03 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
-			(at 129.54 111.76 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 129.54 111.76 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 129.54 111.76 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "fe4021e6-760d-4f6e-8270-dec089a43ab9")
-		)
-		(pin "2"
-			(uuid "1243fcfc-cb48-44f7-84a3-bc3d6ee2a562")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "R1501")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+15V")
-		(at 129.54 107.95 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "ba7ea7a4-7ead-4cc0-9311-eeef1972d09e")
-		(property "Reference" "#PWR006"
-			(at 129.54 107.95 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+16V_INK"
-			(at 129.54 102.87 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 129.54 107.95 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 129.54 107.95 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 129.54 107.95 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "fdf4ac0b-b265-4e7c-b726-36c08f995da4")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR006")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 129.54 115.57)
-			(xy 129.54 118.11)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "eaa9507a-f668-453a-af19-422b4b04efe6")
-	)
-	(label "F3_GATE"
-		(at 129.54 118.11 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "56b5eb0d-7324-4599-93d4-e3522314677f")
-	)
-	(symbol
-		(lib_id "Transistor_FET:Q_PMOS_GSD")
-		(at 152.4 106.68 180)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "a84f7d44-e88b-5457-8628-39f34e4ae15f")
-		(property "Reference" "Q1501"
-			(at 157.48 113.03 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "AO3407A"
-			(at 157.48 115.57 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "limn:SOT-23_HandSolder"
-			(at 152.4 106.68 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 152.4 106.68 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 152.4 106.68 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "326a5c13-3126-4cad-acfd-a90c4d014b84")
-		)
-		(pin "3"
-			(uuid "dfd26753-7713-4bc4-885a-cf519624e370")
-		)
-		(pin "2"
-			(uuid "187aea14-85ed-4774-a49a-1ad0334f9e6e")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "Q1501")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+15V")
-		(at 149.86 101.6 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "614b75ad-0ac3-475e-a2bb-ac241aeb2ea3")
-		(property "Reference" "#PWR007"
-			(at 149.86 101.6 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+16V_INK"
-			(at 149.86 96.52 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 149.86 101.6 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 149.86 101.6 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 149.86 101.6 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "30de5a4c-e1ed-4c65-8121-e84425ab9e8c")
+			(uuid "12c47e2c-7634-4a24-894d-4cecd846ad6a")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -3294,18 +3615,333 @@
 	)
 	(wire
 		(pts
-			(xy 149.86 111.76)
-			(xy 149.86 116.84)
+			(xy 111.76 149.86)
+			(xy 106.68 149.86)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "f269cb11-0fa7-4ae6-9b4b-a4b074ed6747")
+		(uuid "c0a72ed4-b4b0-4244-b98c-0e35f20e86ff")
+	)
+	(label "F3_PG"
+		(at 106.68 149.86 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "d91683ed-9c75-4510-b49e-f5c23d9f1be9")
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 129.54 134.62 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "5c123c95-0ac4-5637-95e2-9b848af2d785")
+		(property "Reference" "R1501"
+			(at 132.08 133.35 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "470R"
+			(at 132.08 135.89 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 129.54 134.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 129.54 134.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 129.54 134.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "49a6970d-10ae-4b55-b2ee-4a69c294695c")
+		)
+		(pin "2"
+			(uuid "d7274bcc-5b44-4eb9-b8ea-7e1826d63e7a")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "R1501")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+15V")
+		(at 129.54 130.81 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "caad02a8-06c8-4c3b-9e9f-76d0ebb2ff16")
+		(property "Reference" "#PWR008"
+			(at 129.54 130.81 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+16V_INK"
+			(at 129.54 125.73 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 129.54 130.81 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 129.54 130.81 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 129.54 130.81 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "edcfdc12-8a6f-4686-a1d6-0b96db9ddb5a")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "#PWR008")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 129.54 138.43)
+			(xy 129.54 140.97)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b06290f7-504b-4139-bd95-af92cd31191d")
+	)
+	(label "F3_GATE"
+		(at 129.54 140.97 270)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "e785a992-d4dc-4ef7-80ce-923589d82c95")
+	)
+	(symbol
+		(lib_id "Transistor_FET:Q_PMOS_GSD")
+		(at 152.4 129.54 180)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a84f7d44-e88b-5457-8628-39f34e4ae15f")
+		(property "Reference" "Q1501"
+			(at 157.48 135.89 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "AO3407A"
+			(at 157.48 138.43 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "limn:SOT-23_HandSolder"
+			(at 152.4 129.54 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 152.4 129.54 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 152.4 129.54 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "9c672a75-cb7d-4cc8-8f80-684c7b712c5f")
+		)
+		(pin "3"
+			(uuid "99d4cffa-92aa-42c9-b193-63309c22015e")
+		)
+		(pin "2"
+			(uuid "4080e84f-25b0-443d-aefe-98a9bf091977")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "Q1501")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+15V")
+		(at 149.86 124.46 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "61da98d4-fdb9-4780-a066-5d74a0ec4315")
+		(property "Reference" "#PWR009"
+			(at 149.86 124.46 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+16V_INK"
+			(at 149.86 119.38 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 149.86 124.46 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 149.86 124.46 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 149.86 124.46 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "3405ee6d-92a8-442b-8865-c6889a9d102b")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "#PWR009")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 149.86 134.62)
+			(xy 149.86 139.7)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "660de000-2e07-4ed9-9a04-e8a1e3e30bc5")
 	)
 	(global_label "INK_F3"
 		(shape bidirectional)
-		(at 149.86 116.84 270)
+		(at 149.86 139.7 270)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3313,9 +3949,9 @@
 			)
 			(justify right)
 		)
-		(uuid "8380ca79-e729-427a-9693-152d0953174d")
+		(uuid "8f26f026-de36-407d-add3-6d58b16890dd")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 149.86 116.84 0)
+			(at 149.86 139.7 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3327,17 +3963,17 @@
 	)
 	(wire
 		(pts
-			(xy 157.48 106.68)
-			(xy 162.56 106.68)
+			(xy 157.48 129.54)
+			(xy 162.56 129.54)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "eaf6b660-d824-4f48-976d-7c1f1763c65f")
+		(uuid "2efeb7e1-cffc-43c6-bc98-ac4bd1fb752b")
 	)
 	(label "F3_GATE"
-		(at 162.56 106.68 0)
+		(at 162.56 129.54 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3345,11 +3981,11 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "96c5ba75-f8d1-45e3-bac7-c2937e7a5601")
+		(uuid "9ed94aa9-64b0-4958-8d20-c7d081d99856")
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 185.42 114.3 0)
+		(at 185.42 137.16 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -3357,7 +3993,7 @@
 		(dnp no)
 		(uuid "b7d8b125-4a99-535b-878e-edf5c38167d6")
 		(property "Reference" "R1503"
-			(at 187.96 113.03 0)
+			(at 187.96 135.89 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3366,7 +4002,7 @@
 			)
 		)
 		(property "Value" "2.7R"
-			(at 187.96 115.57 0)
+			(at 187.96 138.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3375,7 +4011,7 @@
 			)
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
-			(at 185.42 114.3 0)
+			(at 185.42 137.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3384,7 +4020,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 185.42 114.3 0)
+			(at 185.42 137.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3393,7 +4029,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 185.42 114.3 0)
+			(at 185.42 137.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3402,10 +4038,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "71cca078-41ed-4896-a83e-34685df9bc2e")
+			(uuid "c3850776-07b1-489e-b52f-ff3105e26917")
 		)
 		(pin "2"
-			(uuid "f16fdf8e-0f61-4c10-86fd-8abf23a2214e")
+			(uuid "cd74d2a0-ce9f-4707-9bd8-d2ff47a42295")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -3418,18 +4054,18 @@
 	)
 	(wire
 		(pts
-			(xy 185.42 110.49)
-			(xy 185.42 107.95)
+			(xy 185.42 133.35)
+			(xy 185.42 130.81)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "8f7fa515-145b-4234-ade1-bc2b10adbffd")
+		(uuid "60f2a4b7-0b4b-401b-9a40-ee3c018aa9f0")
 	)
 	(global_label "INK_F3"
 		(shape bidirectional)
-		(at 185.42 107.95 90)
+		(at 185.42 130.81 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3437,9 +4073,9 @@
 			)
 			(justify left)
 		)
-		(uuid "1431ef59-8af1-4078-8b6d-b7be8df9374c")
+		(uuid "22735350-580f-418c-95e3-acde8b77fa96")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 185.42 107.95 0)
+			(at 185.42 130.81 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3451,7 +4087,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 185.42 127 0)
+		(at 185.42 149.86 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -3459,7 +4095,7 @@
 		(dnp no)
 		(uuid "050e2c32-0517-5a6c-9d7e-8f80d4dacb23")
 		(property "Reference" "C1502"
-			(at 187.96 125.73 0)
+			(at 187.96 148.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3468,7 +4104,7 @@
 			)
 		)
 		(property "Value" "10n"
-			(at 187.96 128.27 0)
+			(at 187.96 151.13 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3477,7 +4113,7 @@
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
-			(at 185.42 127 0)
+			(at 185.42 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3486,7 +4122,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 185.42 127 0)
+			(at 185.42 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3495,7 +4131,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 185.42 127 0)
+			(at 185.42 149.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3504,10 +4140,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "fe9903d3-6722-421a-8883-266956903ace")
+			(uuid "8a17081d-579d-44c2-88ac-6ebe3a2dc29b")
 		)
 		(pin "2"
-			(uuid "ad9cf0f9-0fec-4574-b090-d3784a31e1bd")
+			(uuid "b1dc0cad-70a6-421e-b3c7-bd045fb83775")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -3520,26 +4156,26 @@
 	)
 	(wire
 		(pts
-			(xy 185.42 118.11)
-			(xy 185.42 123.19)
+			(xy 185.42 140.97)
+			(xy 185.42 146.05)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "e78e50a4-f2f9-44a2-a9fe-57bba341b6b5")
+		(uuid "d0376aeb-b56d-42fe-bb06-40b901a54025")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 185.42 130.81 0)
+		(at 185.42 153.67 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "eee08576-dc97-4e50-a0a7-49476be05f1f")
-		(property "Reference" "#PWR008"
-			(at 185.42 130.81 0)
+		(uuid "efafbb20-504b-426b-9cab-6ba55305051a")
+		(property "Reference" "#PWR010"
+			(at 185.42 153.67 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3548,7 +4184,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 185.42 135.89 0)
+			(at 185.42 158.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3556,7 +4192,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 185.42 130.81 0)
+			(at 185.42 153.67 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3565,7 +4201,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 185.42 130.81 0)
+			(at 185.42 153.67 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3574,7 +4210,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 185.42 130.81 0)
+			(at 185.42 153.67 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3583,12 +4219,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "b3d40ed9-76a7-4275-a4de-0dbe318ce976")
+			(uuid "b6c93fec-7ef5-4d1b-97ac-9f227c6f221a")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR008")
+					(reference "#PWR010")
 					(unit 1)
 				)
 			)
@@ -3596,7 +4232,7 @@
 	)
 	(text "F5"
 		(exclude_from_sim no)
-		(at 27.94 167.64 0)
+		(at 27.94 185.42 0)
 		(effects
 			(font
 				(size 2 2)
@@ -3604,11 +4240,11 @@
 			)
 			(justify left top)
 		)
-		(uuid "664ed963-e667-41ab-ba76-a935b306364c")
+		(uuid "30184c16-98f1-41e8-b48f-d3f4b554528a")
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 63.5 198.12 90)
+		(at 63.5 215.9 90)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -3616,7 +4252,7 @@
 		(dnp no)
 		(uuid "58344b37-b169-5a69-84c8-617985fb5266")
 		(property "Reference" "C1511"
-			(at 63.5 195.58 90)
+			(at 63.5 213.36 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3624,7 +4260,7 @@
 			)
 		)
 		(property "Value" "10n"
-			(at 63.5 200.66 90)
+			(at 63.5 218.44 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3632,7 +4268,7 @@
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
-			(at 63.5 198.12 0)
+			(at 63.5 215.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3641,7 +4277,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 63.5 198.12 0)
+			(at 63.5 215.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3650,7 +4286,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 63.5 198.12 0)
+			(at 63.5 215.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3659,10 +4295,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "7261377c-ce4e-4bbd-9ae3-677cd828298d")
+			(uuid "5dfd858a-0471-413a-a623-30d9e4b4534c")
 		)
 		(pin "2"
-			(uuid "738d3001-3883-40d7-b8f8-2fe4bd70f67a")
+			(uuid "5d665b21-15c2-4f5c-8215-70be614596a6")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -3675,18 +4311,18 @@
 	)
 	(wire
 		(pts
-			(xy 59.69 198.12)
-			(xy 57.15 198.12)
+			(xy 59.69 215.9)
+			(xy 57.15 215.9)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "e4c623b4-7d0f-4646-aac6-312a8d8c2c9d")
+		(uuid "3567aa4c-59c6-40e3-80c8-f88f624749fd")
 	)
 	(global_label "INK_F5_EN"
 		(shape bidirectional)
-		(at 57.15 198.12 180)
+		(at 57.15 215.9 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3694,9 +4330,9 @@
 			)
 			(justify right)
 		)
-		(uuid "84e37880-df86-4976-b113-71f9b9d469b6")
+		(uuid "3f8e7f2c-c8f4-4e4d-9fc3-200b04165d4c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 44.45 198.12 0)
+			(at 44.45 215.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3708,17 +4344,17 @@
 	)
 	(wire
 		(pts
-			(xy 67.31 198.12)
-			(xy 69.85 198.12)
+			(xy 67.31 215.9)
+			(xy 69.85 215.9)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "269f69af-cda5-4308-8c60-91fa0ebb8990")
+		(uuid "e287cb2f-de41-4749-a25d-3f779364cb80")
 	)
 	(label "F5_PG"
-		(at 69.85 198.12 0)
+		(at 69.85 215.9 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3726,11 +4362,11 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "97d2d1b8-708a-4c32-affc-d90106380485")
+		(uuid "76cb3eeb-e7cf-458e-92df-9cc4195ffd66")
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 78.74 205.74 0)
+		(at 78.74 223.52 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -3738,7 +4374,7 @@
 		(dnp no)
 		(uuid "b505df64-010b-52b7-896e-94e259181ac8")
 		(property "Reference" "R1512"
-			(at 81.28 204.47 0)
+			(at 81.28 222.25 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3747,7 +4383,7 @@
 			)
 		)
 		(property "Value" "1k"
-			(at 81.28 207.01 0)
+			(at 81.28 224.79 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3756,7 +4392,7 @@
 			)
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
-			(at 78.74 205.74 0)
+			(at 78.74 223.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3765,7 +4401,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 78.74 205.74 0)
+			(at 78.74 223.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3774,7 +4410,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 78.74 205.74 0)
+			(at 78.74 223.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3783,10 +4419,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "ca7abd85-b07f-4e14-a78a-bd0fa6958f91")
+			(uuid "afe48b2b-3616-4801-9c3d-7be209432486")
 		)
 		(pin "2"
-			(uuid "67d466c1-a424-461a-8649-aeb2277487f0")
+			(uuid "d6b7835e-1a21-42e9-accc-81eb88a17f78")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -3799,17 +4435,17 @@
 	)
 	(wire
 		(pts
-			(xy 78.74 201.93)
-			(xy 78.74 199.39)
+			(xy 78.74 219.71)
+			(xy 78.74 217.17)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "673705ec-f904-410a-bfc0-572ae420d933")
+		(uuid "353323e1-f663-4960-8eff-a1c06a7456eb")
 	)
 	(label "F5_PG"
-		(at 78.74 199.39 90)
+		(at 78.74 217.17 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3817,19 +4453,19 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "fd52c5c1-b658-460e-874e-9e0b8337778c")
+		(uuid "0812218e-8cf0-45a1-ab5e-2921bb8ee1c8")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 78.74 209.55 0)
+		(at 78.74 227.33 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "67d03a0b-697e-418d-9add-b867eb4b8370")
-		(property "Reference" "#PWR009"
-			(at 78.74 209.55 0)
+		(uuid "d157d4fc-7b1e-44ac-9a77-a1d4f7fa27df")
+		(property "Reference" "#PWR011"
+			(at 78.74 227.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3838,7 +4474,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 78.74 214.63 0)
+			(at 78.74 232.41 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3846,7 +4482,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 78.74 209.55 0)
+			(at 78.74 227.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3855,7 +4491,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 78.74 209.55 0)
+			(at 78.74 227.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3864,7 +4500,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 78.74 209.55 0)
+			(at 78.74 227.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3873,12 +4509,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "612ba606-249c-47f8-b166-f8545fdbf905")
+			(uuid "02ac494f-1606-46c8-9a50-12dea814c910")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR009")
+					(reference "#PWR011")
 					(unit 1)
 				)
 			)
@@ -3886,7 +4522,7 @@
 	)
 	(symbol
 		(lib_id "Diode:1N4148W")
-		(at 91.44 205.74 270)
+		(at 91.44 223.52 270)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -3894,7 +4530,7 @@
 		(dnp no)
 		(uuid "55950270-d309-5231-b486-904166585b4b")
 		(property "Reference" "D1511"
-			(at 91.44 203.2 270)
+			(at 91.44 220.98 270)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3902,7 +4538,7 @@
 			)
 		)
 		(property "Value" "1N4148W"
-			(at 91.44 208.28 270)
+			(at 91.44 226.06 270)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3910,7 +4546,7 @@
 			)
 		)
 		(property "Footprint" "Diode_SMD:D_SOD-123"
-			(at 91.44 205.74 0)
+			(at 91.44 223.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3919,7 +4555,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 91.44 205.74 0)
+			(at 91.44 223.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3928,7 +4564,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 91.44 205.74 0)
+			(at 91.44 223.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3937,10 +4573,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "f4cb48b2-3a24-400d-8d71-c9692b365c93")
+			(uuid "8d3f6d3f-beb2-4a22-aada-bf7c8263ca31")
 		)
 		(pin "2"
-			(uuid "76eb000f-fff2-48b1-b848-955817f920a1")
+			(uuid "0867f97d-e50f-475a-a121-104cc866f1e2")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -3953,17 +4589,17 @@
 	)
 	(wire
 		(pts
-			(xy 91.44 201.93)
-			(xy 91.44 199.39)
+			(xy 91.44 219.71)
+			(xy 91.44 217.17)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "36cd2c63-d08d-44b3-bcc0-54c1d3908b03")
+		(uuid "098d57c0-8f40-4352-9161-13456e53fe0b")
 	)
 	(label "F5_PG"
-		(at 91.44 199.39 90)
+		(at 91.44 217.17 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3971,19 +4607,19 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "14200820-99ea-44af-99ea-c09c485c7abb")
+		(uuid "b8124ba1-db1c-4a6c-a249-9f8ac4ea8d57")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 91.44 209.55 0)
+		(at 91.44 227.33 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "37c36f11-3a00-4bbd-b2ec-38a91cae0826")
-		(property "Reference" "#PWR010"
-			(at 91.44 209.55 0)
+		(uuid "e5d50e3c-a97a-48a0-bfdd-9ab1690fd640")
+		(property "Reference" "#PWR012"
+			(at 91.44 227.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3992,7 +4628,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 91.44 214.63 0)
+			(at 91.44 232.41 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4000,7 +4636,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 91.44 209.55 0)
+			(at 91.44 227.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4009,7 +4645,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 91.44 209.55 0)
+			(at 91.44 227.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4018,7 +4654,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 91.44 209.55 0)
+			(at 91.44 227.33 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4027,12 +4663,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "f5750653-c68e-42c0-8da0-aafef9c4722a")
+			(uuid "3c15cb33-94f1-453b-9923-964b61aed66b")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR010")
+					(reference "#PWR012")
 					(unit 1)
 				)
 			)
@@ -4040,7 +4676,7 @@
 	)
 	(symbol
 		(lib_id "Transistor_FET:Q_NMOS_GSD")
-		(at 116.84 193.04 0)
+		(at 116.84 210.82 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -4048,7 +4684,7 @@
 		(dnp no)
 		(uuid "30a8e597-f9d0-5a2d-a091-173616e1abe1")
 		(property "Reference" "Q1512"
-			(at 119.38 191.77 0)
+			(at 119.38 209.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4057,7 +4693,7 @@
 			)
 		)
 		(property "Value" "AO3400A"
-			(at 119.38 194.31 0)
+			(at 119.38 212.09 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4066,7 +4702,7 @@
 			)
 		)
 		(property "Footprint" "limn:SOT-23_HandSolder"
-			(at 116.84 193.04 0)
+			(at 116.84 210.82 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4075,7 +4711,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 116.84 193.04 0)
+			(at 116.84 210.82 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4084,7 +4720,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 116.84 193.04 0)
+			(at 116.84 210.82 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4093,13 +4729,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "c431481c-c5e5-4761-b6a3-32ce7236babb")
+			(uuid "b686d595-a490-42b4-a0a7-74197182987a")
 		)
 		(pin "3"
-			(uuid "8a48b963-a996-4be2-89bb-9fa556d9d5c1")
+			(uuid "434befa7-d591-4adc-b2a3-834a463ce1d4")
 		)
 		(pin "2"
-			(uuid "07350bbb-3aa3-427a-bbbc-d79c7c2884a9")
+			(uuid "ccddc796-be59-4c0c-b91d-50406a2450cb")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -4112,17 +4748,17 @@
 	)
 	(wire
 		(pts
-			(xy 119.38 187.96)
-			(xy 119.38 185.42)
+			(xy 119.38 205.74)
+			(xy 119.38 203.2)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "d5a07cb4-c595-44cd-9118-afcf3e75a929")
+		(uuid "df4ebcb7-f70b-45aa-86a6-0e1ac5eae32e")
 	)
 	(label "F5_GATE"
-		(at 119.38 185.42 90)
+		(at 119.38 203.2 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -4130,19 +4766,19 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "c3282d6f-51cb-4821-a06f-b2ee10e1880e")
+		(uuid "1598868c-100e-4469-ab86-ebab5e71fd10")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 119.38 198.12 0)
+		(at 119.38 215.9 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "e3bc36a2-2c87-4fd8-b17d-d365dece81aa")
-		(property "Reference" "#PWR011"
-			(at 119.38 198.12 0)
+		(uuid "6fcef571-2e79-4e61-90c5-4e69ae48ea6f")
+		(property "Reference" "#PWR013"
+			(at 119.38 215.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4151,7 +4787,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 119.38 203.2 0)
+			(at 119.38 220.98 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4159,7 +4795,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 119.38 198.12 0)
+			(at 119.38 215.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4168,7 +4804,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 119.38 198.12 0)
+			(at 119.38 215.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4177,7 +4813,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 119.38 198.12 0)
+			(at 119.38 215.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4186,322 +4822,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "7b0b5054-3755-482d-96da-879451aa393c")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR011")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 111.76 193.04)
-			(xy 106.68 193.04)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8849f6c4-bc7e-44fd-be6b-bdc30f58c7d9")
-	)
-	(label "F5_PG"
-		(at 106.68 193.04 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "ccbdaa04-c938-4643-a53c-8d8a77850ab8")
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 129.54 177.8 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "e6cea7d1-f170-543f-a597-9c004d7797cb")
-		(property "Reference" "R1511"
-			(at 132.08 176.53 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "470R"
-			(at 132.08 179.07 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
-			(at 129.54 177.8 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 129.54 177.8 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 129.54 177.8 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "4a060650-e378-430e-9c8c-6e28b118d49a")
-		)
-		(pin "2"
-			(uuid "dd310062-5899-467a-ba07-3109307e3429")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "R1511")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+15V")
-		(at 129.54 173.99 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "e3bb6a1c-cb9f-4417-badb-adcbb65e7cde")
-		(property "Reference" "#PWR012"
-			(at 129.54 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+16V_INK"
-			(at 129.54 168.91 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 129.54 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 129.54 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 129.54 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "89707209-bf52-41a9-8393-a91e453c4f72")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR012")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 129.54 181.61)
-			(xy 129.54 184.15)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "440b524f-3087-44e2-b2e8-d07f615d2c93")
-	)
-	(label "F5_GATE"
-		(at 129.54 184.15 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "ff2c2681-d6c5-45cf-ae3f-21b4f7d78deb")
-	)
-	(symbol
-		(lib_id "Transistor_FET:Q_PMOS_GSD")
-		(at 152.4 172.72 180)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "4574891a-8ed0-562f-993d-32f6f484d247")
-		(property "Reference" "Q1511"
-			(at 157.48 179.07 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "AO3407A"
-			(at 157.48 181.61 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "limn:SOT-23_HandSolder"
-			(at 152.4 172.72 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 152.4 172.72 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 152.4 172.72 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "ee79f20d-c57a-465e-a386-35929535e1f2")
-		)
-		(pin "3"
-			(uuid "afa8af8f-f5fa-4577-8a6d-04238a1c2308")
-		)
-		(pin "2"
-			(uuid "fae4e7be-583d-4e16-ab18-f89ffe10e48f")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "Q1511")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+15V")
-		(at 149.86 167.64 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "97744a8d-6ea9-485a-8a71-8ede70521def")
-		(property "Reference" "#PWR013"
-			(at 149.86 167.64 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "+16V_INK"
-			(at 149.86 162.56 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 149.86 167.64 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 149.86 167.64 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 149.86 167.64 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "96038914-422a-4c40-89b9-5eab6bcd395d")
+			(uuid "28210172-89d3-47f3-9685-9d02f671e74e")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -4514,70 +4835,37 @@
 	)
 	(wire
 		(pts
-			(xy 149.86 177.8)
-			(xy 149.86 182.88)
+			(xy 111.76 210.82)
+			(xy 106.68 210.82)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "fa7a2da8-817a-46ed-832b-5cc33941b504")
+		(uuid "d7d519ac-f4bf-4edf-ab50-08b37ab9f0ac")
 	)
-	(global_label "INK_F5"
-		(shape bidirectional)
-		(at 149.86 182.88 270)
+	(label "F5_PG"
+		(at 106.68 210.82 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
-		(uuid "c3156eff-799f-4d2a-a896-7cf31f9cc0b9")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 149.86 182.88 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-				(hide yes)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 157.48 172.72)
-			(xy 162.56 172.72)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9bc04323-19b2-4409-ad1a-7197870a5637")
-	)
-	(label "F5_GATE"
-		(at 162.56 172.72 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "e6a8a18c-b0d8-4c2e-a0f0-53cdf73a6ccf")
+		(uuid "14b55453-69a1-44db-8636-fcc3fbc4924f")
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 185.42 180.34 0)
+		(at 129.54 195.58 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "7d445588-ffc1-5059-a97c-fbed552d63d7")
-		(property "Reference" "R1513"
-			(at 187.96 179.07 0)
+		(uuid "e6cea7d1-f170-543f-a597-9c004d7797cb")
+		(property "Reference" "R1511"
+			(at 132.08 194.31 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4585,8 +4873,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "2.7R"
-			(at 187.96 181.61 0)
+		(property "Value" "470R"
+			(at 132.08 196.85 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4595,7 +4883,7 @@
 			)
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
-			(at 185.42 180.34 0)
+			(at 129.54 195.58 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4604,7 +4892,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 185.42 180.34 0)
+			(at 129.54 195.58 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4613,7 +4901,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 185.42 180.34 0)
+			(at 129.54 195.58 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4622,144 +4910,31 @@
 			)
 		)
 		(pin "1"
-			(uuid "5acf513e-83a0-42c9-962a-43c76246f029")
+			(uuid "74afaf17-b965-476a-939d-4edee5d0716a")
 		)
 		(pin "2"
-			(uuid "8eed90a3-0ace-4599-9fb5-2dfaef157bed")
+			(uuid "e1774df0-5e15-4396-84fa-d7cd2dbdc73e")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "R1513")
+					(reference "R1511")
 					(unit 1)
 				)
 			)
 		)
 	)
-	(wire
-		(pts
-			(xy 185.42 176.53)
-			(xy 185.42 173.99)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "17ac06d1-787d-4418-8005-73f08845c8a2")
-	)
-	(global_label "INK_F5"
-		(shape bidirectional)
-		(at 185.42 173.99 90)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "d6f4d1f4-8ecd-4bdc-b2ca-7ba700bdb020")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 185.42 173.99 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-				(hide yes)
-			)
-		)
-	)
 	(symbol
-		(lib_id "Device:C")
-		(at 185.42 193.04 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "7712b619-2311-50be-9c13-1c62010f4af3")
-		(property "Reference" "C1512"
-			(at 187.96 191.77 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10n"
-			(at 187.96 194.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
-			(at 185.42 193.04 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 185.42 193.04 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 185.42 193.04 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "2f3219a5-441a-4cdc-a58b-b665a4941d7d")
-		)
-		(pin "2"
-			(uuid "5fdabd02-57b8-4236-b1f1-8dd39003fe49")
-		)
-		(instances
-			(project "inkjet_fire_v1_board"
-				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "C1512")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 185.42 184.15)
-			(xy 185.42 189.23)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "81782aab-a897-4e8d-8333-14fe1d21f21a")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 185.42 196.85 0)
+		(lib_id "power:+15V")
+		(at 129.54 191.77 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "b8fce1e2-ef7f-46bd-ac03-914337fee04f")
+		(uuid "6a6a5c20-8a2f-436f-a8de-b2cacb94af24")
 		(property "Reference" "#PWR014"
-			(at 185.42 196.85 0)
+			(at 129.54 191.77 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4767,8 +4942,8 @@
 				(hide yes)
 			)
 		)
-		(property "Value" "GND"
-			(at 185.42 201.93 0)
+		(property "Value" "+16V_INK"
+			(at 129.54 186.69 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4776,7 +4951,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 185.42 196.85 0)
+			(at 129.54 191.77 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4785,7 +4960,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 185.42 196.85 0)
+			(at 129.54 191.77 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4794,7 +4969,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 185.42 196.85 0)
+			(at 129.54 191.77 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4803,7 +4978,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "27ed2be3-b859-4e26-9515-2fe6d2bd79a3")
+			(uuid "39d55e4f-ecc9-4632-b54b-624ad3b73cd9")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -4814,17 +4989,39 @@
 			)
 		)
 	)
+	(wire
+		(pts
+			(xy 129.54 199.39)
+			(xy 129.54 201.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b57f24c7-b888-4622-a5f3-1df5a26b1a2a")
+	)
+	(label "F5_GATE"
+		(at 129.54 201.93 270)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "bb1f2d8f-6561-4e5b-9bfa-b1c93e9a1122")
+	)
 	(symbol
-		(lib_id "Device:C")
-		(at 63.5 238.76 0)
+		(lib_id "Transistor_FET:Q_PMOS_GSD")
+		(at 152.4 190.5 180)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "02c9da89-4b02-59fc-817d-f4b22d2fc8fe")
-		(property "Reference" "C1520"
-			(at 66.04 237.49 0)
+		(uuid "4574891a-8ed0-562f-993d-32f6f484d247")
+		(property "Reference" "Q1511"
+			(at 157.48 196.85 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4832,8 +5029,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "22u"
-			(at 66.04 240.03 0)
+		(property "Value" "AO3407A"
+			(at 157.48 199.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4841,8 +5038,8 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
-			(at 63.5 238.76 0)
+		(property "Footprint" "limn:SOT-23_HandSolder"
+			(at 152.4 190.5 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4851,7 +5048,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 63.5 238.76 0)
+			(at 152.4 190.5 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4860,7 +5057,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 63.5 238.76 0)
+			(at 152.4 190.5 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4869,15 +5066,18 @@
 			)
 		)
 		(pin "1"
-			(uuid "74e408fb-b838-457f-930c-29790e4461ec")
+			(uuid "1f5c0873-e532-44e7-bbdc-13baef1c482d")
+		)
+		(pin "3"
+			(uuid "6a81b6ad-a874-4d9d-a2f3-f49926723583")
 		)
 		(pin "2"
-			(uuid "b30504c3-7a27-4d98-b927-b0348fe702e3")
+			(uuid "cf1dcc8d-11ee-4aaa-b25e-68b110817229")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "C1520")
+					(reference "Q1511")
 					(unit 1)
 				)
 			)
@@ -4885,15 +5085,15 @@
 	)
 	(symbol
 		(lib_id "power:+15V")
-		(at 63.5 234.95 0)
+		(at 149.86 185.42 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "1831ca27-d53b-40ac-b325-3b84d9d07355")
+		(uuid "22986052-b5fe-4313-867d-673235b751e6")
 		(property "Reference" "#PWR015"
-			(at 63.5 234.95 0)
+			(at 149.86 185.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4902,7 +5102,7 @@
 			)
 		)
 		(property "Value" "+16V_INK"
-			(at 63.5 229.87 0)
+			(at 149.86 180.34 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4910,7 +5110,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 63.5 234.95 0)
+			(at 149.86 185.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4919,7 +5119,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 63.5 234.95 0)
+			(at 149.86 185.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4928,7 +5128,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 63.5 234.95 0)
+			(at 149.86 185.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4937,7 +5137,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "d7df4eb0-a29b-4935-8ff9-7cbbf42edc0d")
+			(uuid "8f9ae27b-67d5-4fd6-9622-2997231cd484")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -4950,37 +5150,70 @@
 	)
 	(wire
 		(pts
-			(xy 63.5 242.57)
-			(xy 63.5 245.11)
+			(xy 149.86 195.58)
+			(xy 149.86 200.66)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "be3b432e-2da6-4a06-8d66-bf38f1da59e5")
+		(uuid "0892af4f-37d5-4b42-8160-d5e691401a31")
 	)
-	(label "FIRE_RTN"
-		(at 63.5 245.11 270)
+	(global_label "INK_F5"
+		(shape bidirectional)
+		(at 149.86 200.66 270)
 		(fields_autoplaced yes)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right bottom)
+			(justify right)
 		)
-		(uuid "b2f609ed-d259-4b50-b31d-bc9cba21ea92")
+		(uuid "f1eac353-8e3e-4d98-a8f1-ad7a1cd025b2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 149.86 200.66 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 157.48 190.5)
+			(xy 162.56 190.5)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "fb985f8f-76e1-40ff-b6a0-7b409f765f59")
+	)
+	(label "F5_GATE"
+		(at 162.56 190.5 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "246596fc-6458-42b7-be77-2a94e951c67a")
 	)
 	(symbol
-		(lib_id "Device:C")
-		(at 76.2 238.76 0)
+		(lib_id "Device:R")
+		(at 185.42 198.12 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "5a345bc0-c83b-5d5b-a537-6c0abf1597ff")
-		(property "Reference" "C1521"
-			(at 78.74 237.49 0)
+		(uuid "7d445588-ffc1-5059-a97c-fbed552d63d7")
+		(property "Reference" "R1513"
+			(at 187.96 196.85 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4988,8 +5221,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "22u"
-			(at 78.74 240.03 0)
+		(property "Value" "2.7R"
+			(at 187.96 199.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4997,8 +5230,8 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
-			(at 76.2 238.76 0)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 185.42 198.12 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5007,7 +5240,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 76.2 238.76 0)
+			(at 185.42 198.12 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5016,7 +5249,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 76.2 238.76 0)
+			(at 185.42 198.12 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5025,31 +5258,82 @@
 			)
 		)
 		(pin "1"
-			(uuid "9c146f66-858b-4501-b905-3cac9b7fd2fb")
+			(uuid "346a0e05-bf50-4900-9712-876b6b1012f0")
 		)
 		(pin "2"
-			(uuid "b41f9df4-cefa-481f-a19c-b10c4f19b800")
+			(uuid "cc762fae-482e-4e2c-8e04-829169fc3116")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "C1521")
+					(reference "R1513")
 					(unit 1)
 				)
 			)
 		)
 	)
+	(wire
+		(pts
+			(xy 185.42 194.31)
+			(xy 185.42 191.77)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d2412fc4-49b0-4292-b317-3d2efe82c87a")
+	)
+	(global_label "INK_F5"
+		(shape bidirectional)
+		(at 185.42 191.77 90)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "bbaf62fc-6624-4d8f-9c05-8aeb9bd00798")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 185.42 191.77 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+				(hide yes)
+			)
+		)
+	)
 	(symbol
-		(lib_id "power:+15V")
-		(at 76.2 234.95 0)
+		(lib_id "Device:C")
+		(at 185.42 210.82 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom no)
+		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "1988d896-bfaa-47a2-a16f-a3c1edad07be")
-		(property "Reference" "#PWR016"
-			(at 76.2 234.95 0)
+		(uuid "7712b619-2311-50be-9c13-1c62010f4af3")
+		(property "Reference" "C1512"
+			(at 187.96 209.55 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10n"
+			(at 187.96 212.09 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
+			(at 185.42 210.82 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5057,8 +5341,70 @@
 				(hide yes)
 			)
 		)
-		(property "Value" "+16V_INK"
-			(at 76.2 229.87 0)
+		(property "Datasheet" ""
+			(at 185.42 210.82 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 185.42 210.82 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "1cf39fad-63d7-4452-bca4-76e9439a3fdf")
+		)
+		(pin "2"
+			(uuid "d8f6e080-7b89-47b9-a2c3-3e56834910f7")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "C1512")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 185.42 201.93)
+			(xy 185.42 207.01)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c5630e6c-783c-40bc-be20-f774cdde563f")
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 185.42 214.63 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "811c67f0-2c3e-4bd0-a5ee-f6c515cde57f")
+		(property "Reference" "#PWR016"
+			(at 185.42 214.63 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "GND"
+			(at 185.42 219.71 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5066,7 +5412,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 76.2 234.95 0)
+			(at 185.42 214.63 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5075,7 +5421,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 76.2 234.95 0)
+			(at 185.42 214.63 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5084,7 +5430,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 76.2 234.95 0)
+			(at 185.42 214.63 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5093,7 +5439,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "83d3499c-b1c2-4a9e-b4b6-6cd6fb3dd865")
+			(uuid "f77dbc1e-2840-413e-bf40-1d8bdba20ada")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -5104,39 +5450,17 @@
 			)
 		)
 	)
-	(wire
-		(pts
-			(xy 76.2 242.57)
-			(xy 76.2 245.11)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "302c763c-71fb-408f-9910-a639e41db6be")
-	)
-	(label "FIRE_RTN"
-		(at 76.2 245.11 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "78f5db51-960d-4d8d-9c2b-9bd2c10e7e96")
-	)
 	(symbol
 		(lib_id "Device:C")
-		(at 88.9 238.76 0)
+		(at 63.5 254 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8cd5649d-4be9-5ca3-bb71-13d06b21a7a0")
-		(property "Reference" "C1522"
-			(at 91.44 237.49 0)
+		(uuid "02c9da89-4b02-59fc-817d-f4b22d2fc8fe")
+		(property "Reference" "C1520"
+			(at 66.04 252.73 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5145,7 +5469,7 @@
 			)
 		)
 		(property "Value" "22u"
-			(at 91.44 240.03 0)
+			(at 66.04 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5154,7 +5478,7 @@
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
-			(at 88.9 238.76 0)
+			(at 63.5 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5163,7 +5487,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 88.9 238.76 0)
+			(at 63.5 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5172,7 +5496,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 88.9 238.76 0)
+			(at 63.5 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5181,15 +5505,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "0ce2d0a5-420b-4f8c-abf8-89bdfc4226ed")
+			(uuid "731cad32-fb46-4c30-9731-9e2a0bb1b391")
 		)
 		(pin "2"
-			(uuid "921824e6-6466-4ef7-8ae6-1871175d3183")
+			(uuid "0f704e10-a71f-4ec5-af24-3f6b4bc57aaf")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "C1522")
+					(reference "C1520")
 					(unit 1)
 				)
 			)
@@ -5197,15 +5521,15 @@
 	)
 	(symbol
 		(lib_id "power:+15V")
-		(at 88.9 234.95 0)
+		(at 63.5 250.19 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "9ab53600-1062-4389-92f7-6dc6f64173df")
+		(uuid "fbcaa085-6f75-4e96-ab34-b4f60aa4518b")
 		(property "Reference" "#PWR017"
-			(at 88.9 234.95 0)
+			(at 63.5 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5214,7 +5538,7 @@
 			)
 		)
 		(property "Value" "+16V_INK"
-			(at 88.9 229.87 0)
+			(at 63.5 245.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5222,7 +5546,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 88.9 234.95 0)
+			(at 63.5 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5231,7 +5555,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 88.9 234.95 0)
+			(at 63.5 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5240,7 +5564,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 88.9 234.95 0)
+			(at 63.5 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5249,7 +5573,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "257f2085-2690-4386-8193-e16b15b4ed18")
+			(uuid "4b3b6173-0995-4ed3-84a8-778851c4212c")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -5262,17 +5586,17 @@
 	)
 	(wire
 		(pts
-			(xy 88.9 242.57)
-			(xy 88.9 245.11)
+			(xy 63.5 257.81)
+			(xy 63.5 260.35)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "d0e94068-2067-4b12-860f-938d4bb27c5c")
+		(uuid "6fc723e6-f0ff-4db8-becc-781b101dc8e0")
 	)
 	(label "FIRE_RTN"
-		(at 88.9 245.11 270)
+		(at 63.5 260.35 270)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -5280,19 +5604,19 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "990388b5-8ed3-43b2-a075-1b010030d7d7")
+		(uuid "889eba98-4965-4e47-a7a2-24ec771e6b87")
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 101.6 238.76 0)
+		(at 76.2 254 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "676b97e4-37b9-5fb6-9b6c-88d8f0375e52")
-		(property "Reference" "C1523"
-			(at 104.14 237.49 0)
+		(uuid "5a345bc0-c83b-5d5b-a537-6c0abf1597ff")
+		(property "Reference" "C1521"
+			(at 78.74 252.73 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5301,7 +5625,7 @@
 			)
 		)
 		(property "Value" "22u"
-			(at 104.14 240.03 0)
+			(at 78.74 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5310,7 +5634,7 @@
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
-			(at 101.6 238.76 0)
+			(at 76.2 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5319,7 +5643,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 101.6 238.76 0)
+			(at 76.2 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5328,7 +5652,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 101.6 238.76 0)
+			(at 76.2 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5337,15 +5661,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "4c267ee5-bd39-4d9f-a6a6-6ffb1981212c")
+			(uuid "d4158d11-66dc-4d71-9c3b-074b876bba8a")
 		)
 		(pin "2"
-			(uuid "58dbc2d1-8e51-4950-893e-38e82e5f883b")
+			(uuid "e40dff50-39b5-4ec8-9bd9-de3ae29c3d05")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "C1523")
+					(reference "C1521")
 					(unit 1)
 				)
 			)
@@ -5353,15 +5677,15 @@
 	)
 	(symbol
 		(lib_id "power:+15V")
-		(at 101.6 234.95 0)
+		(at 76.2 250.19 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "31d84bc4-2b36-42fa-b4c3-2d77440b1853")
+		(uuid "8e693c56-146a-4934-a77d-cb8f0b3a6140")
 		(property "Reference" "#PWR018"
-			(at 101.6 234.95 0)
+			(at 76.2 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5370,7 +5694,7 @@
 			)
 		)
 		(property "Value" "+16V_INK"
-			(at 101.6 229.87 0)
+			(at 76.2 245.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5378,7 +5702,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 101.6 234.95 0)
+			(at 76.2 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5387,7 +5711,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 101.6 234.95 0)
+			(at 76.2 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5396,7 +5720,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 101.6 234.95 0)
+			(at 76.2 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5405,7 +5729,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "4a1786ff-185f-429f-a8b6-50770721a57c")
+			(uuid "afb752f3-0f6b-49dc-8998-b4890be32eb4")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -5418,17 +5742,17 @@
 	)
 	(wire
 		(pts
-			(xy 101.6 242.57)
-			(xy 101.6 245.11)
+			(xy 76.2 257.81)
+			(xy 76.2 260.35)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "0db23b68-e80c-45a6-971f-dd9d82109908")
+		(uuid "6695011e-e8fc-4e57-8461-3bef6d79cb31")
 	)
 	(label "FIRE_RTN"
-		(at 101.6 245.11 270)
+		(at 76.2 260.35 270)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -5436,19 +5760,19 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "2e901c80-9432-46f7-a170-eb939216b8bb")
+		(uuid "218a1f52-75b7-41de-9acf-95e6713aa601")
 	)
 	(symbol
-		(lib_id "Device:C_Polarized")
-		(at 116.84 238.76 0)
+		(lib_id "Device:C")
+		(at 88.9 254 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp yes)
-		(uuid "da2f612e-858c-55f2-9c2e-f7bba29e54bd")
-		(property "Reference" "C1524"
-			(at 119.38 237.49 0)
+		(dnp no)
+		(uuid "8cd5649d-4be9-5ca3-bb71-13d06b21a7a0")
+		(property "Reference" "C1522"
+			(at 91.44 252.73 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5456,8 +5780,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "220u"
-			(at 119.38 240.03 0)
+		(property "Value" "22u"
+			(at 91.44 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5465,8 +5789,8 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:CP_Elec_8x10"
-			(at 116.84 238.76 0)
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
+			(at 88.9 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5475,7 +5799,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 116.84 238.76 0)
+			(at 88.9 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5484,7 +5808,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 116.84 238.76 0)
+			(at 88.9 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5493,15 +5817,15 @@
 			)
 		)
 		(pin "1"
-			(uuid "4f9691bd-ffec-4932-b9ae-968194cb4d7e")
+			(uuid "fbea384e-92bb-4470-a1dc-0a3f4c3d5b0a")
 		)
 		(pin "2"
-			(uuid "6410e844-0b7c-4c12-9901-db63c982a539")
+			(uuid "1c456dc7-2525-4db6-ad5b-5f95fd924ce8")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "C1524")
+					(reference "C1522")
 					(unit 1)
 				)
 			)
@@ -5509,15 +5833,15 @@
 	)
 	(symbol
 		(lib_id "power:+15V")
-		(at 116.84 234.95 0)
+		(at 88.9 250.19 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "68aad726-2795-4c56-a643-b6955a88796d")
+		(uuid "96fbf003-add9-47d4-9588-46d0111ddfb6")
 		(property "Reference" "#PWR019"
-			(at 116.84 234.95 0)
+			(at 88.9 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5526,7 +5850,7 @@
 			)
 		)
 		(property "Value" "+16V_INK"
-			(at 116.84 229.87 0)
+			(at 88.9 245.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5534,7 +5858,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 116.84 234.95 0)
+			(at 88.9 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5543,7 +5867,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 116.84 234.95 0)
+			(at 88.9 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5552,7 +5876,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 116.84 234.95 0)
+			(at 88.9 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5561,7 +5885,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "fd9ec690-d254-4526-be7a-7e0f747c4fb4")
+			(uuid "427bf51f-26a6-412d-98fa-e660afa94b41")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -5574,17 +5898,17 @@
 	)
 	(wire
 		(pts
-			(xy 116.84 242.57)
-			(xy 116.84 245.11)
+			(xy 88.9 257.81)
+			(xy 88.9 260.35)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "73c033c9-bf7b-4c65-bcfd-3cb16d2d2bbd")
+		(uuid "14c813d9-c6d7-4a30-8bd6-2b815bc92659")
 	)
 	(label "FIRE_RTN"
-		(at 116.84 245.11 270)
+		(at 88.9 260.35 270)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -5592,19 +5916,19 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "89a3d66a-f4be-4886-a4ba-cbcdbd731b5d")
+		(uuid "cdbe1979-bcbb-436f-a316-f5db5190e542")
 	)
 	(symbol
-		(lib_id "Device:R")
-		(at 134.62 238.76 0)
+		(lib_id "Device:C")
+		(at 101.6 254 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "e7dcfb76-21ec-5e6b-8aaf-6ba7f8f51faf")
-		(property "Reference" "R1520"
-			(at 137.16 237.49 0)
+		(uuid "676b97e4-37b9-5fb6-9b6c-88d8f0375e52")
+		(property "Reference" "C1523"
+			(at 104.14 252.73 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5612,8 +5936,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "0.1R"
-			(at 137.16 240.03 0)
+		(property "Value" "22u"
+			(at 104.14 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5621,8 +5945,8 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
-			(at 134.62 238.76 0)
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
+			(at 101.6 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5631,7 +5955,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 134.62 238.76 0)
+			(at 101.6 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5640,7 +5964,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 134.62 238.76 0)
+			(at 101.6 254 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5649,10 +5973,322 @@
 			)
 		)
 		(pin "1"
-			(uuid "b4c64a58-4f77-4c2b-8a14-1a208667753a")
+			(uuid "4ec36392-7d35-4b1e-a3a9-78e22ec72c03")
 		)
 		(pin "2"
-			(uuid "86879820-e97e-448c-86fa-ef4b88c4e483")
+			(uuid "da4078c6-beff-4a66-80d8-8b77e8600069")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "C1523")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+15V")
+		(at 101.6 250.19 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "ce7f0e3e-8576-463b-aaf6-c7c8361f0b9f")
+		(property "Reference" "#PWR020"
+			(at 101.6 250.19 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+16V_INK"
+			(at 101.6 245.11 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 101.6 250.19 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 101.6 250.19 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 101.6 250.19 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "c031e80c-af53-428b-9eed-213b0a37ac0e")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "#PWR020")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 101.6 257.81)
+			(xy 101.6 260.35)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f97d3171-525d-4666-9794-23fc1e03df3e")
+	)
+	(label "FIRE_RTN"
+		(at 101.6 260.35 270)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "ac895796-2d83-42aa-89a4-395801782e85")
+	)
+	(symbol
+		(lib_id "Device:C_Polarized")
+		(at 116.84 254 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp yes)
+		(uuid "da2f612e-858c-55f2-9c2e-f7bba29e54bd")
+		(property "Reference" "C1524"
+			(at 119.38 252.73 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "220u"
+			(at 119.38 255.27 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:CP_Elec_8x10"
+			(at 116.84 254 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 116.84 254 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 116.84 254 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "550a0d47-5f3a-4e8e-8fdf-701b25db517f")
+		)
+		(pin "2"
+			(uuid "8509b957-a7dc-4f6a-aa6c-faf9f993840c")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "C1524")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+15V")
+		(at 116.84 250.19 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "ca046aad-a7aa-492e-9f2f-41240bc1c008")
+		(property "Reference" "#PWR021"
+			(at 116.84 250.19 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "+16V_INK"
+			(at 116.84 245.11 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 116.84 250.19 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 116.84 250.19 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 116.84 250.19 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "cc053c48-423d-45a1-9b83-c65a907a6cc1")
+		)
+		(instances
+			(project "inkjet_fire_v1_board"
+				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
+					(reference "#PWR021")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 116.84 257.81)
+			(xy 116.84 260.35)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "52dc179b-b1a7-4532-9dd3-e6879d23efe7")
+	)
+	(label "FIRE_RTN"
+		(at 116.84 260.35 270)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "b2cca5f7-dc93-427b-89d3-90169534a4cd")
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 134.62 254 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "e7dcfb76-21ec-5e6b-8aaf-6ba7f8f51faf")
+		(property "Reference" "R1520"
+			(at 137.16 252.73 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "0.1R"
+			(at 137.16 255.27 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+			(at 134.62 254 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 134.62 254 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 134.62 254 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "a1a956de-f4b3-40b8-b631-a15d871560e4")
+		)
+		(pin "2"
+			(uuid "16db66b8-cf88-4d3e-afce-8875cf424803")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -5665,17 +6301,17 @@
 	)
 	(wire
 		(pts
-			(xy 134.62 234.95)
-			(xy 134.62 232.41)
+			(xy 134.62 250.19)
+			(xy 134.62 247.65)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "d919fe44-6e40-4fb8-832f-40c2d2cb0a68")
+		(uuid "0ab9e1a4-d9a0-4d4a-b8d6-df01c35bc5d1")
 	)
 	(label "FIRE_RTN"
-		(at 134.62 232.41 90)
+		(at 134.62 247.65 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -5683,19 +6319,19 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "993d945e-c3e1-452c-8fa2-c091285a295b")
+		(uuid "00c225d0-8070-41b5-b20c-5fb186c55ca1")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 134.62 242.57 0)
+		(at 134.62 257.81 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "963ecb1e-92e7-4770-8bcd-a830f1500c74")
-		(property "Reference" "#PWR020"
-			(at 134.62 242.57 0)
+		(uuid "6c31b04d-046b-4f52-a1d6-48bd54e0bfac")
+		(property "Reference" "#PWR022"
+			(at 134.62 257.81 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5704,7 +6340,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 134.62 247.65 0)
+			(at 134.62 262.89 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5712,7 +6348,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 134.62 242.57 0)
+			(at 134.62 257.81 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5721,7 +6357,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 134.62 242.57 0)
+			(at 134.62 257.81 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5730,7 +6366,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 134.62 242.57 0)
+			(at 134.62 257.81 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5739,12 +6375,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "3f63028d-3247-49b9-a87b-1918aed2dffb")
+			(uuid "f674acb3-0eb5-4836-a0cc-c3e2d9a8055b")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR020")
+					(reference "#PWR022")
 					(unit 1)
 				)
 			)
@@ -5752,7 +6388,7 @@
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x02")
-		(at 162.56 236.22 0)
+		(at 162.56 251.46 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -5760,7 +6396,7 @@
 		(dnp no)
 		(uuid "26df2de3-fed4-5bbc-8ca6-b5621737fbd9")
 		(property "Reference" "J1502"
-			(at 165.1 234.95 0)
+			(at 165.1 250.19 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5769,7 +6405,7 @@
 			)
 		)
 		(property "Value" "scope: shunt"
-			(at 165.1 237.49 0)
+			(at 165.1 252.73 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5778,7 +6414,7 @@
 			)
 		)
 		(property "Footprint" "limn:Wire_pads_1x02_SMD"
-			(at 162.56 236.22 0)
+			(at 162.56 251.46 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5787,7 +6423,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 162.56 236.22 0)
+			(at 162.56 251.46 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5796,7 +6432,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 162.56 236.22 0)
+			(at 162.56 251.46 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5805,10 +6441,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "dfd56864-5048-4ad6-a9b7-46555ce0aebb")
+			(uuid "d4eec7a1-32c1-4d6d-be0c-2498b255922d")
 		)
 		(pin "2"
-			(uuid "c2854ec6-1577-48e0-b1a4-cba5561414f5")
+			(uuid "626a0726-cc70-431f-8bcf-c710bf2dcdd5")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
@@ -5821,17 +6457,17 @@
 	)
 	(wire
 		(pts
-			(xy 157.48 236.22)
-			(xy 152.4 236.22)
+			(xy 157.48 251.46)
+			(xy 152.4 251.46)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "3a95bd8d-0c67-41a2-9ede-a0495ef38215")
+		(uuid "49c516a5-b075-4975-bd4e-11169d731525")
 	)
 	(label "FIRE_RTN"
-		(at 152.4 236.22 180)
+		(at 152.4 251.46 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -5839,41 +6475,41 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "f44d75b2-aedb-4169-982a-215de2b9d5df")
+		(uuid "228e4634-45db-4451-bf8b-0db054b29792")
 	)
 	(wire
 		(pts
-			(xy 157.48 238.76)
-			(xy 154.94 238.76)
+			(xy 157.48 254)
+			(xy 154.94 254)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "386996a3-3ae8-4f2a-a850-0ade4c256fa1")
+		(uuid "d12ee493-b2f3-4e96-8eb8-a15489ea38ad")
 	)
 	(wire
 		(pts
-			(xy 154.94 238.76)
-			(xy 154.94 243.84)
+			(xy 154.94 254)
+			(xy 154.94 259.08)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "3cb08597-f326-4301-b220-563b4f21290c")
+		(uuid "ec21af7f-4420-4009-b92d-fa2c9ddec4a8")
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 154.94 243.84 0)
+		(at 154.94 259.08 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "c8a226d7-1e25-488d-b15c-ce3c40db83de")
-		(property "Reference" "#PWR021"
-			(at 154.94 243.84 0)
+		(uuid "f45e0bed-3357-45e0-ae92-c20c9f09020b")
+		(property "Reference" "#PWR023"
+			(at 154.94 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5882,7 +6518,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 154.94 248.92 0)
+			(at 154.94 264.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5890,7 +6526,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 154.94 243.84 0)
+			(at 154.94 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5899,7 +6535,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 154.94 243.84 0)
+			(at 154.94 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5908,7 +6544,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 154.94 243.84 0)
+			(at 154.94 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5917,12 +6553,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "5ae496e2-97f5-40a8-9c85-ffc12e7cbbee")
+			(uuid "352b52cd-7e35-4afa-b193-447d68cbc9b6")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#PWR021")
+					(reference "#PWR023")
 					(unit 1)
 				)
 			)
@@ -5930,26 +6566,26 @@
 	)
 	(text "Bank: 4 x 22u 25 V X7R 1210 (~45 uF at 16 V): one group (~2 uC) droops ~45 mV; the boost refills between\ncolumns. C1524 (220u 35 V, DNP): the bench's bulk, if needed. R1520 (WSL1206): 1 A = 0.1 V on J1502."
 		(exclude_from_sim no)
-		(at 55.88 256.54 0)
+		(at 55.88 271.78 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify left top)
 		)
-		(uuid "e92029a0-3ccd-4f87-9af9-489d8af6d428")
+		(uuid "15631bdf-141c-48f7-b483-9b77f80d2340")
 	)
 	(symbol
 		(lib_id "power:PWR_FLAG")
-		(at 38.1 66.04 0)
+		(at 38.1 68.58 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "28610513-6e4c-4e28-9645-5ae6b50d5ca8")
-		(property "Reference" "#FLG022"
-			(at 38.1 66.04 0)
+		(uuid "6d4823a1-5e39-497f-a495-8a24c71a65db")
+		(property "Reference" "#FLG024"
+			(at 38.1 68.58 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5958,7 +6594,7 @@
 			)
 		)
 		(property "Value" "PWR_FLAG"
-			(at 38.1 62.23 0)
+			(at 38.1 64.77 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5967,7 +6603,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 38.1 66.04 0)
+			(at 38.1 68.58 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5976,7 +6612,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 38.1 66.04 0)
+			(at 38.1 68.58 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5985,7 +6621,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 38.1 66.04 0)
+			(at 38.1 68.58 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5994,12 +6630,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "076b88fe-d280-417b-ad11-862b9a4f2f50")
+			(uuid "7ca5ffb5-24b8-4ddf-b93b-12dbbee792a7")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#FLG022")
+					(reference "#FLG024")
 					(unit 1)
 				)
 			)
@@ -6013,8 +6649,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "1348470a-9af1-4d94-b61c-e7e17e297945")
-		(property "Reference" "#FLG023"
+		(uuid "9cfec60a-a7a8-4ca6-ac22-3c7d52b07413")
+		(property "Reference" "#FLG025"
 			(at 35.56 73.66 0)
 			(effects
 				(font
@@ -6060,12 +6696,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "754a5d98-c0ab-4461-8451-400f32bf75c4")
+			(uuid "5cdfdc37-a623-4574-92d2-50166e65f746")
 		)
 		(instances
 			(project "inkjet_fire_v1_board"
 				(path "/ff75fa40-0501-5dbb-8c68-639222950439"
-					(reference "#FLG023")
+					(reference "#FLG025")
 					(unit 1)
 				)
 			)
@@ -6073,7 +6709,7 @@
 	)
 	(rectangle
 		(start 20.32 50.8)
-		(end 228.6 264.16)
+		(end 228.6 281.94)
 		(stroke
 			(width 0.254)
 			(type solid)
@@ -6082,7 +6718,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "43ccbbef-7eba-409e-b954-3ca8d7426f80")
+		(uuid "9d10cf46-f9bb-4eae-8ffc-a683defebf87")
 	)
 	(text "Fire board v1 (the tool's)"
 		(exclude_from_sim no)
@@ -6094,7 +6730,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "bc086595-dff9-4927-bf4d-2dd3bd67f7e7")
+		(uuid "aca641d6-333c-4865-8bac-2ac1462a7a0b")
 	)
 	(sheet_instances
 		(path "/"
