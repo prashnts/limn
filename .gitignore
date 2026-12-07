@@ -72,3 +72,4 @@ notebooks/**/*.npy
 notebooks/**/*.npz
 notebooks/**/*.json
 notebooks/**/*.wkt
+notebooks/**/tmp/
