@@ -3742,7 +3742,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "08107d14-0c19-4b3b-a127-0b3222070f5e")
+		(uuid "d729d7be-3ef4-43d6-921b-02f7d82a52b0")
 	)
 	(text "A tool of class USB: 5 V + GND + ID on the coupling's screws, D+/D- + GND + ID on its pogo pins (sheet Toolhead),\nwired from the tool plate. 5 V budget 1.2 A, off before undocking (unpowered in the dock). This board: the\ncoupling, the soft switch, the 16 V boost, the sense dividers, the tool's ID + link; the module's UP pins land here\nand its F3_EN/F5_EN go on to the fire board through the spine. Plotted + etched on limn, mounting the user's."
 		(exclude_from_sim no)
@@ -3753,7 +3753,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "2a5f033f-0447-4038-b3f5-9a0e71dd273c")
+		(uuid "a37b477a-51e9-4834-9c92-348fd46030fd")
 	)
 	(text "COUPLING: 5 V IN, ID, USB"
 		(exclude_from_sim no)
@@ -3765,7 +3765,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "1b4c81b9-ab6e-4198-bdf7-33873aeabc51")
+		(uuid "7ff280aa-5861-4c4e-9a0e-25513b90e72a")
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x05")
@@ -3822,19 +3822,19 @@
 			)
 		)
 		(pin "1"
-			(uuid "694b8797-6a0e-4dc3-b1fe-300a5d5e85df")
+			(uuid "855ee68f-03fa-4636-bfd4-3577095a200f")
 		)
 		(pin "2"
-			(uuid "925481ee-c198-440b-b097-c0cc44bde0b6")
+			(uuid "3fc0e5d5-edc0-4acb-8369-a44d7f7bdb51")
 		)
 		(pin "3"
-			(uuid "3ad612c5-a9b0-4885-a5dc-b99f2fde0971")
+			(uuid "5eb56bf8-e987-46c4-bddd-535b31469726")
 		)
 		(pin "4"
-			(uuid "22d98ff3-9542-4208-a3eb-b6eb57357396")
+			(uuid "d6d3cd69-e234-4a7b-ba2a-2781b28af394")
 		)
 		(pin "5"
-			(uuid "cb4c813b-e83b-473e-b258-56c9b01ed5fe")
+			(uuid "b312c201-1020-449d-be94-f83393d19d11")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -3854,7 +3854,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "543398dd-cda4-42a0-92dc-9ff4f951ab20")
+		(uuid "5916be10-78a3-43be-b035-bc57fa02b625")
 	)
 	(wire
 		(pts
@@ -3865,7 +3865,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "f2dba82c-9f72-433b-a8c4-5271f1c3ee17")
+		(uuid "97433578-345f-4605-ad35-9b418bfb4a1a")
 	)
 	(symbol
 		(lib_id "power:+5V")
@@ -3875,7 +3875,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "feee0a4a-51c8-46d2-8b8f-fb9de4afe5ee")
+		(uuid "bd28c00d-79d5-4927-bf83-4c929a8080a4")
 		(property "Reference" "#PWR001"
 			(at 43.18 66.04 0)
 			(effects
@@ -3921,7 +3921,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "0f03a655-d049-421c-83e5-445ba4dd13af")
+			(uuid "60a81030-46b7-49d9-935a-d065e1b3ee2e")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -3941,7 +3941,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "3ddf5d29-23d9-4936-ab3b-86b945356dd2")
+		(uuid "f69fbc80-54cb-4994-8897-aed3578c1795")
 	)
 	(global_label "TOOL_ID"
 		(shape bidirectional)
@@ -3953,7 +3953,7 @@
 			)
 			(justify right)
 		)
-		(uuid "26c91ef7-e754-4e82-a665-72fccc90bad2")
+		(uuid "906626c8-8acf-4b47-aca7-de0e517e1458")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 27.94 73.66 0)
 			(effects
@@ -3974,7 +3974,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "1a3459da-124c-47fe-81f0-bf7987ddcade")
+		(uuid "39366739-142c-43a8-a7da-65a126cfa00b")
 	)
 	(global_label "TOOL_USB_DP"
 		(shape bidirectional)
@@ -3986,7 +3986,7 @@
 			)
 			(justify right)
 		)
-		(uuid "1ea9c231-ecb8-4c23-b55a-09246d62cb6b")
+		(uuid "412c7f5e-84a0-4fa4-b854-889fe5767a9e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 27.94 76.2 0)
 			(effects
@@ -4007,7 +4007,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "53f88abe-5fc5-4651-86c0-bd2e67ddcef4")
+		(uuid "d94d62d9-ece0-46dd-b8d7-d94e89f6a355")
 	)
 	(global_label "TOOL_USB_DN"
 		(shape bidirectional)
@@ -4019,7 +4019,7 @@
 			)
 			(justify right)
 		)
-		(uuid "e427de75-2b08-492a-8af9-5ad6d7f4b5ed")
+		(uuid "d2222544-9e98-4c5c-a41e-c89df76b2721")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 27.94 78.74 0)
 			(effects
@@ -4040,7 +4040,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "4ac211b7-616c-4989-bd59-2b5ebafef654")
+		(uuid "c34f896e-4b80-40f7-9775-4475747af20d")
 	)
 	(wire
 		(pts
@@ -4051,7 +4051,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "db094d77-bd28-4c4b-aba8-2a28a3007b12")
+		(uuid "f49713bc-e282-48e3-ae4c-3e53774ab119")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -4061,7 +4061,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "31decd85-f3e1-484e-bc1c-2ba8d344117f")
+		(uuid "f7ac61cc-39e8-450b-8fa2-94231f10cf31")
 		(property "Reference" "#PWR002"
 			(at 43.18 86.36 0)
 			(effects
@@ -4107,7 +4107,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "56f2eccf-9481-46bd-81c8-31412a052a30")
+			(uuid "7b52b9de-78af-4aa6-bcaf-fcf74419acf1")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4171,10 +4171,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "eb067542-0f9c-4775-8d74-57dad0b256fb")
+			(uuid "feb0cf7e-1491-4715-a2f4-86c403002c77")
 		)
 		(pin "2"
-			(uuid "a3bfe5ae-ca44-4a05-b256-f4e1934552fc")
+			(uuid "b764e660-1cb6-4496-b21d-0c5318a92595")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4194,7 +4194,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d24504af-ff4d-4ab6-a06f-726cca07a170")
+		(uuid "5890fddd-3fa6-49a8-b377-a58a3408f9ec")
 	)
 	(wire
 		(pts
@@ -4205,7 +4205,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8b4aa1aa-dad8-48af-9109-f29c2bf667e6")
+		(uuid "c59343a7-969f-41db-98fc-1c2e731cc657")
 	)
 	(symbol
 		(lib_id "power:+5V")
@@ -4215,7 +4215,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "a820ae23-abfa-4c0a-8bf1-6d83e24eeab4")
+		(uuid "9b602fbb-7db7-44f9-8a93-ea4cf559b6db")
 		(property "Reference" "#PWR003"
 			(at 64.77 63.5 0)
 			(effects
@@ -4261,7 +4261,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "80ad202b-29a7-4b46-8a6e-251daf7cb44e")
+			(uuid "2e97ac99-be59-4ebe-9253-66556201cddb")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4281,7 +4281,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d6e2770c-ea39-4e3c-9708-454e5790d76f")
+		(uuid "cfb925fd-f883-46fc-b7b2-ceccbbeb8c9c")
 	)
 	(wire
 		(pts
@@ -4292,7 +4292,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "b568551a-65b4-4f81-9f54-0e8a3ed4bdc9")
+		(uuid "f3769466-3e2f-40db-9c40-dbc497cb46f6")
 	)
 	(symbol
 		(lib_id "power:+5V")
@@ -4302,7 +4302,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "cd3a4cbe-150c-4648-a1d8-81195e181518")
+		(uuid "c5dc6137-d3c9-4367-88d0-99a1dfb553db")
 		(property "Reference" "#PWR004"
 			(at 77.47 63.5 0)
 			(effects
@@ -4348,7 +4348,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "57a841b8-0736-4337-87ac-715c16ba587c")
+			(uuid "b96d7cac-c8dd-48b8-8955-8e85082657e5")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4412,10 +4412,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "f9bef6ee-24b8-43ed-8910-b99d6798245c")
+			(uuid "d62e085a-ccd2-4aca-b3af-c80e334c5cb1")
 		)
 		(pin "2"
-			(uuid "3b0397a3-a011-4b63-8ccb-6562b0ae3d5b")
+			(uuid "47abe068-a97a-4d33-a63e-fe8621e5cf49")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4434,7 +4434,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "a3c6dd30-c36e-4c77-9ba6-9659100b23c3")
+		(uuid "d32494e6-b41c-4685-9855-e4cdc6980b51")
 		(property "Reference" "#PWR005"
 			(at 83.82 82.55 0)
 			(effects
@@ -4480,7 +4480,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "c07e2e1d-9f8d-4bc8-907a-3de3a3f22c4d")
+			(uuid "5e742fce-4dc8-48e2-bc52-8692b93a2a13")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4499,7 +4499,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "393dfcce-aa6b-4551-8b51-3fd1a6aa7cda")
+		(uuid "7d87fc33-e579-4e8f-94e7-4b787ba8b921")
 		(property "Reference" "#PWR006"
 			(at 83.82 90.17 0)
 			(effects
@@ -4545,7 +4545,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "e2e405df-a788-4dd9-a3ba-4f5784ebfef4")
+			(uuid "e321eabf-3abe-4c66-873b-10b43bfd93bc")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4611,10 +4611,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "2489da9e-3121-43ef-a51d-afd5ce8bd96f")
+			(uuid "7bcf9a5f-31bf-4182-8e89-4fb9ea5296fc")
 		)
 		(pin "2"
-			(uuid "450aab3d-0b0b-45da-a81e-26dd503136a6")
+			(uuid "e0f1fc99-5832-47bc-9569-0d1d0cd92b36")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4633,7 +4633,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4bfbd8c9-3f0d-4d5a-bd8e-b5fb7665ade9")
+		(uuid "010210fe-a6c5-40d0-b555-cea6a99bd0ec")
 		(property "Reference" "#PWR007"
 			(at 93.98 82.55 0)
 			(effects
@@ -4679,7 +4679,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "a03eaf7e-40d7-4f02-a3be-569f42f1bae2")
+			(uuid "4556bf39-79fb-4b62-8b77-aee7f09af0f4")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4698,7 +4698,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "d32ba85a-99bd-4887-9296-4b09d0704f4b")
+		(uuid "85880a3e-0dd0-4b90-918c-4a7143256bc6")
 		(property "Reference" "#PWR008"
 			(at 93.98 90.17 0)
 			(effects
@@ -4744,7 +4744,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "0eaa5c44-dd69-439c-ab78-1e00a1f0602f")
+			(uuid "c9f48d70-1285-4046-beff-f629430a92be")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4810,10 +4810,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "9ac56f64-5fab-4af6-ad02-567c2b18b307")
+			(uuid "a2e19afc-d971-4450-9ed5-79ececa57811")
 		)
 		(pin "2"
-			(uuid "8b10448f-1336-4ca9-88fd-48bd87f8faef")
+			(uuid "4263b943-582f-4042-b249-1eff70d54537")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4832,7 +4832,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "e65b943e-087c-437c-9517-bc581bbccb54")
+		(uuid "993f2e65-606a-44de-923e-44627381eea5")
 		(property "Reference" "#PWR009"
 			(at 104.14 82.55 0)
 			(effects
@@ -4878,7 +4878,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "2c6b30f1-9d61-4f3e-a2b3-a78d994c0844")
+			(uuid "b2de736f-60c4-457b-be30-d92f5cc49e4f")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4898,7 +4898,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "78e845e5-3f01-4dc0-b2ca-0f0d43ac9c8d")
+		(uuid "8e480c8e-b8e0-4a6c-8bf9-4f11e6a87a52")
 	)
 	(label "V5_SENSE"
 		(at 104.14 92.71 270)
@@ -4909,7 +4909,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "9637bbad-101e-42bc-b75f-b75e306e3c12")
+		(uuid "c34da23f-dba4-4ee8-a7e7-2fa49f95e49b")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -4966,10 +4966,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "5734dd59-b971-4921-9918-42748eba6f87")
+			(uuid "f0950f84-08e9-4f26-a23a-11329165af5c")
 		)
 		(pin "2"
-			(uuid "7b6317bd-f1aa-48e2-a38f-4ac0ba709870")
+			(uuid "b9ea889b-d920-49c0-9431-2d5f18c2ab5b")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -4989,7 +4989,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "fb4f7613-a16c-4ba8-98e1-1210f0d1a8fd")
+		(uuid "e4775053-84a2-4fea-8224-36fdad734047")
 	)
 	(label "V5_SENSE"
 		(at 114.3 80.01 90)
@@ -5000,7 +5000,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "c36be49a-54e9-40c9-a786-07bf1da20c37")
+		(uuid "ca0be5cf-e635-40cf-9635-dc89dd37fd04")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -5010,7 +5010,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "c06e94ad-2a80-444f-ae47-22a6cdef4065")
+		(uuid "2fb17b2e-25ca-4fb0-a7ad-f52e0b3c4b87")
 		(property "Reference" "#PWR010"
 			(at 114.3 90.17 0)
 			(effects
@@ -5056,7 +5056,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "a8718a8f-8812-4d99-ae97-06d9777627f7")
+			(uuid "e9c0b545-9c6a-417c-9d0c-25fed13f26af")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5122,10 +5122,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "079840d4-43c7-4366-adc0-ac7c0cdc1517")
+			(uuid "0dc719b2-3e79-423c-adb3-6f81315ddc68")
 		)
 		(pin "2"
-			(uuid "28f85e29-4b97-4d76-9b44-43c8541d6d2a")
+			(uuid "85a10891-3de4-493c-b9b1-c0b31e571132")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5145,7 +5145,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "3229267e-f494-41dd-bcb7-276c353544bd")
+		(uuid "3749a030-0204-41af-abdf-1dcb7100e51d")
 	)
 	(label "V5_SENSE"
 		(at 124.46 80.01 90)
@@ -5156,7 +5156,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "ddcae127-3e84-441f-9a1f-5aac1302c5a7")
+		(uuid "4d0196d0-ccf3-4932-b989-f70400190462")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -5166,7 +5166,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "6bf8e85e-f3b0-4a57-bba7-3d41567288d8")
+		(uuid "6b5cc7c4-cbc9-483b-83cf-d02f288a5ab3")
 		(property "Reference" "#PWR011"
 			(at 124.46 90.17 0)
 			(effects
@@ -5212,7 +5212,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "12ea8fc2-daf7-432c-bb49-81199b4eec8f")
+			(uuid "1422e6e2-ba5c-4052-a5d2-3ff556394cc8")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5232,7 +5232,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "4ad8d535-54d6-408c-b6ed-5738189cbca4")
+		(uuid "8614a768-7bcc-430d-8ee3-9e28c2974881")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -5289,10 +5289,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "8fbdceb3-1b5e-466f-8e90-8c8feeebdbb2")
+			(uuid "2bde5e55-a8da-4075-8af5-1fe2075e44b6")
 		)
 		(pin "2"
-			(uuid "864eb40c-bda8-43ba-b294-23d165da5049")
+			(uuid "70f7a504-8032-42e1-830d-fd940d6cbce3")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5312,7 +5312,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d5c75caf-e9db-404b-a0d8-1a8fcb976935")
+		(uuid "098baf10-8048-48eb-ab39-74ecf168ade7")
 	)
 	(global_label "TOOL_ID"
 		(shape bidirectional)
@@ -5324,7 +5324,7 @@
 			)
 			(justify left)
 		)
-		(uuid "d5f7d8a3-bb8d-4693-9cc8-9c28cabe41f4")
+		(uuid "8c071964-67db-486a-8b37-5c1d0045f727")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 27.94 125.73 0)
 			(effects
@@ -5344,7 +5344,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "366fd96a-d81a-4814-b091-3a4b1c758d80")
+		(uuid "f17a738f-2002-4302-a87c-6bd5c5a13155")
 		(property "Reference" "#PWR012"
 			(at 27.94 135.89 0)
 			(effects
@@ -5390,7 +5390,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "22ad04d4-acaa-4742-bab8-978ad47d27c4")
+			(uuid "aa4f814d-e6da-4012-bbf5-ad414b8dbde6")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5456,13 +5456,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "54b7df21-538f-4274-87ad-db06b9c9146f")
+			(uuid "eeb47861-7a26-46fb-9677-497b95fa9592")
 		)
 		(pin "3"
-			(uuid "9650c3e2-241d-4ce9-9071-a2fe8e045d36")
+			(uuid "7287eb4a-7f14-44dd-a070-94fa8a46ce7a")
 		)
 		(pin "2"
-			(uuid "6b6cc088-df73-4665-8187-1ab015279958")
+			(uuid "e47cf460-93ab-468f-8e48-cd1b9344b732")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5482,7 +5482,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "2333de20-9690-488c-a370-e466da2a3ed6")
+		(uuid "5e6c2edc-490c-497b-b212-b586961f19c8")
 	)
 	(global_label "TOOL_ID"
 		(shape bidirectional)
@@ -5494,7 +5494,7 @@
 			)
 			(justify left)
 		)
-		(uuid "ed1650c2-a0d2-426f-a46b-66a6af234f76")
+		(uuid "c1971560-cf1f-43eb-8ef5-0dfa4f46ba8a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 124.46 0)
 			(effects
@@ -5514,7 +5514,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "3e35e068-215e-4c30-bf2b-4eeb1240eacb")
+		(uuid "09899654-d7cc-41d0-87ba-3a0c622800ff")
 		(property "Reference" "#PWR013"
 			(at 68.58 137.16 0)
 			(effects
@@ -5560,7 +5560,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "bbb4b913-ed47-407a-b761-7144189693ce")
+			(uuid "cd114f2c-3c5e-4f13-86fd-7c7acb52e992")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5580,7 +5580,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "78ddbd87-4db0-484c-95bb-2801f56cc919")
+		(uuid "19538b19-cc5d-4cd0-be88-4ecd756781d6")
 	)
 	(label "TOOL_TX"
 		(at 55.88 132.08 180)
@@ -5591,7 +5591,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "1c3da486-e3bb-4f9d-9706-40f6941428b8")
+		(uuid "cfcf4520-e700-4353-a1d8-9ca8cbec7ef4")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -5648,10 +5648,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "f3a92562-7643-40d7-9a41-47e22ff08b3b")
+			(uuid "95b028e1-dc91-4529-8e04-00c71a96928c")
 		)
 		(pin "2"
-			(uuid "0337304a-96a8-43d7-8e0e-1b8363898907")
+			(uuid "b9ad3139-8c13-43d3-ab26-5a837ae94547")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5671,7 +5671,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "976dc28b-3af4-4c41-8753-0406beef1a67")
+		(uuid "fb63900a-270e-4512-906a-f715374cacca")
 	)
 	(label "TOOL_TX"
 		(at 86.36 135.89 90)
@@ -5682,7 +5682,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "af2c669a-d987-411c-9bfe-450fc5748d60")
+		(uuid "b02e5dc9-9db0-4336-902b-2e422a0078ac")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -5692,7 +5692,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "68d73cd3-b907-4d23-9886-228d032712d5")
+		(uuid "2eee4dca-8b1d-42c3-997c-25705c751f43")
 		(property "Reference" "#PWR014"
 			(at 86.36 146.05 0)
 			(effects
@@ -5738,7 +5738,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "44de13f7-492b-40b1-99f6-ff73e8b6c892")
+			(uuid "921b37eb-00be-4d93-b385-828ba2b24c07")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5804,10 +5804,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "dc929528-13d0-449f-8175-b686903c1e17")
+			(uuid "b25d5d2f-baa8-4141-a825-1f32dc15dae5")
 		)
 		(pin "2"
-			(uuid "dea8d68d-197f-4c8f-bf8d-a1d657ef7919")
+			(uuid "822d7eea-7c4b-4e0e-b7f3-3037d0b1c3a9")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -5827,7 +5827,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "55364f00-18cf-45fe-a003-a54714b31854")
+		(uuid "1c8d6144-02c2-41a6-902e-acae46284c10")
 	)
 	(global_label "TOOL_ID"
 		(shape bidirectional)
@@ -5839,7 +5839,7 @@
 			)
 			(justify left)
 		)
-		(uuid "b5b5b637-feba-41cb-8123-926f11a49e65")
+		(uuid "b296c6cf-d07d-427d-8c22-3b213d302b96")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 109.22 125.73 0)
 			(effects
@@ -5860,7 +5860,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "7885b4d9-56c2-4568-a607-a314f27af5d9")
+		(uuid "6615b1b2-4dcb-46d4-bda3-9c505cc77200")
 	)
 	(label "TOOL_RX"
 		(at 109.22 138.43 270)
@@ -5871,7 +5871,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "9686920b-f389-4598-ae14-96783e05707a")
+		(uuid "fd40b150-e4c2-4b3f-beec-13d313177f53")
 	)
 	(text "ID: 22k to GND = \"id\" on LIT (ADC between ~0.3k and ~110k; >= 4.7k for a talking tool:\nLIT's 1k pull-up holds the link high through it). Link (later, half duplex): TX = Q1601\nopen drain, RX through 100k. Unpowered: Q1601 off (R1602), RX leaks < 40 uA."
 		(exclude_from_sim no)
@@ -5882,7 +5882,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "0d57d81c-9de0-44ef-8718-4fb8d55272c4")
+		(uuid "a2aa120c-4b17-42d9-99b4-75d9458c1199")
 	)
 	(rectangle
 		(start 17.78 48.26)
@@ -5895,7 +5895,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "8345d6cb-9211-48af-b054-6bbc75a974e8")
+		(uuid "b07d5f97-7287-418c-809a-5585abd391b4")
 	)
 	(text "Coupling"
 		(exclude_from_sim no)
@@ -5907,7 +5907,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "be9f292a-1f57-4805-9dba-f9bc8a1bee6b")
+		(uuid "2d25aafa-52ef-43b3-adfa-4a293d57cedb")
 	)
 	(text "RP2350B CORE: UP PINS (to this board)"
 		(exclude_from_sim no)
@@ -5919,7 +5919,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "46891eb7-bdef-4f19-8259-d9c3c8cebb3a")
+		(uuid "9a37977b-bc31-428a-ba38-2433869c3366")
 	)
 	(symbol
 		(lib_id "limn:Waveshare_Core2350B_up")
@@ -5976,55 +5976,55 @@
 			)
 		)
 		(pin "3"
-			(uuid "c348e89d-c39e-4a16-947c-6550e7b83a8c")
+			(uuid "80652feb-3f0a-4c48-9a30-661ef3b7a248")
 		)
 		(pin "6"
-			(uuid "2165e915-641f-46f4-b052-9522ac341b53")
+			(uuid "587592fe-f0f1-41fb-b0f7-76d5d0b1e880")
 		)
 		(pin "7"
-			(uuid "eb3834a7-a885-478c-a9f3-1caf52cd6c46")
+			(uuid "f2fefbc0-84ad-4bc6-8599-4a5ef28c198b")
 		)
 		(pin "5"
-			(uuid "f6beec31-ead0-47ec-82a4-2eea7842e4d3")
+			(uuid "9e356486-50e3-4d80-9add-6ee31d63f38e")
 		)
 		(pin "8"
-			(uuid "c75166c0-f859-4f41-9ef0-33fe43eb8885")
+			(uuid "e4401a70-ed57-4f1f-983b-ad0fa5e0af77")
 		)
 		(pin "25"
-			(uuid "d67f0913-af00-4412-95e8-0dbfbdab0f6b")
+			(uuid "4e7e94e1-9028-4814-b825-7b6e96b4b872")
 		)
 		(pin "24"
-			(uuid "1660f823-9f2d-469d-9d9e-2bbd2688a91d")
+			(uuid "52c56e85-cb84-41b0-bc2b-7ec41ab94955")
 		)
 		(pin "23"
-			(uuid "e3095b7c-0159-479b-a89e-3cdffd831611")
+			(uuid "2e93335f-a38f-4d24-97af-202642180b9e")
 		)
 		(pin "11"
-			(uuid "937d6cda-a2ad-4388-ae62-f1e088c3a736")
+			(uuid "b697e5c2-c008-49f5-8e41-a2510f8c53b0")
 		)
 		(pin "18"
-			(uuid "85f6e49a-7490-4c68-9371-1f058b92b0b7")
+			(uuid "90351d89-bc15-417f-9f6f-f04ff177b522")
 		)
 		(pin "17"
-			(uuid "388bdbaa-8528-45b5-b8cb-519bc9dce249")
+			(uuid "70b6e1f7-d1e0-4c17-8419-a0c9542e2c87")
 		)
 		(pin "16"
-			(uuid "a0927d28-8221-4f9a-9d03-5ecbe49a758c")
+			(uuid "19521b3a-a51a-465e-a5a7-afb0abebe0ff")
 		)
 		(pin "15"
-			(uuid "dff1b9b1-c21d-457a-8fea-c4faec7309b9")
+			(uuid "15f16542-fa5b-42e1-8435-079d7b6a6fb8")
 		)
 		(pin "14"
-			(uuid "acde9d33-f4de-4570-93ce-f14d22305d48")
+			(uuid "1c6e7b80-ee09-466f-a621-160450c2a515")
 		)
 		(pin "13"
-			(uuid "8466a103-588b-4e60-b4e2-125e80765e69")
+			(uuid "f816484a-0f9b-4bb0-801e-4ba336b51ce7")
 		)
 		(pin "1"
-			(uuid "c33a29b6-4036-4205-a7d9-bec956d28c04")
+			(uuid "3773ea09-950d-4053-9689-010526186ba3")
 		)
 		(pin "10"
-			(uuid "bd48c1e8-bb30-4036-b46e-5b6c1864f61e")
+			(uuid "79974d97-42c2-4d7a-a192-1d7615e86bc0")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -6044,7 +6044,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "89d81d4f-5714-4b48-920a-5fc1f6b8ad61")
+		(uuid "f9cc6af5-6eca-4949-a00f-db9e8faca7bc")
 	)
 	(wire
 		(pts
@@ -6055,7 +6055,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "c4fc7374-94dc-44b8-bb26-c00dfaa1800d")
+		(uuid "43cd2637-c539-4d1c-80ed-4a2e43a4b42b")
 	)
 	(symbol
 		(lib_id "power:+5V")
@@ -6065,7 +6065,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "6d35b792-0f22-48a1-bc00-9a9c9ffe1de6")
+		(uuid "4e6201b3-7a1d-4ba1-8370-f5627edd38b0")
 		(property "Reference" "#PWR015"
 			(at 173.99 101.6 0)
 			(effects
@@ -6111,7 +6111,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "f46fc5d4-e149-4a0d-a302-07ce72487845")
+			(uuid "203661d6-cfea-4fdb-93a2-ffad139cf0f7")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -6131,7 +6131,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "7552b2e4-a8cd-4993-b492-f4b5c81d71fd")
+		(uuid "6223a255-ccf4-413d-aef4-65d27ad3b43b")
 	)
 	(global_label "TOOL_USB_DP"
 		(shape bidirectional)
@@ -6143,7 +6143,7 @@
 			)
 			(justify right)
 		)
-		(uuid "aeb23195-6d53-4812-9258-ec38ada7a7bc")
+		(uuid "7a3c9f67-1cf5-445d-99c5-0d3919eadefd")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 158.75 111.76 0)
 			(effects
@@ -6164,7 +6164,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "ef85c1eb-e242-4df8-bdb4-0372e1689757")
+		(uuid "7d56c1c8-affa-4db1-bc90-a141f0385d47")
 	)
 	(global_label "TOOL_USB_DN"
 		(shape bidirectional)
@@ -6176,7 +6176,7 @@
 			)
 			(justify right)
 		)
-		(uuid "b6728bcf-fa4d-4165-81cc-5f037538da60")
+		(uuid "9780526c-d529-45b7-8de3-d31a64c8e824")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 158.75 114.3 0)
 			(effects
@@ -6197,7 +6197,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "4ed84261-ef4f-49dd-9485-3b516ced4e5b")
+		(uuid "09c771ae-63d8-466f-9494-aa16dd38fa75")
 	)
 	(label "MCU_RUN"
 		(at 171.45 119.38 180)
@@ -6208,7 +6208,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "0c9c33ab-b47d-44b6-ae19-2760782a2336")
+		(uuid "79a4f4f3-a278-4fe9-84c7-22b125ed7045")
 	)
 	(wire
 		(pts
@@ -6219,7 +6219,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "14fa74cf-2bad-4e36-99e2-48d695ae5e5a")
+		(uuid "40b607f0-72e2-41b0-b0ab-9a1d2e2a9ec1")
 	)
 	(label "MCU_BOOT"
 		(at 171.45 121.92 180)
@@ -6230,7 +6230,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "9a1c3ad4-7f2b-4ae8-8806-ee9538c717a9")
+		(uuid "47d1a7a4-bb58-4bbb-903a-49107f2ba437")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -6240,7 +6240,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "1419c7c8-16cd-413e-923f-68c7e633ccaa")
+		(uuid "6b21ab34-5e51-43b3-8f93-0ae02ab5a4eb")
 		(property "Reference" "#PWR016"
 			(at 187.96 137.16 0)
 			(effects
@@ -6286,7 +6286,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "c1731fb8-6d19-48e0-8c10-9b5ffcad5009")
+			(uuid "7fb63a17-40ac-499b-b676-209db2853150")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -6305,7 +6305,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4101ca0e-d13d-4e49-b229-0d8fa7fba250")
+		(uuid "6329464b-5e57-4921-9fcd-283219df316b")
 		(property "Reference" "#PWR017"
 			(at 193.04 137.16 0)
 			(effects
@@ -6351,7 +6351,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "7befe98b-cb4f-4614-b1d5-af926d42b8ab")
+			(uuid "12bc094b-ec70-4a86-bd54-e16cd817a57d")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -6371,7 +6371,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "5ad7cd5b-f794-4c62-b7bb-3898e319d844")
+		(uuid "afe54598-600f-43b4-8a3e-6e3801f59f7f")
 	)
 	(global_label "INK_F3_EN"
 		(shape bidirectional)
@@ -6383,7 +6383,7 @@
 			)
 			(justify left)
 		)
-		(uuid "5053a39b-16bc-47e5-97df-da4018e5465f")
+		(uuid "9d4df4e8-7520-4dc0-aa44-6f6f00ba0af6")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 222.25 101.6 0)
 			(effects
@@ -6404,7 +6404,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "f825fb0b-b3c1-45ca-8ce2-84aec6f04cfb")
+		(uuid "a6860a8c-e432-4757-b9c4-97daa36dbe81")
 	)
 	(global_label "INK_F5_EN"
 		(shape bidirectional)
@@ -6416,7 +6416,7 @@
 			)
 			(justify left)
 		)
-		(uuid "97a689c3-10c6-45f4-88d4-0f862f774988")
+		(uuid "33d027ee-1d34-4fe9-8210-b7ee6ede86c3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 222.25 104.14 0)
 			(effects
@@ -6437,7 +6437,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "e6ee8e62-b3de-4f8c-afef-14d016fe620f")
+		(uuid "98a18639-021b-478c-858e-ba38e95bab25")
 	)
 	(global_label "FX_IO"
 		(shape bidirectional)
@@ -6449,7 +6449,7 @@
 			)
 			(justify left)
 		)
-		(uuid "b014663f-2164-469d-8fc2-a17da7bf6904")
+		(uuid "91775cd9-9882-4275-a60f-ae02ecb8de4f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 222.25 106.68 0)
 			(effects
@@ -6470,7 +6470,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "719ed8e1-fd62-4663-9945-09b141065a7a")
+		(uuid "6d076fe2-0131-4a6e-a362-3c0fc43603f4")
 	)
 	(global_label "FX_ADC"
 		(shape bidirectional)
@@ -6482,7 +6482,7 @@
 			)
 			(justify left)
 		)
-		(uuid "0133080d-a9d3-4564-bd43-5319a60ae79a")
+		(uuid "ad440a73-e6b8-4a93-a7a6-6561ee8c95ea")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 222.25 109.22 0)
 			(effects
@@ -6503,7 +6503,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "32166947-cd66-4448-a0f9-865ce7f978a1")
+		(uuid "f1faa92e-2a50-4c03-a3bd-6ee46c0793bb")
 	)
 	(label "TOOL_RX"
 		(at 209.55 114.3 0)
@@ -6514,7 +6514,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "66097104-096d-460e-a69e-c42f64fdf86a")
+		(uuid "a1c3c460-a6ed-4ed5-aef5-9278a39329c7")
 	)
 	(wire
 		(pts
@@ -6525,7 +6525,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "5b50a7b4-665f-4d1e-86cc-eda2ff089f6e")
+		(uuid "ac54d3cd-93ce-4f89-90ed-0992857a3bb4")
 	)
 	(label "TOOL_TX"
 		(at 209.55 116.84 0)
@@ -6536,7 +6536,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "e1e8d9d5-2da2-4c3f-9910-93ad00eba764")
+		(uuid "ba0d6d98-5b96-4548-be1a-5ccc4908a8b4")
 	)
 	(wire
 		(pts
@@ -6547,7 +6547,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "fb61ee35-8244-439d-899a-4eb496ec582a")
+		(uuid "f811982a-6e0f-4241-bb48-de7f15398b5e")
 	)
 	(label "BOOST_RUN"
 		(at 209.55 119.38 0)
@@ -6558,7 +6558,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "828598aa-e004-4c7e-a1c1-0359374b5773")
+		(uuid "13458162-9fbb-471d-b007-4a894c28ea74")
 	)
 	(wire
 		(pts
@@ -6569,7 +6569,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "e68b278d-8444-41b7-b8b9-50ae0cb987b7")
+		(uuid "3a9aeeb8-93ed-43d1-a9e6-d8383c819625")
 	)
 	(label "BOOST_EN"
 		(at 209.55 121.92 0)
@@ -6580,7 +6580,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "492330d0-448f-4626-a1b5-9daaa79114d2")
+		(uuid "2ba7f217-a2c6-4c58-9fbb-28745d07bccc")
 	)
 	(wire
 		(pts
@@ -6591,7 +6591,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "cbe9fefb-9977-419e-a546-813d343f96c3")
+		(uuid "d71b7e53-bc16-4f0f-8d45-67bb168e8a37")
 	)
 	(label "V16_SENSE"
 		(at 209.55 124.46 0)
@@ -6602,7 +6602,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "3588ca71-a53a-4589-90b8-a02471a47a4b")
+		(uuid "7cb88d96-c98d-4a29-ae0c-ce1917b5f53a")
 	)
 	(wire
 		(pts
@@ -6613,7 +6613,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "fabb0402-30e1-4ee4-85f8-de3a0f437905")
+		(uuid "a449f851-d5f4-408d-86d7-129be12b4a13")
 	)
 	(label "V5_SENSE"
 		(at 209.55 127 0)
@@ -6624,7 +6624,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "71b62f3c-4b5c-4dfa-975a-06b213802b2f")
+		(uuid "e828f9e2-aac3-4bdb-b76d-f37c89a9e12c")
 	)
 	(text "17 of the 64 holes: the top row (VBUS: 5 V in, its LDO makes the 3V3; USB D+/D-, 27R on\nthe module; RUN, BOOTSEL; the GND corners), the right edge (tool link, boost, sense ADCs:\nGP40 ADC0 = 16 V/11, GP42 ADC2 = 5 V/2), GP21/23/25 + GP45 (ADC5) on to the fire board.\nAvoid: GP47 (PSRAM CS), GP30, GP39 (module parts: check)."
 		(exclude_from_sim no)
@@ -6635,7 +6635,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "bbd9089c-23ad-4b2e-9f44-07b6ed7c31e3")
+		(uuid "66af6aed-16a6-43c3-a755-92b8540b71c9")
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x03")
@@ -6692,13 +6692,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "25984971-699e-4e94-b9fd-c683e480fc64")
+			(uuid "5c293f73-b35f-47cd-86b1-4f2f30c4722a")
 		)
 		(pin "2"
-			(uuid "470fd029-1f39-459f-b645-552ebdf56b7e")
+			(uuid "a4678570-be99-4c90-ace2-8768abd613de")
 		)
 		(pin "3"
-			(uuid "f0dcebbf-a82c-436c-8d38-be79ab68cb44")
+			(uuid "a8c09ea0-3c8e-408d-adc9-c50fc81b4a86")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -6718,7 +6718,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "b6b27293-620d-498a-b397-e9547c2ea185")
+		(uuid "2484d9b3-e97b-4642-997d-f1dda3e084b6")
 	)
 	(label "MCU_RUN"
 		(at 142.24 203.2 180)
@@ -6729,7 +6729,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "b1f6b81f-2b8f-43cd-972c-c67453ee8682")
+		(uuid "77277c90-8776-4535-9d51-b95763be2b3e")
 	)
 	(wire
 		(pts
@@ -6740,7 +6740,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "5e99145d-65e6-4f47-87f0-100dcd44a548")
+		(uuid "3e29a9ba-ffb0-4e50-bc1d-0f6f840f500d")
 	)
 	(label "MCU_BOOT"
 		(at 142.24 205.74 180)
@@ -6751,7 +6751,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "7bb58685-1a9b-4dc8-a589-b744e58a0eb2")
+		(uuid "bbd1be3b-6ba8-444c-b28f-e226797a1639")
 	)
 	(wire
 		(pts
@@ -6762,7 +6762,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "e9f027e3-0f5e-40bb-aa54-bc2eb1c2c5e1")
+		(uuid "2f7b9eeb-cd63-4498-b7f9-62a4adc0efe7")
 	)
 	(wire
 		(pts
@@ -6773,7 +6773,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "9e2e15b6-5c85-43d4-bb4c-9c2424ffc73c")
+		(uuid "0542f7cd-7553-4e55-ba21-2eff55bf69c0")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -6783,7 +6783,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "c708d5ed-9e7b-46e8-a313-dcfeb6d25bb2")
+		(uuid "3cefb049-8e4e-4f8f-8984-319d5d05ed68")
 		(property "Reference" "#PWR018"
 			(at 144.78 213.36 0)
 			(effects
@@ -6829,7 +6829,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "eb04b5dd-c1bf-4e83-8f24-092639997555")
+			(uuid "d0d938b4-7393-4a00-ab64-809843632a84")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -6849,7 +6849,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "3f8c93d5-1846-416c-9295-0d44b0dfe85f")
+		(uuid "d2f26aee-d018-400d-b8b9-514b3e95c454")
 	)
 	(rectangle
 		(start 134.62 48.26)
@@ -6862,7 +6862,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "19cff474-6227-4710-8cab-1f615aab87d9")
+		(uuid "54a49530-3e87-441a-8313-f591d590249e")
 	)
 	(text "RP2350B Core (up)"
 		(exclude_from_sim no)
@@ -6874,7 +6874,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "f9514722-c159-4ad9-a864-2d97482cae34")
+		(uuid "a8241b8d-edaa-41a6-af2d-c061f04e42f2")
 	)
 	(text "16 V: SOFT SWITCH + BOOST (MIC2288)"
 		(exclude_from_sim no)
@@ -6886,7 +6886,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "71e724cc-f0b2-44ec-a72a-17372dbb4d59")
+		(uuid "e4d53461-195d-4761-844b-4f38cc6d3db0")
 	)
 	(symbol
 		(lib_id "Transistor_FET:Q_PMOS_GSD")
@@ -6941,13 +6941,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "d813270f-301c-4c7b-8d1b-453a8e629de5")
+			(uuid "87248485-7b39-4279-a75d-a57e89ed588a")
 		)
 		(pin "3"
-			(uuid "ee81b98e-3504-42ae-b78f-f63e367dca80")
+			(uuid "c5f6e3f1-9c46-44e1-88ef-3d91b1ce8e85")
 		)
 		(pin "2"
-			(uuid "4fab2c8d-0c78-49a6-bedf-f5c2130e54ec")
+			(uuid "baaa35f3-dc80-477d-85b9-5af4601a8fec")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -6967,7 +6967,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "cc51f310-1486-49bc-9d32-62186e4f0c4d")
+		(uuid "192fd246-28ff-4ef6-9d96-1820f7df1f91")
 	)
 	(symbol
 		(lib_id "power:+5V")
@@ -6977,7 +6977,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "66f8ebf4-863a-49a9-b6b3-d57c5d83d587")
+		(uuid "c8ec3e9d-147c-47c9-a499-591eac7294a2")
 		(property "Reference" "#PWR019"
 			(at 289.56 83.82 0)
 			(effects
@@ -7023,7 +7023,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "1e61534c-b6d6-4243-b14e-80fb2b89f0fc")
+			(uuid "00892c60-62d5-4bb4-9815-cefd4af8b49a")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7043,7 +7043,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "590ae052-12e6-40ef-9639-cc73f2ef3338")
+		(uuid "2eaeb5dc-5ede-4019-9925-b58a385ea74c")
 	)
 	(symbol
 		(lib_id "power:+5V")
@@ -7053,7 +7053,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "3d29005e-03f4-4f4e-93a4-9fa55af711f4")
+		(uuid "63331b48-6d95-4b64-9f9d-4508300e3c39")
 		(property "Reference" "#PWR020"
 			(at 309.88 83.82 0)
 			(effects
@@ -7099,7 +7099,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "21a6f7a8-3bb6-4c93-9cdc-aade6e0a1d3c")
+			(uuid "ed9b30d7-03fc-4c18-9903-be82d898cab0")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7118,7 +7118,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "987bc9c7-a13f-48c7-abfc-3aa8ac5962c5")
+		(uuid "1aa1ea8f-a935-492e-a799-8c2871f25888")
 		(property "Reference" "#FLG021"
 			(at 309.88 83.82 0)
 			(effects
@@ -7165,7 +7165,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "dd43c7e2-6456-4dab-9710-60c4760aca28")
+			(uuid "d3c9efc3-e069-4233-a6c7-20a688b75c7a")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7185,7 +7185,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "52c598a5-0acf-4fd5-806f-305152cfe302")
+		(uuid "2c40b20d-2f9c-4754-b560-da06137fe8e5")
 	)
 	(label "SS_GATE"
 		(at 299.72 71.12 90)
@@ -7196,7 +7196,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "c961563a-431f-4892-a3a1-b0a667214e9a")
+		(uuid "63048e58-d4fe-482d-b0b5-989b23c42aed")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -7253,10 +7253,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "73531757-7672-46e7-90c3-938e712943e1")
+			(uuid "93b201c6-956f-4c10-ae53-8fb9a9a87e7f")
 		)
 		(pin "2"
-			(uuid "543ff961-b78a-44f0-8396-6102e12fa77c")
+			(uuid "af465f59-a170-41bb-8539-a6fdf142ac9d")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7275,7 +7275,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "3b622737-ec04-4502-a449-f7159e972293")
+		(uuid "998d9a09-4101-4dc0-8383-f91de0d7a194")
 		(property "Reference" "#PWR022"
 			(at 287.02 95.25 0)
 			(effects
@@ -7321,7 +7321,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "5ad0de46-a78c-4b6d-a51b-0f06c1fa7533")
+			(uuid "e6fdabee-53a6-4573-b0b7-4f206250b7a7")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7341,7 +7341,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "33abe6b2-ccad-42a3-8850-2de505d79bca")
+		(uuid "4f4c4c80-1d65-4780-800a-ef33e249a335")
 	)
 	(label "SS_GATE"
 		(at 287.02 105.41 270)
@@ -7352,7 +7352,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "92f5ad15-b7c6-4681-9057-12dda8dc3ebf")
+		(uuid "9efb0182-a8a3-4565-b025-b1cbbae19cb5")
 	)
 	(symbol
 		(lib_id "Device:C")
@@ -7409,10 +7409,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "e6c13aab-e759-4656-ba4a-fbbed730f8b8")
+			(uuid "7819b913-1200-427e-b360-e7aa06198060")
 		)
 		(pin "2"
-			(uuid "8bc88c43-1ef7-4367-9a06-e32de997b84f")
+			(uuid "8062013c-6161-43b8-b0b0-e450d713382c")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7431,7 +7431,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "3ef31ffb-c961-476d-aff7-4d9d52d08406")
+		(uuid "259643c2-faa6-4199-9d98-c888e994731d")
 		(property "Reference" "#PWR023"
 			(at 299.72 95.25 0)
 			(effects
@@ -7477,7 +7477,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "a5f792d1-0067-40ae-88f2-d17bcaebbdd7")
+			(uuid "255644f6-af89-4dc4-9628-ebc1b5c0df92")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7497,7 +7497,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "cd2dc4d8-7e34-4edc-86b8-27b1f48700b1")
+		(uuid "5607f597-b4d7-42c1-a273-385d48462329")
 	)
 	(label "SS_GATE"
 		(at 299.72 105.41 270)
@@ -7508,7 +7508,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "9da7e0aa-00f3-409b-88d8-6a11c33485cf")
+		(uuid "c8876c2a-2c28-45bb-8269-ad0e496f3b89")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -7565,10 +7565,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "94d9d44c-8214-45dc-b4e5-df1a8955461f")
+			(uuid "d94d8122-b3e6-4acb-bc08-0c40666fad29")
 		)
 		(pin "2"
-			(uuid "3f5af361-03c1-4a5c-b33b-d537e378dc80")
+			(uuid "ccc7ec82-83e6-477b-b96e-2b060ed473c7")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7588,7 +7588,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "11b92102-bdc8-4261-b330-6a5093c32396")
+		(uuid "e51f33dd-a7e6-4a03-9cbb-df36f9fccbf0")
 	)
 	(label "SS_GATE"
 		(at 312.42 92.71 90)
@@ -7599,7 +7599,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "ff07c8c2-7b7a-4fa1-b721-0edb6bd1014a")
+		(uuid "39784795-3d84-4a64-84c7-d1699bee9595")
 	)
 	(wire
 		(pts
@@ -7610,7 +7610,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "340e2e4f-3938-4593-90d7-d32074c4b87d")
+		(uuid "a30dd6a7-ad04-4f17-9062-3a4a111b2b83")
 	)
 	(label "SS_PULL"
 		(at 312.42 105.41 270)
@@ -7621,7 +7621,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "6af3ddb8-0381-4bba-8896-0c6e6ee06a1a")
+		(uuid "5da063ab-6433-41c7-ad99-515c051c8958")
 	)
 	(symbol
 		(lib_id "Transistor_FET:Q_NMOS_GSD")
@@ -7678,13 +7678,13 @@
 			)
 		)
 		(pin "1"
-			(uuid "956f849f-1d6e-4a8d-a2cd-aecd651825aa")
+			(uuid "8893fc73-4835-418a-a6f0-46d03d5fbf73")
 		)
 		(pin "3"
-			(uuid "b8f27ddb-7e7d-4e0d-9551-c48a4846e281")
+			(uuid "a73d2abe-ede0-443e-8146-c49b6e11c753")
 		)
 		(pin "2"
-			(uuid "36a8ccd3-674b-4e63-86bf-daa9ef5dbb34")
+			(uuid "ff5e43d8-d001-40a8-935f-48b000477dae")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7704,7 +7704,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "0794c309-a14b-4ca2-a523-b9e2c4982146")
+		(uuid "18a01ea8-de65-4be5-94c6-7f27782c330f")
 	)
 	(label "SS_PULL"
 		(at 345.44 93.98 90)
@@ -7715,7 +7715,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "8deed887-2038-4d95-ab12-020758ae60a8")
+		(uuid "9db2c20e-eec8-4ec8-837c-cb36c0809a14")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -7725,7 +7725,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "1f9a04b2-c109-44c2-8679-80a73c76c82f")
+		(uuid "e1388be5-f500-4cd7-b651-ada1ab6dfd4f")
 		(property "Reference" "#PWR024"
 			(at 345.44 106.68 0)
 			(effects
@@ -7771,7 +7771,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "9ad7510f-e0ca-4dc5-affa-2884935ad128")
+			(uuid "acf3eda4-596b-4a5f-83d9-885e483bd7c2")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7791,7 +7791,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "32cbcf85-f1ef-42e6-8e50-bc600bd9d63c")
+		(uuid "8a0dcd40-5cd6-43f3-9db2-01cae61d7f1a")
 	)
 	(label "BOOST_EN"
 		(at 332.74 101.6 180)
@@ -7802,7 +7802,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "0eef236d-2359-4b44-917a-65c120d86e3c")
+		(uuid "1877f03d-7f6d-4473-9176-afa1686c4df2")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -7822,7 +7822,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "100k"
+		(property "Value" "4.7k"
 			(at 330.2 120.65 0)
 			(effects
 				(font
@@ -7859,10 +7859,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "994ef2ec-9c91-436f-b568-14c1919196b9")
+			(uuid "9a422cd3-5b9f-4f93-87f1-49c07e975754")
 		)
 		(pin "2"
-			(uuid "35a2e4e1-0032-45b0-a75d-fdb957ca8008")
+			(uuid "ff3af46e-2f9a-4eff-b3cb-7207afbaaedb")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7882,7 +7882,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "1a2d8e0e-cfca-4ed9-980e-d40da0aea29f")
+		(uuid "4ff41cc0-29af-4d75-aca3-9c042be09385")
 	)
 	(label "BOOST_EN"
 		(at 327.66 113.03 90)
@@ -7893,7 +7893,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "532dbfac-da6a-4fc1-8952-3f2e9f2577ce")
+		(uuid "39003484-1ac8-4566-9056-d2dd1ffadd08")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -7903,7 +7903,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "9aa499d5-28a4-4f32-ad61-da2799421108")
+		(uuid "6d527015-2955-445e-b9e9-27d3d25678b8")
 		(property "Reference" "#PWR025"
 			(at 327.66 123.19 0)
 			(effects
@@ -7949,7 +7949,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "4d30cd55-cd08-40f3-8357-e0d8d2f93820")
+			(uuid "6da21e7c-f8cf-4ce8-b3a3-4fc72baa9603")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -7960,7 +7960,7 @@
 			)
 		)
 	)
-	(text "Q1602: 5 V to the boost, off at reset (R1606, R1604).\nRamp ~10 ms (R1605 into C1602 on the Miller plateau):\ninrush into ~150 uF stays ~0.1 A. Off = the 16 V rail at 0 V\n(a plain boost passes ~4.6 V when disabled).\nOrder: BOOST_EN, ~20 ms, then BOOST_RUN (bursts\nat first = a soft start); stop: BOOST_RUN low at once."
+	(text "Q1602: 5 V to the boost, off at reset (R1606, R1604).\nRamp ~10 ms (R1605 into C1602 on the Miller plateau):\ninrush into ~150 uF stays ~0.1 A. Off = the 16 V rail at 0 V\n(a plain boost passes ~4.6 V when disabled).\nOrder: BOOST_EN, ~20 ms, then BOOST_RUN (bursts\nat first = a soft start); stop: BOOST_RUN low at once.\nR1606 4.7k: the one guard while the MCU isn't driving\n(the line drivers and BOOST_RUN have no pull-downs);\nstiff against RP2350-E9 (A2 chips: a weak pull-down\ncan leave a released pin at ~2 V)."
 		(exclude_from_sim no)
 		(at 276.86 132.08 0)
 		(effects
@@ -7969,7 +7969,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "f012eabd-0a67-415f-a316-e9b211376bf5")
+		(uuid "7317d9b0-0245-4f4b-ab11-52b39618cb9d")
 	)
 	(symbol
 		(lib_id "limn:MIC2288")
@@ -8026,19 +8026,19 @@
 			)
 		)
 		(pin "5"
-			(uuid "b0928be2-b7d5-4b45-a3e7-f5743b89c781")
+			(uuid "96ac492a-1b31-4d50-a5bb-1d903780b2c7")
 		)
 		(pin "4"
-			(uuid "d8389156-fc30-4e3e-ad2a-156458f591fc")
+			(uuid "851bf5a1-192a-4e21-bb52-7ddce5be1b24")
 		)
 		(pin "1"
-			(uuid "a27ecf7c-7a8f-4eaa-81d4-d3336f166628")
+			(uuid "476e5aec-09c3-4fb7-b4b1-4158b496da2a")
 		)
 		(pin "3"
-			(uuid "f2d174be-2ba7-48cb-b337-5e466e60eef9")
+			(uuid "5ff41523-a01e-4ffc-a4a3-07be7dca9ffe")
 		)
 		(pin "2"
-			(uuid "225d60b5-c6fc-4574-b98c-37c5cd9793ce")
+			(uuid "de54e61f-58f1-4e2f-a366-2a15405c3251")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -8058,7 +8058,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "f4f6675c-9092-479d-9c97-1b1829f4ea51")
+		(uuid "22d60989-be8c-43fc-a1bb-e590f8b61e4e")
 	)
 	(wire
 		(pts
@@ -8069,7 +8069,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "6e735cac-39e5-420f-b6c0-ca81e7988368")
+		(uuid "3c35ca6e-3788-4d6b-b8aa-78680d9e9fa7")
 	)
 	(symbol
 		(lib_id "power:+5V")
@@ -8079,7 +8079,7 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "91c83380-d99c-4b0b-b933-b75ca5f58f0a")
+		(uuid "175bc06b-5e7b-4899-af1a-6f4f5496c73a")
 		(property "Reference" "#PWR026"
 			(at 381 74.93 0)
 			(effects
@@ -8125,7 +8125,7 @@
 			)
 		)
 		(pin "1"
-			(uuid "de33015c-5f37-4508-a2fc-61a82dd2069b")
+			(uuid "cd1bfb69-1d47-479d-9b92-16e72a5bd13f")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -8145,7 +8145,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "1be0f5dc-3606-4f0f-9903-45b3d6506a9f")
+		(uuid "2fc305e0-4a14-4983-969c-5edf298aafad")
 	)
 	(label "BOOST_RUN"
 		(at 375.92 82.55 180)
@@ -8156,163 +8156,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "97760e04-5bbf-4dcc-ac99-3415bf977691")
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 358.14 68.58 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "cd16a3c2-585a-5676-9c07-113b58096354")
-		(property "Reference" "R1614"
-			(at 360.68 67.31 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100k"
-			(at 360.68 69.85 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
-			(at 358.14 68.58 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 358.14 68.58 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 358.14 68.58 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "5620178a-df07-4807-bc9a-c5a0bc772aac")
-		)
-		(pin "2"
-			(uuid "4dc8c5c6-f760-4b61-b8dd-b7cbd85e530d")
-		)
-		(instances
-			(project "inkjet_power_board"
-				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "R1614")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 358.14 64.77)
-			(xy 358.14 62.23)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d8c39c6e-3049-42c3-aa3e-7b5a6d85a73c")
-	)
-	(label "BOOST_RUN"
-		(at 358.14 62.23 90)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "ed0da9d6-fac5-42fb-b966-229b1b1e9423")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 358.14 72.39 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "c41172c9-0e6d-45f0-885f-5b85ee5ea368")
-		(property "Reference" "#PWR027"
-			(at 358.14 72.39 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 358.14 77.47 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 358.14 72.39 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 358.14 72.39 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" ""
-			(at 358.14 72.39 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "1a94dc98-23f8-4488-bc38-e71dedbceeec")
-		)
-		(instances
-			(project "inkjet_power_board"
-				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR027")
-					(unit 1)
-				)
-			)
-		)
+		(uuid "68ad3552-84d7-474a-b323-55837491f663")
 	)
 	(wire
 		(pts
@@ -8323,7 +8167,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "ab4770cc-7a59-4285-b431-3d881dd8b850")
+		(uuid "8171c2c4-4237-4794-a7c4-16cd6aab5143")
 	)
 	(label "BOOST_SW"
 		(at 408.94 80.01 0)
@@ -8334,7 +8178,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "1994f3c4-cdf0-4543-bd51-378cc2d09b01")
+		(uuid "489fcff8-83b5-46a6-b684-f0a4ce9db07f")
 	)
 	(wire
 		(pts
@@ -8345,7 +8189,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d2acf444-36fc-4ea5-994e-33f7acbed028")
+		(uuid "4aceeadd-6d27-40bf-bc4d-435c6d60de75")
 	)
 	(label "BOOST_FB"
 		(at 408.94 82.55 0)
@@ -8356,7 +8200,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "ad4d5f4e-069e-41a6-87c4-5a880911e038")
+		(uuid "dd554133-4d76-48ab-830a-fe5f53de281d")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -8366,8 +8210,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "406213f4-b163-4712-af1c-302ebd14be7f")
-		(property "Reference" "#PWR028"
+		(uuid "c5f8c88b-3afa-4bf3-8a65-560b1041b565")
+		(property "Reference" "#PWR027"
 			(at 393.7 92.71 0)
 			(effects
 				(font
@@ -8412,12 +8256,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "902b8248-9c6f-45f0-b9d4-904ce4a36b5c")
+			(uuid "a9ea1faf-9414-45ed-94c9-d89abfd23ace")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR028")
+					(reference "#PWR027")
 					(unit 1)
 				)
 			)
@@ -8478,10 +8322,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "b4951bce-becb-4606-b2da-7e2bcb3af244")
+			(uuid "174f4adf-1a7f-4499-a2ce-99577584074f")
 		)
 		(pin "2"
-			(uuid "819a707f-55ac-4086-91f0-8e5c48140d38")
+			(uuid "914baa17-666b-4c6a-963c-974543b5e869")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -8500,8 +8344,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "0d1eac11-621c-4b16-9502-750c8b86db09")
-		(property "Reference" "#PWR029"
+		(uuid "09b7202f-2d4b-430a-a12b-037e595ee0d7")
+		(property "Reference" "#PWR028"
 			(at 363.22 97.79 0)
 			(effects
 				(font
@@ -8546,12 +8390,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "6436323b-4915-482d-baf7-a1513ca004b0")
+			(uuid "6b966140-5817-4757-8d4d-cc42b5f2f4dc")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR029")
+					(reference "#PWR028")
 					(unit 1)
 				)
 			)
@@ -8565,8 +8409,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "c44bb626-fb05-4f4a-a19d-e52aa5c05364")
-		(property "Reference" "#PWR030"
+		(uuid "1396b455-0bdb-4c75-b3c1-30b9434d11b6")
+		(property "Reference" "#PWR029"
 			(at 363.22 105.41 0)
 			(effects
 				(font
@@ -8611,12 +8455,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "123deed1-baec-48bd-9353-d304659f41b1")
+			(uuid "9a830a2e-20bd-454d-8415-432ae9cdda95")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR030")
+					(reference "#PWR029")
 					(unit 1)
 				)
 			)
@@ -8677,10 +8521,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "b52a6cb5-ea4f-499b-8510-c8386dc73956")
+			(uuid "9413f3a1-062b-4b7e-95ae-a49daf8a4d71")
 		)
 		(pin "2"
-			(uuid "be90f212-bdbf-40c6-9771-47071a29e27c")
+			(uuid "7dc86608-cf9c-4d3a-b57d-82a3f78b949c")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -8699,8 +8543,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "4578c35a-2d16-4d23-b3f9-fa42d69162f7")
-		(property "Reference" "#PWR031"
+		(uuid "3cbe7738-0f03-45cf-90c1-be87574de9b8")
+		(property "Reference" "#PWR030"
 			(at 375.92 97.79 0)
 			(effects
 				(font
@@ -8745,12 +8589,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "cd94326d-8028-4041-a6f7-7a83c28612b7")
+			(uuid "35cf0824-1279-4f15-a2b6-18302cfb8f5b")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR031")
+					(reference "#PWR030")
 					(unit 1)
 				)
 			)
@@ -8765,7 +8609,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d89623c5-3ea2-49f7-89bc-aab910d5319a")
+		(uuid "716db6e5-e548-4eca-9480-7dd6f54b8c34")
 	)
 	(label "BOOST_SW"
 		(at 375.92 107.95 270)
@@ -8776,7 +8620,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "87a7f0be-4f55-488c-9160-b7c4d7dc6bbd")
+		(uuid "d43b5288-7b0f-4baf-9f75-324cbafba919")
 	)
 	(symbol
 		(lib_id "Device:D_Schottky")
@@ -8833,10 +8677,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "1cb0d901-1406-4c36-8607-326b288b77a6")
+			(uuid "d13f5360-25d0-4a61-b134-2e179aa68c58")
 		)
 		(pin "2"
-			(uuid "98969092-f08f-4160-a60d-d0fef07372cf")
+			(uuid "2ea4572a-4937-4fab-b5f7-ddc4cea89a17")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -8856,7 +8700,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d34c1dd2-c869-40bd-83e9-ffa5a6aa8e6d")
+		(uuid "1e7dafe3-6bde-4420-8917-8c09e07bacd8")
 	)
 	(wire
 		(pts
@@ -8867,7 +8711,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "cdc249f1-8109-4577-aefb-2fe3ab3dbc22")
+		(uuid "4167b042-b9ba-4d5a-b9a8-1e5539d02617")
 	)
 	(symbol
 		(lib_id "power:+15V")
@@ -8877,8 +8721,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "241b33a4-23b9-4ee4-bd88-4b1049580958")
-		(property "Reference" "#PWR032"
+		(uuid "8867246f-ce1d-4767-8264-ecae2048bef9")
+		(property "Reference" "#PWR031"
 			(at 415.29 66.04 0)
 			(effects
 				(font
@@ -8923,12 +8767,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "7f2e6d53-8f1d-4a0c-a33e-14389734eeb3")
+			(uuid "82ca3981-79bd-4bd0-ade6-09bef932e8bd")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR032")
+					(reference "#PWR031")
 					(unit 1)
 				)
 			)
@@ -8943,7 +8787,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d6356cee-16b8-47c6-90a3-246b7018fbbb")
+		(uuid "bf6f6829-6ed0-4350-a3b7-cc15aefe0359")
 	)
 	(label "BOOST_SW"
 		(at 430.53 71.12 0)
@@ -8954,7 +8798,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "abb673cb-302a-45b4-b384-b08f24ea6a85")
+		(uuid "3dfd3165-c146-4d30-b763-9e18a367c9ed")
 	)
 	(symbol
 		(lib_id "Device:C")
@@ -9011,10 +8855,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "1de9398d-6dae-4902-8659-6cf18707f661")
+			(uuid "3c87b3f0-eb38-4f54-b11e-80e35a92925a")
 		)
 		(pin "2"
-			(uuid "a4f7fcb7-f75a-4700-8e8a-08f5b2fea99c")
+			(uuid "b584285d-c9f8-40c8-8523-c0d390b3d8d0")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -9033,8 +8877,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "caa04450-5f7f-41ed-85aa-0f72d2273c82")
-		(property "Reference" "#PWR033"
+		(uuid "8521d790-7a85-41b7-a73c-5d84bbbf8f80")
+		(property "Reference" "#PWR032"
 			(at 416.56 97.79 0)
 			(effects
 				(font
@@ -9079,12 +8923,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "cefceec1-dbd2-454f-9481-6d6a496a0cbc")
+			(uuid "884bd6a7-595a-40af-b9fe-2372e276f262")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR033")
+					(reference "#PWR032")
 					(unit 1)
 				)
 			)
@@ -9098,8 +8942,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "27ee72dc-100f-423d-b625-f0e4b36f5c56")
-		(property "Reference" "#PWR034"
+		(uuid "9506299c-6424-43d8-9776-716bd2b31453")
+		(property "Reference" "#PWR033"
 			(at 416.56 105.41 0)
 			(effects
 				(font
@@ -9144,12 +8988,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "30762f31-ea36-4ace-add2-38efec047f00")
+			(uuid "8223ed18-b6c9-4ba6-8835-0ab43900f56e")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR034")
+					(reference "#PWR033")
 					(unit 1)
 				)
 			)
@@ -9210,10 +9054,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "bcc20620-00e3-4d68-9c55-3379c0f5208b")
+			(uuid "550c2d65-cee1-4669-b06e-8dc792dfa5ae")
 		)
 		(pin "2"
-			(uuid "a56f1ee9-caa1-44e0-a09e-8ff6838083b7")
+			(uuid "f25a8fac-cdc5-4d39-bf2c-390df3f0e38f")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -9232,8 +9076,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "8c929a48-907a-4c3a-ad86-5d12b5d33db9")
-		(property "Reference" "#PWR035"
+		(uuid "09e1f8e7-1020-41b0-9df4-3ff0e15f5bff")
+		(property "Reference" "#PWR034"
 			(at 429.26 97.79 0)
 			(effects
 				(font
@@ -9278,12 +9122,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "a6ba18af-8911-40fe-b465-23e796c32673")
+			(uuid "3a292676-9ebc-43f1-b5ee-1a5b98756026")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR035")
+					(reference "#PWR034")
 					(unit 1)
 				)
 			)
@@ -9297,8 +9141,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "71aad7de-4646-4b46-b081-bda949b8d222")
-		(property "Reference" "#PWR036"
+		(uuid "fed22339-083a-40e9-a895-941b81256f66")
+		(property "Reference" "#PWR035"
 			(at 429.26 105.41 0)
 			(effects
 				(font
@@ -9343,12 +9187,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "13fb4252-ea81-4307-a28c-4a3bb861872b")
+			(uuid "821e4df4-5bb9-4c19-875c-a8edd4df62b4")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR036")
+					(reference "#PWR035")
 					(unit 1)
 				)
 			)
@@ -9409,10 +9253,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "e7f05370-1170-4c6f-8071-8993fe766355")
+			(uuid "85b838c5-c8f3-4d4d-81f9-e8f9abaffaaf")
 		)
 		(pin "2"
-			(uuid "7f333227-416b-4050-af03-510262dc35ab")
+			(uuid "2a98ee59-f399-4408-ac28-9a11b60620fa")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -9431,8 +9275,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "e542f634-e3ba-4343-bdc1-20863709b435")
-		(property "Reference" "#PWR037"
+		(uuid "4a5aa705-66a2-4fd4-9c01-7316336429e2")
+		(property "Reference" "#PWR036"
 			(at 441.96 97.79 0)
 			(effects
 				(font
@@ -9477,12 +9321,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "8a6686ed-9400-4644-8945-4bf27e8ff3cc")
+			(uuid "f63fef25-a434-4e2b-aa5b-675980fe468e")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR037")
+					(reference "#PWR036")
 					(unit 1)
 				)
 			)
@@ -9543,10 +9387,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "0b3b6d13-d707-4654-a03f-105a0360e8d8")
+			(uuid "51514651-7df2-4c96-b78c-dda625c69438")
 		)
 		(pin "2"
-			(uuid "d1bc2bca-55d7-4dde-86c4-ff300b154681")
+			(uuid "42df3ad5-ef37-4aad-a578-a9e2cf072b81")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -9565,8 +9409,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "e5c2287b-4764-4135-8225-de23088f736a")
-		(property "Reference" "#PWR038"
+		(uuid "61a1445a-eb70-4392-a2fd-8a79643a3614")
+		(property "Reference" "#PWR037"
 			(at 441.96 120.65 0)
 			(effects
 				(font
@@ -9611,12 +9455,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "a85da509-4a4a-4701-ac02-643a65ea6086")
+			(uuid "b1aa5a7f-7fe4-4813-89e9-93fe4b4ba3dd")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR038")
+					(reference "#PWR037")
 					(unit 1)
 				)
 			)
@@ -9631,7 +9475,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "7142737b-4c2d-48d2-8511-eece848d46e2")
+		(uuid "aa206655-f6a2-41e2-ac5e-4cb91320d35d")
 	)
 	(symbol
 		(lib_id "Device:C")
@@ -9688,10 +9532,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "c4bd72b4-287a-4baa-ac9d-b4421873da6a")
+			(uuid "2a6b10a6-df1e-461c-8fca-57eb8a294407")
 		)
 		(pin "2"
-			(uuid "16108177-e7ef-49c6-a482-f7edd2f96e46")
+			(uuid "93a5eefa-1959-409e-99a0-d3d54342009b")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -9710,8 +9554,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "189fc585-e321-451e-b9dd-01df8bab7658")
-		(property "Reference" "#PWR039"
+		(uuid "86208a1e-cc11-446e-bdf3-efd13ab4ce78")
+		(property "Reference" "#PWR038"
 			(at 454.66 97.79 0)
 			(effects
 				(font
@@ -9756,12 +9600,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "855c598a-9513-41b4-b3e8-dd3f74bf7bc2")
+			(uuid "20c2410e-d40a-4720-9cd5-73d79c5549f4")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR039")
+					(reference "#PWR038")
 					(unit 1)
 				)
 			)
@@ -9776,7 +9620,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "600f5d8b-2509-4e9b-81f0-160b532ea0df")
+		(uuid "fcf51208-ddae-4fb3-96d1-83edfdfdcf0d")
 	)
 	(wire
 		(pts
@@ -9787,7 +9631,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "5216e363-d8cf-48d2-bade-3ffd52ed6bc7")
+		(uuid "5baa5440-f883-495d-a69d-8613a6bffd3e")
 	)
 	(label "BOOST_FB"
 		(at 454.66 113.03 0)
@@ -9798,7 +9642,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "676cad23-b1b0-46ea-942c-a0a4a30aa068")
+		(uuid "a315d46e-3353-4c7a-a095-6d7e93db9a1c")
 	)
 	(symbol
 		(lib_id "Diode:SMAJ16A")
@@ -9853,10 +9697,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "5b785404-755e-427b-a0ae-b8e72d98d71f")
+			(uuid "d18e6cb3-47d5-4340-bd66-4a8e901ae3db")
 		)
 		(pin "2"
-			(uuid "82aa988d-68e6-48d5-9957-0161438e4d8b")
+			(uuid "3204ad6a-be9c-4d40-a5a7-8dde4a0c2635")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -9875,8 +9719,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "aaa908b1-7392-4ea4-80ea-740c513d0246")
-		(property "Reference" "#PWR040"
+		(uuid "bf255e4b-1ed6-4c30-87b8-ea93e97d0bed")
+		(property "Reference" "#PWR039"
 			(at 467.36 97.79 0)
 			(effects
 				(font
@@ -9921,12 +9765,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "5ca0b73d-22f8-4f9f-a78f-2bf6bc9cabe3")
+			(uuid "1f0d86d5-5911-4820-92ec-7ae498dcb937")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR040")
+					(reference "#PWR039")
 					(unit 1)
 				)
 			)
@@ -9940,8 +9784,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "580299b9-06c6-40af-9d1e-641af02f9f52")
-		(property "Reference" "#PWR041"
+		(uuid "90700a8c-eab6-4a9a-aaf6-63f3b1a344fd")
+		(property "Reference" "#PWR040"
 			(at 467.36 105.41 0)
 			(effects
 				(font
@@ -9986,12 +9830,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "78d589e5-14fe-49d8-bc1b-c3bfe3375c4e")
+			(uuid "d09140e4-0825-436b-ab4c-f34daf3c2895")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR041")
+					(reference "#PWR040")
 					(unit 1)
 				)
 			)
@@ -10052,10 +9896,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "2113bdab-5de6-4741-bd3b-178f0933317a")
+			(uuid "24c30412-d0e2-4c91-b6cd-c83c3fed92d8")
 		)
 		(pin "2"
-			(uuid "e83e6527-50d1-4284-8750-9a82b8010142")
+			(uuid "7d0ad52a-e679-46f4-a6c5-251e2cea0a6b")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -10074,8 +9918,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "77624459-3150-46da-8b24-ce6e4195e1a8")
-		(property "Reference" "#PWR042"
+		(uuid "0389e7db-0692-46b4-8b7c-6006eb7688a1")
+		(property "Reference" "#PWR041"
 			(at 480.06 97.79 0)
 			(effects
 				(font
@@ -10120,12 +9964,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "bd63e3aa-3b64-4000-b3e1-56910514a4b9")
+			(uuid "ade67d3a-57c2-40be-a977-141bcb5bc91e")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR042")
+					(reference "#PWR041")
 					(unit 1)
 				)
 			)
@@ -10184,10 +10028,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "36b0fd49-09d4-46b7-ad9e-c5dccde99c4b")
+			(uuid "8ed078ab-ddd1-4b1f-b5d1-c083b8fb8a26")
 		)
 		(pin "2"
-			(uuid "b0234ea2-7b75-47d9-b5e0-dd8eae9bc18e")
+			(uuid "72a1b953-9775-4101-ac80-1ddbe263d318")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -10207,7 +10051,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "09fcb08c-169a-43ce-b96e-54113549d6f8")
+		(uuid "51f835ab-a447-44ed-bf7a-9924b59c40b1")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10217,8 +10061,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "ccbd04dc-bf71-48f0-b0dc-7bc9d534df00")
-		(property "Reference" "#PWR043"
+		(uuid "ac625682-0bf1-43eb-a26c-3965ea7e1dc8")
+		(property "Reference" "#PWR042"
 			(at 480.06 120.65 0)
 			(effects
 				(font
@@ -10263,12 +10107,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "df16f000-ba69-4587-b4a1-b5c76ab99eb7")
+			(uuid "27b1226d-863a-4057-bac3-13286a215213")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR043")
+					(reference "#PWR042")
 					(unit 1)
 				)
 			)
@@ -10329,10 +10173,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "d44f0726-b37c-43d2-ae75-d2142514dbc1")
+			(uuid "e957307a-e6dc-4ac0-b689-c044bb0f852a")
 		)
 		(pin "2"
-			(uuid "9f30cda9-0158-4a42-82d1-128ea2566242")
+			(uuid "fc24b9f7-04fc-4512-8566-2c2623fba2ed")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -10351,8 +10195,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "488bf63f-ab56-4235-a813-2c996e4d8096")
-		(property "Reference" "#PWR044"
+		(uuid "a9dca8d8-ebda-47e9-ba7a-fb66a3fa421b")
+		(property "Reference" "#PWR043"
 			(at 497.84 97.79 0)
 			(effects
 				(font
@@ -10397,12 +10241,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "05681599-8f46-47d7-b3da-c419ab786523")
+			(uuid "4934533a-8208-41ba-8cb5-9b034ccd1522")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR044")
+					(reference "#PWR043")
 					(unit 1)
 				)
 			)
@@ -10417,7 +10261,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "a38e5a31-56d3-4917-b68d-7cf9ee3cfda0")
+		(uuid "bcc6d4c7-02b0-4567-981f-822543892573")
 	)
 	(label "V16_SENSE"
 		(at 497.84 107.95 270)
@@ -10428,7 +10272,7 @@
 			)
 			(justify right bottom)
 		)
-		(uuid "e11b0b9f-6eda-440e-aa2c-ec38a6609f4c")
+		(uuid "c5c266b1-c457-4dd8-be5e-b92dfee4afe3")
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -10485,10 +10329,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "a6051844-f259-4b94-bf58-e435e863748d")
+			(uuid "98bf9d3e-df25-4a4d-b137-64b5dc19d61c")
 		)
 		(pin "2"
-			(uuid "3e55b588-48bf-42c1-8eba-f28afb9b8013")
+			(uuid "9b1b8107-23ad-473f-9b00-cb1e1953be7a")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -10508,7 +10352,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "534356a1-8341-4685-8136-2e5cb47b9d63")
+		(uuid "60457e35-80cc-4405-9eb8-a258bd70fbee")
 	)
 	(label "V16_SENSE"
 		(at 510.54 95.25 90)
@@ -10519,7 +10363,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "cb5abb2d-88ee-4f00-af77-2451e0b83d09")
+		(uuid "de928fd6-34f4-4ad6-9910-b1dfe9a99aa4")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10529,8 +10373,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "49d57fbe-ceb3-436c-ad62-7bd1abb50084")
-		(property "Reference" "#PWR045"
+		(uuid "c3920f99-489d-4ee9-ae64-bb7740c652a9")
+		(property "Reference" "#PWR044"
 			(at 510.54 105.41 0)
 			(effects
 				(font
@@ -10575,12 +10419,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "04e8d8e8-eac6-4eab-8ad2-6d751c22e9b3")
+			(uuid "624ebdb2-6a35-47d9-928a-5d9397743dff")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR045")
+					(reference "#PWR044")
 					(unit 1)
 				)
 			)
@@ -10641,10 +10485,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "88152f58-17bf-4fb0-88d1-ae89f13bd91d")
+			(uuid "28365e1c-c5d4-4011-b2f0-a010cbbd5f7e")
 		)
 		(pin "2"
-			(uuid "f1cc1b6a-1519-490d-af46-3469d047c4a5")
+			(uuid "45ce7ef1-373c-463e-8a4d-0481f9a45d2e")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -10664,7 +10508,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "0a796d18-79e2-48ac-8bd4-2167f98833e4")
+		(uuid "807048d3-02b1-4e9d-953c-dc11a820e672")
 	)
 	(label "V16_SENSE"
 		(at 523.24 95.25 90)
@@ -10675,7 +10519,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "d06ba58b-2ffc-427b-854f-55e3aa0fad75")
+		(uuid "467ebb3f-f533-4d9f-918f-0e7ee3a838cd")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10685,8 +10529,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "a98e59c3-ce2d-4282-842b-1b9b6a50bfde")
-		(property "Reference" "#PWR046"
+		(uuid "d8a33d33-6b8a-4b64-9623-4b19ce8a88d3")
+		(property "Reference" "#PWR045"
 			(at 523.24 105.41 0)
 			(effects
 				(font
@@ -10731,12 +10575,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "82af5e79-77a6-41d7-89b6-2db85fc807de")
+			(uuid "2046ea0e-fbf3-4889-8165-bdfda3dde841")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR046")
+					(reference "#PWR045")
 					(unit 1)
 				)
 			)
@@ -10797,10 +10641,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "c5d01e0d-402f-43ad-a23f-820f99490ee1")
+			(uuid "04e6595f-d29a-4897-b3a9-0f1416a18c65")
 		)
 		(pin "2"
-			(uuid "3c8d3c7e-c197-49c8-b8b0-6923ea741be7")
+			(uuid "748180b8-548c-40cd-a4d5-363fff547c99")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -10820,7 +10664,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "fef9fd47-e41e-4a1f-b8a6-7c0855a8b457")
+		(uuid "e8181fd8-22ba-439e-afe9-5929bf0bb1ed")
 	)
 	(wire
 		(pts
@@ -10831,7 +10675,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "39c28f1f-0f83-42cd-854d-224abc68a152")
+		(uuid "95423d62-1cc9-4051-a9e1-04a70cff800c")
 	)
 	(symbol
 		(lib_id "power:+15V")
@@ -10841,8 +10685,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "b40aa7d3-7c88-4952-a7f9-80050cf0fbc4")
-		(property "Reference" "#PWR047"
+		(uuid "6f1876b2-1703-4228-a82c-5a2ae965122b")
+		(property "Reference" "#PWR046"
 			(at 538.48 71.12 0)
 			(effects
 				(font
@@ -10887,12 +10731,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "25f2e27e-e81d-47c6-a785-eda3b6b37356")
+			(uuid "9afe8977-62a0-4d07-9bb6-374c4d040c05")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR047")
+					(reference "#PWR046")
 					(unit 1)
 				)
 			)
@@ -10907,7 +10751,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "1a1bdcbf-f05b-4f95-aa9d-bd307e435815")
+		(uuid "5270223a-f13d-4edb-b5e2-2d1c1e7e3537")
 	)
 	(wire
 		(pts
@@ -10918,7 +10762,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "8834b095-71a1-461e-9ba3-1e404054c966")
+		(uuid "623f52e5-4f70-4ba3-bbff-533064e9c5f1")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -10928,8 +10772,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "6f2ca7d9-4cc1-4b39-a2f6-47ed77f73f47")
-		(property "Reference" "#PWR048"
+		(uuid "728e011f-91ea-447b-a006-2592e9848cce")
+		(property "Reference" "#PWR047"
 			(at 538.48 83.82 0)
 			(effects
 				(font
@@ -10974,12 +10818,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "0062cc9d-18b4-41aa-b90a-48700d3b7816")
+			(uuid "bf0ae658-6fd3-4efe-8325-ab9a4060c648")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR048")
+					(reference "#PWR047")
 					(unit 1)
 				)
 			)
@@ -10993,8 +10837,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "388be5de-2d40-45c0-b5fb-4709ea1776d9")
-		(property "Reference" "#FLG049"
+		(uuid "badd6de2-fe31-4613-b6fd-5fc3027f13b8")
+		(property "Reference" "#FLG048"
 			(at 538.48 76.2 0)
 			(effects
 				(font
@@ -11040,12 +10884,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "c1868e59-185f-47df-99da-76e003b5eed5")
+			(uuid "617a50b8-6dbe-486e-984d-eebf6acc51d4")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#FLG049")
+					(reference "#FLG048")
 					(unit 1)
 				)
 			)
@@ -11060,7 +10904,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "c9fca314-533a-4c20-92d1-8975398fc830")
+		(uuid "607e05bd-fad1-461d-8772-22ed21f64f69")
 	)
 	(rectangle
 		(start 271.78 48.26)
@@ -11073,7 +10917,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "d7c1f60b-c3b0-4c29-9236-e906dd0df177")
+		(uuid "379f0df0-5302-4e94-a4a2-08f46f619b16")
 	)
 	(text "5 V -> 16 V"
 		(exclude_from_sim no)
@@ -11085,7 +10929,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "821d95ff-eed1-42a8-b604-b089bafdb424")
+		(uuid "6517a198-fd17-481e-9a1c-28a3b06ec922")
 	)
 	(text "THE SPINE (J1604)"
 		(exclude_from_sim no)
@@ -11097,7 +10941,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "23994b5d-fc14-4c5d-9f8d-edbe16ba6ff7")
+		(uuid "88b71ced-ea27-428a-8c5c-4e6f12cc5ccb")
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x09")
@@ -11154,31 +10998,31 @@
 			)
 		)
 		(pin "1"
-			(uuid "df7369f8-11bd-4e8f-8e86-543f95fa4b6f")
+			(uuid "ee8d348f-b3a5-4bfa-99e9-6ba661636b97")
 		)
 		(pin "2"
-			(uuid "65241b85-5246-4f53-a6a0-5a5a410d0981")
+			(uuid "24f7c40b-991f-45c7-97bd-6c10bc281a48")
 		)
 		(pin "3"
-			(uuid "007bd98d-659f-4fff-ab85-71c297b71b71")
+			(uuid "f778707f-8d22-41b1-9789-236d5cb44302")
 		)
 		(pin "4"
-			(uuid "5b2f9e85-66de-4594-86d9-490981010e11")
+			(uuid "a5aead29-f78f-476a-ad75-0ee3cef86cff")
 		)
 		(pin "5"
-			(uuid "a64ced9e-f587-4f63-93e0-0840621010a4")
+			(uuid "7867b1ba-7870-4536-8a18-6b86220249d2")
 		)
 		(pin "6"
-			(uuid "5f708f19-890c-4432-8411-6e6303c8551e")
+			(uuid "c777f768-8167-4ccc-aa95-c2698874c26e")
 		)
 		(pin "7"
-			(uuid "32ec7539-8393-4b36-9dcd-fc00201d3762")
+			(uuid "18c21b69-d5c2-4946-b44d-3dd34761bece")
 		)
 		(pin "8"
-			(uuid "33b12702-2b2e-48e6-b079-d33a9b927707")
+			(uuid "f9705c1e-10c4-43b6-99f7-21d1bf7edc5f")
 		)
 		(pin "9"
-			(uuid "a0246f57-b5f7-447f-b618-29554f138284")
+			(uuid "8a369f6a-9c8a-4ee8-962e-9694aebe59ee")
 		)
 		(instances
 			(project "inkjet_power_board"
@@ -11198,7 +11042,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "4308b952-aade-4606-b758-139d93250e7b")
+		(uuid "424f79c8-ee37-491c-83cf-1666bd2664d2")
 	)
 	(wire
 		(pts
@@ -11209,7 +11053,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "97aa6117-d0e9-450a-a0f0-d937bd937bb4")
+		(uuid "f9dafa4d-81ad-49dc-83b1-420bfa05e85a")
 	)
 	(symbol
 		(lib_id "power:+15V")
@@ -11219,8 +11063,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "46410c55-40e3-4bfd-819b-eb5575556f75")
-		(property "Reference" "#PWR050"
+		(uuid "15f12715-c86b-4bcc-ab45-f5fa7e2f33b9")
+		(property "Reference" "#PWR049"
 			(at 304.8 195.58 0)
 			(effects
 				(font
@@ -11265,12 +11109,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "17c37e5e-da6d-4b2c-a932-c7da17d0c236")
+			(uuid "d75845d4-f06c-4c62-87df-23599f5da9e9")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR050")
+					(reference "#PWR049")
 					(unit 1)
 				)
 			)
@@ -11278,7 +11122,7 @@
 	)
 	(no_connect
 		(at 307.34 203.2)
-		(uuid "4dd699a0-2b5e-44f9-b739-53cefacc1ff3")
+		(uuid "81e5a451-54e2-4b40-8584-3f19f2fab735")
 	)
 	(wire
 		(pts
@@ -11289,7 +11133,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "15387052-aa04-4506-bac7-e115ee2ec5c0")
+		(uuid "5ca4ca0a-f766-40f3-9883-fb0b00156db5")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -11299,8 +11143,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "cd03afb8-d133-45bf-8076-0964d382d228")
-		(property "Reference" "#PWR051"
+		(uuid "5fbbd6bf-5132-4798-9cbf-52b5be800341")
+		(property "Reference" "#PWR050"
 			(at 302.26 205.74 0)
 			(effects
 				(font
@@ -11347,12 +11191,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "f65586e9-9b8c-4524-8ee8-29d618b7dc98")
+			(uuid "b4bfe414-9c35-422b-a5ed-8fe5587ba8c5")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR051")
+					(reference "#PWR050")
 					(unit 1)
 				)
 			)
@@ -11360,7 +11204,7 @@
 	)
 	(no_connect
 		(at 307.34 208.28)
-		(uuid "f3229e10-1a0d-466e-88ad-08f222a99f61")
+		(uuid "ea0d4ce3-31aa-43f3-9601-2f94c248d289")
 	)
 	(wire
 		(pts
@@ -11371,7 +11215,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "c9a7703d-ccda-4b57-8735-73c94956970f")
+		(uuid "29c55921-6022-4063-be1f-e0fa3bdb2281")
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -11381,8 +11225,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "7f5403d8-4eb6-4828-9457-33cad92ce9fa")
-		(property "Reference" "#PWR052"
+		(uuid "a0e5e747-102e-4d22-8aea-ae0a14ddeffb")
+		(property "Reference" "#PWR051"
 			(at 302.26 210.82 0)
 			(effects
 				(font
@@ -11429,12 +11273,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "4ecccb41-8bb7-4604-8abd-ad8ec11fd970")
+			(uuid "6302c135-d8ca-40a0-856a-f8811a39d5de")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#PWR052")
+					(reference "#PWR051")
 					(unit 1)
 				)
 			)
@@ -11449,7 +11293,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "25f17ff8-91c8-46bd-ad49-27bdd67e3560")
+		(uuid "8da5b110-978f-4094-851d-25bde272d3de")
 	)
 	(global_label "INK_F3_EN"
 		(shape bidirectional)
@@ -11461,7 +11305,7 @@
 			)
 			(justify right)
 		)
-		(uuid "f4e848bd-7a86-4879-a38a-70e472815f79")
+		(uuid "ebbf2958-3a32-4fa6-a875-1e4eed53225d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 289.56 213.36 0)
 			(effects
@@ -11482,7 +11326,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "cf37d413-0097-4e72-a7ba-0f8d687ab9f5")
+		(uuid "b00cbd24-c4af-4206-bc22-82719b26fd4d")
 	)
 	(global_label "INK_F5_EN"
 		(shape bidirectional)
@@ -11494,7 +11338,7 @@
 			)
 			(justify right)
 		)
-		(uuid "9947a3e5-43f3-490c-9c35-f52c66d1c6c3")
+		(uuid "8565f911-eb1f-4ff5-9fcb-78c8b64c9078")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 289.56 215.9 0)
 			(effects
@@ -11515,7 +11359,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "c31f8f4c-71e4-4d6f-80b7-389a407e9f68")
+		(uuid "13a831f0-641f-4f1c-8c99-3515308ea5d3")
 	)
 	(global_label "FX_IO"
 		(shape bidirectional)
@@ -11527,7 +11371,7 @@
 			)
 			(justify right)
 		)
-		(uuid "d1f22e76-0d32-40cf-bab5-d9faab94aefc")
+		(uuid "7725d63d-b6b5-4644-85d6-453a3a268dd3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 289.56 218.44 0)
 			(effects
@@ -11548,7 +11392,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "d011395c-efcf-479f-af1f-ec1979bce412")
+		(uuid "89e84805-1c85-4a7e-8416-2b0e58f711f6")
 	)
 	(global_label "FX_ADC"
 		(shape bidirectional)
@@ -11560,7 +11404,7 @@
 			)
 			(justify right)
 		)
-		(uuid "058328bb-d36b-476a-b2f5-1f7948964d03")
+		(uuid "f0030023-5e3e-49bc-bdd1-3a296f2abcaa")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 289.56 220.98 0)
 			(effects
@@ -11581,7 +11425,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "6bf674dc-d080-4a77-9bef-e149566c95d4")
+		(uuid "aa517607-1010-497f-8784-103c920fe524")
 	)
 	(rectangle
 		(start 271.78 170.18)
@@ -11594,7 +11438,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "384273cf-9ca4-40ee-97c8-1add04c91e09")
+		(uuid "c30825db-c133-4ebc-bc10-09d38bc01878")
 	)
 	(text "Spine"
 		(exclude_from_sim no)
@@ -11606,7 +11450,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "475c5473-0245-4232-94a1-a1c08cf7bd9c")
+		(uuid "4464dbb7-f717-4038-b98e-ddda7ceb9951")
 	)
 	(symbol
 		(lib_id "power:PWR_FLAG")
@@ -11616,8 +11460,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "652e9957-a205-4f33-868b-9318a69e222e")
-		(property "Reference" "#FLG053"
+		(uuid "b7409bd6-d3ba-4600-b48e-bd31b3cb4cbb")
+		(property "Reference" "#FLG052"
 			(at 289.56 83.82 0)
 			(effects
 				(font
@@ -11663,12 +11507,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "f74470df-f855-4b10-81a1-868612c9dea5")
+			(uuid "ccacc337-58f9-4b17-b17b-48cf7d485402")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#FLG053")
+					(reference "#FLG052")
 					(unit 1)
 				)
 			)
@@ -11682,8 +11526,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "687e56b7-4044-40e4-98cc-2c63342137df")
-		(property "Reference" "#FLG054"
+		(uuid "8d4dd8cd-a378-480c-833e-a2b056085479")
+		(property "Reference" "#FLG053"
 			(at 393.7 92.71 0)
 			(effects
 				(font
@@ -11729,12 +11573,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "d16cc7d8-6ac1-4ffe-a220-9b5a1ca4574e")
+			(uuid "e1084c29-397a-4466-b1c5-f9f39556fdb5")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#FLG054")
+					(reference "#FLG053")
 					(unit 1)
 				)
 			)
@@ -11748,8 +11592,8 @@
 		(in_bom no)
 		(on_board yes)
 		(dnp no)
-		(uuid "9b765b9a-05bb-4647-a406-598eb09a266b")
-		(property "Reference" "#FLG055"
+		(uuid "c3d19013-685c-47f4-afa5-397e97e2caa1")
+		(property "Reference" "#FLG054"
 			(at 43.18 71.12 0)
 			(effects
 				(font
@@ -11795,12 +11639,12 @@
 			)
 		)
 		(pin "1"
-			(uuid "a8331465-7b97-4edc-85db-025ffc093dd4")
+			(uuid "431e9a30-f0d5-43a0-8c62-aa0d4a123e08")
 		)
 		(instances
 			(project "inkjet_power_board"
 				(path "/6d15a26e-b48e-546b-b97b-d4a23a6af6fc"
-					(reference "#FLG055")
+					(reference "#FLG054")
 					(unit 1)
 				)
 			)

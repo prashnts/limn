@@ -174,9 +174,8 @@ def inkjet_driver_sheet(s, standalone=False):
     _net(s, 'U1303', '3', '+16V_INK')
     _net(s, 'U1303', '1', '+9V_INK')
     gnd(s, 'U1303', '2')
-    _two(s, C, 'C1309', '1u', 170.18, 78.74, '+16V_INK', 'GND')
-    _two(s, C, 'C1310', '1u', 210.82, 78.74, '+9V_INK', 'GND')
-    s.text('Two TC4427s, a few mA. Dropout ~1.7 V:\nfrom 11 V up (a lower 16 V on the bench).', 162.56, 91.44)
+    s.text('Two TC4427s, a few mA. Dropout ~1.7 V:\nfrom 11 V up (a lower 16 V on the bench).\n'
+           'No caps of its own: place it between U1306 and\nU1307, their 1u (C1315 in, C1317 out) are its caps.', 162.56, 91.44)
     s.title_text('THERMAL SENSE (pad 13, TS)', 162.56, 109.22)
     _two(s, R, 'R1316', '1k (DNP: after probing)', 167.64, 127.0, '+3V3_INK', 'CART_TS', dnp=True)
     _flat(s, 'R1315', '10k', 195.58, 137.16, 'CART_TS', 'TS_ADC')
@@ -211,14 +210,13 @@ def inkjet_driver_sheet(s, standalone=False):
         for pin_in, pin_out, line, j in (('2', '7', a, 0), ('4', '5', b, 1)):
             s.label(f'LS_{line}', ref, pin_in, stub=5.08)
             s.label(f'DRV_{line}', ref, pin_out, stub=5.08)
-            _two(s, R, f'R13{k + j}', '10k', g(x - 38.1 + 10.16 * j), g(y + 20.32), f'LS_{line}', 'GND')
             _two(s, R, f'R13{k + j + 10}', '47R', g(x + 27.94 + 10.16 * j), g(y + 20.32), f'DRV_{line}', f'INK_{line}')
         _two(s, C, f'C13{11 + 2 * i}', '1u', g(x - 20.32), g(y - 22.86), rail, 'GND')
-        _two(s, C, f'C13{12 + 2 * i}', '100n', g(x - 10.16), g(y - 22.86), rail, 'GND')
-    s.text('Per line: 10k pull-down on the input (defined while the MCU boots; the boost is off then anyway), 47R in series out\n'
-           '(the flex rings). Per chip: 1u 25 V + 100n at VDD. Push-pull, ~30 ns edges, no static current (an AO3400 + pull-up\n'
-           'per line would need ~1k for 0.4 us edges: ~80 mA from the 16 V). D lines: 0 = fire (Sprite). Idle: every line low,\n'
-           'F3/F5 off; always low while 16 V is off (inputs <= VDD + 0.3).', 20.32, 312.42)
+    s.text('Per line: 47R in series out (the flex rings: scope it, 0R if clean). No input pull-downs (user, 2026-12-07): while\n'
+           'the MCU boots its pads pull down and R1606 holds the boost off, so the drivers have no VDD and sit low. Per chip:\n'
+           'one 1u 25 V X7R at VDD. Push-pull, ~30 ns edges, no static current (an AO3400 + pull-up per line would need ~1k for\n'
+           '0.4 us edges: ~16 mA a line while low). D lines: 0 = fire (Sprite). Idle: every line low, F3/F5 off; always low\n'
+           'while 16 V is off (inputs <= VDD + 0.3).', 20.32, 312.42)
     s.enclose(17.78, 231.14, 538.48, 327.66, 'Level shifting')
 
     # --- the cart module (off the board) ---------------------------------------------------------------------
@@ -242,8 +240,8 @@ def inkjet_driver_sheet(s, standalone=False):
     own_board(s, {
         'limn:Waveshare_Core2350B_down': 'U1301', 'limn:SOT-89-3_Etch': 'U1303',
         'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm': 'U1304 U1305 U1306 U1307 U1308',
-        R0805: 'R1315 R1316 ' + ' '.join(f'R13{n}' for n in range(20, 40)),
-        C0805: 'C1309 C1310 C1321 ' + ' '.join(f'C13{n}' for n in range(11, 21)),
+        R0805: 'R1315 R1316 ' + ' '.join(f'R13{n}' for n in range(30, 40)),
+        C0805: 'C1321 ' + ' '.join(f'C13{n}' for n in range(11, 21, 2)),
         'limn:Link_pads_1x15_HP302': 'J1303', SPINE_FP: 'J1304'},
         standalone=standalone)
 
@@ -326,10 +324,12 @@ def inkjet_power_sheet(s, standalone=False):
     _two(s, C, 'C1602', '1u', 299.72, 99.06, '+5V_BOOST', 'SS_GATE')
     _two(s, R, 'R1605', '10k', 312.42, 99.06, 'SS_GATE', 'SS_PULL')
     _fet(s, 'Q1603', 'AO3400A', 342.9, 101.6, 'SS_PULL', 'GND', 'BOOST_EN')
-    _two(s, R, 'R1606', '100k', 327.66, 119.38, 'BOOST_EN', 'GND')
+    _two(s, R, 'R1606', '4.7k', 327.66, 119.38, 'BOOST_EN', 'GND')
     s.text('Q1602: 5 V to the boost, off at reset (R1606, R1604).\nRamp ~10 ms (R1605 into C1602 on the Miller plateau):\n'
            'inrush into ~150 uF stays ~0.1 A. Off = the 16 V rail at 0 V\n(a plain boost passes ~4.6 V when disabled).\n'
-           'Order: BOOST_EN, ~20 ms, then BOOST_RUN (bursts\nat first = a soft start); stop: BOOST_RUN low at once.',
+           'Order: BOOST_EN, ~20 ms, then BOOST_RUN (bursts\nat first = a soft start); stop: BOOST_RUN low at once.\n'
+           'R1606 4.7k: the one guard while the MCU isn\'t driving\n(the line drivers and BOOST_RUN have no pull-downs);\n'
+           'stiff against RP2350-E9 (A2 chips: a weak pull-down\ncan leave a released pin at ~2 V).',
            276.86, 132.08)
     U = s.add_block(*boards.block(
         'MIC2288', 'Microchip MIC2288: 1.2 MHz boost, 34 V / 1.2 A switch, FB 1.24 V, SOT-23-5: 1 SW, 2 GND, 3 FB, 4 EN, '
@@ -339,7 +339,6 @@ def inkjet_power_sheet(s, standalone=False):
     _fields(s, 'U1602', 388.62, 60.96)
     _net(s, 'U1602', '5', '+5V_BOOST')
     s.label('BOOST_RUN', 'U1602', '4', stub=7.62)
-    _two(s, R, 'R1614', '100k', 358.14, 68.58, 'BOOST_RUN', 'GND')
     s.label('BOOST_SW', 'U1602', '1', stub=5.08)
     s.label('BOOST_FB', 'U1602', '3', stub=5.08)
     gnd(s, 'U1602', '2')
@@ -400,7 +399,7 @@ def inkjet_power_sheet(s, standalone=False):
         s.flag_at(v5_ink)                                  # +5V_INK: F1601 (passive) drives it
     own_board(s, {
         'limn:Waveshare_Core2350B_up': 'U1601', 'limn:SOT-23-5_Narrow': 'U1602', SOT23: 'Q1601 Q1602 Q1603',
-        R0805: 'R1601 R1602 R1603 R1604 R1605 R1606 R1607 R1608 R1609 R1610 R1611 R1612 R1613 R1614',
+        R0805: 'R1601 R1602 R1603 R1604 R1605 R1606 R1607 R1608 R1609 R1610 R1611 R1612 R1613',
         C0805: 'C1601 C1602 C1606 C1607 C1608', C1210: 'C1603 C1604 C1605',
         'Inductor_SMD:L_Bourns-SRN4018': 'L1601', 'Diode_SMD:D_SMA': 'D1602 D1603', 'Diode_SMD:D_SOD-123F': 'D1601',
         'LED_SMD:LED_0805_2012Metric_Pad1.15x1.40mm_HandSolder': 'D1604',
