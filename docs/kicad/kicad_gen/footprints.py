@@ -40,6 +40,8 @@ def _fp(name, descr, ref_at, pads, outline, texts=(), smd=False, model=None, ext
         elif kind == 'wire':        # a fine wire up through the board, soldered on a big pad: the hole at one end
             out.append(f'\t(pad "{num}" thru_hole rect (at {x} {y}) (size 1.7 4.0) (drill 0.8 (offset 0 1.0)) '
                        '(layers "*.Cu" "*.Mask"))')
+        elif kind == 'flat':        # a plated hole soldered flat from above: a round pad under it
+            out.append(f'\t(pad "{num}" smd circle (at {x} {y}) (size 1.7 1.7) (layers "F.Cu" "F.Paste" "F.Mask"))')
         elif kind == 'pogo':        # a pogo pin's flat base (D 2.0) soldered on
             out.append(f'\t(pad "{num}" smd circle (at {x} {y}) (size 2.4 2.4) (layers "F.Cu" "F.Paste" "F.Mask"))')
         elif kind == 'slot':        # a flat solder tab through a slot
@@ -427,6 +429,51 @@ def stepper_slider():
                model=('Stepper_slider_5mm.stpZ', (0, 0, 5.8)))
 
 
+# the Core2350B's outer ring (pad, col, row, name), clockwise from the top-left corner, top view, 2.54 grid
+CORE2350B = [(1, 0, 0, 'GND'), (2, 1, 0, 'GP0'), (3, 2, 0, 'VBUS'), (4, 3, 0, '3V3_EN'), (5, 4, 0, 'RUN'),
+             (6, 5, 0, 'USB_DP'), (7, 6, 0, 'USB_DM'), (8, 7, 0, 'BOOTSEL'), (9, 8, 0, 'GP47'), (10, 9, 0, 'GND'),
+             (11, 9, 1, 'GP45'), (12, 9, 2, 'GP44'), (13, 9, 3, 'GP42'), (14, 9, 4, 'GP40'), (15, 9, 5, 'GP38'),
+             (16, 9, 6, 'GP36'), (17, 9, 7, 'GP34'), (18, 9, 8, 'GP32'), (19, 9, 9, 'GND'), (20, 8, 9, 'GP30'),
+             (21, 7, 9, 'GP29'), (22, 6, 9, 'GP27'), (23, 5, 9, 'GP25'), (24, 4, 9, 'GP23'), (25, 3, 9, 'GP21'),
+             (26, 2, 9, 'GP19'), (27, 1, 9, 'GP17'), (28, 0, 9, 'GND'), (29, 0, 8, 'GP15'), (30, 0, 7, 'GP14'),
+             (31, 0, 6, 'GP12'), (32, 0, 5, 'GP10'), (33, 0, 4, 'GP8'), (34, 0, 3, 'GP6'), (35, 0, 2, 'GP4'),
+             (36, 0, 1, 'GP2')]
+
+
+def core2350b_flat():
+    # 2026-12-07 (inkjet driver board): the Waveshare Core2350B (25.4 square, 64 plated holes in two rings) soldered
+    # flat from above through its outer ring's holes onto round pads (1.7 on 2.54: 0.84 gaps); its inner ring and
+    # its underside parts over a window (Edge.Cuts) inside the ring. From Waveshare's photos + schematic
+    pads = [(str(n), round(c * P, 2), round(r * P, 2), 'flat') for n, c, r, _ in CORE2350B]
+    texts = [(round(c * P + (1.3 if c == 0 else -1.3 if c == 9 else 0), 2),
+              round(r * P + (1.3 if r == 0 else -1.3 if r == 9 else 0), 2), name, 0.4) for _, c, r, name in CORE2350B]
+    texts.append((round(4.5 * P, 2), round(4.5 * P, 2), 'window: cut out', 0.8))
+    lo, hi = 1.9, round(9 * P - 1.9, 2)          # 1.05 clear of the pads (edge rule 1.0)
+    window = f'\t(fp_rect (start {lo} {lo}) (end {hi} {hi}) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))'
+    return _fp('Waveshare_Core2350B_flat', 'Waveshare Core2350B (RP2350B) soldered flat from above: the outer ring '
+               '(36 pads, numbered clockwise from the top-left corner, top view) on round pads; the inner ring and the '
+               'underside over a window', (11.43, -2.8), pads, (-1.27, -1.27, round(9 * P + 1.27, 2), round(9 * P + 1.27, 2)),
+               texts, smd=True, extra=[window])
+
+
+def sot235_narrow():
+    # SOT-23-5 (1-3 left, 4-5 right, top view) for the plotted etch: pads 0.45 wide (0.5 gaps on the 0.95 side,
+    # under the 0.6 rule: a coupon first), 2.2 long out past the leads as SOT-23_HandSolder
+    pads = [('1', -1.5, -0.95, 2.2, 0.45, True), ('2', -1.5, 0, 2.2, 0.45, True), ('3', -1.5, 0.95, 2.2, 0.45, True),
+            ('4', 1.5, 0.95, 2.2, 0.45, True), ('5', 1.5, -0.95, 2.2, 0.45, True)]
+    return _smd_fp('SOT-23-5_Narrow', 'SOT-23-5, pads 0.45 x 2.2 for a plotted etch (0.5 gaps), hand soldering',
+                   pads, (-0.8, -1.5, 0.8, 1.5), (-2.85, -1.7, 2.85, 1.7), [(-1.5, -1.7, '1', 0.5)])
+
+
+def sot89_etch():
+    # SOT-89-3 (78Lxx: 1 OUT, 2 GND/tab, 3 IN; leads on the left, top view) for a plotted etch: lead pads 0.8 wide on
+    # 1.5 (0.7 gaps), the tab's pad kept 0.6 off pads 1 and 3 (KiCad's wraps to 0.35); pad 2's lead runs into it
+    pads = [('1', -2.2, -1.5, 1.8, 0.8, True), ('2', -1.85, 0, 2.5, 0.8, True), ('3', -2.2, 1.5, 1.8, 0.8, True),
+            ('2', 0.6, 0, 2.6, 1.7, True)]
+    return _smd_fp('SOT-89-3_Etch', 'SOT-89-3 for a plotted etch: 0.6 mm gaps or more, hand soldering', pads,
+                   (-1.25, -2.25, 1.25, 2.25), (-3.35, -2.5, 2.15, 2.5), [(-2.2, -2.3, '1', 0.5)])
+
+
 ALL = {'FPC20_breakout': fpc20_breakout, 'Pogo_pin_D2.0_L5.0': pogo_pin, 'Micro_limit_sw_inline': micro_limit_sw_inline,
        'Stepper_slider_5mm_flex4': stepper_slider,
        'Waveshare_RP2040_Zero': rp2040_zero, 'Waveshare_RP2040_Zero_SMD': rp2040_zero_smd,
@@ -438,4 +485,7 @@ ALL = {'FPC20_breakout': fpc20_breakout, 'Pogo_pin_D2.0_L5.0': pogo_pin, 'Micro_
        'SOT-23_HandSolder': sot23_hand, 'LED_3528_PLCC2_HandSolder': led3528_hand,'Waveshare_RP2040_Tiny': lambda: rp2040_zero(tiny=True),
        'Adafruit_USB_C_breakout': usb_c_breakout, 'USB_cable_pads': usb_cable, 'FE1.1s_USB_hub_breakout': fe11s_hub,
        'Adafruit_CH334F_hub': ch334f_hub, 'Wire_pad': wire_pad,
+       'Waveshare_Core2350B_flat': core2350b_flat, 'SOT-23-5_Narrow': sot235_narrow, 'SOT-89-3_Etch': sot89_etch,
+       'Wire_pads_1x05_SMD': lambda: wire_pads_smd(5), 'Wire_pads_1x03_SMD': lambda: wire_pads_smd(3),
+       'Wire_pads_1x02_SMD': lambda: wire_pads_smd(2),
        'Cable_tie_5.08': lambda: cable_tie(2), 'Cable_tie_7.62': lambda: cable_tie(3), 'Pololu_Mini_MOSFET_Slide_Switch': pololu_slide_switch, 'ADS1220_module': ads1220_module, 'SparkFun_Pro_Micro_RP2040': pro_micro_rp2040, 'Mini_buck_3A': mini_buck}

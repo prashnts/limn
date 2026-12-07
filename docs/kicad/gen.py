@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from kicad_gen.core import Sheet, Q, dump, font, num, u, stable  # noqa: E402
-from kicad_gen import sheets_a, sheets_b, sheets_c, sheets_d     # noqa: E402
+from kicad_gen import sheets_a, sheets_b, sheets_c, sheets_d, sheets_e     # noqa: E402
 
 PROJECT = 'limn'
 ROOT_UUID = stable('root', 'limn.kicad_sch')
@@ -35,6 +35,9 @@ SHEETS = [  # file, name, builder, title, root position (x, y), size (w, h)
     ('beam_slide.kicad_sch', 'Beam slide (XY)', sheets_b.beam_slide_sheet, 'Limn: the beam slide, XY by two IR break-beams', (266.7, 165.1), (50.8, 25.4)),
     ('toolhead_camera.kicad_sch', 'Toolhead camera', sheets_c.toolhead_camera_sheet, 'Limn: toolhead camera, OVM6946 tips on one MCU', (190.5, 109.22), (50.8, 25.4)),
     ('vacuum.kicad_sch', 'Vacuum', sheets_d.vacuum_sheet, 'Limn: the vacuum bed\'s fans', (266.7, 50.8), (50.8, 25.4)),
+    ('inkjet_driver.kicad_sch', 'Inkjet driver', sheets_e.inkjet_driver_sheet, 'Limn: the inkjet tool\'s driver board', (342.9, 50.8), (50.8, 25.4)),
+    ('inkjet_fire_v1.kicad_sch', 'Inkjet fire v1', sheets_e.inkjet_fire_v1_sheet, 'Limn: the inkjet tool\'s fire board v1 (switched)', (342.9, 109.22), (50.8, 25.4)),
+    ('inkjet_fire_v0.kicad_sch', 'Inkjet fire v0', sheets_e.inkjet_fire_v0_sheet, 'Limn: the inkjet fire board v0 (RC, bench)', (342.9, 165.1), (50.8, 25.4)),
 ]
 
 
@@ -43,6 +46,9 @@ SHEETS = [  # file, name, builder, title, root position (x, y), size (w, h)
 STANDALONE = [  # file, project, builder, title
     ('toolhead_board.kicad_sch', 'toolhead_board', sheets_b.toolhead_sheet, 'Limn: the toolhead PCB (its own project)'),
     ('camera_board.kicad_sch', 'camera_board', sheets_c.toolhead_camera_sheet, 'Limn: the toolhead camera board (its own project)'),
+    ('inkjet_driver_board.kicad_sch', 'inkjet_driver_board', sheets_e.inkjet_driver_sheet, 'Limn: the inkjet driver board (its own project)'),
+    ('inkjet_fire_v1_board.kicad_sch', 'inkjet_fire_v1_board', sheets_e.inkjet_fire_v1_sheet, 'Limn: the inkjet fire board v1 (its own project)'),
+    ('inkjet_fire_v0_board.kicad_sch', 'inkjet_fire_v0_board', sheets_e.inkjet_fire_v0_sheet, 'Limn: the inkjet fire board v0 (its own project)'),
 ]
 
 DESCRIPTIONS = [
@@ -56,6 +62,9 @@ DESCRIPTIONS = [
     'RP2040-Tiny on LIT\'s link\n(GP8/9), two IR LEDs + PT1206BS\nin an L, a servo slide.',
     'Camera MCU (abstract), 1-4\nOVM6946 tips, LEDs; stills\nover USB_ENDO to the Pi.',
     'Two 5015 fans, 12 V, a Pololu\nlatch over PC817s, a seesaw +\nBMP180 on LIT\'s Qwiic.',
+    'HP 302 tool: Core2350B, 16 V\nboost, 9 V, 5 x TC4427, cart\n+ fire + spare headers.',
+    'F3/F5 switched: AO3407A +\nAO3400 (AC gate, ~10 us\nlimit), bank, shunt.',
+    'Bench: F3/F5 on RC caps\n(no switch), the first fire.',
 ]
 
 
@@ -99,6 +108,7 @@ def main():
     root.enclose(180.34, 40.64, 248.92, 85.09, 'Docks')
     root.enclose(256.54, 40.64, 330.2, 85.09, 'Vacuum')
     root.enclose(256.54, 99.06, 330.2, 200.66, 'Beds')
+    root.enclose(335.28, 40.64, 401.32, 200.66, 'Inkjet tool')
     for (file, name, build, title, at, size), desc in zip(SHEETS, DESCRIPTIONS):
         root.text(desc, at[0] + 2.54, at[1] + 2.54)
     root.items.extend(blocks)

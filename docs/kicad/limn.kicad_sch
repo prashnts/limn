@@ -21,7 +21,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "47b18728-4023-404a-907c-457c1187d631")
+		(uuid "dc09e5ec-6888-477a-b139-71f07cb3006f")
 	)
 	(text "Open a block for its sheet. Sheets meet through global labels and named power rails.\nSolid boxes: one board or assembly. Dashed: planned, or going (its parts DNP). Wires turn at 45 degrees.\nGathered from the code and docs (2026-10-16): notebooks/pinout.md, micropython/nodes, klipper/*.cfg,\nprojects/limn/content/electronics.md, docs/block-diagrams.md, docs/load-cell.md. Missing details: marked \"to fill in\"."
 		(exclude_from_sim no)
@@ -32,7 +32,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "c2d045e3-3e0d-4fab-bc26-cfc0edbb8469")
+		(uuid "c802fc94-2c19-4306-ba6a-679f20590e5e")
 	)
 	(rectangle
 		(start 17.78 40.64)
@@ -45,7 +45,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "6f91a800-25c5-442e-91eb-61445ed0bc04")
+		(uuid "4e288147-213e-4abf-ae6c-9e0447395d2a")
 	)
 	(text "Supply"
 		(exclude_from_sim no)
@@ -57,7 +57,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "46f7d0fd-3901-495f-b866-43190d3c2b5e")
+		(uuid "7b665cdd-606c-433b-974f-4da4a49ed321")
 	)
 	(rectangle
 		(start 17.78 99.06)
@@ -70,7 +70,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "283941ee-3fa1-422f-ab49-a22ba05a8d97")
+		(uuid "6bc81d2c-6ba4-46c1-b0e4-26b14a59ef8c")
 	)
 	(text "At the back"
 		(exclude_from_sim no)
@@ -82,7 +82,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "81ccc5ea-c1bc-4bfe-a80e-452a09edf193")
+		(uuid "b02f56f5-4e25-4e17-8ab4-395c4268def3")
 	)
 	(rectangle
 		(start 104.14 40.64)
@@ -95,7 +95,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "c4f5490d-5250-41dd-ba9e-5998a807ebc1")
+		(uuid "075a164f-7f79-4e04-9e18-04e960b460b0")
 	)
 	(text "Host"
 		(exclude_from_sim no)
@@ -107,7 +107,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "7f86f49e-60dc-4e0e-a540-1fc1626e9abf")
+		(uuid "f23a05a3-b216-4f3f-810b-cf8cd019a1d2")
 	)
 	(rectangle
 		(start 104.14 99.06)
@@ -120,7 +120,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "5605d1e2-286d-49d4-8c7c-8808c59d56c1")
+		(uuid "4fd2fcb7-6551-4398-a348-b5141a9423b7")
 	)
 	(text "Motion and the toolhead"
 		(exclude_from_sim no)
@@ -132,7 +132,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "c5bd76c7-ecb2-438d-8c2d-c12c9d3d1e68")
+		(uuid "a10cda11-be66-4d23-aecb-311ad4d20a5d")
 	)
 	(rectangle
 		(start 180.34 40.64)
@@ -145,7 +145,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "240ef42a-5cc1-451e-b36a-d4deacaa140d")
+		(uuid "de208eca-3067-45d6-8a43-79dc435641de")
 	)
 	(text "Docks"
 		(exclude_from_sim no)
@@ -157,7 +157,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "811c96e0-3844-48dd-ad19-15f732d18cc5")
+		(uuid "40269418-7797-4b40-b7ec-7da0a4b83381")
 	)
 	(rectangle
 		(start 256.54 40.64)
@@ -170,7 +170,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "bbd31e48-485c-4ea7-8921-2d866d9af4d4")
+		(uuid "6c544839-bb8f-45bb-8862-79e6929659b7")
 	)
 	(text "Vacuum"
 		(exclude_from_sim no)
@@ -182,7 +182,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "5ae0e3fb-1c49-4ef4-8655-723407f9cf52")
+		(uuid "a75069a1-788f-4368-81b5-a3d365102576")
 	)
 	(rectangle
 		(start 256.54 99.06)
@@ -195,7 +195,7 @@
 		(fill
 			(type none)
 		)
-		(uuid "ecb34ac2-a8b6-4601-bd72-3b6a72926074")
+		(uuid "025175bb-db53-45d6-8a56-b33053439bfe")
 	)
 	(text "Beds"
 		(exclude_from_sim no)
@@ -207,7 +207,32 @@
 			)
 			(justify left top)
 		)
-		(uuid "91654a1a-243c-4684-8fb8-5d95cd06240a")
+		(uuid "b55a887b-a4d0-4935-816a-069da42f9922")
+	)
+	(rectangle
+		(start 335.28 40.64)
+		(end 401.32 200.66)
+		(stroke
+			(width 0.254)
+			(type solid)
+			(color 72 72 72 1)
+		)
+		(fill
+			(type none)
+		)
+		(uuid "d0ceb7cd-e0e2-4916-a1de-d74e471012a9")
+	)
+	(text "Inkjet tool"
+		(exclude_from_sim no)
+		(at 336.55 41.91 0)
+		(effects
+			(font
+				(size 1.5 1.5)
+				(bold yes)
+			)
+			(justify left top)
+		)
+		(uuid "af01afcf-a1c9-4d42-a5a2-bbc4cbaa5172")
 	)
 	(text "Nexode 100W: C1 12 V (motion,\nswitched), C2 the Pi, C3 =\n+5V_AUX, A never. No bucks.\nRails: +12V, +5V_AUX, +5V_LOAD."
 		(exclude_from_sim no)
@@ -218,7 +243,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "c8ddcf6d-6c95-4e1e-99ed-5858ae74512f")
+		(uuid "ed8605fc-ce32-4ebd-994e-fa958167e9eb")
 	)
 	(text "Pi 4: the overhead camera, the\nhub on LIT (data), the Unicorn\nHAT HD, I2C1 to the MPU9250."
 		(exclude_from_sim no)
@@ -229,7 +254,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "46d10ff7-fd59-4acb-b7b6-cf3726512d41")
+		(uuid "30ba9db8-5d42-4f8b-8b52-e6512c013fd1")
 	)
 	(text "Melzi v2.0: motors A, B, Z, K,\nthe endstops, the EXT header,\nthe probe pin (PROBE_A4)."
 		(exclude_from_sim no)
@@ -240,7 +265,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "a2fbc8cd-38c6-45ef-b1b2-719e2b8a4e63")
+		(uuid "48ec61df-18e0-458e-b5d7-7a698c0c6e82")
 	)
 	(text "The toolchanger PCB (coupling,\nK lock, cell pads, FFC), the\naxis, the drag chain."
 		(exclude_from_sim no)
@@ -251,7 +276,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "8e15475d-d33f-49ee-a76a-9ddf1bac36f9")
+		(uuid "908de1b6-24ed-4f41-ad22-30cdb99543cc")
 	)
 	(text "MCP23017 + 5 holder switches,\nthe PN532 (LIT's Qwiic), the\nindockator strip (LIT DO)."
 		(exclude_from_sim no)
@@ -262,7 +287,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "650be8e3-e202-4258-a00b-f64aa39dab6f")
+		(uuid "ff38fa07-1615-4d05-a017-b53e5d979bf6")
 	)
 	(text "The detachable bed: ID resistor,\nthe FSR node and its 4 x 8\nsheet, on the pogo."
 		(exclude_from_sim no)
@@ -273,7 +298,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "cde24337-be6d-41f9-8a37-f2cfe7edc62f")
+		(uuid "c6e31361-aceb-4ae8-bb3e-84a5d17d04d8")
 	)
 	(text "limn.kicad_pcb: the head cell,\nADS1220, touch, tool ID, bed\ndock, C3, +5V_LOAD, USB hub."
 		(exclude_from_sim no)
@@ -284,7 +309,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "badaefce-3dee-47ac-801f-596a24724b5b")
+		(uuid "c467ed92-ff5d-47ff-b490-90438aa8c879")
 	)
 	(text "RP2040-Tiny on LIT's link\n(GP8/9), two IR LEDs + PT1206BS\nin an L, a servo slide."
 		(exclude_from_sim no)
@@ -295,7 +320,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "01c85491-ed4a-472c-89f0-8145d622590e")
+		(uuid "90f6eaf4-7576-42db-9c23-bfb838402813")
 	)
 	(text "Camera MCU (abstract), 1-4\nOVM6946 tips, LEDs; stills\nover USB_ENDO to the Pi."
 		(exclude_from_sim no)
@@ -306,7 +331,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "6f1b5842-8b35-4473-a512-24f872b69797")
+		(uuid "ba3dd2d1-f694-4ca4-917a-b8d7b38a6a8a")
 	)
 	(text "Two 5015 fans, 12 V, a Pololu\nlatch over PC817s, a seesaw +\nBMP180 on LIT's Qwiic."
 		(exclude_from_sim no)
@@ -317,7 +342,40 @@
 			)
 			(justify left top)
 		)
-		(uuid "a9daa19b-e733-40f0-92c6-5cf3f714fd1e")
+		(uuid "9345f8a6-5063-42de-9a41-b7ec8cb4b09c")
+	)
+	(text "HP 302 tool: Core2350B, 16 V\nboost, 9 V, 5 x TC4427, cart\n+ fire + spare headers."
+		(exclude_from_sim no)
+		(at 345.44 53.34 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "f554fd49-0645-4422-a2c2-2812a0b3220f")
+	)
+	(text "F3/F5 switched: AO3407A +\nAO3400 (AC gate, ~10 us\nlimit), bank, shunt."
+		(exclude_from_sim no)
+		(at 345.44 111.76 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "24e9edd9-46cf-4c06-940a-5183d90c1e19")
+	)
+	(text "Bench: F3/F5 on RC caps\n(no switch), the first fire."
+		(exclude_from_sim no)
+		(at 345.44 167.64 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "696c29c1-9a67-4311-a82a-37de9dfbecfc")
 	)
 	(sheet
 		(at 25.4 50.8)
@@ -735,6 +793,132 @@
 			(project "limn"
 				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
 					(page "11")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 342.9 50.8)
+		(size 50.8 25.4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "a66879da-40d1-5c8f-b1ee-7cea25532e73")
+		(property "Sheetname" "Inkjet driver"
+			(at 342.9 50.088 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "inkjet_driver.kicad_sch"
+			(at 342.9 76.785 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "limn"
+				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
+					(page "12")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 342.9 109.22)
+		(size 50.8 25.4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "c7e12578-9458-556d-980e-1a238b790c22")
+		(property "Sheetname" "Inkjet fire v1"
+			(at 342.9 108.508 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "inkjet_fire_v1.kicad_sch"
+			(at 342.9 135.205 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "limn"
+				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
+					(page "13")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 342.9 165.1)
+		(size 50.8 25.4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "1f239ff1-3512-5367-8847-08888f310dd9")
+		(property "Sheetname" "Inkjet fire v0"
+			(at 342.9 164.388 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "inkjet_fire_v0.kicad_sch"
+			(at 342.9 191.085 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "limn"
+				(path "/a62be8bb-3bee-5be4-85eb-e7ddd4c34ea2"
+					(page "14")
 				)
 			)
 		)

@@ -659,6 +659,18 @@
     [
       "409329a6-503b-5a1e-8444-946a69080db3",
       "Vacuum"
+    ],
+    [
+      "a66879da-40d1-5c8f-b1ee-7cea25532e73",
+      "Inkjet driver"
+    ],
+    [
+      "c7e12578-9458-556d-980e-1a238b790c22",
+      "Inkjet fire v1"
+    ],
+    [
+      "1f239ff1-3512-5367-8847-08888f310dd9",
+      "Inkjet fire v0"
     ]
   ],
   "text_variables": {}
