@@ -212,13 +212,16 @@ def bench_unlock(sim, act, back=0.0, boop=0.2, after_z=None):
     sim.g1(x=switch_x + boop, f=600)
     if back:
         sim.g1(x=switch_x + boop - back, f=120)
+    sim.dwell(0.3)
+    before_g = round(sim.grams(), 1)
     sim.k_unlock()
+    opened = sim.k_switch()
     sim.g1(z=h.z if after_z is None else after_z, f=120)
     sim.g1(x=sim.cmd[0] - 2.5, f=60)
     stayed = sim.holder_switch()
     if stayed:
         sim.g1(x=FRONT_X, f=3000)
-    return {'opened': sim.k_switch(), 'stayed': stayed}
+    return {'opened': opened, 'stayed': stayed, 'before_g': before_g}
 
 
 # -- probes for the atlas ----------------------------------------------------------------------------------
@@ -289,6 +292,90 @@ def open_first(sim, act, guarded=True):
     return {}
 
 
+def free_air(sim, act):
+    '''2026-12-07 kfree (holder 42, th7): a carried, locked tool in free air (X125, over the bed): K_UNLOCK, then
+    K_LOCK. Machine: the key opened (K's switch triggered), the tool stayed on the head (magnets + slots), and
+    K_LOCK took it again, stopping on it (switch open), twice.'''
+    sim.g1(z=TRAVEL_Z, f=600)
+    sim.dwell(0.3)
+    sim.k_unlock()
+    sim.dwell(1.0)
+    st = sim.state()
+    log = {'opened': sim.k_switch(), 'on_head': st['on_head'], 'fallen': st['fallen'],
+           'open_gap_mm': st['tool_head_mm'][0], 'key_open': st['key_deg']}
+    sim.k_lock()
+    sim.dwell(1.0)
+    st = sim.state()
+    log.update(relocked_mid=not sim.k_switch(), seated=st['seated'], key_relock=st['key_deg'])
+    return log
+
+
+def force_led(sim, act, g=-90.0, boop_max=2.4, step=0.1):
+    '''Return led by the cell (this sim, 2026-12-07 kfree: K opened where the push-back read -66..-92 g, stayed
+    shut at -44): carried at the carried Z, in to the switch, then on in steps until the cell reads `g` (or
+    boop_max past the switch), K_UNLOCK there; K's switch checked; down to the pick Z, out.'''
+    h = sim.h
+    _to_front(sim, h.zc)
+    sim.g1(z=h.zc, f=600)
+    sim.g1(x=FRONT_X, f=3000)
+    sim.dwell(0.2)
+    sim.tare()
+    switch_x = h.lock_x - 2.2
+    sim.g1(x=switch_x - 6.0, f=5500)
+    sim.g1(x=switch_x - 1.0, f=600)
+    x = switch_x - 1.0
+    while x < switch_x + boop_max and not (sim.holder_switch() and sim.grams() <= g):
+        x = round(x + step, 3)
+        sim.g1(x=x, f=120)
+        sim.dwell(0.1)
+    log = {'unlock_x_past_switch': round(x - switch_x, 2), 'unlock_g': round(sim.grams(), 1),
+           'switch': sim.holder_switch()}
+    sim.k_unlock()
+    log['opened'] = sim.k_switch()
+    if not log['opened']:
+        return log
+    sim.g1(z=h.z, f=120)
+    sim.g1(x=sim.cmd[0] - 3.0, f=600)
+    sim.dwell(0.4)
+    log['stayed'] = sim.holder_switch()
+    log['out_g'] = round(sim.grams(), 1)
+    if log['stayed']:
+        sim.g1(x=FRONT_X, f=3000)
+    return log
+
+
+def open_near(sim, act, before=14.0, into='switch', boop=0.2, z='zc'):
+    '''The user's motion (2026-12-07): open the key in free air just in front of the holder, where a fall is
+    short (`before` mm before the mate: the lip meets the arms ~12.7 before it), then in with the open tool held
+    by the head's magnets and slots, to the switch (+boop) or the mate; the holder's magnets take it; down to the
+    pick Z; out.'''
+    h = sim.h
+    zz = h.zc if z == 'zc' else h.z
+    _to_front(sim, zz)
+    sim.g1(x=h.lock_x - before - 6.0, f=5500)
+    sim.g1(x=h.lock_x - before, f=1200)
+    sim.dwell(0.2)
+    sim.tare()
+    sim.k_unlock()
+    st = sim.state()
+    log = {'opened': sim.k_switch(), 'open_gap_mm': st['tool_head_mm'][0], 'fallen_at_open': st['fallen']}
+    if st['fallen']:
+        return log
+    target = h.lock_x - 2.2 + boop if into == 'switch' else h.lock_x
+    sim.g1(x=target - 2.0, f=1200)
+    sim.g1(x=target, f=600)
+    sim.dwell(0.4)
+    log['switch'] = sim.holder_switch()
+    log['in_g'] = round(sim.grams(), 1)
+    sim.g1(z=h.z, f=120)
+    sim.g1(x=sim.cmd[0] - 3.0, f=600)
+    sim.dwell(0.4)
+    log['stayed'] = sim.holder_switch()
+    log['out_g'] = round(sim.grams(), 1)
+    sim.g1(x=FRONT_X, f=3000)
+    return log
+
+
 FLOWS = {'old_macro': old_macro, 'macro': macro, 'ext': ext, 'proposed': proposed, 'bench_unlock': bench_unlock,
          'unlock_probe': unlock_probe, 'carry_probe': carry_probe, 'relock': relock,
-         'open_first': open_first}
+         'open_first': open_first, 'free_air': free_air, 'force_led': force_led, 'open_near': open_near}

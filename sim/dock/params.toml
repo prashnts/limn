@@ -26,7 +26,7 @@ source = "guess"
 # fitted 2026-12-07 with key.stall_rack_N, coupling, magnets: calibrate.py round 3 (4 of 6 bench facts;
 # misses: today's pick ends with the key at its end, the low ladder opens a rung early)
 overlap_flat_mm = 0.25      # fitted (calibrate.py round 3, 4/6); notes say 0.15-0.2 for pen tools
-stiffness_N_per_mm = 20.0   # the plate's lip behind the slot: 0.18 mm -> 3.6 N, the clamp felt as -29..-240 g at K_LOCK
+stiffness_N_per_mm = 40.0   # v2 fit (was 20); the plate's lip behind the slot: 0.18 mm -> 3.6 N, the clamp felt as -29..-240 g at K_LOCK
 contact_radius_mm = 4.6     # where the dowel's ends meet the wall (the wall's highest ring, features.cam)
 mu_dowel = 0.3              # steel dowel on PLA
 source = "guess"
@@ -41,10 +41,18 @@ unlock_end_deg = -2.5       # the STEP's dowel lies 2.5 deg off the slot: K at i
 stall_rack_N = 1.8          # fitted (calibrate.py); K alone into its end reads ~-131 g (2026-11-21)
 detent_torque_Nmm = 0.3     # the motor off: back-drivable, a little friction (user: pushing the rack turns it)
 slip_deg = 1.8              # a full step at the key: past this behind, the stepper slips
+stall_lock_N = 0.8          # v2: K's stall per direction (fit): on the machine K_LOCK stops in the detent in free
+stall_unlock_N = 1.8        #   air while K_UNLOCK climbs its other wall (2026-12-07 kfree): the cam is symmetric
+tilt_pivot_behind_mm = 9.0  # v2: the key (K pin + gear, x -16..2.5) tilts in its printed bore about here
+tilt_stiffness_Nmm_per_deg = 40.0   # guess: printed bore, ~0.1 mm play over ~10 mm
+axial_stiffness_N_per_mm = 50.0     # guess: the O-ring under the gear, in series with the cam
+holder_unlock_N = 0.55      # v2 rule, measured: in its holder a locked key opens only past this push-back (42:
+                            #   stuck at 0.44 N, open at 0.66 and 0.84; 41 open at 0.92); not modelled (see Sim)
 source = "notes"
 
 [pogo]
-mode = "pad"                # "pad": the pins press the plate (the approach wall); "slot": they sit in holes
+mode = "slot"               # "pad": the pins press the plate; "slot": they sit in holes (th7 41/42: an open tool
+                            #   holds on the magnets and relocks in free air, 2026-12-07 kfree; user: slots)
 stiffness_N_per_mm = 0.35   # each pin
 preload_N = 0.25            # each pin at first touch
 protrusion_mm = 1.6         # how far the tips stand past the plate's face at the mate (wall from ~X173.9)
@@ -78,6 +86,9 @@ cradle_onset_mm = 5.2       # 2026-12-07 rides: a resistance from 5.2 mm before 
 cradle_N_per_mm = 0.44      #   friction (forces.Cradle), its limit 0.44 N per mm of depth at the docked height,
 cradle_per_mm_height = 0.37 #   + 0.37 N/mm per mm the tool rides higher (rides at Z7.85..8.75, X174), 0 riding low,
 cradle_max_N = 2.0          #   at most this
+cradle_point_mm = [0.0, 0.0, 0.0]   # v2: where on the tool it acts (tool frame; 0 = the key's centre)
+cradle_mode = "locked_x"    # v2: friction_x (v1) | elastic_x | ceiling_z | locked_x (elastic while the key holds the
+                            #   tool, gone once released: trial C kept -103 g backed off 0.8; released tools stay)
 arm_stiffness_N_per_mm = 2.0       # each arm sideways (guess: printed, 20 mm long; the plate flexes too)
 switch_on_before_mate_mm = 2.2      # 41's switch turned on at X173.3 (mate 175.5), carried at Z8.45
 switch_spring_N_per_mm = 0.03       # a micro switch: ~0.1 N; it never pushes a released tool out (bench)
@@ -85,10 +96,28 @@ source = "measured"
 
 [head_magnets]
 # ~12 x 4x2 N42 behind the coupling screws, pulling the tool's steel screws: what holds an open tool
-pull_N = 0.4                # fitted (calibrate.py); 12-06: they held an open th7 tool ~2 mm proud
+pull_N = 0.3                # v2 fit (0.2-0.3: 7/8 facts); an open th7 tool holds in free air (kfree 2/2)
 reach_mm = 1.0
 source = "guess"
 
+[errors]
+# v2: how each part is really built, as sweeps (0 = the CAD). Signs: ball depth + = the button head stands further
+# out toward the head (the plate sits further off: a tighter key); dy/dz its dome's centre off its axis (a tilted
+# screw); key tilt = the K pin's axis in its bore (about y: its nose up/down; about z: sideways); dowel tilt = out
+# of the key's plane, one end toward the plate; dowel offset = along its own axis; holder yaw/pitch = the U's
+# angle to X about the dock origin (the key's centre at the mate)
+ball_depth_mm = [0.0, 0.0, 0.0]     # balls 0 top (z 13), 1 (-y, z -6.5), 2 (+y, z -6.5)
+ball_dy_mm = [0.0, 0.0, 0.0]
+ball_dz_mm = [0.0, 0.0, 0.0]
+key_tilt_y_deg = 0.0
+key_tilt_z_deg = 0.0
+dowel_tilt_deg = 0.0
+dowel_offset_mm = 0.0
+holder_yaw_deg = 0.0
+holder_pitch_deg = 0.0
+source = "sweep"
+
 [sim]
+cam = "geo"                 # v2: the dowel as a body on a height map ("1d": v1's force law)
 timestep_s = 0.0005
 contact_timeconst_s = 0.002

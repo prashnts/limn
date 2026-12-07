@@ -84,20 +84,46 @@ def coupling(P):
     return {'balls': balls, 'shanks': shanks}
 
 
-def cam(P):
-    '''The wall the dowel's ends press on, against the key's turn. -> angles (deg, 0 = the dowel along the
-    slot), wall x (m, the most +x of the wall under the dowel's footprint, dowel radius included).'''
+def wall_map(P, step=0.05 * MM, half=8 * MM):
+    '''The plate's back face as a height map: x of the wall (m, head frame, the tool seated as in the STEP)
+    over (z, y), NaN where there is none (the slot). -> ys, zs, wall[z, y]'''
     plate = P.tool_plate.mesh(P.head_place)
-    step = 0.05 * MM
-    ys = np.arange(-8 * MM, 8 * MM, step)
-    zs = np.arange(-8 * MM, 8 * MM, step)
+    ys = np.arange(-half, half, step)
+    zs = np.arange(-half, half, step)
     Y, Z = np.meshgrid(ys, zs)
     origins = np.c_[np.full(Y.size, 1.2 * MM), Y.ravel(), Z.ravel()]     # inside the chamber, behind the wall
     hits, index, _ = plate.ray.intersects_location(origins, np.tile([-1.0, 0, 0], (len(origins), 1)),
                                                    multiple_hits=False)
     wall = np.full(Y.size, np.nan)
     wall[index] = hits[:, 0]
-    wall = wall.reshape(Y.shape)
+    return ys, zs, wall.reshape(Y.shape)
+
+
+def cam_table(ys, zs, wall, radii=np.arange(2.0, 7.01, 0.1) * MM, step_deg=0.5):
+    '''Where a dowel's axis touches the wall, per point along it: T[angle, radius] = the axis x (m) at which a
+    dowel of DOWEL_RADIUS lying along `angle` (deg, 0 = +y, toward +z) touches the wall at `radius` from the
+    key's axis (its round section's footprint across). NaN: open (the slot). Both ends: angle and angle + 180.'''
+    angles = np.arange(0, 360, step_deg)
+    a = np.radians(angles)[:, None, None]
+    r = radii[None, :, None]
+    s = np.linspace(-DOWEL_RADIUS, DOWEL_RADIUS, 21)[None, None, :]
+    y = r * np.cos(a) - s * np.sin(a)
+    z = r * np.sin(a) + s * np.cos(a)
+    step = ys[1] - ys[0]
+    k = np.clip(np.round((y - ys[0]) / step).astype(int), 0, len(ys) - 1)
+    j = np.clip(np.round((z - zs[0]) / step).astype(int), 0, len(zs) - 1)
+    touch = wall[j, k] + np.sqrt(np.maximum(DOWEL_RADIUS ** 2 - s ** 2, 0.0))
+    with np.errstate(invalid='ignore'):
+        table = np.nanmax(np.where(np.isnan(touch), -np.inf, touch), axis=2)
+    table[~np.isfinite(table)] = np.nan
+    return angles, radii, table
+
+
+def cam(P):
+    '''The wall the dowel's ends press on, against the key's turn. -> angles (deg, 0 = the dowel along the
+    slot), wall x (m, the most +x of the wall under the dowel's footprint, dowel radius included).'''
+    ys, zs, wall = wall_map(P)
+    step = ys[1] - ys[0]
     angles = np.arange(0, 180 + 1e-9, CAM_STEP_DEG)
     height = np.full(angles.shape, np.nan)
     # the dowel's front at the lateral offset s from its axis reaches x = -sqrt(r^2 - s^2): a wall point at
@@ -193,6 +219,8 @@ def tool(P):
 def build(out=OUT):
     P = Parts()
     angles, height = cam(P)
+    ys, zs, wall = wall_map(P)
+    t_angles, t_radii, table = cam_table(ys, zs, wall)
     features = {
         'docked_shift_step_mm': P.docked_shift().tolist(),
         'coupling': coupling(P),
@@ -205,7 +233,8 @@ def build(out=OUT):
     }
     out.mkdir(parents=True, exist_ok=True)
     (out / 'features.json').write_text(json.dumps(features))
-    np.savez(out / 'cam.npz', angles=angles, height=height)
+    np.savez(out / 'cam.npz', angles=angles, height=height, ys=ys, zs=zs, wall=wall,
+             table_angles=t_angles, table_radii=t_radii, table=table)
     return features, angles, height
 
 

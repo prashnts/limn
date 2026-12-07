@@ -14,7 +14,7 @@ import mujoco
 import numpy as np
 
 from .features import OUT
-from .forces import Cam, Cradle, Frames, HeadSpring, HolderSwitch, KeyDrive, Magnets, Pogo
+from .forces import Cam, CamGeo, Cradle, Frames, HeadSpring, HolderSwitch, KeyDrive, Magnets, Pogo
 from .frames import HOLDERS, MM
 from .model import Case, build
 from .params import load
@@ -64,10 +64,11 @@ class Sim:
         self.data = mujoco.MjData(self.model)
         self.dt = self.model.opt.timestep
         self.fr = Frames(self.model)
-        self.cam = Cam(self.p, self.info)
+        self.cam = CamGeo(self.p, self.info) if self.p.card.get('sim', {}).get('cam', 'geo') == 'geo' \
+            else Cam(self.p, self.info)
         self.drive = KeyDrive(self.p, self.info)
         self.pogo = Pogo(self.p, self.features)
-        self.magnets = Magnets(self.p)
+        self.magnets = Magnets(self.p, balls=self.info['balls'])
         self.spring = HeadSpring(self.p)
         self.per_z = self.p.card['cell']['per_z_N']
         self.per_x = self.p.card['cell']['per_x_N']
@@ -77,6 +78,8 @@ class Sim:
         self.adr = {n: (joint(n).qposadr[0], joint(n).dofadr[0]) for n in ('cx', 'cy', 'cz', 'hz', 'hx', 'pitch', 'key')}
         self.tool_q = joint('tool').qposadr[0]
         self.tool_v = joint('tool').dofadr[0]
+        holder = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, 'holder')
+        self.dock_bodies = {b for b in range(self.model.nbody) if self.model.body_rootid[b] == holder}
         self.t = 0.0
         self.tare_g = 0.0
         self.trace = []
@@ -136,6 +139,7 @@ class Sim:
         d.qfrc_applied[hz_v] += self.spring.force(d.qpos[hz_q], d.qvel[hz_v])
         self.pogo.apply(self.model, d, self.fr)
         self.magnets.apply(self.model, d, self.fr)
+        self.cradle.lock = self.cam.force
         self.cradle.apply(self.model, d, self.fr)
         self.switch.apply(self.model, d, self.fr)
         kq, kv = self.adr['key']
@@ -208,6 +212,19 @@ class Sim:
         start = float(self.data.qpos[kq])
         self.drive.start(start, units, speed)
         self.events.append((self.t, f'K {units:+d}'))
+        # v2, measured, not modelled (2026-12-07 kfree + bench): in its holder a locked tool's key opens only when
+        # the holder's push-back reaches P* (stuck at -44 g, open at -66 g and more; riding low, none: stuck);
+        # in free air it opens. The sim's holder doesn't load the key itself: this is the rule standing in.
+        rule = None
+        p_star = self.p.card['key'].get('holder_unlock_N', 0.0)
+        before_g = self.grams()                 # the cell, as the bench read it (its tare: carried, free air)
+        home, _, _ = self.tool_pose()
+        touching = home[0] > -12.7 * MM and abs(home[1]) < 3 * MM      # its lip on the arms (41: X162.8 of 175.5)
+        if units < 0 and p_star and touching and np.degrees(start) > 30.0:
+            rule = 'open' if -before_g / 102.0 >= p_star else 'stuck'
+            if rule == 'stuck':
+                self.drive._stall = 0.0
+                self.drive.off_friction_hold = True
         peak, load = 0.0, 0.0
         sign = 1 if units > 0 else -1
         while self.drive.running:
@@ -218,7 +235,8 @@ class Sim:
         # what this move took from K: its peak torque (N mm at the key), where the key went
         self.k_log.append({'units': units, 'peak_Nmm': round(peak * 1e3, 2), 'load_Nmm': round(load * 1e3, 2),
                            'from_deg': round(np.degrees(start), 1),
-                           'to_deg': round(np.degrees(self.key_angle()), 1), 'k_switch': self.k_switch()})
+                           'to_deg': round(np.degrees(self.key_angle()), 1), 'k_switch': self.k_switch(),
+                           'cell_before_g': round(before_g, 1), 'holder_rule': rule})
 
     def tare(self):
         self.tare_g = self.raw_grams()
@@ -267,7 +285,7 @@ class Sim:
                 continue
             mujoco.mj_contactForce(self.model, self.data, i, f6)
             other = b2 if b1 == tool else b1
-            if other == 0:
+            if other == 0 or other in self.dock_bodies:
                 dock += abs(f6[0])
             else:
                 head += abs(f6[0])

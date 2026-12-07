@@ -166,9 +166,17 @@ def build(p: Params, features, case: Case = Case()):
         tool_geoms.append(_box_on_plane(
             f'mouth_{side}', chamfer, [-1, 0, -s], [1, 0, s * -1], (0.6 * MM, 7.5 * MM), 1.0 * MM, TOOL, HEAD,
             f'friction="{mu} 0.005 0.0001" rgba="0.9 0.6 0.2 1"'))
+    err = p.card.get('errors', {})
+    balls = []
     for i, ball in enumerate(features['coupling']['balls']):
+        # v2: each button head hand-screwed: out of its nominal depth (+ = stands further out, toward the head)
+        # and off its axis (a tilted screw: its dome's centre moves sideways), errors.ball_*_mm
+        c = np.asarray(ball['centre']) + [0, case.tool_dy, case.tool_dz]
+        c = c + [-err.get('ball_depth_mm', [0, 0, 0])[i] * MM, err.get('ball_dy_mm', [0, 0, 0])[i] * MM,
+                 err.get('ball_dz_mm', [0, 0, 0])[i] * MM]
+        balls.append(c)
         tool_geoms.append(f'<geom name="ball{i}" type="sphere" size="{ball["radius"]:.7g}" '
-                          f'pos="{_vec(np.asarray(ball["centre"]) + [0, case.tool_dy, case.tool_dz])}" '
+                          f'pos="{_vec(c)}" '
                           f'contype="{TOOL}" conaffinity="{HEAD}" friction="{mu_c} 0.005 0.0001" solref="{soft_c} 1" '
                           f'rgba="0.8 0.8 0.8 1"/>')
     pen_mass = p.si('pen', 'mass_g')
@@ -206,6 +214,14 @@ def build(p: Params, features, case: Case = Case()):
     travel = np.radians(key.rack_travel_mm * key.deg_per_mm)
     unlock_end = np.radians(key.unlock_end_deg)
     kp = 2e5
+    kb = p.card.get('key', {})
+    bore_x = kb.get('tilt_pivot_behind_mm', 9.0) * MM
+    k_tilt = kb.get('tilt_stiffness_Nmm_per_deg', 40.0) * 1e-3 * 180 / np.pi     # N m / rad
+    k_ax = kb.get('axial_stiffness_N_per_mm', 50.0) * 1e3
+    tilt_y = np.radians(err.get('key_tilt_y_deg', 0.0))
+    tilt_z = np.radians(err.get('key_tilt_z_deg', 0.0))
+    yaw = np.radians(err.get('holder_yaw_deg', 0.0))
+    hpitch = np.radians(err.get('holder_pitch_deg', 0.0))
 
     xml = f'''
 <mujoco model="limn-dock">
@@ -225,7 +241,9 @@ def build(p: Params, features, case: Case = Case()):
   </asset>
   <worldbody>
     <light pos="0 0 0.3" dir="0 0 -1"/>
+    <body name="holder" euler="0 {hpitch} {yaw}">
     {chr(10).join(dock_geoms)}
+    </body>
     <body name="carriage">
       <joint name="cx" type="slide" axis="1 0 0" damping="50"/>
       <joint name="cy" type="slide" axis="0 1 0" damping="50"/>
@@ -238,10 +256,18 @@ def build(p: Params, features, case: Case = Case()):
         <inertial pos="-0.01 0 0" mass="{head_mass}" diaginertia="5e-5 5e-5 5e-5"/>
         {chr(10).join(head_geoms)}
         <site name="key_axis" pos="0 0 0" size="0.0006" rgba="1 0.3 0.3 1"/>   <!-- a dot; the default 5 mm sphere read as a ball -->
-        <body name="key" gravcomp="1">
-          <joint name="key" type="hinge" axis="1 0 0" range="{unlock_end} {unlock_end + travel}" damping="1e-5"/>
-          <!-- K's rotor seen through its 18:1 gearbox and the 1:1 rack: ~1e-5 kg m2 at the key -->
-          <inertial pos="0 0 0" mass="0.003" diaginertia="1.5e-5 1e-5 1e-5"/>
+        <body name="bore" pos="{-bore_x} 0 0" gravcomp="1">
+          <!-- v2: the key (K pin + gear) in its printed bore: tilts about a point behind the key, gives along x
+               (the O-ring under the gear); errors.key_tilt_* is a built-in tilt (the spring's rest) -->
+          <joint name="bore_ty" type="hinge" axis="0 1 0" stiffness="{k_tilt}" springref="{tilt_y}" damping="{k_tilt * 0.002}" armature="1e-5" range="-0.035 0.035"/>
+          <joint name="bore_tz" type="hinge" axis="0 0 1" stiffness="{k_tilt}" springref="{tilt_z}" damping="{k_tilt * 0.002}" armature="1e-5" range="-0.035 0.035"/>
+          <joint name="bore_x" type="slide" axis="1 0 0" stiffness="{k_ax}" damping="{k_ax * 0.002}" armature="1e-3" range="-0.0005 0.0005"/>
+          <inertial pos="{bore_x} 0 0" mass="0.002" diaginertia="1e-7 1e-7 1e-7"/>
+          <body name="key" pos="{bore_x} 0 0" gravcomp="1">
+            <joint name="key" type="hinge" axis="1 0 0" range="{unlock_end} {unlock_end + travel}" damping="1e-5"/>
+            <!-- K's rotor seen through its 18:1 gearbox and the 1:1 rack: ~1e-5 kg m2 at the key -->
+            <inertial pos="0 0 0" mass="0.003" diaginertia="1.5e-5 1e-5 1e-5"/>
+          </body>
         </body>
       </body>
     </body>
@@ -260,5 +286,5 @@ def build(p: Params, features, case: Case = Case()):
 </mujoco>'''
     model = mujoco.MjModel.from_xml_string(xml)
     info = {'plate_shift': e, 'tool_shift': tshift, 'face_x': face, 'unlock_end': unlock_end,
-            'lock_end': unlock_end + travel, 'pen_mass': pen_mass, 'xml': xml}
+            'lock_end': unlock_end + travel, 'pen_mass': pen_mass, 'xml': xml, 'balls': balls}
     return model, info

@@ -53,7 +53,7 @@ def run_case(case: Case):
     t0 = time.time()
     try:
         sim = Sim(params=p, holder=saved, truth=truth, start=start)
-        if case.flow == 'bench_unlock' and case.tag.startswith('b'):
+        if case.flow == 'bench_unlock' and case.tag.startswith('b') and not case.args:
             log = FLOWS[case.flow](sim, case.act, back=float(case.tag[1:]))
         else:
             log = FLOWS[case.flow](sim, case.act, **dict(case.args))
