@@ -10,6 +10,12 @@ dependencies = [
     "mujoco",
     "python-fcl>=0.7.0.11",
     "rtree>=1.4.1",
+    "matplotlib>=3.11.2",
+    "shapely>=2.2.0",
+    "networkx>=3.7",
+    "pytest>=9.2.0",
+    "mapbox-earcut>=2.1.0",
+    "manifold3d>=3.5.5",
 ]
 
 [tool.uv]

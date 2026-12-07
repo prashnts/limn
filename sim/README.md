@@ -37,3 +37,36 @@ Physics in MuJoCo (rigid bodies, soft contacts with friction, joint springs and 
 - `pyproject.toml`: the sim's own environment (`uv sync` here; MuJoCo, trimesh, scipy, fcl; Python 3.13).
 
 Notes, plan and findings: the lab's limn/Sim note.
+
+## The dock sim (`dock/`, 2026-12-07)
+
+One holder, the head and a tool as a physical model in MuJoCo, built from the STEP's measured faces and fitted
+to the bench of 2026-12-07 (`notebooks/dock-sim-20261207`): which pick and return flows hold, drop or jam a tool,
+and why. Readings as the machine's (the cell in g, the holder's switch, K's switch).
+
+- `frames.py` STEP and dock frames, a holder's calibration · `parts.py` the exported meshes · `features.py` what
+  the geometry decides (coupling, the key's cam table, the K pin in the slot, pogo pins, the U's and the tool's
+  faces) · `params.toml` + `params.py` **the model card**: every other number with its source (measured, fitted,
+  notes, guess) · `model.py` the MJCF of one case · `forces.py` the cam, K's stepper (loses steps when held),
+  pogo pins, magnets, the holder's push-back (friction), the head's sag · `run.py` the simulator, driven like
+  Klipper (`g1`, `k_lock`, `tare`, `grams`, `holder_switch`, `k_switch`) · `sequences.py` the flows: the old
+  macro (709170e), today's macro (a0f93d3), the ext (docking.py), the proposed one, probes · `outcome.py` how a
+  run ended · `atlas.py` many cases in parallel · `calibrate.py` the key's torque budget fitted to the bench ·
+  `validate.py` the bench walks replayed · `report.py` figures and tables · `view.py` MuJoCo's viewer ·
+  `trace.py` + `../fc_replay.py` a run played on the FreeCAD stage.
+- `evidence.py`: the dock logs (limn-cell, polls, klippy) → fixtures in `data/` (untracked).
+
+Rebuild from the STEP (`uv sync` once; FreeCAD 1.1 snap):
+
+    freecad.cmd $PWD/fc_export.py                      # STEP 2.4 -> build/geometry (~1 min)
+    uv run python -m dock.features                      # -> build/dock/features.json, cam.npz
+    uv run pytest tests                                 # the geometry and the bench facts (~10 s)
+    uv run python -m dock.validate                      # sim vs bench -> /models/outbox/sim/validate-*.png
+    uv run python -m dock.calibrate                     # the torque budget fit (~2 min, all cores)
+    uv run python -m dock.atlas && uv run python -m dock.report    # 231 cases, ~30 s -> atlas-calibration.png
+    uv run python -m dock.view proposed return          # watch one
+    uv run python -m dock.trace proposed return --out run.json     # then fc_replay.py in FreeCAD (stage open)
+
+What it can't say yet (the lab's Sim note): K's absolute torque margin (it opens a carried tool in free air on the
+machine, not in the sim), the holder's push-back source (measured, not in the CAD), the K pin pushing a docked tool
+up when Z is high (the machine resists more).

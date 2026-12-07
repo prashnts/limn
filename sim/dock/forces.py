@@ -1,0 +1,296 @@
+# What MuJoCo's contacts don't do by themselves, applied each step as forces on the bodies:
+#
+#   Cam        the K dowel's ends on the plate's ramps: a spring on the interference (the cam table, the plate
+#              shift, how far the tool has moved off the head), its ramp torque on the key, friction
+#   KeyDrive   K's stepper: follows K_LOCK / K_UNLOCK's stroke up to its stall torque, slips past it, is
+#              back-drivable when off
+#   Pogo       four sprung pins on the plate's face
+#   Magnets    the head's (an open tool on the head) and the holder's (the tool home in its holder)
+#   Ceiling    the push-down a carried tool meets 5.2 mm before home (measured, not in the CAD)
+#
+# Every force is a point force on a body (xfrc_applied at the body's centre of mass: force + moment).
+from dataclasses import dataclass, field
+
+import mujoco
+import numpy as np
+
+from .features import OUT
+from .frames import MM
+
+
+def push(model, data, body, point, force):
+    '''Add a force at a world point to a body's applied wrench.'''
+    torque = np.zeros(3)
+    mujoco.mj_applyFT(model, data, np.asarray(force, float), torque, np.asarray(point, float), body,
+                      data.qfrc_applied)
+
+
+def soft_sign(v, scale):
+    '''Coulomb friction's sign, smoothed near zero speed (no chatter at rest).'''
+    return np.tanh(v / scale)
+
+
+@dataclass
+class Frames:
+    '''Body ids and where things are this step (world), read once per step.'''
+    model: mujoco.MjModel
+    head: int = field(init=False)
+    key: int = field(init=False)
+    tool: int = field(init=False)
+
+    def __post_init__(self):
+        name = lambda n: mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, n)
+        self.head, self.key, self.tool = name('head'), name('key'), name('tool')
+
+    def pose(self, data, body):
+        return data.xpos[body].copy(), data.xmat[body].reshape(3, 3).copy()
+
+    def tool_in_head(self, data):
+        '''The tool's frame expressed in the head's: (offset, rotation). Seated: (0, I).'''
+        hp, hr = self.pose(data, self.head)
+        tp, tr = self.pose(data, self.tool)
+        return hr.T @ (tp - hp), hr.T @ tr
+
+
+class Cam:
+    '''The dowel pulls the plate onto the head when the key is turned off the slot.'''
+
+    def __init__(self, p, info):
+        table = np.load(OUT / 'cam.npz')
+        self.angles = np.radians(table['angles'])
+        # open (the dowel in the slot): a wall 3 mm away, so the ramp's slope stays finite at the edges
+        self.height = np.where(np.isfinite(table['height']), table['height'], -3.0 * MM)
+        self.shift = info['plate_shift']
+        self.k = p.si('cam', 'stiffness_N_per_mm')
+        self.r = p.si('cam', 'contact_radius_mm')
+        self.mu = p.si('cam', 'mu_dowel')
+        self.reach = 2.0 * MM       # the dowel sits ~2 mm into the plate: further off, it is out
+        self.damping = 15.0         # N s/m on the interference's rate (the 32 g tool on a 20 N/mm cam: ~0.3 critical)
+        self.force = 0.0            # the last step's normal force (N), for the trace
+        self._last = None
+
+    def wall(self, theta):
+        '''The wall's interference with the dowel at key angle theta (rad) for a seated tool (m); its slope
+        (m per rad). The table covers 0..180 deg and repeats every half turn.'''
+        a = theta % np.pi
+        h = np.interp(a, self.angles, self.height)
+        da = np.radians(0.5)
+        slope = (np.interp(a + da, self.angles, self.height) - np.interp(a - da, self.angles, self.height)) / (2 * da)
+        return h - self.shift, slope
+
+    def apply(self, model, data, fr: Frames, theta, omega_rel):
+        offset, rot = fr.tool_in_head(data)
+        if offset[0] > self.reach or abs(offset[1]) > 2 * MM or abs(offset[2]) > 2 * MM:
+            # the dowel is out of the plate's chamber (the tool came off): nothing to press on
+            self.force, self._last = 0.0, None
+            return 0.0
+        h, slope = self.wall(theta)
+        # the tool moved off the head along the key's axis (head x): the wall comes onto the dowel
+        interference = h + offset[0]
+        rate = 0.0 if self._last is None else (interference - self._last) / model.opt.timestep
+        self._last = interference
+        if interference <= 0:
+            self.force = 0.0
+            return 0.0
+        f = max(0.0, self.k * interference + self.damping * rate)
+        self.force = f
+        hp, hr = fr.pose(data, fr.head)
+        axis = hr[:, 0]
+        # the two contact points, the dowel's ends at the contact radius, at the key's angle
+        along = hr @ np.array([0.0, np.cos(theta), np.sin(theta)])
+        for s in (1, -1):
+            point = hp + s * self.r * along
+            push(model, data, fr.tool, point, -axis * f / 2)
+            push(model, data, fr.key, point, axis * f / 2)
+        # the ramp turns the key back off it; friction against the key's turn on the plate
+        torque = -f * slope - self.mu * f * self.r * soft_sign(omega_rel, 0.05)
+        mujoco.mj_applyFT(model, data, np.zeros(3), axis * torque, hp, fr.key, data.qfrc_applied)
+        mujoco.mj_applyFT(model, data, np.zeros(3), -axis * torque, hp, fr.tool, data.qfrc_applied)
+        return torque
+
+
+class KeyDrive:
+    '''K's stepper on the key hinge. A move counts its steps out on time (speed, units); the motor's field
+    leads the key by at most a full step: past that it slips and loses those steps for good (it never
+    catches up), so the key may end short of the command. Its torque toward the field tops out at the stall
+    torque. After the move it is switched off (ENABLE=0): back-drivable, a little friction.'''
+
+    def __init__(self, p, info, joint='key'):
+        k = p.key
+        self.rad_per_unit = np.radians(k.mm_per_unit * k.deg_per_mm)
+        self.stall = p.si('key', 'stall_rack_N') * 4.8 * MM                          # N m at the key
+        self.slip = np.radians(k.slip_deg)
+        self.off_friction = p.si('key', 'detent_torque_Nmm')
+        self.joint = joint
+        self.command = None         # rad, the steps sent so far; None: off
+        self.end = None
+        self.lost = 0.0             # rad of steps lost to slipping in this move
+        self.direction = 0
+        self.rate = 0.0
+        self.slips = 0              # moves that lost steps (a stall)
+
+    def start(self, theta, units, speed):
+        '''A move of `units` (+ locks) at `speed` units/s from where the key is.'''
+        self.command = theta
+        self.end = theta + units * self.rad_per_unit
+        self.direction = 1 if units > 0 else -1
+        self.rate = speed * self.rad_per_unit
+        self.lost = 0.0
+        self._slipped = False
+
+    @property
+    def running(self):
+        return self.command is not None
+
+    def torque(self, theta, omega, dt):
+        if self.command is None:
+            return -self.off_friction * soft_sign(omega, 0.05)
+        self.command += self.direction * self.rate * dt
+        if self.direction * (self.command - self.end) >= 0:
+            self.command = None         # the move is over: ENABLE=0
+            if self._slipped:
+                self.slips += 1
+            return 0.0
+        field = self.command - self.lost
+        lead = field - theta
+        if abs(lead) > self.slip:
+            # held back: the field slips past the rotor, those steps are gone
+            self.lost += lead - np.sign(lead) * self.slip
+            self._slipped = True
+            lead = np.sign(lead) * self.slip
+        return float(np.clip(self.stall * lead / self.slip - 2e-5 * omega, -self.stall, self.stall))
+
+
+class Pogo:
+    '''The four pins: their tips stand `protrusion` past the plate's face at the mate; pressed, each pushes
+    the plate off the head with preload + k x compression ('pad'); in 'slot' mode the plate has holes.'''
+
+    def __init__(self, p, features):
+        self.on = p.pogo.mode == 'pad'
+        self.k = p.si('pogo', 'stiffness_N_per_mm')
+        self.preload = p.si('pogo', 'preload_N')
+        self.protrusion = p.si('pogo', 'protrusion_mm')
+        self.pins = [np.array(t['tip'][1:]) for t in features['pogo']]      # y, z in the head
+        self.force = 0.0
+
+    def apply(self, model, data, fr: Frames):
+        self.force = 0.0
+        if not self.on:
+            return
+        offset, rot = fr.tool_in_head(data)
+        hp, hr = fr.pose(data, fr.head)
+        for yz in self.pins:
+            # the plate's face moves with the tool: its x at the pin, in the head (small turns)
+            face_x = offset[0] + rot[0, 1] * yz[0] + rot[0, 2] * yz[1]
+            compression = self.protrusion - face_x
+            if compression <= 0:
+                continue
+            f = self.preload + self.k * compression
+            point = hp + hr @ np.array([0.0, yz[0], yz[1]])
+            push(model, data, fr.tool, point, hr[:, 0] * f)
+            push(model, data, fr.head, point, -hr[:, 0] * f)
+            self.force += f
+
+
+class Magnets:
+    '''The head's magnets hold an open tool onto it; the holder's pull it home. Both as a pull that falls off
+    with distance: F = pull / (1 + (d / reach)^2).'''
+
+    def __init__(self, p):
+        self.head_pull = p.si('head_magnets', 'pull_N')
+        self.head_reach = p.si('head_magnets', 'reach_mm')
+        self.dock_pull = p.si('dock', 'magnet_pull_N')
+        self.dock_reach = p.si('dock', 'magnet_reach_mm')
+        self.rest = np.zeros(3)
+
+    def apply(self, model, data, fr: Frames):
+        offset, _ = fr.tool_in_head(data)
+        hp, hr = fr.pose(data, fr.head)
+        tp, _ = fr.pose(data, fr.tool)
+        gap = max(offset[0], 0.0)
+        if gap < 5 * MM:
+            f = self.head_pull / (1 + (gap / self.head_reach) ** 2)
+            push(model, data, fr.tool, tp, -hr[:, 0] * f)
+            push(model, data, fr.head, hp, hr[:, 0] * f)
+        # the tool's home in the holder: where a docked tool rests (Magnets.rest, set by the Sim)
+        rel = tp - self.rest
+        out = max(-rel[0], 0.0)
+        if out < 12 * MM and abs(rel[1]) < 3 * MM:
+            f = self.dock_pull / (1 + (out / self.dock_reach) ** 2)
+            push(model, data, fr.tool, tp, [f, 0.0, 0.0])
+
+
+class Cradle:
+    '''Measured 2026-12-07, not in the CAD: going home, a carried tool meets a resistance from 5.2 mm before home
+    (41: -25 g at X171 to -165 g at X174.3, Z8.45), stronger the higher it rides (174: -84 / -124 / -165 / -177 g
+    at Z7.85 / 8.15 / 8.45 / 8.75), none when it rides low (42 at Z8.05: +18..+32 g). It never pushes a released
+    tool out and it keeps its load when the head stops: friction, from a squeeze that grows with depth (likely
+    the side magnets pulling the tool onto a wall as they line up). A Dahl friction (it builds over a short
+    slide, holds when the slide stops, unloads when it reverses), its limit depth x (k + k_z x height).'''
+
+    def __init__(self, p, rest):
+        d = p.dock
+        self.onset = p.si('dock', 'cradle_onset_mm')
+        self.k = p.si('dock', 'cradle_N_per_mm')                       # N/m of depth at the docked height
+        self.k_z = d.cradle_per_mm_height * 1e6                        # N/m of depth per m of height
+        self.cap = d.cradle_max_N
+        self.sigma = 50e3                                              # N/m: builds within ~0.03 mm of slide
+        self.rest = rest
+        self.force = 0.0            # + resists going in (pushes the tool out)
+        self._x = None
+
+    def apply(self, model, data, fr: Frames):
+        tp, _ = fr.pose(data, fr.tool)
+        x, y, z = tp - self.rest
+        depth = x + self.onset
+        if depth <= 0 or abs(y) > 3 * MM or z < -3 * MM:
+            self.force, self._x = 0.0, None
+            return 0.0
+        limit = min(self.cap, max(0.0, depth * (self.k + self.k_z * z)))
+        if self._x is not None:
+            dx = x - self._x
+            self.force += self.sigma * dx * (1 - (self.force / limit if limit > 1e-6 else 1.0) * np.sign(dx))
+        self.force = float(np.clip(self.force, -limit, limit))
+        self._x = x
+        push(model, data, fr.tool, tp, [-self.force, 0.0, 0.0])
+        return self.force
+
+
+class HeadSpring:
+    '''The head's height on its carriage, from the bench (2026-12-07): a carried tool (32 g) sags it 1.05 mm,
+    and it springs back once the tool is released (the K pin then drags the slot's top: -64 g); pushed up by
+    the K pin from below it resists ~3 N/mm (Z-0.6: +100..+180 g). Soft down to the sag, stiff past it and
+    upward. A force on the head's z slide (its stiffness in the MJCF is 0).'''
+
+    def __init__(self, p):
+        h = p.head
+        self.up = p.si('head', 'z_stiffness_N_per_mm')
+        self.sag = h.carried_sag_mm * MM
+        self.soft = p.si('tool', 'mass_g') * 9.81 / self.sag * 0.95     # reaches the sag under the tool alone
+        self.damping = 2.0                                              # N s/m
+
+    def force(self, dz, vz):
+        '''dz: the head up from its empty rest (m) -> the spring's force on it, up positive (N).'''
+        if dz >= 0:
+            f = -self.up * dz
+        elif dz >= -self.sag:
+            f = -self.soft * dz
+        else:
+            f = self.soft * self.sag - self.up * (dz + self.sag)
+        return f - self.damping * vz
+
+
+class HolderSwitch:
+    '''The holder's micro switch at the back wall: pressed from switch_on_before_mate before home, its plunger
+    pushes the tool back toward the head.'''
+
+    def __init__(self, p, rest):
+        self.on_at = -p.si('dock', 'switch_on_before_mate_mm')
+        self.k = p.si('dock', 'switch_spring_N_per_mm')
+        self.rest = rest
+
+    def apply(self, model, data, fr: Frames):
+        tp, _ = fr.pose(data, fr.tool)
+        pressed = (tp[0] - self.rest[0]) - self.on_at
+        if pressed > 0 and abs(tp[1] - self.rest[1]) < 3 * MM:
+            push(model, data, fr.tool, tp + [0.013, 0.0, -0.011], [-(0.03 + self.k * pressed), 0.0, 0.0])

@@ -14,6 +14,10 @@ import MeshPart
 STEP = os.environ.get('SIM_STEP', '/home/noop/limn-shot/Limn-Export-42-2.4.step')   # absolute: the snap's ~ is its own
 OUT = os.environ.get('SIM_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build', 'geometry'))
 KEEP = [k.strip() for k in os.environ.get('SIM_KEEP', 'Limn 2.1,Limn-Export-42_Tool-Dock').split(',') if k.strip()]   # FreeCAD's labels: the moving head + tool, the rack
+# SIM_KEEP_PART: or any label on the path containing one of these (the LED plate over the docks: 'LED,Led')
+KEEP_PART = [k.strip() for k in os.environ.get('SIM_KEEP_PART', '').split(',') if k.strip()]
+# SIM_BOX="x0,y0,z0,x1,y1,z1" (STEP mm): instead, every body whose bounding box overlaps this box
+BOX = [float(v) for v in os.environ.get('SIM_BOX', '').split(',') if v.strip()]
 LIN, ANG = 0.1, 0.4             # mesh deflection (mm, rad): contacts to ~0.1 mm
 
 t0 = time.time()
@@ -46,7 +50,16 @@ for obj in doc.Objects:
     if not obj.isDerivedFrom('Part::Feature') or obj.Shape.isNull() or not obj.Shape.Solids:
         continue
     path = path_of(obj)
-    if KEEP and not any(k in path for k in KEEP):
+    if BOX:
+        b = obj.Shape.copy()
+        b.Placement = obj.getGlobalPlacement()
+        b = b.BoundBox
+        if b.XMax < BOX[0] or b.XMin > BOX[3] or b.YMax < BOX[1] or b.YMin > BOX[4] or b.ZMax < BOX[2] or b.ZMin > BOX[5]:
+            continue
+    elif KEEP_PART:
+        if not any(k in label for k in KEEP_PART for label in path):
+            continue
+    elif KEEP and not any(k in path for k in KEEP):
         continue
     shape = obj.Shape.copy()
     shape.Placement = obj.getGlobalPlacement()

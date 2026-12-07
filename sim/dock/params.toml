@@ -1,0 +1,94 @@
+# The model card: every number of the dock sim that isn't measured from the STEP, with where it comes from.
+#   source = "measured"  on the machine (the date, the log)
+#            "fitted"    to the logs by fit.py (the value here is the fit's result)
+#            "notes"     the lab notes (Tool system, Sim) or the user's own numbers
+#            "datasheet" a part's spec
+#            "guess"     an estimate: the atlas sweeps it, never trusts it
+# Units are in the names (mm, g, N, deg, s). params.py turns them into SI.
+
+[tool]
+mass_g = 32.0               # measured 2026-12-07: the th7 tool (no pen) on the cell, 28.8-34.5 over 4 picks
+com_from = "geometry"       # the centre of the parts' volumes (features.json), the mass scaled to mass_g
+source = "measured"
+
+[pen]                       # a pen in the th7 clamp: a cylinder down the tool's axis (pens.toml for others)
+mass_g = 0.0                # 0: no pen (the bench tools 41/42)
+length_mm = 140.0
+tip_below_body_mm = 30.4    # Stabilo, v105 geometry (Tool system: Geometry)
+source = "notes"
+
+[coupling]
+mu_ball_shank = 0.2         # steel button heads on steel shoulder screws, dry
+contact_timeconst_s = 0.002 # fitted (calibrate.py): the coupling barely gives
+source = "guess"
+
+[cam]
+# fitted 2026-12-07 with key.stall_rack_N, coupling, magnets: calibrate.py round 3 (4 of 6 bench facts;
+# misses: today's pick ends with the key at its end, the low ladder opens a rung early)
+overlap_flat_mm = 0.25      # fitted (calibrate.py round 3, 4/6); notes say 0.15-0.2 for pen tools
+stiffness_N_per_mm = 20.0   # the plate's lip behind the slot: 0.18 mm -> 3.6 N, the clamp felt as -29..-240 g at K_LOCK
+contact_radius_mm = 4.6     # where the dowel's ends meet the wall (the wall's highest ring, features.cam)
+mu_dowel = 0.3              # steel dowel on PLA
+source = "guess"
+
+[key]
+units_per_stroke = 16       # K_LOCK / K_UNLOCK move 16 units
+mm_per_unit = 0.754         # rack m0.6, 16T pinion: 30.16 mm a turn, 40 units a turn
+deg_per_mm = 11.94          # the K gear's pitch radius 4.8 mm
+speed_units_s = 5.0         # K_LOCK / K_UNLOCK SPEED=5
+rack_travel_mm = 9.5        # the rack's ends 9.3-10 mm apart (key posts survey 2026-11-23)
+unlock_end_deg = -2.5       # the STEP's dowel lies 2.5 deg off the slot: K at its unlock end (user 2026-12-07)
+stall_rack_N = 1.8          # fitted (calibrate.py); K alone into its end reads ~-131 g (2026-11-21)
+detent_torque_Nmm = 0.3     # the motor off: back-drivable, a little friction (user: pushing the rack turns it)
+slip_deg = 1.8              # a full step at the key: past this behind, the stepper slips
+source = "notes"
+
+[pogo]
+mode = "pad"                # "pad": the pins press the plate (the approach wall); "slot": they sit in holes
+stiffness_N_per_mm = 0.35   # each pin
+preload_N = 0.25            # each pin at first touch
+protrusion_mm = 1.6         # how far the tips stand past the plate's face at the mate (wall from ~X173.9)
+source = "fitted"
+
+[head]
+# the toolchanger hangs on the load cell, the cell on the Z rider (loose bushings, play <= 1 mm, weight down):
+# a carried tool's weight sags the head's front. Pitch about the rider, z and x on the cell.
+pivot_behind_key_mm = 40.0  # the rider's bushings behind the key (guess from the v105 head)
+pitch_stiffness_Nmm_per_deg = 500.0 # near rigid: the 1.05 mm sag is measured as one drop (carried_sag_mm)
+carried_sag_mm = 1.05       # a carried 32 g tool sits this much lower: zc - z on 41 and 42; the empty head
+                            #   springs back up after a release (bench 2026-12-07, trial A: -64 g drag)
+z_stiffness_N_per_mm = 3.0  # pushed up past its rest, or down past the sag (approach Z-0.6: +100..+180 g)
+x_stiffness_N_per_mm = 8.0  # guess: the cell's catch 0.5 mm clear in -x
+mass_g = 120.0              # the toolchanger head on the cell (guess)
+source = "fitted"
+
+[cell]
+# LIT's reading against the forces on the head (g): + = the head's nose pushed up. A push into the dock
+# (the dock pushing the head -x) reads negative.
+per_z_N = 102.0             # g per N up (1 N = 102 g)
+per_x_N = 100.0             # g per N of -x on the head, read negative (fitted: validate.py, the ride ramp
+                            #   and the plate wall read ~1.8x the sim at 55)
+source = "fitted"
+
+[dock]
+mu_tool_dock = 0.35         # PLA on PLA
+magnet_pull_N = 0.5         # fitted (calibrate.py); the pull out of the holder read +24 g (2026-12-07)
+magnet_reach_mm = 3.0       # how fast their pull falls off with the tool's distance from home
+cradle_onset_mm = 5.2       # 2026-12-07 rides: a resistance from 5.2 mm before home (X170.3 on 41), not in the CAD:
+cradle_N_per_mm = 0.44      #   friction (forces.Cradle), its limit 0.44 N per mm of depth at the docked height,
+cradle_per_mm_height = 0.37 #   + 0.37 N/mm per mm the tool rides higher (rides at Z7.85..8.75, X174), 0 riding low,
+cradle_max_N = 2.0          #   at most this
+arm_stiffness_N_per_mm = 2.0       # each arm sideways (guess: printed, 20 mm long; the plate flexes too)
+switch_on_before_mate_mm = 2.2      # 41's switch turned on at X173.3 (mate 175.5), carried at Z8.45
+switch_spring_N_per_mm = 0.03       # a micro switch: ~0.1 N; it never pushes a released tool out (bench)
+source = "measured"
+
+[head_magnets]
+# ~12 x 4x2 N42 behind the coupling screws, pulling the tool's steel screws: what holds an open tool
+pull_N = 0.4                # fitted (calibrate.py); 12-06: they held an open th7 tool ~2 mm proud
+reach_mm = 1.0
+source = "guess"
+
+[sim]
+timestep_s = 0.0005
+contact_timeconst_s = 0.002

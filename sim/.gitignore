@@ -1,3 +1,5 @@
 build/
 .venv/
 __pycache__/
+data/
+MUJOCO_LOG.TXT
