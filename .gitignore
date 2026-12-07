@@ -64,3 +64,11 @@ _autosave-*
 *.user-saved-*
 step/
 slicer/*.ini
+# Notebook run data, by type (2026-12-07, "keep git lean"): camera captures, plots, arrays, plans, measured JSON.
+# A figure or a config a write-up needs: git add -f it.
+notebooks/**/*.png
+notebooks/**/*.jpg
+notebooks/**/*.npy
+notebooks/**/*.npz
+notebooks/**/*.json
+notebooks/**/*.wkt

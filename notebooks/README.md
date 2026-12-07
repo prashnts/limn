@@ -1,7 +1,8 @@
 # Notebooks
 
 Experiments on the plotter: the write-ups, the scripts that ran them, and the drawings they plotted.
-Raw run data (`*.jsonl`, `*.txt`, `*.out`, logs, G-code, sheet state, measured JSON) stays out of git;
+Raw run data (`*.jsonl`, `*.txt`, `*.out`, logs, G-code, sheet state, measured JSON, and since 2026-12-07 any new
+`*.png` / `*.jpg` / `*.npy` / `*.npz` / `*.json` / `*.wkt`: add -f a figure a write-up shows) stays out of git;
 the scripts expect it next to them. Photos live outside the repo (`$LIMN_SHOTS`, default `~/limn-shot`).
 
 Most scripts talk to Moonraker and expect to run from the repo root (`uv run python notebooks/<dir>/<script>.py`).
