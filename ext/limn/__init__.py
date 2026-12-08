@@ -74,6 +74,7 @@ from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_P
 from .drying import Drying
 from .boop import Boop
 from .buzzer import Buzzers, parse_voice
+from .motor_tune import MODES as TUNE_MODES, WAVES as TUNE_WAVES, MotorPlayer, shake_plan, move_plan, link_load, reach_in
 from .toolcam import ToolCam, ToolcamImu, axes_map
 from .maintenance import Maintenance, LEVELS, FILE as MAINT_FILE
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
@@ -341,6 +342,18 @@ class Limn:
             os.path.dirname(start.get('config_file', '') or ''), MAINT_FILE)
         self.maint = Maintenance(os.path.expanduser(path), config.get('maintenance_default', 'dev'))
         self.maint.load()
+        # MOTOR_TUNE (motor_tune.py): the X/Y motors play tunes. A move tune keeps the head inside
+        # motor_tune_area (x0, y0, x1, y1: the bed, short of the holders' keep-out at X 112) and at Z
+        # motor_tune_min_z or higher; shakes stay under motor_tune_link_bytes a second to the Melzi
+        # (half of its 250 kbaud link)
+        self.tune_area = tuple(float(v) for v in config.get('motor_tune_area', '5, 5, 110, 172').split(','))
+        if len(self.tune_area) != 4:
+            raise config.error("motor_tune_area: x0, y0, x1, y1")
+        self.tune_min_z = float(config.get('motor_tune_min_z', 6.))
+        self.tune_link = float(config.get('motor_tune_link_bytes', 12500.))
+        self.tune_accel = float(config.get('motor_tune_accel', 3000.))
+        self.tune_full_steps = int(config.get('motor_tune_full_steps', 200))    # stepper_x/y's full_steps_per_rotation
+        self.motors = MotorPlayer(self.printer)
         if self.lit:
             self.lit.on_sample = self._on_force
             self.lit.on_rail = self._watch_rail
@@ -508,6 +521,11 @@ class Limn:
              "BUZZ_TUNE V1=D5:535:65,Cs5:130,.. [V2=..] [OCT1=0] [OCT2=0]: a tune, each voice on its own buzzer "
              "(buzzer_addresses), NAME:MS[:GAP] notes (A4, Cs5 or Hz; R: a rest), OCTn moves a voice; timed on the "
              "motion queue like LIT_TONE"),
+            ('MOTOR_TUNE', self.cmd_MOTOR_TUNE,
+             "MOTOR_TUNE V1=D5:535:65,.. [V2=..] [OCT1=0] [OCT2=0] [MODE=shake|move] [AMP=4] [AMP2=] [WAVE=sine|tri] "
+             "[SWAP=0]: the X/Y motors play a tune, V1 on motor A (stepper_x), V2 on B (SWAP=1: the other way), "
+             "BUZZ_TUNE's notes. shake: in place, AMP microsteps (the volume; 16 = a full step, very loud); move: "
+             "the head travels, homed, at motor_tune_min_z or higher, inside motor_tune_area; ends where it began"),
             ('LIT_BUZZER_ADDRESS', self.cmd_LIT_BUZZER_ADDRESS,
              "LIT_BUZZER_ADDRESS NEW=0x1f [OLD=0x1e]: move a Modulino on LIT's Qwiic port to another I2C address"),
             ('NIGHT', self.cmd_NIGHT,
@@ -2102,6 +2120,62 @@ class Limn:
         start = self._queue_start(length)
         if self.buzzers:
             self.buzzers.play(voices, start)
+
+    def cmd_MOTOR_TUNE(self, gcmd):
+        '''The X/Y motors play a tune (motor_tune.py). Not in a plot, nor with motion locked.'''
+        if self.maint.locked:
+            raise gcmd.error(self.maint.refusal())
+        if self._plotting():
+            raise gcmd.error("[Motor tune] a plot runs")
+        mode, wave = gcmd.get('MODE', 'shake').lower(), gcmd.get('WAVE', 'sine').lower()
+        if mode not in TUNE_MODES or wave not in TUNE_WAVES:
+            raise gcmd.error(f"[Motor tune] MODE: {'|'.join(TUNE_MODES)}, WAVE: {'|'.join(TUNE_WAVES)}")
+        try:
+            voices = [parse_voice(gcmd.get(f'V{i}'), gcmd.get_int(f'OCT{i}', 0, minval=-4, maxval=3))
+                      if gcmd.get(f'V{i}', None) else [] for i in (1, 2)]
+        except ValueError as e:
+            raise gcmd.error(f"[Motor tune] {e}")
+        if not any(voices):
+            raise gcmd.error("[Motor tune] V1= or V2=: NAME:MS[:GAP] notes")
+        load = link_load(voices, mode, wave)
+        if load > self.tune_link:
+            raise gcmd.error(f"[Motor tune] {load / 1000:.1f} KB/s to the Melzi at its busiest, over "
+                             f"{self.tune_link / 1000:.1f}: fewer or lower shake notes (OCT1=-1), or one voice")
+        names = ('stepper_y', 'stepper_x') if gcmd.get_int('SWAP', 0) else ('stepper_x', 'stepper_y')
+        toolhead = self.printer.lookup_object('toolhead')
+        plans = []
+        try:
+            if mode == 'shake':
+                amp = gcmd.get_int('AMP', 4, minval=1, maxval=32)
+                amps = (amp, gcmd.get_int('AMP2', amp, minval=1, maxval=32))
+                for name, notes, a in zip(names, voices, amps):
+                    if notes:
+                        s = self.motors.stepper(name)
+                        plans.append((s, *shake_plan(notes, a * s.get_step_dist(), wave)))
+            else:
+                if toolhead.get_status(self.reactor.monotonic()).get('homed_axes') != 'xyz':
+                    raise gcmd.error("[Motor tune] MODE=move: home first (G28)")
+                pos = toolhead.get_position()
+                if pos[2] < self.tune_min_z:
+                    raise gcmd.error(f"[Motor tune] MODE=move at Z{pos[2]:.2f}: Z{self.tune_min_z:g} or higher first")
+                reach = reach_in(pos, self.tune_area)
+                if reach < 10.:
+                    raise gcmd.error(f"[Motor tune] X{pos[0]:.0f} Y{pos[1]:.0f}: {reach:.0f} mm inside "
+                                     f"motor_tune_area {self.tune_area}, move toward its middle first")
+                for name, notes in zip(names, voices):
+                    if notes:
+                        s = self.motors.stepper(name)
+                        full_step = s.get_rotation_distance()[0] / self.tune_full_steps
+                        plans.append((s, *move_plan(notes, full_step, reach, self.tune_accel)))
+        except ValueError as e:
+            raise gcmd.error(f"[Motor tune] {e}")
+        off = self.motors.play(plans, enable=(mode == 'shake'))
+        if any(off):
+            toolhead.get_kinematics().clear_homing_state('xy')
+            raise gcmd.error(f"[Motor tune] the motors ended {off} microsteps off where they began: XY "
+                             f"unhomed, G28 before moving")
+        gcmd.respond_info(f"[Motor tune] {mode}" + (f" {wave}" if mode == 'shake' else '')
+                          + f", {max(p[2] for p in plans):.1f} s" + (f", {load / 1000:.1f} KB/s" if load else ''))
 
     def _play(self, freq, ms, address=None):
         if self.buzzers:

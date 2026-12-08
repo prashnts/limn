@@ -1,0 +1,216 @@
+# Limn - motor music: the X/Y motors play tunes (MOTOR_TUNE)
+#
+# Copyright (C) 2026 Prashant Sinha <limn@noop.pw>
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# limn is CoreXY: motor A (stepper_x) runs X+Y, motor B (stepper_y) X-Y, 0.01 mm a microstep, 16 to
+# a full step (0.16 mm), on the Melzi's A4982 drivers. A motor sounds what it does f times a second.
+# Two ways, tried by ear on 2026-12-08:
+#   shake  each motor shakes in place, AMP microsteps out and back f times a second (the Bambu A1
+#          mini's way). The head stays put. AMP is the volume: 16 (a full step) is very loud, 4 is
+#          fine. WAVE=tri runs out and back at one speed with instant turns: a buzz. WAVE=sine speeds
+#          up half way and brakes the rest, easing into each turn: near a sine (3rd harmonic 1/27).
+#   move   each note runs its motor so the full steps come f times a second (0.16 f mm/s): the
+#          motor's own full-step ripple sings. Slow runs are loud (a bass at 18-47 mm/s was heard),
+#          fast ones go quiet (a melody at 80-133 mm/s wasn't). Each note heads back toward where
+#          the tune began, and the head ends there.
+# The steps go on a trapq of each motor's own, as FORCE_MOVE does: no input shaper (it smeared a
+# 220 Hz shake into a flood of tiny steps and the Melzi shut down, Timer too close), no move checks
+# (the head stays within REACH of where it was, checked first), and every motor ends where it began.
+# Limits of the Melzi: its 250 kbaud link (~25 KB/s) carries every turn of a shake as a queue_step
+# and a direction change (~13 B, measured), so a shake costs about 2 f x 13 B/s: link_load() checks a
+# tune first. And Klipper drops a step and the reversed step after it when they come under 750 us
+# apart (stepcompress.c SDS_FILTER_TIME): a quick small shake loses a microstep at each turn.
+from collections import namedtuple
+import math
+
+MODES = ('shake', 'move')
+WAVES = ('sine', 'tri')
+TURN_BYTES = {'tri': 13, 'sine': 26}    # sent each half period of a shake (sine: a guess, 2 queue_steps)
+RETURN_V = 20.                          # mm/s, a move tune's way back to where it began
+MAX_PIECES = 64
+
+# One trapq_append: from t (s, after the tune's start), a motor at `start` mm runs in `dirn` (+1/-1):
+# accel_t speeding up by `accel` from start_v to cruise_v, cruise_t at it, decel_t braking.
+Segment = namedtuple('Segment', 't accel_t cruise_t decel_t start dirn start_v cruise_v accel')
+
+
+def seg_end(seg):
+    return seg.t + seg.accel_t + seg.cruise_t + seg.decel_t
+
+
+def seg_dist(seg):
+    up = (seg.start_v + seg.cruise_v) / 2. * seg.accel_t
+    down = seg.cruise_v / 2. * seg.decel_t if seg.accel else seg.cruise_v * seg.decel_t
+    return seg.dirn * (up + seg.cruise_v * seg.cruise_t + down)
+
+
+def shake_plan(notes, amp, wave='sine'):
+    '''notes [(Hz, ms, gap ms)] -> ([Segment], length s): each note shakes `amp` mm out and back, a
+    whole number of periods (it ends where it began) within its ms + gap. A note too short for one
+    period is left out.'''
+    if wave not in WAVES:
+        raise ValueError(f"WAVE: one of {', '.join(WAVES)}")
+    segs, t = [], 0.
+    for hz, ms, gap in notes:
+        slot = (ms + gap) / 1000.
+        if hz > 0 and ms > 0 and amp > 0:
+            half = 0.5 / hz
+            n = 2 * max(1, round(ms / 1000. * hz))
+            while n and n * half > slot + 1e-9:
+                n -= 2
+            for i in range(n):
+                dirn = 1. if i % 2 == 0 else -1.
+                start = 0. if dirn > 0 else amp
+                t0 = t + i * half
+                if wave == 'tri':
+                    v = amp / half
+                    segs.append(Segment(t0, 0., half, 0., start, dirn, v, v, 0.))
+                else:
+                    accel = 4. * amp / half ** 2
+                    segs.append(Segment(t0, half / 2., 0., half / 2., start, dirn, 0., accel * half / 2., accel))
+        t += slot
+    return segs, t
+
+
+def _trapezoid(v, dur, accel):
+    '''A run of `dur` s toward speed v -> (peak, accel_t, cruise_t).'''
+    if dur >= 2. * v / accel:
+        return v, v / accel, dur - 2. * v / accel
+    return accel * dur / 2., dur / 2., 0.
+
+
+def _run(t, start, dirn, dist, v, accel):
+    '''`dist` mm at up to v, from rest to rest -> Segment.'''
+    peak = min(v, math.sqrt(dist * accel))
+    accel_t = peak / accel
+    cruise_t = (dist - peak * accel_t) / peak
+    return Segment(t, accel_t, max(0., cruise_t), accel_t, start, dirn, 0., peak, accel)
+
+
+def move_plan(notes, full_step, reach, accel):
+    '''notes [(Hz, ms, gap ms)] -> ([Segment], length s): each note runs at Hz full steps a second
+    (`full_step` mm each) for its ms, from rest to rest, toward and past where the tune began; a
+    note that can't stay within +-reach mm turns back in equal pieces. Then back to 0.'''
+    segs, t, pos = [], 0., 0.
+    for hz, ms, gap in notes:
+        slot, sound = (ms + gap) / 1000., ms / 1000.
+        if hz > 0 and sound > 0:
+            v = hz * full_step
+            for k in range(1, MAX_PIECES + 1):
+                peak, accel_t, cruise_t = _trapezoid(v, sound / k, accel)
+                d = peak * (accel_t + cruise_t)
+                runs, p, dirn = [], pos, -1. if pos > 0 else 1.
+                for _ in range(k):
+                    if abs(p + dirn * d) > reach:
+                        dirn = -dirn
+                    if abs(p + dirn * d) > reach:
+                        break
+                    runs.append((p, dirn))
+                    p += dirn * d
+                    dirn = -dirn
+                if len(runs) == k:
+                    break
+            else:
+                raise ValueError(f"a {hz:.0f} Hz note of {ms} ms needs more than +-{reach:.0f} mm")
+            for j, (p0, dirn) in enumerate(runs):
+                segs.append(Segment(t + j * sound / k, accel_t, cruise_t, accel_t, p0, dirn, 0., peak, accel))
+            pos = p
+        t += slot
+    if abs(pos) > 1e-9:
+        segs.append(_run(t, pos, -1. if pos > 0 else 1., abs(pos), RETURN_V, accel))
+        t = seg_end(segs[-1])
+    return segs, t
+
+
+def link_load(voices, mode, wave):
+    '''Bytes a second a tune sends the MCU at its busiest: shakes only (a move note is a few
+    queue_steps). voices: [[(Hz, ms, gap ms)], ..].'''
+    if mode != 'shake':
+        return 0.
+    events = []
+    for notes in voices:
+        t = 0.
+        for hz, ms, gap in notes:
+            if hz > 0 and ms > 0:
+                rate = 2. * hz * TURN_BYTES[wave]
+                events += [(t, rate), (t + ms / 1000., -rate)]
+            t += (ms + gap) / 1000.
+    load = peak = 0.
+    for _, rate in sorted(events, key=lambda e: (e[0], e[1])):
+        load += rate
+        peak = max(peak, load)
+    return peak
+
+
+def reach_in(pos, area):
+    '''How far each motor may run from the head's (x, y) with the head inside area (x0, y0, x1, y1):
+    A = X+Y and B = X-Y both within +-R keep the head in the diamond |dx| + |dy| <= R.'''
+    x, y = pos[0], pos[1]
+    x0, y0, x1, y1 = area
+    return min(x - x0, x1 - x, y - y0, y1 - y)
+
+
+class MotorPlayer:
+    '''Plays plans: each stepper on a trapq and cartesian kinematics of its own, then back to the
+    toolhead's. Every motor must end on the microstep it started on, or XY is left unhomed.'''
+
+    def __init__(self, printer):
+        self.printer = printer
+        self._pairs = None
+
+    def _setup(self):
+        import chelper
+        ffi_main, ffi_lib = chelper.get_ffi()
+        mq = self.printer.lookup_object('motion_queuing')
+        self._append = mq.lookup_trapq_append()
+        self._pairs = [(mq.allocate_trapq(), ffi_main.gc(ffi_lib.cartesian_stepper_alloc(b'x'), ffi_lib.free))
+                       for _ in range(2)]
+
+    def stepper(self, name):
+        toolhead = self.printer.lookup_object('toolhead')
+        for s in toolhead.get_kinematics().get_steppers():
+            if s.get_name() == name:
+                return s
+        raise ValueError(f"no stepper {name}")
+
+    def play(self, plans, enable=False):
+        '''plans [(stepper, [Segment], length)] -> the steps each motor ended off (all 0 when fine).
+        enable: motors that were off are turned on for it, and off again after.'''
+        if self._pairs is None:
+            self._setup()
+        mq = self.printer.lookup_object('motion_queuing')
+        toolhead = self.printer.lookup_object('toolhead')
+        stepper_enable = self.printer.lookup_object('stepper_enable')
+        names = [s.get_name() for s, _, _ in plans]
+        turned_on = [n for n in names if enable and stepper_enable.set_motors_enable([n], True)]
+        toolhead.flush_step_generation()
+        swapped = []
+        try:
+            for (s, _, _), (trapq, sk) in zip(plans, self._pairs):
+                before = s.get_mcu_position()
+                prev_sk = s.set_stepper_kinematics(sk)
+                prev_tq = s.set_trapq(trapq)
+                s.set_position((0., 0., 0.))
+                swapped.append((s, prev_sk, prev_tq, trapq, before))
+            start = toolhead.get_last_move_time()
+            end = start
+            for (s, segs, length), (_, _, _, trapq, _) in zip(plans, swapped):
+                for g in segs:
+                    self._append(trapq, start + g.t, g.accel_t, g.cruise_t, g.decel_t, g.start, 0., 0.,
+                                 g.dirn, 0., 0., g.start_v, g.cruise_v, g.accel)
+                end = max(end, start + length)
+            mq.note_mcu_movequeue_activity(end)
+            toolhead.dwell(end - start)
+            toolhead.flush_step_generation()
+        finally:
+            off = []
+            for s, prev_sk, prev_tq, trapq, before in swapped:
+                after = s.get_mcu_position()
+                s.set_trapq(prev_tq)
+                s.set_stepper_kinematics(prev_sk)
+                mq.wipe_trapq(trapq)
+                off.append(after - before)
+            if turned_on:
+                stepper_enable.set_motors_enable(turned_on, False)
+        return off
