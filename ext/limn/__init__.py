@@ -2579,6 +2579,9 @@ class Limn:
     def _on_holders_ready(self, occupied):
         logging.info("[Tool holder] occupied: %s", sorted(occupied))
         self._reconcile(occupied, startup=True)
+        gone = self._prune_tags(occupied)
+        if gone:
+            self.gcode.respond_info(f"[Tag] holders {gone} are empty: their old tag entries dropped")
         self._sync_drying()
         self._request_leds()
 
@@ -2612,9 +2615,37 @@ class Limn:
             self._wake(now)
             if not self.holder.busy():
                 self._reconcile(occupied)
+        self._follow_tags(added - manual)
+        self._prune_tags(occupied, keep=removed - manual)
         self._sync_drying()
         self._request_leds()
         self.printer.send_event("limn:tool_holder_changed", occupied, added, removed, manual)
+
+    def _follow_tags(self, ours):
+        '''The carried tool put into another holder by our own move (SWAP_HOLDER): its entry goes with it.'''
+        carried = self._carried()
+        tags = self._tags()
+        moved = [t for t in ours if carried and t != carried and str(carried) in tags]
+        for t in moved[:1]:
+            tags[str(t)] = tags.pop(str(carried))
+            self._save_vars({'tool_tags': tags})
+
+    def _prune_tags(self, occupied, keep=()):
+        '''An empty holder has no tag entry: its tool is gone (by hand, or moved), whatever was read
+        there before. Kept: the carried tool's holder, and `keep` (a pick under way: emptied by our
+        own move, the carried tool not saved yet). User 2026-12-08: empty holders still said "knife".'''
+        if not self.holder:
+            return []
+        carried = self._carried()
+        tags = self._tags()
+        gone = [h for h in tags if h.isdigit() and int(h) in self.holder.tools and int(h) not in occupied
+                and int(h) != carried and int(h) not in keep]
+        for h in gone:
+            del tags[h]
+        if gone:
+            self._save_vars({'tool_tags': tags})
+            logging.info("[Tag] holders %s are empty: their tag entries dropped", gone)
+        return gone
 
     def _require_holder(self, gcmd):
         if not self.holder:

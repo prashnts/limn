@@ -542,6 +542,36 @@ def test_tags_are_kept_by_holder():
     assert ext2.get_status(0)['tools']['42']['name'] == 'Micron 01 Blue'
 
 
+def test_empty_holders_have_no_tag_entry():
+    '''2026-12-08: holders 42-45 were empty and still said "knife" (last read, kept). An empty holder
+    has no entry; the carried tool's holder keeps its own, and our pick's (not saved as carried yet);
+    SWAP_HOLDER's move takes the entry to the new holder.'''
+    old = {'pen': 'knife-60', 'name': 'Sir Cuts-a-Lot', 'stale': True}
+    ext, printer, mcp, nfc, gcode, svv = make_with_holder(low=(15, 14))         # 41, 42 occupied
+    svv['tool_tags'] = {'41': {'pen': 'mic-01', 'name': 'black'}, '42': {'pen': 'mic-01', 'name': 'green'},
+                        '43': old, '44': old, '45': old, '90': {'name': 'by hand'}}
+    printer.events['klippy:connect']()
+    wait(printer, 1)
+    assert sorted(ext.get_status(0)['tools']) == ['41', '42', '90'] and sorted(svv['tool_tags']) == ['41', '42', '90']
+    assert any('[43, 44, 45]' in m for m in gcode.said)
+    # Our pick out of 42: kept while the dock saves the carried tool
+    gcode.run('TOOL_HOLDER_CHECK', T=42, EXPECT='occupied', ARM=1)
+    mcp.low.discard(14)
+    wait(printer, 1)
+    assert ext.get_status(0)['tools']['42']['name'] == 'green'
+    svv['currently_docked_tool'] = 42
+    # Into 43 by our own move (SWAP_HOLDER TO=43): the entry follows the tool
+    gcode.run('TOOL_HOLDER_CHECK', T=43, EXPECT='empty', ARM=1)
+    mcp.low.add(12)
+    wait(printer, 1)
+    assert ext.get_status(0)['tools']['43']['name'] == 'green' and '42' not in ext.get_status(0)['tools']
+    svv['currently_docked_tool'] = 0
+    # 41's pen out by hand: gone
+    mcp.low.discard(15)
+    wait(printer, 1)
+    assert sorted(svv['tool_tags']) == ['43', '90']
+
+
 def test_leds_at_startup():
     ext, printer, mcp, gcode, svv, leds = make_with_leds(low=(15, 14, 13, 12), carried=44)
     assert lit(leds) == {'holder_41': 'occupied', 'holder_42': 'occupied', 'holder_43': 'occupied',
@@ -706,10 +736,10 @@ def test_hand_scan_names_the_holder_it_goes_into():
     assert (t['name'], t['by'], t['stale'], t['dx']) == ('Micron Red', 'hand', False, 1.25)
     assert svv['tool_tags']['44']['by'] == 'hand' and '_BUZZ_711' in gcode.scripts
     assert ext.scan is None and leds['ui_tag'].state == 'taken'
-    # Out again by hand: stale; a dock / undock would not
+    # Out again by hand: the holder is empty, its entry goes (2026-12-08: was kept as stale)
     mcp.low.discard(11)
     wait(printer, 1)
-    assert ext.get_status(0)['tools']['44']['stale']
+    assert '44' not in ext.get_status(0)['tools'] and '44' not in svv['tool_tags']
 
 def test_hand_scan_too_late():
     ext, printer, mcp, gcode, svv, leds = make_with_leds(low=(15, 14, 13, 12))
