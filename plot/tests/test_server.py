@@ -535,3 +535,19 @@ def test_a_tag_pumping_beats_the_library():
                     m.holders)['T4']
     assert (lib.pump, lib.pumps, lib.pump_every) == (0.9, 5, 400)
     assert (own.pump, own.pumps, own.pump_every) == (0.6, 3, 400)
+
+
+def test_tags_off_and_a_pen_taken_out(tmp_path):
+    '''2026-12-09: RFID optional. Tags off (printer.limn.tags_on False): the pens are the rack's alone; a pen
+    taken out of its holder (not in a run) clears what was said of it.'''
+    ws = server.Workspace(tmp_path / 'ws')
+    tag = {'pen': 'knife-60', 'color': '#ff0000', 'name': 'Sir Cuts-a-Lot'}
+    ws.rack.put(41, 'mic-01', '#1b1b1b', 'black')
+    ws.see_holders({'41': tag, '43': tag}, [41, 43], 0, True)
+    assert ws.tags['43']['pen'] == 'knife-60' and ws.tags['41']['pen'] == 'mic-01'
+    assert ws.see_holders({'41': tag, '43': tag}, [41, 43], 0, False)          # switched: the plan may change
+    assert set(ws.tags) == {'41'} and ws.tags['41']['declared'] and ws.tags['41']['here']
+    assert ws.see_holders({}, [43], 0, False) and '41' not in ws.rack.pens       # 41's pen out: said no more
+    ws.rack.put(42, 'mic-01', '#c8102e', 'red')                                  # said before it goes in: kept
+    ws.see_holders({}, [43], 0, False)
+    assert '42' in ws.rack.pens and not ws.tags['42']['here']

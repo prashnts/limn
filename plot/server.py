@@ -142,6 +142,11 @@ class Workspace:
             present = self.present
         tags_on = tags_on is not False
         changed = tags != self.raw_tags or present != self.present or tags_on != self.tags_on
+        if present is not None and self.present is not None:
+            for h in self.present - present:            # a pen taken out: what was said of it goes too (2026-12-09)
+                if str(h) in self.rack.pens:
+                    self.rack.clear(h)
+                    changed = True
         self.raw_tags, self.present, self.tags_on = tags, present, tags_on
         return changed
 
