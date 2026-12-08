@@ -1,0 +1,47 @@
+{
+ "width": {
+  "/BOOST_SW": 1.0,
+  "/BOOST_SENSE": 0.8,
+  "+5V_SW": 0.6,
+  "+5V_TOOL": 0.8,
+  "+16V_INK": 1.0,
+  "GND": 0.8,
+  "TOOL_USB_DP": 0.5,
+  "TOOL_USB_DN": 0.5
+ },
+ "via_ok_under": [
+  "U1801"
+ ],
+ "attempts": 2,
+ "skip": [
+  "GND"
+ ],
+ "margin": 0.1,
+ "order": [
+  "TOOL_ID",
+  "/BOOST_GATE",
+  "/SS_PULL",
+  "INK_F3_EN",
+  "/OVP_REF",
+  "/BOOST_DRV",
+  "/LATCH_B",
+  "INK_F5_EN",
+  "+5V_SW",
+  "TOOL_USB_DN",
+  "/PWR_EN",
+  "TOOL_USB_DP",
+  "/BOOST_SENSE",
+  "/SS_BASE",
+  "/LATCH_K",
+  "/V16_SENSE",
+  "+16V_INK",
+  "+5V_TOOL",
+  "/BOOST_SW"
+ ],
+ "novia_bodies": [
+  "L",
+  "U",
+  "C1804",
+  "J"
+ ]
+}
