@@ -1,6 +1,7 @@
 # Christmas cards 2026-12-05: a card's lines plotted over its printed half. The card SVG's art layers only (no
-# crop ticks, no registration rings: the print carries the registration), each stroke colour to the holder whose
-# tag has that colour (pens.toml colours), every stroke through the camera's fit (register.py) onto the print.
+# crop ticks, no registration rings: the print carries the registration), the colours in layer order to holders 41,
+# 42, .. (no RFID since 2026-12-08; --only picks a run's colours, file order kept), every stroke through the camera's
+# fit (register.py) onto the print.
 # PYTHONPATH=. .venv/bin/python notebooks/xmas-cards-20261205/plot_cards.py A1 [--fit <fit.json>] [--only "#c9a227,..."]
 #   [--nudge dx,dy] [--old-fit] [--demo-tags] [--go [--resume | --same] [--demo]]
 # 2026-12-05 T1 test (Micron red): the plot sat 0.23 mm -X of the print everywhere (spread 0.04/0.07): --nudge 0.23,0
@@ -43,25 +44,32 @@ def art_only(src, only=None):
     return out, [re.search(r'label="[^"]* (#[0-9a-f]{6})"', k).group(1) for k in keep]
 
 
-def demo_tags(colours, holders):
-    '''tags as if each colour's pen sat in a holder, in order: to try the pipeline with no pens'''
+def by_order(colours, holders, occupied=None):
+    '''No RFID (user 2026-12-08): the file's colours in their layer order go to the holders in order (41, 42, ..),
+    each the pen its layer names (Micron -> mic-01, ...). occupied: the holders' switches (None: a dry run, all here)'''
     out = {}
     for h, c in zip(holders, colours):
         brand = cards.PALETTE[c][0].split()[0].split('/')[0]
-        out[str(h)] = dict(pen=KIND[brand], color=c, name=cards.PALETTE[c][0], here=True, stale=False)
+        out[str(h)] = dict(pen=KIND[brand], color=c, name=cards.PALETTE[c][0], here=occupied is None or h in occupied,
+                           stale=False, declared=True)
     return out
 
 
+def occupied():
+    st = P.requests.get(f'{P.URL}/printer/objects/query', params={'limn': 'tool_holder'}, timeout=5).json()
+    return set(st['result']['status']['limn']['tool_holder']['occupied'] or ())
+
+
 def pens_for(colours, tags, holders):
-    '''colour -> tool id (T<i> = the i-th holder) from the tags; what no holder has'''
+    '''colour -> tool id (T<i> = the i-th holder); what isn't there (a holder empty, or more colours than holders)'''
     tid = {str(h): f'T{i}' for i, h in enumerate(holders)}
     got, missing = {}, []
     for c in colours:
-        hit = [h for h, t in tags.items() if (t.get('color') or '').lower() == c and t.get('here') and h in tid]
-        if hit:
+        hit = [h for h, t in tags.items() if (t.get('color') or '').lower() == c and h in tid]
+        if hit and tags[hit[0]].get('here'):
             got[c] = tid[hit[0]]
         else:
-            missing.append(f'{cards.PALETTE[c][0]} {c}')
+            missing.append(f'{cards.PALETTE[c][0]} {c}' + (f' (holder {hit[0]} is empty)' if hit else ' (no holder left)'))
     return got, missing
 
 
@@ -109,11 +117,11 @@ def main():
     job = Job(**base)
     job._root = HERE
     holders = job_machine(job).holders
-    tags = demo_tags(colours, holders) if '--demo-tags' in args else P.tags()
+    tags = by_order(colours, holders, None if '--demo-tags' in args else occupied())
+    print('load:', ', '.join(f"{h} {t['name']}" for h, t in tags.items()))
     pens, missing = pens_for(colours, tags, holders)
-    print('pens:', {cards.PALETTE[c][0]: t for c, t in pens.items()}, '| missing:', missing)
     if missing:
-        raise SystemExit('put these pens in holders (their tags in these colours), or --only the others')
+        raise SystemExit(f'missing: {missing}: put them in, or --only fewer colours')
     steps, problems = build(svg, pens, tags)
     steps = through(steps, fit['fit']['matrix'], nudge)
     P.check(steps)
