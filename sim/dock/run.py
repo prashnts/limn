@@ -68,7 +68,17 @@ class Sim:
             else Cam(self.p, self.info)
         self.drive = KeyDrive(self.p, self.info)
         self.pogo = Pogo(self.p, self.features)
-        self.magnets = Magnets(self.p, balls=self.info['balls'])
+        self.magnets = Magnets(self.p, balls=self.info['balls'], tool_shift=self.info['tool_shift'])
+        if self.magnets.head_kind == 'groove':
+            sh = self.features['coupling']['shanks']
+            grooves = []
+            for c in self.info['balls']:
+                near = sorted(sh, key=lambda s: np.linalg.norm(np.cross(np.subtract(s['to'], s['from']),
+                                                                       np.subtract(c, s['from'])))
+                              / np.linalg.norm(np.subtract(s['to'], s['from'])))[:2]
+                a = np.subtract(near[0]['to'], near[0]['from'])
+                grooves.append((np.asarray(c, float), a / np.linalg.norm(a)))
+            self.magnets.grooves = grooves
         self.spring = HeadSpring(self.p)
         self.per_z = self.p.card['cell']['per_z_N']
         self.per_x = self.p.card['cell']['per_x_N']
@@ -325,13 +335,16 @@ def rest_pose(p, features, case):
            case.tool_dz)
     if key in _REST:
         return _REST[key]
-    model, _ = build(p, features, Case(start='docked', tool_dy=case.tool_dy, tool_dz=case.tool_dz))
+    model, info = build(p, features, Case(start='docked', tool_dy=case.tool_dy, tool_dz=case.tool_dz))
     data = mujoco.MjData(model)
     q = model.joint('tool').qposadr[0]
     data.qpos[q:q + 7] = [-1.0 * MM, 0.0, 1.2 * MM, 1, 0, 0, 0]
     data.qpos[model.joint('cx').qposadr[0]] = data.ctrl[0] = -60 * MM
     fr = Frames(model)
-    magnets = Magnets(p)
+    # home is the geometry's (pulled in until something stops it): with the real magnets (cuboid) a repelling pair
+    # would push a tool dropped 1 mm out away, so the settling uses the old pull law
+    pl = p.but(dock__magnet_model='law') if p.card['dock'].get('magnet_model', 'law') != 'law' else p
+    magnets = Magnets(pl, tool_shift=info['tool_shift'])
     magnets.rest = np.array([1.0 * MM, 0.0, 0.0])      # pulled in until something stops it
     for _ in range(int(0.8 / model.opt.timestep)):
         data.qfrc_applied[:] = 0.0

@@ -327,10 +327,17 @@ class Magnets:
     '''The head's magnets hold an open tool onto it; the holder's pull it home. Both as a pull that falls off
     with distance: F = pull / (1 + (d / reach)^2).'''
 
-    def __init__(self, p, balls=None):
+    def __init__(self, p, balls=None, tool_shift=None):
         self.balls = None if balls is None else np.asarray(balls)      # v2: the tool's balls (tool frame)
+        self.tool_shift = np.zeros(3) if tool_shift is None else np.asarray(tool_shift)
         self.head_pull = p.si('head_magnets', 'pull_N')
         self.head_reach = p.si('head_magnets', 'reach_mm')
+        # v3b (user 2026-12-08): two stacks of 2 round 4x2 magnets on each radial's shoulder-screw heads (NN), the
+        # steel screws carry their flux to the groove: each ball pulled into its groove (toward a point behind its
+        # seat between its two shanks), by how far it has left the seat across the groove. 'axial': v2's pull along x
+        self.head_kind = p.head_magnets.__dict__.get('model', 'axial')
+        self.groove_depth = 2.0 * MM
+        self.grooves = None             # set by the Sim: per ball (seat, groove axis), head frame
         self.dock_pull = p.si('dock', 'magnet_pull_N')
         self.dock_reach = p.si('dock', 'magnet_reach_mm')
         # v3 (2026-12-08 live): the holder's side magnets also line the tool up in height. A tool that comes in
@@ -350,12 +357,43 @@ class Magnets:
         self.z_cap *= self.gap_scale
         self.z_force = 0.0
         self.rest = np.zeros(3)
+        # v3b (2026-12-08): the real magnets, 10 x 5 x 1 cuboids at their CAD pockets (dock frame, docked; the tool's
+        # in its frame = the CAD's + tool_shift), magnetised across the gap (y); the force from forces.cuboid
+        # (Akoun-Yonnet). polarity +1: the faces across each gap attract, -1: they repel. One Br for all; a slot's
+        # walls (their magnets) further out by magnet_wall_mm.
+        self.kind = d.get('magnet_model', 'law')
+        if self.kind == 'cuboid':
+            br, pol, wall = d.get('magnet_Br_T', 1.3), d.get('magnet_polarity', 1.0), d.get('magnet_wall_mm', 0.0)
+            sx, sz = d.get('magnet_dx_mm', 0.0), d.get('magnet_dz_mm', 0.0)     # the holder's magnets off the CAD
+            self.cub_h = (2.5 * MM, 5.0 * MM, 0.5 * MM)          # formula axes: dock x (5), dock z (10), dock y (1)
+            self.cub_holder = [(np.array([16.50 + sx, 13.10 + wall, -0.02 + sz]) * MM, -br),
+                               (np.array([16.50 + sx, -12.72 - wall, -0.02 + sz]) * MM, br)]
+            self.cub_tool = [(np.array([16.45, 11.21, -0.22]) * MM, -br * pol),
+                             (np.array([16.45, -11.21, -0.21]) * MM, br * pol)]
+            self._holder_id = None
 
     def apply(self, model, data, fr: Frames):
         offset, _ = fr.tool_in_head(data)
         hp, hr = fr.pose(data, fr.head)
         tp, _ = fr.pose(data, fr.tool)
-        if self.balls is not None:
+        if self.balls is not None and self.head_kind == 'groove' and self.grooves is not None:
+            _, tr = fr.pose(data, fr.tool)
+            for b_, (seat, gaxis) in zip(self.balls, self.grooves):
+                w = tp + tr @ b_
+                q = hr.T @ (w - hp)                      # the ball in the head frame
+                d = q - seat
+                d_perp = d - gaxis * d.dot(gaxis)
+                gap = float(np.linalg.norm(d_perp))
+                if gap > 5 * MM:
+                    continue
+                focus = seat - np.array([self.groove_depth, 0.0, 0.0])
+                u = focus - q
+                u -= gaxis * u.dot(gaxis)
+                u /= np.linalg.norm(u)
+                f = self.head_pull / 3 / (1 + (gap / self.head_reach) ** 2)
+                push(model, data, fr.tool, w, hr @ u * f)
+                push(model, data, fr.head, w, -(hr @ u) * f)
+        elif self.balls is not None:
             # behind each coupling screw: each pulls its steel button head by its own gap
             _, tr = fr.pose(data, fr.tool)
             for b in self.balls:
@@ -371,6 +409,9 @@ class Magnets:
                 f = self.head_pull / (1 + (gap / self.head_reach) ** 2)
                 push(model, data, fr.tool, tp, -hr[:, 0] * f)
                 push(model, data, fr.head, hp, hr[:, 0] * f)
+        if self.kind == 'cuboid':
+            self._cuboids(model, data, fr, tp)
+            return
         # the tool's home in the holder: where a docked tool rests (Magnets.rest, set by the Sim)
         rel = tp - self.rest
         out = max(-rel[0], 0.0)
@@ -383,6 +424,27 @@ class Magnets:
             fz = -float(np.clip(self.z_k * rel[2], -self.z_cap, self.z_cap)) * ramp
             self.z_force = fz
             push(model, data, fr.tool, tp, [0.0, 0.0, fz])
+
+
+    def _cuboids(self, model, data, fr, tp):
+        from .cuboid import force_fast
+        if self._holder_id is None:
+            self._holder_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, 'holder')
+        hp, hr = data.xpos[self._holder_id], data.xmat[self._holder_id].reshape(3, 3)
+        _, tr = fr.pose(data, fr.tool)
+        self.z_force = 0.0
+        for tm, jt in self.cub_tool:
+            w = tp + tr @ (tm + self.tool_shift)
+            total = np.zeros(3)
+            for hm, jh in self.cub_holder:
+                rel = hr.T @ (w - (hp + hr @ hm))
+                if abs(rel[0]) > 25 * MM or abs(rel[2]) > 30 * MM or abs(rel[1]) > 30 * MM:
+                    continue
+                f = force_fast(self.cub_h, self.cub_h, np.array([rel[0], rel[2], rel[1]]), jh * jt)
+                total += hr @ np.array([f[0], f[2], f[1]])
+            if total.any():
+                push(model, data, fr.tool, w, total)
+                self.z_force += total[2]
 
 
 class Cradle:

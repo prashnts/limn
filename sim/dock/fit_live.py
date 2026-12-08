@@ -293,6 +293,38 @@ def stage_show(out_dir=None):
     print(plot(res, out))
 
 
+GRID_M = list(itertools.product((-1.0,), (0.5, 0.7, 0.9), (-4.0, -3.0, -2.0, -1.0), (0.0, 0.5, 1.0, 1.5), (0.3, 0.8, 1.5)))
+
+
+def stage_m(slots=(41,)):
+    '''v3b: the real magnets. Polarity, Br, the holder magnets' offsets (x, z) and the head's groove pull, on the
+    rides and returns (stays scored).'''
+    kx, sl, clear = slots_after_a()
+    base = {'head__x_stiffness_N_per_mm': kx, 'key__pin_clearance_mm': clear, 'head__z_stiffness_N_per_mm': 3.0,
+            'head__carried_sag_mm': 0.1, 'dock__cradle_N_per_mm': 0.0, 'dock__cradle_per_mm_height': 0.0,
+            'dock__magnet_model': 'cuboid', 'head_magnets__model': 'groove'}
+    grid = GRID_M
+    cands = []
+    for pol, br, dx, dz, hp in grid:
+        card = dict(base, dock__magnet_polarity=pol, dock__magnet_Br_T=br, dock__magnet_dx_mm=dx, dock__magnet_dz_mm=dz,
+                    head_magnets__pull_N=hp)
+        jobs = []
+        for slot in slots:
+            s, pitch = sl[slot]
+            jobs += b_jobs(slot, s, pitch, card)
+        cands.append(((pol, br, dx, dz, hp), jobs))
+    out = evaluate(cands)
+    ranked = sorted((b_score(v[1]), k) for k, v in out.items())
+    for e, k in ranked[:12]:
+        print(f'  rms {e:6.1f}  pol {k[0]:+.0f} Br {k[1]} dx {k[2]:+.1f} dz {k[3]:+.1f} head pull {k[4]}')
+    for pol in sorted({k[0] for _, k in ranked}):
+        best = min((x for x in ranked if x[1][0] == pol), key=lambda x: x[0])
+        r = out[best[1]][1]
+        print(f'  best with polarity {pol:+.0f}: rms {best[0]:.1f}', [(x['kind'], round(error(x) or -1, 1),
+              x['sim'].get('stayed') if x['kind'] == 'return' else '') for x in r])
+    save('m', [{'rms': e, 'polarity': k[0], 'Br': k[1], 'dx': k[2], 'dz': k[3], 'head_pull': k[4]} for e, k in ranked])
+
+
 def main(stage):
     if stage == 'a0':
         stage_a0()
@@ -305,6 +337,8 @@ def main(stage):
         stage_a2()
     elif stage == 'b':
         stage_b()
+    elif stage == 'm':
+        stage_m()
     elif stage == 'show':
         stage_show(sys.argv[2] if len(sys.argv) > 2 else None)
     else:

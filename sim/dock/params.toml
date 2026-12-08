@@ -97,11 +97,19 @@ magnet_z_N_per_mm = 1.0  # v3 fit 2026-12-08 (fit_live): rides + returns, all 5 
 magnet_z_onset_mm = 5.2     #   from this far before home, full after the ramp, at most the cap. A high tool
 magnet_z_ramp_mm = 3.0      #   (carried Z - pick Z ~1.05) is pulled down: locked, it drags the head (the rides'
 magnet_z_cap_N = 3.0        #   push-back), open, the K pin in its slot (returns -27..-193 g by slot)
+magnet_model = "law"        # v3b: "cuboid" = the real 10x5x1 magnets at their CAD pockets (forces.cuboid)
+magnet_Br_T = 1.3           #   cuboid: their remanence (N42 ~1.3; grade unknown: fitted)
+magnet_polarity = 1.0       #   cuboid: +1 the faces across each gap attract, -1 repel (user: same pole out in every pocket)
+magnet_wall_mm = 0.0        #   cuboid: a slot's walls (their magnets) further out (per slot, fitted)
+magnet_dx_mm = 0.0          #   cuboid: the holder's magnets off their CAD pockets along x (+ deeper), fitted
+magnet_dz_mm = 0.0          #   cuboid: ... and in z
 magnet_gap_mm = 0.0         # v3: the same magnets (10x5x1, user 2026-12-08) in every slot: a slot's extra gap (mm,
 magnet_gap_scale_mm = 1.0   #   + wider) scales its pull and its alignment by exp(-gap/scale); fitted per slot
 source = "measured"
 
 [head_magnets]
+model = "axial"             # v3b: "groove" = each ball pulled into its groove (2 stacks of 2 round 4x2 per radial on the
+                            #   shoulder-screw heads, NN, user 2026-12-08: what holds an open tool in free air)
 # ~12 x 4x2 N42 behind the coupling screws, pulling the tool's steel screws: what holds an open tool
 pull_N = 0.3                # v2 fit (0.2-0.3: 7/8 facts); an open th7 tool holds in free air (kfree 2/2)
 reach_mm = 1.0
