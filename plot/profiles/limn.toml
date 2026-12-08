@@ -463,6 +463,18 @@ group = "Lights"
 title = "The UI matrix shows all its states and effects, under a minute"
 confirm = false
 
+[[macros]]
+label = "Family Mart (dance)"
+gcode = "_MOVE_FMART"
+group = "Sound"
+title = "Family Mart on the X/Y motors, the head dancing over the bed (MOTOR_TUNE): homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
+label = "Family Mart (in place)"
+gcode = "_SHAKE_FMART"
+group = "Sound"
+title = "Family Mart on the X/Y motors, the melody shaken in place like the A1 mini, the bass moving: homes if needed, plays from X57 Y88 Z8"
+
 # The Z axis's play (GEOMETRY.md): a pen pressed past touch lifts the axis, and
 # only lets go of the paper once it has come back down. After a stroke the pen
 # rises its press, then `clear`, then per_press x press (more far from the
