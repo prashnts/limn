@@ -349,6 +349,21 @@ def test_pause_after_a_tool_waits_for_resume():
     assert waits == [('after T4', len(big_a()), s.safe_z)]       # the pen up while it waits
 
 
+def test_a_stop_during_a_pause_goes_no_further():
+    '''2026-12-08: the UI's stop resumes the wait; the mesh loop touched once more before it saw it.'''
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    live = Live(sim, s)
+
+    def stop(lv, why):
+        lv.stop = True
+        lv.resume('stop')
+    live.on_pause = stop
+    with pytest.raises(Stopped):
+        live.plot(two_pens(big_a(), big_a()), pause_after=('T4',))
+    assert live.done == len(big_a())                                # T2 never drew
+
+
 def test_a_swap_puts_the_tool_away_and_waits():
     s = Settings()
     sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T5': 0.4})

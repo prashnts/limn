@@ -492,6 +492,8 @@ class Live:
                         raise Stopped('stopped')
                     if until and until():
                         break
+            if self.stop:       # the stop that ended the wait (resume('stop')): not one more touch (2026-12-08)
+                raise Stopped('stopped')
         finally:
             self._go.clear()
             self.paused = None
