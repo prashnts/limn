@@ -4,7 +4,8 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
 # limn is CoreXY: motor A (stepper_x) runs X+Y, motor B (stepper_y) X-Y, 0.01 mm a microstep, 16 to
-# a full step (0.16 mm), on the Melzi's A4982 drivers. A motor sounds what it does f times a second.
+# a full step (0.16 mm), on the Melzi's A4982 drivers; Z (V3) is a 0.5 mm lead, 0.0025 mm a full step
+# ("quite a cute sound", the user). A motor sounds what it does f times a second: one voice each.
 # Two ways, tried by ear on 2026-12-08:
 #   shake  each motor shakes in place, AMP microsteps out and back f times a second (the Bambu A1
 #          mini's way). The head stays put. AMP is the volume: 16 (a full step) is very loud, 4 is
@@ -94,15 +95,18 @@ def _run(t, start, dirn, dist, v, accel):
     return Segment(t, accel_t, max(0., cruise_t), accel_t, start, dirn, 0., peak, accel)
 
 
-def move_plan(notes, full_step, reach, accel):
+def move_plan(notes, full_step, reach, accel, return_v=RETURN_V, v_max=None):
     '''notes [(Hz, ms, gap ms)] -> ([Segment], length s): each note runs at Hz full steps a second
     (`full_step` mm each) for its ms, from rest to rest, toward and past where the tune began; a
-    note that can't stay within +-reach mm turns back in equal pieces. Then back to 0.'''
+    note that can't stay within +-reach mm turns back in equal pieces. Then back to 0 at return_v.
+    The steps skip the kinematics' limits: a note over v_max mm/s is refused (ValueError).'''
     segs, t, pos = [], 0., 0.
     for hz, ms, gap in notes:
         slot, sound = (ms + gap) / 1000., ms / 1000.
         if hz > 0 and sound > 0:
             v = hz * full_step
+            if v_max and v > v_max:
+                raise ValueError(f"a {hz:.0f} Hz note runs {v:.1f} mm/s, over this motor's {v_max:g}: lower it (OCTn=-1)")
             for k in range(1, MAX_PIECES + 1):
                 peak, accel_t, cruise_t = _trapezoid(v, sound / k, accel)
                 d = peak * (accel_t + cruise_t)
@@ -124,7 +128,7 @@ def move_plan(notes, full_step, reach, accel):
             pos = p
         t += slot
     if abs(pos) > 1e-9:
-        segs.append(_run(t, pos, -1. if pos > 0 else 1., abs(pos), RETURN_V, accel))
+        segs.append(_run(t, pos, -1. if pos > 0 else 1., abs(pos), min(return_v, v_max or return_v), accel))
         t = seg_end(segs[-1])
     return segs, t
 
@@ -174,7 +178,7 @@ class MotorPlayer:
         mq = self.printer.lookup_object('motion_queuing')
         self._append = mq.lookup_trapq_append()
         self._pairs = [(mq.allocate_trapq(), ffi_main.gc(ffi_lib.cartesian_stepper_alloc(b'x'), ffi_lib.free))
-                       for _ in range(2)]
+                       for _ in range(3)]
 
     def stepper(self, name):
         toolhead = self.printer.lookup_object('toolhead')

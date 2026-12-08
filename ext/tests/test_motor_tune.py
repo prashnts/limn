@@ -84,3 +84,13 @@ def test_the_link_load_adds_the_voices_that_overlap():
 def test_the_reach_keeps_the_diamond_inside():
     assert reach_in((57., 88., 8.), (5, 5, 110, 172)) == 52.
     assert reach_in((107., 88., 8.), (5, 5, 110, 172)) == 3.
+
+
+def test_a_slow_motor_keeps_its_speed():
+    try:
+        move_plan([(2500., 100, 0)], 0.0025, 1., 100., return_v=1., v_max=4.)        # Z: 6.25 mm/s
+        assert False
+    except ValueError as e:
+        assert 'over' in str(e)
+    segs, _ = move_plan([(440., 300, 0)], 0.0025, 1., 100., return_v=1., v_max=4.)
+    assert segs[-1].cruise_v <= 1. and abs(sum(seg_dist(g) for g in segs)) < 1e-9     # back slowly

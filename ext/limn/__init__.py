@@ -353,6 +353,12 @@ class Limn:
         self.tune_link = float(config.get('motor_tune_link_bytes', 12500.))
         self.tune_accel = float(config.get('motor_tune_accel', 3000.))
         self.tune_full_steps = int(config.get('motor_tune_full_steps', 200))    # stepper_x/y's full_steps_per_rotation
+        # Z as a third voice (V3): its full step (0.5 mm lead / 200: printer.cfg writes Z in 1/16 steps as
+        # "microsteps: 1"), how far a moved note may take it either way, its accel (max_z_accel)
+        self.tune_z_full_step = float(config.get('motor_tune_z_full_step', 0.0025))
+        self.tune_z_reach = float(config.get('motor_tune_z_reach', 1.0))
+        self.tune_z_accel = float(config.get('motor_tune_z_accel', 100.))
+        self.tune_z_max_v = float(config.get('motor_tune_z_max_v', 4.))      # under max_z_velocity (5)
         self.motors = MotorPlayer(self.printer)
         if self.lit:
             self.lit.on_sample = self._on_force
@@ -522,11 +528,11 @@ class Limn:
              "(buzzer_addresses), NAME:MS[:GAP] notes (A4, Cs5 or Hz; R: a rest), OCTn moves a voice; timed on the "
              "motion queue like LIT_TONE"),
             ('MOTOR_TUNE', self.cmd_MOTOR_TUNE,
-             "MOTOR_TUNE V1=D5:535:65,.. [V2=..] [OCT1=0] [OCT2=0] [MODE=shake|move] [MODE1=] [MODE2=] [AMP=4] [AMP2=] "
-             "[WAVE=tri|sine] [SWAP=0]: the X/Y motors play a tune, V1 on motor A (stepper_x), V2 on B (SWAP=1: the "
-             "other way), BUZZ_TUNE's notes. shake: in place, AMP microsteps (the volume; 16 = a full step, very loud), "
-             "a tone from ~A4 up; move: the head travels (homed, at motor_tune_min_z or higher, inside "
-             "motor_tune_area), loud low notes; MODEn: that voice's own. Ends where it began"),
+             "MOTOR_TUNE V1=D5:535:65,.. [V2=..] [V3=..] [OCTn=0] [MODE=shake|move] [MODEn=] [AMP=4] [AMPn=] "
+             "[WAVE=tri|sine] [SWAP=0]: the motors play a tune, V1 on motor A (stepper_x), V2 on B (SWAP=1: the "
+             "other way), V3 on Z, BUZZ_TUNE's notes. shake: in place, AMP microsteps (the volume; 16 = a full step, "
+             "very loud), a tone from ~A4 up; move: the head travels (homed, at motor_tune_min_z or higher, inside "
+             "motor_tune_area; Z within motor_tune_z_reach), loud low notes; MODEn: that voice's own. Ends where it began"),
             ('LIT_BUZZER_ADDRESS', self.cmd_LIT_BUZZER_ADDRESS,
              "LIT_BUZZER_ADDRESS NEW=0x1f [OLD=0x1e]: move a Modulino on LIT's Qwiic port to another I2C address"),
             ('NIGHT', self.cmd_NIGHT,
@@ -2129,23 +2135,23 @@ class Limn:
         if self._plotting():
             raise gcmd.error("[Motor tune] a plot runs")
         mode, wave = gcmd.get('MODE', 'shake').lower(), gcmd.get('WAVE', 'tri').lower()
-        modes = tuple(gcmd.get(f'MODE{i}', mode).lower() for i in (1, 2))
+        modes = tuple(gcmd.get(f'MODE{i}', mode).lower() for i in (1, 2, 3))
         if any(m not in TUNE_MODES for m in modes) or wave not in TUNE_WAVES:
             raise gcmd.error(f"[Motor tune] MODE: {'|'.join(TUNE_MODES)}, WAVE: {'|'.join(TUNE_WAVES)}")
         amp = gcmd.get_int('AMP', 4, minval=1, maxval=32)
-        amps = (amp, gcmd.get_int('AMP2', amp, minval=1, maxval=32))
+        amps = (amp,) + tuple(gcmd.get_int(f'AMP{i}', amp, minval=1, maxval=32) for i in (2, 3))
         try:
             voices = [parse_voice(gcmd.get(f'V{i}'), gcmd.get_int(f'OCT{i}', 0, minval=-4, maxval=3))
-                      if gcmd.get(f'V{i}', None) else [] for i in (1, 2)]
+                      if gcmd.get(f'V{i}', None) else [] for i in (1, 2, 3)]
         except ValueError as e:
             raise gcmd.error(f"[Motor tune] {e}")
         if not any(voices):
-            raise gcmd.error("[Motor tune] V1= or V2=: NAME:MS[:GAP] notes")
+            raise gcmd.error("[Motor tune] V1=, V2= or V3=: NAME:MS[:GAP] notes")
         load = link_load([(v, turn_bytes(wave, a)) for v, m, a in zip(voices, modes, amps) if v and m == 'shake'])
         if load > self.tune_link:
             raise gcmd.error(f"[Motor tune] {load / 1000:.1f} KB/s to the Melzi at its busiest, over "
                              f"{self.tune_link / 1000:.1f}: fewer or lower shake notes (OCT1=-1), or one voice")
-        names = ('stepper_y', 'stepper_x') if gcmd.get_int('SWAP', 0) else ('stepper_x', 'stepper_y')
+        names = (('stepper_y', 'stepper_x') if gcmd.get_int('SWAP', 0) else ('stepper_x', 'stepper_y')) + ('stepper_z',)
         toolhead = self.printer.lookup_object('toolhead')
         moving = any(v and m == 'move' for v, m in zip(voices, modes))
         plans, reach = [], None
@@ -2160,13 +2166,22 @@ class Limn:
                 if reach < 10.:
                     raise gcmd.error(f"[Motor tune] X{pos[0]:.0f} Y{pos[1]:.0f}: {reach:.0f} mm inside "
                                      f"motor_tune_area {self.tune_area}, move toward its middle first")
+                z_max = toolhead.get_status(self.reactor.monotonic())['axis_maximum'][2] - 0.5
+                if voices[2] and modes[2] == 'move' and not (
+                        pos[2] - self.tune_z_reach >= self.tune_min_z and pos[2] + self.tune_z_reach <= z_max):
+                    raise gcmd.error(f"[Motor tune] V3 moved at Z{pos[2]:.2f}: needs Z "
+                                     f"{self.tune_min_z + self.tune_z_reach:g}..{z_max - self.tune_z_reach:g}")
             for name, notes, m, a in zip(names, voices, modes, amps):
                 if not notes:
                     continue
                 s = self.motors.stepper(name)
-                if m == 'move':
+                if m == 'move' and name == 'stepper_z':
+                    plans.append((s, *move_plan(notes, self.tune_z_full_step, self.tune_z_reach, self.tune_z_accel,
+                                                return_v=1., v_max=self.tune_z_max_v)))
+                elif m == 'move':
                     full_step = s.get_rotation_distance()[0] / self.tune_full_steps
-                    plans.append((s, *move_plan(notes, full_step, reach, self.tune_accel)))
+                    v_max = toolhead.get_status(self.reactor.monotonic())['max_velocity']
+                    plans.append((s, *move_plan(notes, full_step, reach, self.tune_accel, v_max=v_max)))
                 else:
                     plans.append((s, *shake_plan(notes, a * s.get_step_dist(), wave)))
         except ValueError as e:
