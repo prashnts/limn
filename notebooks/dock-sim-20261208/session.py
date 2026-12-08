@@ -42,6 +42,10 @@ PICK_0 = {41: (175.5, 7.4), 42: (175.3, 8.25)}   # (mate + push, pick Z): 41 the
                                                 # 175.3 + today's window centre (8.1 bottom, 8.4 top)
 LOUPE_STREAM = 'https://limn.lan.malow.im/loupe/stream.mjpg'   # the loupe over the rack (user 12-08), 30 fps
 LOUPE_KEEP = 3                  # every 3rd frame: 10 fps, ~1.1 MB/s
+LOUPE_API = os.environ.get('LOUPE_URL', 'https://loupe.lan.malow.im')
+# LOUPE_BURST=1: open_near also arms a 120 fps ring burst on the loupe (its RAM), saved at imu_stop:
+# frames + frames.csv in /models/loupe (wall_ns = the loupe Pi's NTP clock). LOUPE_ROI=x,y,w,h: the
+# slot as fractions of the displayed frame (inside the loupe's centre box for 120 fps, else ~66 fps)
 SHOTS = Path.home() / 'limn-shot' / 'dock-20261208'
 IMU_AXES = ((1, 1), (0, -1), (2, 1))    # [limn] toolcam_imu_axes: y, -x, z (chip -> machine)
 
@@ -112,6 +116,44 @@ class Session(bench.Bench):
             th.join(5)
             self._loupe = None
 
+    def _loupe_api(self, path, body, timeout=120):
+        r = urllib.request.Request(f'{LOUPE_API}/api/{path}', data=json.dumps(body).encode(), method='POST',
+                                   headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(r, timeout=timeout) as f:
+            return json.load(f)
+
+    def loupe_burst_start(self, fps=120, seconds=10):
+        '''Arms a ring burst: the loupe keeps the last `seconds` at `fps` until loupe_burst_stop (60 s max).
+        Its live stream shows only the region meanwhile.'''
+        body = {'fps': fps, 'seconds': seconds, 'ring': True, 'max_seconds': 60}
+        if os.environ.get('LOUPE_ROI'):
+            body['roi'] = [float(v) for v in os.environ['LOUPE_ROI'].split(',')]
+        try:
+            j = self._loupe_api('burst', body)
+        except Exception as e:
+            print(f'  loupe burst not armed: {e}')
+            return
+        p = j.get('progress') or {}
+        print(f"  loupe burst armed: {p.get('fps')} fps, {p.get('size')}" + (f" ({j['note']})" if j.get('note') else ''))
+        self._burst = j['id']
+
+    def loupe_burst_stop(self, name):
+        '''-> run-20261208/<name>-loupe.json: where the frames are (/models/loupe/...), fps, frame count.'''
+        if not getattr(self, '_burst', None):
+            return None
+        self._burst = None
+        try:
+            j = self._loupe_api('stop', {'wait': True}, timeout=300)
+        except Exception as e:
+            print(f'  loupe burst lost: {e}')
+            return None
+        it = j.get('item') or {}
+        out = {k: it.get(k) for k in ('id', 'pc_path', 'frames', 'fps', 'seconds', 'size')}
+        out['error'] = j.get('error')
+        (bench.RUNS / f'{name}-loupe.json').write_text(json.dumps(out, indent=1))
+        print(f"  loupe burst: {out['frames']} frames at {out['fps']} fps -> {out['pc_path']}")
+        return out
+
     def imu_start(self):
         self._imu('start', {'max_s': 300})
 
@@ -119,6 +161,7 @@ class Session(bench.Bench):
         '''-> run-20261208/<name>-imu.npz: t (the Pi's wall clock, as the cell log's `started`), a (n x 3,
         machine axes, g). Align with the cell log: wall = started + (t - monotonic).'''
         self.loupe_stop()
+        self.loupe_burst_stop(name)
         out = self._imu('stop')
         raw = np.frombuffer(base64.b64decode(out['data']), '>i2').reshape(-1, 3) / out['per_g']
         a = np.stack([raw[:, k] * s for k, s in IMU_AXES], 1)
@@ -308,6 +351,8 @@ class Session(bench.Bench):
         self.gcode(f'LIT_LOG START=1 RAW=1 NAME=sim-{name}')     # raw 600/s: the magnets' pull-in
         self.imu_start()
         self.loupe_start(name, keep=1)   # every frame (user 12-08: the pull-in is fast)
+        if os.environ.get('LOUPE_BURST'):
+            self.loupe_burst_start()
         self.gcode('G4 P200', 'K_UNLOCK', 'G4 P500')
         at_open = self.settled(0.4)
         log = {'mate': mate, 'open_x': open_x, 'target': target, 'z': z, 'pick_z': h.z,
