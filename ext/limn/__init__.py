@@ -74,7 +74,8 @@ from .leds import ToolLeds, tool_buttons, parse_segments, strip_colors, CHANGE_P
 from .drying import Drying
 from .boop import Boop
 from .buzzer import Buzzers, parse_voice
-from .motor_tune import MODES as TUNE_MODES, WAVES as TUNE_WAVES, MotorPlayer, shake_plan, move_plan, link_load, reach_in, turn_bytes
+from .motor_tune import (MODES as TUNE_MODES, WAVES as TUNE_WAVES, MotorPlayer, shake_plan, move_plan, link_load,
+                         link_backlog, reach_in, turn_bytes, parse_notes, sing_points)
 from .toolcam import ToolCam, ToolcamImu, axes_map
 from .maintenance import Maintenance, LEVELS, FILE as MAINT_FILE
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
@@ -344,13 +345,15 @@ class Limn:
         self.maint.load()
         # MOTOR_TUNE (motor_tune.py): the X/Y motors play tunes. A move tune keeps the head inside
         # motor_tune_area (x0, y0, x1, y1: the bed, short of the holders' keep-out at X 112) and at Z
-        # motor_tune_min_z or higher; shakes stay under motor_tune_link_bytes a second to the Melzi
-        # (half of its 250 kbaud link)
+        # motor_tune_min_z or higher. Shakes: the Melzi's 250 kbaud link carries ~motor_tune_link_bytes a
+        # second (a fmart melody at ~12.5 KB/s played clean, a sine one flooded it), and a tune may queue
+        # motor_tune_link_backlog bytes beyond that at most (a short high chirp; a long one: refused)
         self.tune_area = tuple(float(v) for v in config.get('motor_tune_area', '5, 5, 110, 172').split(','))
         if len(self.tune_area) != 4:
             raise config.error("motor_tune_area: x0, y0, x1, y1")
         self.tune_min_z = float(config.get('motor_tune_min_z', 6.))
-        self.tune_link = float(config.get('motor_tune_link_bytes', 12500.))
+        self.tune_link = float(config.get('motor_tune_link_bytes', 13000.))
+        self.tune_backlog = float(config.get('motor_tune_link_backlog', 3000.))
         self.tune_accel = float(config.get('motor_tune_accel', 3000.))
         self.tune_full_steps = int(config.get('motor_tune_full_steps', 200))    # stepper_x/y's full_steps_per_rotation
         # Z as a third voice (V3): its full step (0.5 mm lead / 200: printer.cfg writes Z in 1/16 steps as
@@ -358,7 +361,10 @@ class Limn:
         self.tune_z_full_step = float(config.get('motor_tune_z_full_step', 0.0025))
         self.tune_z_reach = float(config.get('motor_tune_z_reach', 1.0))
         self.tune_z_accel = float(config.get('motor_tune_z_accel', 100.))
-        self.tune_z_max_v = float(config.get('motor_tune_z_max_v', 4.))      # under max_z_velocity (5)
+        self.tune_z_max_v = float(config.get('motor_tune_z_max_v', 4.8))     # under max_z_velocity (5): B6b 4.66
+        # MOTOR_SING ON=1 (saved: motor_sing): SING_MOVE travels sing into their stops, a motif note this
+        # many seconds a beat; MOTOR_CHIRP plays on the motors instead of its ELSE= piezo macro
+        self.sing_beat = float(config.get('motor_sing_beat', 0.16))
         self.motors = MotorPlayer(self.printer)
         if self.lit:
             self.lit.on_sample = self._on_force
@@ -533,6 +539,17 @@ class Limn:
              "other way), V3 on Z, BUZZ_TUNE's notes. shake: in place, AMP microsteps (the volume; 16 = a full step, "
              "very loud), a tone from ~A4 up; move: the head travels (homed, at motor_tune_min_z or higher, inside "
              "motor_tune_area; Z within motor_tune_z_reach), loud low notes; MODEn: that voice's own. Ends where it began"),
+            ('MOTOR_SING', self.cmd_MOTOR_SING,
+             "MOTOR_SING [ON=0|1]: singing moves (SING_MOVE) and motor chirps (MOTOR_CHIRP) on or off, kept over "
+             "restarts (motor_sing); no ON: say which"),
+            ('SING_MOVE', self.cmd_SING_MOVE,
+             "SING_MOVE [X=] [Y=] [Z=] F=6000 [NOTES=Eb4:1,G4:2] [BEAT=]: a G1 to X Y (or Z) at F; singing on, it "
+             "sings NOTES (NAME[:beats]) into its end, each note at the speed that runs the busier motor at its "
+             "pitch (a short leg: the motif all along it). Off, no NOTES or relative: the plain G1"),
+            ('MOTOR_CHIRP', self.cmd_MOTOR_CHIRP,
+             "MOTOR_CHIRP V1=Eb5:60,.. [V2=..] [V3=..] [AMP=4] [ELSE=<macro>]: singing on, the motors shake a short "
+             "tune in place (BUZZ_TUNE's notes); off, locked, or one they can't play: ELSE (the piezo) instead. "
+             "Never an error"),
             ('LIT_BUZZER_ADDRESS', self.cmd_LIT_BUZZER_ADDRESS,
              "LIT_BUZZER_ADDRESS NEW=0x1f [OLD=0x1e]: move a Modulino on LIT's Qwiic port to another I2C address"),
             ('NIGHT', self.cmd_NIGHT,
@@ -2147,10 +2164,12 @@ class Limn:
             raise gcmd.error(f"[Motor tune] {e}")
         if not any(voices):
             raise gcmd.error("[Motor tune] V1=, V2= or V3=: NAME:MS[:GAP] notes")
-        load = link_load([(v, turn_bytes(wave, a)) for v, m, a in zip(voices, modes, amps) if v and m == 'shake'])
-        if load > self.tune_link:
-            raise gcmd.error(f"[Motor tune] {load / 1000:.1f} KB/s to the Melzi at its busiest, over "
-                             f"{self.tune_link / 1000:.1f}: fewer or lower shake notes (OCT1=-1), or one voice")
+        shaken = [(v, turn_bytes(wave, a)) for v, m, a in zip(voices, modes, amps) if v and m == 'shake']
+        load, backlog = link_load(shaken), link_backlog(shaken, self.tune_link)
+        if backlog > self.tune_backlog:
+            raise gcmd.error(f"[Motor tune] the shakes would queue {backlog / 1000:.1f} KB for the Melzi (at "
+                             f"{load / 1000:.1f} KB/s, the link ~{self.tune_link / 1000:.0f}), over "
+                             f"{self.tune_backlog / 1000:.1f}: fewer, shorter or lower shake notes (OCT1=-1)")
         names = (('stepper_y', 'stepper_x') if gcmd.get_int('SWAP', 0) else ('stepper_x', 'stepper_y')) + ('stepper_z',)
         toolhead = self.printer.lookup_object('toolhead')
         moving = any(v and m == 'move' for v, m in zip(voices, modes))
@@ -2194,6 +2213,75 @@ class Limn:
         used = [m for v, m in zip(voices, modes) if v]
         gcmd.respond_info(f"[Motor tune] {'/'.join(used)}" + (f" {wave}" if 'shake' in used else '')
                           + f", {max(p[2] for p in plans):.1f} s" + (f", {load / 1000:.1f} KB/s" if load else ''))
+
+    def _singing(self):
+        save_variables = self.printer.lookup_object('save_variables', None)
+        return bool(save_variables and save_variables.allVariables.get('motor_sing'))
+
+    def cmd_MOTOR_SING(self, gcmd):
+        on = gcmd.get_int('ON', None, minval=0, maxval=1)
+        if on is not None:
+            self._save_vars({'motor_sing': bool(on)})
+        gcmd.respond_info(f"[Motor tune] singing {'on' if self._singing() else 'off'}: moves (SING_MOVE) and chirps "
+                          f"(MOTOR_CHIRP)")
+
+    def cmd_SING_MOVE(self, gcmd):
+        '''A G1, singing into its stop (motor_tune.sing_points). The G1s check the move as any would; F stays
+        the speed for the G1s after it.'''
+        target = {a: gcmd.get_float(a, None) for a in 'XYZ'}
+        feed = gcmd.get_float('F', above=0.)
+        text = gcmd.get('NOTES', '')
+        gcode_move = self.printer.lookup_object('gcode_move')
+        st = gcode_move.get_status(self.reactor.monotonic())
+        axes = [a for a in 'XYZ' if target[a] is not None]
+        plain = 'G1 ' + ' '.join(f"{a}{target[a]:.4f}" for a in axes) + f" F{feed:g}"
+        if not (text and axes and st['absolute_coordinates'] and self._singing()):
+            self.gcode.run_script_from_command(plain)
+            return
+        try:
+            notes = parse_notes(text)
+        except ValueError as e:
+            raise gcmd.error(f"[Motor tune] SING_MOVE: {e}")
+        start = tuple(st['gcode_position'][:3])
+        end = tuple(target[a] if target[a] is not None else start[i] for i, a in enumerate('XYZ'))
+        points = sing_points(start, end, feed / 60., notes, gcmd.get_float('BEAT', self.sing_beat, above=0.),
+                             0.16, self.tune_z_full_step, self.tune_z_max_v)
+        lines = ['G1 ' + ' '.join(f"{a}{p[i]:.4f}" for i, a in enumerate('XYZ') if a in axes) + f" F{v * 60.:.2f}"
+                 for p, v in points]
+        self.gcode.run_script_from_command('\n'.join(lines + [f"G1 F{feed:g}"]))
+
+    def cmd_MOTOR_CHIRP(self, gcmd):
+        '''A short shake on the motors in place, or ELSE: in a plot too (the head moves under 0.05 mm),
+        and never an error, as a beep in a routine mustn't stop it.'''
+        other = gcmd.get('ELSE', '')
+
+        def instead(why=''):
+            if why:
+                logging.info("[Motor tune] chirp: %s, %s instead", why, other or 'nothing')
+            if other:
+                self.gcode.run_script_from_command(other)
+
+        if not self._singing() or self.maint.locked or self.printer.is_shutdown():
+            return instead()
+        try:
+            amp = gcmd.get_int('AMP', 4, minval=1, maxval=16)
+            voices = [parse_voice(gcmd.get(f'V{i}', '') or '') for i in (1, 2, 3)]
+            per_turn = turn_bytes('tri', amp)
+            if link_backlog([(v, per_turn) for v in voices if v], self.tune_link) > self.tune_backlog:
+                return instead("over the link's backlog")
+            plans = []
+            for name, notes in zip(('stepper_x', 'stepper_y', 'stepper_z'), voices):
+                if notes:
+                    s = self.motors.stepper(name)
+                    plans.append((s, *shake_plan(notes, amp * s.get_step_dist(), 'tri')))
+            if not plans:
+                return instead('no notes')
+            off = self.motors.play(plans, enable=True)
+        except Exception as e:      # a beep in a routine never stops it
+            return instead(str(e))
+        if any(off):
+            self.printer.lookup_object('toolhead').get_kinematics().clear_homing_state('xy')
+            self.gcode.respond_info(f"[Motor tune] chirp: the motors ended {off} microsteps off: XY unhomed")
 
     def _play(self, freq, ms, address=None):
         if self.buzzers:
@@ -4233,6 +4321,7 @@ class Limn:
             'scan': self._scan_status(eventtime),
             'drying': self.drying.status(self.clock()) if self.drying else {},
             'dry_off': bool(self.drying and self.drying.off),
+            'sing': self._singing(),
             'probe_xy': self.probe_xy,
             'guard': self.guard,
             # a copy: the tags change in place, and Klipper sends subscribers only fields unequal to the

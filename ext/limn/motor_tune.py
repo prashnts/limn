@@ -227,3 +227,77 @@ class MotorPlayer:
             if turned_on:
                 stepper_enable.set_motors_enable(turned_on, False)
         return off
+
+
+def link_backlog(voices, drain):
+    '''The most bytes waiting for the MCU link while the shaken voices play: they send 2 f x bytes a
+    turn each second, the link carries `drain` a second. A short high chirp only queues a little
+    (150 ms at 26 KB/s over 13: ~2 KB, a 0.15 s lag the step queue's lead absorbs); a long one floods
+    it. voices: [([(Hz, ms, gap ms)], bytes a turn), ..].'''
+    events = []
+    for notes, per_turn in voices:
+        t = 0.
+        for hz, ms, gap in notes:
+            if hz > 0 and ms > 0:
+                rate = 2. * hz * per_turn
+                events += [(t, rate), (t + ms / 1000., -rate)]
+            t += (ms + gap) / 1000.
+    backlog = worst = rate = last = 0.
+    for t, change in sorted(events, key=lambda e: (e[0], e[1])):
+        backlog = max(0., backlog + (rate - drain) * (t - last))
+        worst = max(worst, backlog)
+        rate, last = rate + change, t
+    return worst
+
+
+def parse_notes(text):
+    '''"Eb4:1,G4:2" -> [(Hz, beats)] (SING_MOVE's motif: names as BUZZ_TUNE's, beats a note).'''
+    from .buzzer import note_hz
+    out = []
+    for item in text.replace(' ', '').split(','):
+        if not item:
+            continue
+        name, _, beats = item.partition(':')
+        hz, beats = note_hz(name), float(beats or 1)
+        if hz <= 0 or beats <= 0:
+            raise ValueError(f"note {item!r}: NAME[:BEATS], a pitch and beats over 0")
+        out.append((hz, beats))
+    return out
+
+
+def sing_points(start, end, feed, notes, beat, full_step, z_full_step, z_max_v, fill=0.8):
+    '''A travel move start -> end ((x, y, z) mm) that sings `notes` [(Hz, beats)] into its end ->
+    [((x, y, z), mm/s)]: the leg at `feed` mm/s, then the motif, each note at the speed that runs the
+    busier motor at Hz full steps a second (an XY leg: both CoreXY motors, the faster one, `full_step`
+    mm each; a Z leg: `z_full_step`). A leg the motif fills (`fill` of it or more) is all motif, its
+    beat stretched or squeezed to fit. XY and Z together, no length, or a Z note over z_max_v: the
+    move as it was, one point at feed.'''
+    d_xy = math.hypot(end[0] - start[0], end[1] - start[1])
+    d_z = abs(end[2] - start[2])
+    plain = [(tuple(end), feed)]
+    if (d_xy > 1e-6) == (d_z > 1e-6):
+        return plain
+    if d_xy > 1e-6:
+        ux, uy = (end[0] - start[0]) / d_xy, (end[1] - start[1]) / d_xy
+        busiest = max(abs(ux + uy), abs(ux - uy))
+        speeds = [hz * full_step / busiest for hz, _ in notes]
+        d = d_xy
+    else:
+        speeds = [hz * z_full_step for hz, _ in notes]
+        if max(speeds) > z_max_v:
+            return plain
+        d = d_z
+    lengths = [v * b * beat for v, (_, b) in zip(speeds, notes)]
+    motif = sum(lengths)
+    if motif >= fill * d:
+        lengths = [x * d / motif for x in lengths]
+        lead = 0.
+    else:
+        lead = d - motif
+    points, done = [], 0.
+    for dist, v in ([(lead, feed)] if lead > 1e-6 else []) + list(zip(lengths, speeds)):
+        done += dist
+        f = min(1., done / d)
+        points.append((tuple(s + (e - s) * f for s, e in zip(start, end)), v))
+    points[-1] = (tuple(end), points[-1][1])
+    return points

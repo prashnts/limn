@@ -3,7 +3,7 @@ import math
 
 import fakes  # noqa: F401  (puts ext/ on the path)
 from limn.motor_tune import (Segment, seg_end, seg_dist, shake_plan, move_plan, link_load, reach_in,
-                             turn_bytes, RETURN_V)
+                             turn_bytes, RETURN_V, link_backlog, parse_notes, sing_points)
 
 STEP = 0.01
 
@@ -94,3 +94,60 @@ def test_a_slow_motor_keeps_its_speed():
         assert 'over' in str(e)
     segs, _ = move_plan([(440., 300, 0)], 0.0025, 1., 100., return_v=1., v_max=4.)
     assert segs[-1].cruise_v <= 1. and abs(sum(seg_dist(g) for g in segs)) < 1e-9     # back slowly
+
+
+def test_a_short_high_chirp_queues_little_a_long_one_floods():
+    per = turn_bytes('tri', 4)
+    chirp = [(880., 120, 0)]                                            # 26 KB/s for 120 ms
+    assert 0 < link_backlog([(chirp, per)], 13000.) < 2000.
+    long = [(880., 2000, 0)]
+    assert link_backlog([(long, per)], 13000.) > 20000.
+    fmart_low = [(415.3, 174, 5), (370., 1164, 65)]                     # a tri melody near the link's pace
+    assert link_backlog([(fmart_low, per)], 13000.) < 300.
+
+
+def test_the_motif_notes():
+    assert parse_notes('Eb4:1, G4:2,Bb3') == [(parse_notes('Eb4')[0][0], 1.), (parse_notes('G4')[0][0], 2.), (parse_notes('Bb3')[0][0], 1.)]
+    assert round(parse_notes('Eb4')[0][0]) == 311
+    for bad in ('R:1', 'Eb4:0', 'H4'):
+        try:
+            parse_notes(bad)
+            assert False, bad
+        except ValueError:
+            pass
+
+
+def _walk(start, points):
+    prev, out = start, []
+    for p, v in points:
+        out.append((math.dist(prev, p), v))
+        prev = p
+    return out
+
+
+def test_a_long_leg_travels_then_sings_into_its_stop():
+    notes = parse_notes('Bb3:1,Eb4:1,G4:2')
+    pts = sing_points((0., 0., 8.), (125., 0., 8.), 100., notes, 0.16, 0.16, 0.0025, 4.8)
+    assert pts[-1][0] == (125., 0., 8.) and len(pts) == 4
+    legs = _walk((0., 0., 8.), pts)
+    assert legs[0][1] == 100.                                          # the way there at F
+    for (d, v), (hz, beats) in zip(legs[1:], notes):
+        assert math.isclose(v, hz * 0.16) and math.isclose(d / v, beats * 0.16)    # X alone: both motors at it
+    assert sum(d for d, _ in legs) == 125.
+
+
+def test_a_short_leg_is_all_motif_and_a_diagonal_runs_its_busy_motor():
+    notes = parse_notes('Eb4:1,G4:1')
+    pts = sing_points((100., 16., 8.), (100., 3., 8.), 108., notes, 0.16, 0.16, 0.0025, 4.8)
+    legs = _walk((100., 16., 8.), pts)
+    assert len(legs) == 2 and math.isclose(sum(d for d, _ in legs), 13.)     # no lead: the motif fills it
+    diag = sing_points((0., 0., 8.), (30., 30., 8.), 100., parse_notes('G4:1'), 0.16, 0.16, 0.0025, 4.8)
+    assert math.isclose(diag[-1][1] * math.sqrt(2), 392. * 0.16, rel_tol=1e-3)   # motor A at G4, B still
+
+
+def test_z_legs_and_what_stays_plain():
+    z = sing_points((125., 16., 7.), (125., 16., 9.2), 10., parse_notes('Bb6:9'), 0.16, 0.16, 0.0025, 4.8)
+    assert len(z) == 1 and math.isclose(z[0][1], 1864.7 * 0.0025, rel_tol=1e-3)     # all of it at B6b's speed
+    assert sing_points((0., 0., 7.), (0., 0., 9.), 10., parse_notes('C7'), 0.16, 0.16, 0.0025, 4.8) == [((0., 0., 9.), 10.)]
+    assert sing_points((0., 0., 7.), (5., 0., 9.), 10., parse_notes('C4'), 0.16, 0.16, 0.0025, 4.8) == [((5., 0., 9.), 10.)]
+    assert sing_points((1., 1., 7.), (1., 1., 7.), 10., parse_notes('C4'), 0.16, 0.16, 0.0025, 4.8) == [((1., 1., 7.), 10.)]
