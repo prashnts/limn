@@ -46,6 +46,7 @@ stall_unlock_N = 1.8        #   air while K_UNLOCK climbs its other wall (2026-1
 tilt_pivot_behind_mm = 9.0  # v2: the key (K pin + gear, x -16..2.5) tilts in its printed bore about here
 tilt_stiffness_Nmm_per_deg = 40.0   # guess: printed bore, ~0.1 mm play over ~10 mm
 axial_stiffness_N_per_mm = 50.0     # guess: the O-ring under the gear, in series with the cam
+pin_clearance_mm = 0.05  # v3 fit 2026-12-08 (fit_live): approaches, 5 slots, with the K-Pin block on the key
 holder_unlock_N = 0.55      # v2 rule, measured: in its holder a locked key opens only past this push-back (42:
                             #   stuck at 0.44 N, open at 0.66 and 0.84; 41 open at 0.92); not modelled (see Sim)
 source = "notes"
@@ -63,10 +64,10 @@ source = "fitted"
 # a carried tool's weight sags the head's front. Pitch about the rider, z and x on the cell.
 pivot_behind_key_mm = 40.0  # the rider's bushings behind the key (guess from the v105 head)
 pitch_stiffness_Nmm_per_deg = 500.0 # near rigid: the 1.05 mm sag is measured as one drop (carried_sag_mm)
-carried_sag_mm = 1.05       # a carried 32 g tool sits this much lower: zc - z on 41 and 42; the empty head
+carried_sag_mm = 0.1  # v3 fit 2026-12-08 (fit_live): stiff: carried Z - pick Z (1.05) is geometry, the tool enters ~1 mm high (was 1.05 sag)
                             #   springs back up after a release (bench 2026-12-07, trial A: -64 g drag)
-z_stiffness_N_per_mm = 3.0  # pushed up past its rest, or down past the sag (approach Z-0.6: +100..+180 g)
-x_stiffness_N_per_mm = 8.0  # guess: the cell's catch 0.5 mm clear in -x
+z_stiffness_N_per_mm = 3.0  # v3 fit 2026-12-08 (fit_live): the Z-drop relief on 41 ~2.6 N/mm; approaches + returns
+x_stiffness_N_per_mm = 1.5  # v3 fit 2026-12-08 (fit_live): the plate wall reads ~1.7 N/mm (was 8, a guess)
 mass_g = 120.0              # the toolchanger head on the cell (guess)
 source = "fitted"
 
@@ -83,8 +84,8 @@ mu_tool_dock = 0.35         # PLA on PLA
 magnet_pull_N = 0.5         # fitted (calibrate.py); the pull out of the holder read +24 g (2026-12-07)
 magnet_reach_mm = 3.0       # how fast their pull falls off with the tool's distance from home
 cradle_onset_mm = 5.2       # 2026-12-07 rides: a resistance from 5.2 mm before home (X170.3 on 41), not in the CAD:
-cradle_N_per_mm = 0.44      #   friction (forces.Cradle), its limit 0.44 N per mm of depth at the docked height,
-cradle_per_mm_height = 0.37 #   + 0.37 N/mm per mm the tool rides higher (rides at Z7.85..8.75, X174), 0 riding low,
+cradle_N_per_mm = 0.0  # v3 fit 2026-12-08 (fit_live): off: the magnets' height alignment is the push-back (v2: 0.44)
+cradle_per_mm_height = 0.0  # v3 fit 2026-12-08 (fit_live): off (v2: 0.37)
 cradle_max_N = 2.0          #   at most this
 cradle_point_mm = [0.0, 0.0, 0.0]   # v2: where on the tool it acts (tool frame; 0 = the key's centre)
 cradle_mode = "locked_x"    # v2: friction_x (v1) | elastic_x | ceiling_z | locked_x (elastic while the key holds the
@@ -92,6 +93,12 @@ cradle_mode = "locked_x"    # v2: friction_x (v1) | elastic_x | ceiling_z | lock
 arm_stiffness_N_per_mm = 2.0       # each arm sideways (guess: printed, 20 mm long; the plate flexes too)
 switch_on_before_mate_mm = 2.2      # 41's switch turned on at X173.3 (mate 175.5), carried at Z8.45
 switch_spring_N_per_mm = 0.03       # a micro switch: ~0.1 N; it never pushes a released tool out (bench)
+magnet_z_N_per_mm = 1.0  # v3 fit 2026-12-08 (fit_live): rides + returns, all 5 slots (one tool)
+magnet_z_onset_mm = 5.2     #   from this far before home, full after the ramp, at most the cap. A high tool
+magnet_z_ramp_mm = 3.0      #   (carried Z - pick Z ~1.05) is pulled down: locked, it drags the head (the rides'
+magnet_z_cap_N = 3.0        #   push-back), open, the K pin in its slot (returns -27..-193 g by slot)
+magnet_gap_mm = 0.0         # v3: the same magnets (10x5x1, user 2026-12-08) in every slot: a slot's extra gap (mm,
+magnet_gap_scale_mm = 1.0   #   + wider) scales its pull and its alignment by exp(-gap/scale); fitted per slot
 source = "measured"
 
 [head_magnets]
@@ -113,6 +120,7 @@ key_tilt_y_deg = 0.0
 key_tilt_z_deg = 0.0
 dowel_tilt_deg = 0.0
 dowel_offset_mm = 0.0
+dowel_offset_perp_mm = 0.0  # v3: the dowel's line off the key's axis, across it (user 2026-12-08: looks centred, may not be)
 holder_yaw_deg = 0.0
 holder_pitch_deg = 0.0
 source = "sweep"

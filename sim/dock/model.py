@@ -158,14 +158,38 @@ def build(p: Params, features, case: Case = Case()):
     face = sp['face_x'] + tshift[0]
     arm_z = 2.0 * MM            # the slot's arms: 4 mm tall (the nose corners reach 1.9)
     mouth_z = 2.85 * MM         # at the face: the 45 deg chamfer, 0.85 deep
+    # v3 (user 2026-12-08: the printed K pin aligns the plate): the slot is two arms (|y| from the relief's edge to
+    # 7.5) around a round relief (r 3.5, the K-Pin's block turns in it, its corners at r 3.57 centring the plate)
+    relief_r = 3.5 * MM
+    y_in = float(np.sqrt(relief_r ** 2 - arm_z ** 2))                  # 2.87: where the arms meet the relief
+    y_mid, y_half = (y_in + 7.5 * MM) / 2, (7.5 * MM - y_in) / 2
     for side, s in (('top', 1), ('bottom', -1)):
-        tool_geoms.append(_box_on_plane(
-            f'slot_{side}', [face + 2.0 * MM, tshift[1], s * arm_z + tshift[2]], [0, 0, -s], [1, 0, 0],
-            (1.15 * MM, 7.5 * MM), 1.5 * MM, TOOL, HEAD, f'friction="{mu} 0.005 0.0001" rgba="0.9 0.6 0.2 1"'))
-        chamfer = [face + 0.425 * MM, tshift[1], s * (arm_z + 0.425 * MM) + tshift[2]]
-        tool_geoms.append(_box_on_plane(
-            f'mouth_{side}', chamfer, [-1, 0, -s], [1, 0, s * -1], (0.6 * MM, 7.5 * MM), 1.0 * MM, TOOL, HEAD,
-            f'friction="{mu} 0.005 0.0001" rgba="0.9 0.6 0.2 1"'))
+        for part, sy_ in (('p', 1), ('m', -1)):
+            tool_geoms.append(_box_on_plane(
+                f'slot_{side}_{part}', [face + 2.0 * MM, tshift[1] + sy_ * y_mid, s * arm_z + tshift[2]], [0, 0, -s],
+                [1, 0, 0], (1.15 * MM, y_half), 1.5 * MM, TOOL, HEAD, f'friction="{mu} 0.005 0.0001" rgba="0.9 0.6 0.2 1"'))
+            chamfer = [face + 0.425 * MM, tshift[1] + sy_ * y_mid, s * (arm_z + 0.425 * MM) + tshift[2]]
+            tool_geoms.append(_box_on_plane(
+                f'mouth_{side}_{part}', chamfer, [-1, 0, -s], [1, 0, s * -1], (0.6 * MM, y_half), 1.0 * MM, TOOL, HEAD,
+                f'friction="{mu} 0.005 0.0001" rgba="0.9 0.6 0.2 1"'))
+        a0 = np.arctan2(arm_z, y_in)
+        phis = np.linspace(a0, np.pi - a0, 9)
+        rm = relief_r + 0.425 * MM          # the relief's lead-in: the same 45 deg chamfer as the arms' mouths (STEP:
+        for i, (p0, p1) in enumerate(zip(phis[:-1], phis[1:])):     # r 3.8 at the face, 3.5 from ~1.2 in)
+            ph = s * (p0 + p1) / 2
+            c_, s_ = np.cos(ph), np.sin(ph)
+            tool_geoms.append(_box_on_plane(
+                f'relief_mouth_{side}{i}', [face + 0.425 * MM, tshift[1] + rm * c_, tshift[2] + rm * s_],
+                [-1, -c_, -s_], [1, -c_, -s_], (0.6 * MM, rm * (p1 - p0) / 2 * 1.08), 1.0 * MM, TOOL, HEAD,
+                f'friction="{mu} 0.005 0.0001" rgba="0.95 0.7 0.3 1"'))
+        for i, (p0, p1) in enumerate(zip(phis[:-1], phis[1:])):
+            ph = s * (p0 + p1) / 2
+            n_out = np.array([0.0, np.cos(ph), np.sin(ph)])
+            seg = relief_r * (p1 - p0) / 2 * 1.08
+            tool_geoms.append(_box_on_plane(
+                f'relief_{side}{i}', [face + 2.0 * MM, tshift[1] + relief_r * n_out[1], tshift[2] + relief_r * n_out[2]],
+                -n_out, [1, 0, 0], (1.15 * MM, seg), 1.0 * MM, TOOL, HEAD,
+                f'friction="{mu} 0.005 0.0001" rgba="0.95 0.7 0.3 1"'))
     err = p.card.get('errors', {})
     balls = []
     for i, ball in enumerate(features['coupling']['balls']):
@@ -193,11 +217,18 @@ def build(p: Params, features, case: Case = Case()):
         head_geoms.append(f'<geom name="shank{i}" type="capsule" size="{s["radius"]:.7g}" '
                           f'fromto="{_vec(s["from"])} {_vec(s["to"])}" contype="{HEAD}" conaffinity="{TOOL}" '
                           f'friction="{mu_c} 0.005 0.0001" rgba="0.6 0.6 0.7 1"/>')
+    # v3: the K-Pin-Bot's block (STEP: 5.9 x 4.0, x -3.0..tip, corners r ~0.3) on the key: it turns with K; in the
+    # plate's slot its corners meet the arms, turned they bear on the relief (r 3.57 vs 3.5) and centre the plate.
+    # key.pin_clearance_mm: the printed fit in z (CAD 0; v2's fixed corners had 0.1)
     nose_tip = sp['pin_tip_x']
-    for i, (y, z) in enumerate(((2.6, 1.6), (-2.6, 1.6), (2.6, -1.6), (-2.6, -1.6))):
-        head_geoms.append(f'<geom name="nose{i}" type="capsule" size="{0.3 * MM}" '
-                          f'fromto="{_vec([nose_tip - 7 * MM, y * MM, z * MM])} {_vec([nose_tip - 0.3 * MM, y * MM, z * MM])}" '
-                          f'contype="{HEAD}" conaffinity="{TOOL}" friction="{mu} 0.005 0.0001" rgba="0.3 0.5 0.9 1"/>')
+    clear = p.card.get('key', {}).get('pin_clearance_mm', 0.1) * MM
+    r_c = 0.3 * MM
+    key_geoms = []
+    for i, (y, z) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1))):
+        cy, cz = y * (2.96 * MM - r_c), z * (2.0 * MM - clear - r_c)
+        key_geoms.append(f'<geom name="nose{i}" type="capsule" size="{r_c}" '
+                         f'fromto="{_vec([-3.0 * MM + r_c, cy, cz])} {_vec([nose_tip - r_c, cy, cz])}" '
+                         f'contype="{HEAD}" conaffinity="{TOOL}" friction="{mu} 0.005 0.0001" rgba="0.3 0.5 0.9 1"/>')
 
     # masses
     tool_mass = p.si('tool', 'mass_g')
@@ -223,7 +254,8 @@ def build(p: Params, features, case: Case = Case()):
     d_tilt = np.radians(err.get('dowel_tilt_deg', 0.0))
     d_dir = np.array([np.sin(d_tilt), np.cos(d_tilt), 0.0])
     d_off = err.get('dowel_offset_mm', 0.0) * MM
-    dowel_a, dowel_b = (d_off - 5.03 * MM) * d_dir, (d_off + 5.03 * MM) * d_dir      # 12.06 long, r 1 caps
+    d_perp = np.array([0.0, 0.0, err.get('dowel_offset_perp_mm', 0.0) * MM])           # v3: off the key's axis
+    dowel_a, dowel_b = (d_off - 5.03 * MM) * d_dir + d_perp, (d_off + 5.03 * MM) * d_dir + d_perp   # 12.06 long, r 1
     yaw = np.radians(err.get('holder_yaw_deg', 0.0))
     hpitch = np.radians(err.get('holder_pitch_deg', 0.0))
 
@@ -273,6 +305,7 @@ def build(p: Params, features, case: Case = Case()):
             <inertial pos="0 0 0" mass="0.003" diaginertia="1.5e-5 1e-5 1e-5"/>
             <!-- the dowel, drawn only (its contact is forces.CamGeo, on the plate's height map) -->
             <geom name="dowel" type="capsule" size="0.001" fromto="{_vec(dowel_a)} {_vec(dowel_b)}" contype="0" conaffinity="0" group="1" rgba="0.85 0.15 0.15 1"/>
+            {chr(10).join(key_geoms)}
           </body>
         </body>
       </body>

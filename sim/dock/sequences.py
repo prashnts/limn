@@ -148,7 +148,7 @@ def ext(sim, act, unlock_at=4.2):
 LADDER = (('unlock', 0.0, 0.0), ('back', 0.3, 0.0), ('lift', 0.3, 0.5), ('both', 0.6, 0.8))
 
 
-def proposed(sim, act, push=0.3, boop=0.2, switch_before_mate=2.2, out_check=3.0):
+def proposed(sim, act, push=0.3, boop=0.2, switch_before_mate=2.2, out_check=3.0, lock2=False):
     '''Pick: smooth in, the plates mated + push, K_LOCK; K's switch must read open (stopped on a tool: a key
     that ran to its end found nothing). Return: at the carried Z, smooth in to the holder's switch (its X known
     per holder) + boop, checked; K_UNLOCK; K's switch says if the key reached its end; if not, the ladder (each
@@ -166,6 +166,9 @@ def proposed(sim, act, push=0.3, boop=0.2, switch_before_mate=2.2, out_check=3.0
         sim.g1(x=h.lock_x, f=600)
         sim.g1(x=h.lock_x - 6.0, f=600)
         sim.g1(x=FRONT_X, f=3000)
+        if lock2:                       # 2026-12-08: the ext's second K_LOCK in free air (no pogo tools)
+            sim.k_lock()
+            log['lock2_on_tool'] = not sim.k_switch()
         return log
     _to_front(sim, h.zc)
     switch_x = h.lock_x - switch_before_mate

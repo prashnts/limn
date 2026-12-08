@@ -1,0 +1,71 @@
+{
+ "source": "fit_live 2026-12-08 (build/fit/live-a2.json, live-b.json): one tool (41 th7) in every slot",
+ "note": "truth: lock_x = the mate, z = the slot (the pin centred), machine mm; gap = the magnets' extra gap (likely the rack's flex at the slot, user: 3 feet)",
+ "slots": {
+  "41": {
+   "lock_x": 174.8,
+   "z": 7.25,
+   "pitch_deg": 0.0,
+   "gap_mm": -1.0,
+   "approach_rms_g": 53.6,
+   "machine": {
+    "switch_x": 172.6,
+    "wall_x": 174.1,
+    "pick_z": 7.4,
+    "carried_z": 8.45
+   }
+  },
+  "42": {
+   "lock_x": 174.3,
+   "z": 8.25,
+   "pitch_deg": -0.5,
+   "gap_mm": -0.5,
+   "approach_rms_g": 30.7,
+   "machine": {
+    "switch_x": 172.3,
+    "wall_x": 173.7,
+    "pick_z": 8.4,
+    "carried_z": 9.45
+   }
+  },
+  "43": {
+   "lock_x": 175.3,
+   "z": 8.2,
+   "pitch_deg": -0.75,
+   "gap_mm": -0.5,
+   "approach_rms_g": 82.9,
+   "machine": {
+    "switch_x": 172.3,
+    "wall_x": 173.5,
+    "pick_z": 8.4,
+    "carried_z": 9.45
+   }
+  },
+  "44": {
+   "lock_x": 175.35,
+   "z": 8.25,
+   "pitch_deg": -0.5,
+   "gap_mm": -0.5,
+   "approach_rms_g": 49.9,
+   "machine": {
+    "switch_x": 172.65,
+    "wall_x": 174.1,
+    "pick_z": 8.5,
+    "carried_z": 9.55
+   }
+  },
+  "45": {
+   "lock_x": 176.0,
+   "z": 6.5,
+   "pitch_deg": -0.5,
+   "gap_mm": -1.0,
+   "approach_rms_g": 40.2,
+   "machine": {
+    "switch_x": 173.6,
+    "wall_x": 174.5,
+    "pick_z": 6.75,
+    "carried_z": 7.65
+   }
+  }
+ }
+}

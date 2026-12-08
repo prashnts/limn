@@ -34,7 +34,7 @@ ONE = [('nominal', (), {}),
        ('balls-0.1 loose', (('errors__ball_depth_mm', (-0.1, -0.1, -0.1)),), {}),
        ('ball0 dy0.08', (('errors__ball_dy_mm', (0.08, 0, 0)),), {}), ('ball1 dz0.08', (('errors__ball_dz_mm', (0, 0.08, 0)),), {}),
        ('key tilt y0.4', (('errors__key_tilt_y_deg', 0.4),), {}), ('key tilt z0.4', (('errors__key_tilt_z_deg', 0.4),), {}),
-       ('dowel tilt 0.8', (('errors__dowel_tilt_deg', 0.8),), {}), ('dowel off 0.25', (('errors__dowel_offset_mm', 0.25),), {}),
+       ('dowel tilt 0.8', (('errors__dowel_tilt_deg', 0.8),), {}), ('dowel off 0.25', (('errors__dowel_offset_mm', 0.25),), {}), ('dowel perp 0.2', (('errors__dowel_offset_perp_mm', 0.2),), {}),
        ('P*0.45', (('key__holder_unlock_N', 0.45),), {}), ('P*0.65', (('key__holder_unlock_N', 0.65),), {}),
        ('pads', (('pogo__mode', 'pad'),), {}), ('slots', (('pogo__mode', 'slot'),), {}),
        ('mass47', (('tool__mass_g', 47.0),), {})]
@@ -67,7 +67,7 @@ def mc_draw(rng):
             ('errors__ball_dy_mm', tuple(u(0.08) for _ in range(3))),
             ('errors__ball_dz_mm', tuple(u(0.08) for _ in range(3))),
             ('errors__key_tilt_y_deg', u(0.4)), ('errors__key_tilt_z_deg', u(0.4)),
-            ('errors__dowel_tilt_deg', u(0.8)), ('errors__dowel_offset_mm', u(0.25)),
+            ('errors__dowel_tilt_deg', u(0.8)), ('errors__dowel_offset_mm', u(0.25)), ('errors__dowel_offset_perp_mm', u(0.2)),
             ('key__holder_unlock_N', rng.uniform(0.45, 0.65)))
     return card, {'dx': u(0.5), 'dz': u(0.25)}
 

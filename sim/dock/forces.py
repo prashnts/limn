@@ -112,7 +112,7 @@ class Cam:
 class CamGeo:
     '''v2: the K dowel as a body on the key, the plate's back face as a height map on the tool (features.cam_table).
     The dowel is sampled along its length (both ends, where the wall can be) in the key's own pose, so the key's
-    tilt in its bore, the dowel's tilt and axial offset (errors.*), the tool's tilt and offset on the head all act:
+    tilt in its bore, the dowel's tilt, axial offset and offset across the key's axis (errors.*), the tool's tilt and offset on the head all act:
     each sample presses the wall by its interference (a line spring + damping, its normal from the wall's slope),
     with Coulomb friction against the sample's real sliding. Forces go to the key and the tool as one wrench each.'''
 
@@ -141,6 +141,8 @@ class CamGeo:
         self.du = (half - 2.6 * MM) / 14
         d = np.array([np.sin(tilt), np.cos(tilt), 0.0])     # the dowel along +y at key angle 0, tipped toward x
         self.pts = np.outer(u, d)                             # in the key's frame
+        # v3 (user 2026-12-08: it looks centred, it may not be): the dowel's line off the key's axis, across it
+        self.pts[:, 2] += e.get('dowel_offset_perp_mm', 0.0) * MM
         flat_len = 2.4 * MM                                   # a full contact along the ramp ring, each end
         self.k = p.si('cam', 'stiffness_N_per_mm') / (2 * flat_len)      # N/m per m of dowel
         self.c = 15.0 / (2 * flat_len)
@@ -331,6 +333,22 @@ class Magnets:
         self.head_reach = p.si('head_magnets', 'reach_mm')
         self.dock_pull = p.si('dock', 'magnet_pull_N')
         self.dock_reach = p.si('dock', 'magnet_reach_mm')
+        # v3 (2026-12-08 live): the holder's side magnets also line the tool up in height. A tool that comes in
+        # high (carried Z - pick Z ~1.05 on every slot) is pulled down to its home height; locked, it drags the
+        # head down (the rides' "push-back", stronger the higher), open, the head's K pin in its slot (the
+        # returns: -27..-193 g by slot; a Z drop relieves it at ~2 N/mm). 0: off (v2).
+        d = p.dock.__dict__
+        self.z_k = d.get('magnet_z_N_per_mm', 0.0) * 1e3
+        self.z_onset = d.get('magnet_z_onset_mm', 5.2) * MM
+        self.z_ramp = d.get('magnet_z_ramp_mm', 3.0) * MM
+        self.z_cap = d.get('magnet_z_cap_N', 3.0)
+        # the same magnets (10x5x1) in every slot (user 2026-12-08): a slot differs by its gap only, which scales
+        # the pull in and the height alignment together
+        self.gap_scale = float(np.exp(-d.get('magnet_gap_mm', 0.0) / d.get('magnet_gap_scale_mm', 1.0)))
+        self.dock_pull *= self.gap_scale
+        self.z_k *= self.gap_scale
+        self.z_cap *= self.gap_scale
+        self.z_force = 0.0
         self.rest = np.zeros(3)
 
     def apply(self, model, data, fr: Frames):
@@ -359,6 +377,12 @@ class Magnets:
         if out < 12 * MM and abs(rel[1]) < 3 * MM:
             f = self.dock_pull / (1 + (out / self.dock_reach) ** 2)
             push(model, data, fr.tool, tp, [f, 0.0, 0.0])
+        self.z_force = 0.0
+        if self.z_k and out < self.z_onset and abs(rel[1]) < 3 * MM:
+            ramp = min(1.0, (self.z_onset - out) / self.z_ramp)
+            fz = -float(np.clip(self.z_k * rel[2], -self.z_cap, self.z_cap)) * ramp
+            self.z_force = fz
+            push(model, data, fr.tool, tp, [0.0, 0.0, fz])
 
 
 class Cradle:
