@@ -300,6 +300,30 @@ def test_xy_offset_too_big_stops(monkeypatch):
     assert sim.g[2] == s.safe_z
 
 
+def test_xy_cone_too_wide_measures_again_then_stops(monkeypatch):
+    '''2026-12-08: soft tips (Posca, Lumocolor) read 0.76-1.18 mm cones, the touches tripped without a rim.'''
+    from plot import xytouch
+    monkeypatch.setattr(xytouch, 'Touch', FakeTouch)
+    cones = iter([0.9, 0.4])
+    wide = fake_measure({45: (60.0, 20.0), 43: (60.2, 20.0)})
+
+    def measure(t, tool, holes=(), squares=()):
+        m = wide(t, tool, holes, squares)
+        m['cone_r'] = next(cones) if tool == 43 else 0.3
+        return m
+    monkeypatch.setattr(xytouch, 'measure', measure)
+    s = Settings()
+    live = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s, strip=object())
+    live.plot(two_holders([[(26, 95), (66, 95)]]))                  # 0.9 then 0.4: measured again, plotted
+    assert live.dxy == pytest.approx((-0.2, 0.0))            # the second measure was used
+    cones = iter([0.9, 1.1])
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    with pytest.raises(PlotError, match='never met a rim'):
+        Live(sim, s, strip=object()).plot(two_holders([[(26, 95), (66, 95)]]))
+    assert sim.g[2] == s.safe_z
+
+
 @pytest.mark.parametrize('squares', ['', '1'])
 def test_xy_on_the_strip_sim(squares):
     # xytouch for real on xysim's strip: T2's tip lands 0.12 right, 0.05 down of T4's -> commands shifted back

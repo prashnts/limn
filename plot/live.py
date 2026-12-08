@@ -61,6 +61,8 @@ class Settings:
     safe_z: float = 6.0         # over the mesh, first, last and for tool changes (the move guard's carried_safe_z)
     xy_max: float = 3.0         # mm: a pen's XY offset on the touch strip over this stops the plot (a bad measure)
     xy_far: float = 6.0         # the same for a pen the strip had to locate first (its rims far off: a Posca 4.34)
+    xy_cone_max: float = 0.6    # mm: a wider cone = the pen never met a rim (2026-12-08, user saw it: soft tips read
+                                # 0.76-1.18, side touches tripped in the air; good reads -0.05..0.47): again, then stop
     xy_squares: str = ''        # touch strip squares besides A, e.g. "1" (B): the offset is their mean with A's
     xy_holes: str = ''          # touch strip holes measured too (logged; the offset is the squares'), e.g. "0"
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
@@ -703,6 +705,15 @@ class Live:
         holes = [int(i) for i in self.s.xy_holes.split(',') if i.strip()]
         squares = [int(k) for k in self.s.xy_squares.split(',') if k.strip()]
         m = xytouch.measure(t, step.get('holder'), holes, squares)
+        for again in (True, False):         # a cone too wide: no rim was met, the touches tripped in the air
+            cone = m.get('cone_r')
+            if cone is None or cone <= self.s.xy_cone_max:
+                break
+            self.note(kind='xy_wide', holder=step.get('holder'), cone_r=cone, again=again)
+            if not again:
+                raise PlotError(f"{step.get('tool')}: XY on the touch strip read a {cone:.2f} mm cone (over "
+                                f"{self.s.xy_cone_max}): the pen never met a rim. Plot it without XY on strip")
+            m = xytouch.measure(t, step.get('holder'), holes, squares)
         m['pen'] = step.get('pen')
         self.xy_keep(step, m)
         self.touches += t.n
