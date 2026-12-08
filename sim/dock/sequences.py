@@ -344,11 +344,11 @@ def force_led(sim, act, g=-90.0, boop_max=2.4, step=0.1):
     return log
 
 
-def open_near(sim, act, before=14.0, into='switch', boop=0.2, z='zc'):
+def open_near(sim, act, before=14.0, into='switch', boop=0.2, z='zc', drop_z=True):
     '''The user's motion (2026-12-07): open the key in free air just in front of the holder, where a fall is
     short (`before` mm before the mate: the lip meets the arms ~12.7 before it), then in with the open tool held
     by the head's magnets and slots, to the switch (+boop) or the mate; the holder's magnets take it; down to the
-    pick Z; out.'''
+    pick Z; out. drop_z=False: straight out at the carried Z (the user's flow, 2026-12-08 live: "as I imagine it").'''
     h = sim.h
     zz = h.zc if z == 'zc' else h.z
     _to_front(sim, zz)
@@ -367,8 +367,9 @@ def open_near(sim, act, before=14.0, into='switch', boop=0.2, z='zc'):
     sim.dwell(0.4)
     log['switch'] = sim.holder_switch()
     log['in_g'] = round(sim.grams(), 1)
-    sim.g1(z=h.z, f=120)
-    sim.g1(x=sim.cmd[0] - 3.0, f=600)
+    if drop_z:
+        sim.g1(z=h.z, f=120)
+    sim.g1(x=sim.cmd[0] - 3.0, f=600 if drop_z else 120)
     sim.dwell(0.4)
     log['stayed'] = sim.holder_switch()
     log['out_g'] = round(sim.grams(), 1)
