@@ -333,7 +333,7 @@ class Session(bench.Bench):
               f" peak {peak['g']:+.1f} g at X{peak['x']}; IMU peak {imu['peak_g']} g near X{imu['near_x']}"
               + (' SKIP' if imu['skip'] else ''))
 
-    def open_near(self, h, mate, zc=None, before=14.0, into='switch', boop=0.2, tag='a', drop_z=True, out_f=600):
+    def open_near(self, h, mate, zc=None, before=14.0, into='switch', boop=0.2, tag='a', drop_z=True, out_f=600, in_f=600):
         '''Flow A (sim open_near): carried at the carried Z, K_UNLOCK in free air `before` mm before the mate
         (K's switch triggered = open, the tool on the head's magnets), smooth in to the switch + boop (or the
         mate), down to the pick Z, out 3 mm: the holder's switch must still read the tool. A tool that comes
@@ -370,9 +370,9 @@ class Session(bench.Bench):
             self.record(name, holder=asdict(h), log=log, imu=imu)
             raise bench.Stop(f'open_near {h.tool}: K stayed shut in free air (tool still locked on the head)')
         self.move_x(target - 2.0, 1200)
-        self.move_x(target, 600)
+        self.move_x(target, in_f)
         s = self.settled(0.4)
-        log.update(switch=h.tool in s['occupied'], in_g=s['grams'])
+        log.update(switch=h.tool in s['occupied'], in_g=s['grams'], in_f=in_f)
         if drop_z:      # run a; user 12-08: unnecessary (the way in, sag + the rack aligning the tool: expected)
             self.gcode(f'G1 Z{h.z:.3f} F120', 'M400')
         log['drop_z'] = drop_z
