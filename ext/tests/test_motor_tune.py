@@ -3,7 +3,7 @@ import math
 
 import fakes  # noqa: F401  (puts ext/ on the path)
 from limn.motor_tune import (Segment, seg_end, seg_dist, shake_plan, move_plan, link_load, reach_in,
-                             TURN_BYTES, RETURN_V)
+                             turn_bytes, RETURN_V)
 
 STEP = 0.01
 
@@ -75,10 +75,10 @@ def test_a_note_that_cannot_fit_is_refused():
 def test_the_link_load_adds_the_voices_that_overlap():
     a = [(440., 500, 0), (220., 500, 0)]
     b = [(0., 400, 0), (110., 600, 0)]
-    per = TURN_BYTES['tri']
-    assert link_load([a, b], 'shake', 'tri') == 2 * 440 * per + 2 * 110 * per
-    assert link_load([a], 'shake', 'sine') == 2 * 440 * TURN_BYTES['sine']
-    assert link_load([a, b], 'move', 'tri') == 0.
+    per = turn_bytes('tri', 4)
+    assert link_load([(a, per), (b, per)]) == 2 * 440 * per + 2 * 110 * per
+    assert turn_bytes('sine', 8) > turn_bytes('sine', 4) == per        # a wide sine: uneven steps, more messages
+    assert link_load([]) == 0.                                         # moved voices: not counted
 
 
 def test_the_reach_keeps_the_diamond_inside():

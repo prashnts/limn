@@ -18,15 +18,19 @@
 # 220 Hz shake into a flood of tiny steps and the Melzi shut down, Timer too close), no move checks
 # (the head stays within REACH of where it was, checked first), and every motor ends where it began.
 # Limits of the Melzi: its 250 kbaud link (~25 KB/s) carries every turn of a shake as a queue_step
-# and a direction change (~13 B, measured), so a shake costs about 2 f x 13 B/s: link_load() checks a
-# tune first. And Klipper drops a step and the reversed step after it when they come under 750 us
-# apart (stepcompress.c SDS_FILTER_TIME): a quick small shake loses a microstep at each turn.
+# and a direction change, ~15 B (more for a sine past AMP 4, its steps spaced unevenly: 27 B), so a
+# shake costs about 2 f x 15 B/s: link_load() checks a tune first. And Klipper drops a step and the
+# reversed step after it when they come under 750 us apart (stepcompress.c SDS_FILTER_TIME): a quick
+# small shake loses a microstep at each turn.
+# By ear (2026-12-08, the user): an A3 shake buzzes (tri) or nearly sings (sine, AMP 8-16); an A4 tri
+# at AMP 4 is the most a tone. A full step is loud enough to scare. A shake at ~A4 and above is a tone,
+# below it a buzz: a low voice is better moved (its full steps sing) than shaken.
 from collections import namedtuple
 import math
 
 MODES = ('shake', 'move')
 WAVES = ('sine', 'tri')
-TURN_BYTES = {'tri': 13, 'sine': 26}    # sent each half period of a shake (sine: a guess, 2 queue_steps)
+TURN_BYTES = {'tri': 15, 'sine': 15, 'sine_wide': 27}   # sent each half period of a shake (measured: A3/A4, AMP 4-16)
 RETURN_V = 20.                          # mm/s, a move tune's way back to where it began
 MAX_PIECES = 64
 
@@ -123,17 +127,20 @@ def move_plan(notes, full_step, reach, accel):
     return segs, t
 
 
-def link_load(voices, mode, wave):
-    '''Bytes a second a tune sends the MCU at its busiest: shakes only (a move note is a few
-    queue_steps). voices: [[(Hz, ms, gap ms)], ..].'''
-    if mode != 'shake':
-        return 0.
+def turn_bytes(wave, amp_steps):
+    '''What a shake's turn costs on the link, by its wave and amplitude (microsteps).'''
+    return TURN_BYTES['sine_wide' if wave == 'sine' and amp_steps > 4 else wave]
+
+
+def link_load(voices):
+    '''Bytes a second the shaken voices send the MCU at their busiest (a moved note is a few
+    queue_steps: left out). voices: [([(Hz, ms, gap ms)], bytes a turn), ..].'''
     events = []
-    for notes in voices:
+    for notes, per_turn in voices:
         t = 0.
         for hz, ms, gap in notes:
             if hz > 0 and ms > 0:
-                rate = 2. * hz * TURN_BYTES[wave]
+                rate = 2. * hz * per_turn
                 events += [(t, rate), (t + ms / 1000., -rate)]
             t += (ms + gap) / 1000.
     load = peak = 0.
