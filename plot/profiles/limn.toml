@@ -467,13 +467,25 @@ confirm = false
 label = "Family Mart (dance)"
 gcode = "_MOVE_FMART"
 group = "Sound"
-title = "Family Mart on the X/Y motors, the head dancing over the bed (MOTOR_TUNE): homes if needed, plays from X57 Y88 Z8"
+title = "Family Mart on the motors, the head dancing over the bed, the bass on B and Z: homes if needed, plays from X57 Y88 Z8"
 
 [[macros]]
 label = "Family Mart (in place)"
 gcode = "_SHAKE_FMART"
 group = "Sound"
-title = "Family Mart on the X/Y motors, the melody shaken in place like the A1 mini, the bass moving: homes if needed, plays from X57 Y88 Z8"
+title = "Family Mart on the motors, the melody shaken in place like the A1 mini, the bass moving on B and Z: homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
+label = "Round (3 motors)"
+gcode = "_MOTOR_ROUND"
+group = "Sound"
+title = "Frere Jacques as a round: motor A, then B, then Z, two bars apart (22 s): homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
+label = "Chime (3 motors)"
+gcode = "_MOTOR_CHIME"
+group = "Sound"
+title = "limn's own three-voice chime: bass on B, middle on A, top on Z (3 s): homes if needed, plays from X57 Y88 Z8"
 
 # The Z axis's play (GEOMETRY.md): a pen pressed past touch lifts the axis, and
 # only lets go of the paper once it has come back down. After a stroke the pen
