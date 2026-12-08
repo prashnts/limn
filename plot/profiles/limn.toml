@@ -464,6 +464,20 @@ title = "The UI matrix shows all its states and effects, under a minute"
 confirm = false
 
 [[macros]]
+label = "Singing on"
+gcode = "MOTOR_SING ON=1"
+group = "Sound"
+title = "Routines sing: free travel sings into its stops (the dock, the tag reader), good news chirps on the motors; warnings and errors stay beeps"
+confirm = false
+
+[[macros]]
+label = "Singing off"
+gcode = "MOTOR_SING ON=0"
+group = "Sound"
+title = "Routines as before: plain moves, the piezo's beeps"
+confirm = false
+
+[[macros]]
 label = "Family Mart (dance)"
 gcode = "_MOVE_FMART"
 group = "Sound"
