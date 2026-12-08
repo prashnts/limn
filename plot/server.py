@@ -1109,6 +1109,7 @@ def create_app(data=None):
                 'homed': (st.get('toolhead') or {}).get('homed_axes'),
                 'bed': limn.get('bed'), 'occupied': holder.get('occupied'), 'tag': limn.get('tag'),
                 'scan': limn.get('scan'), 'drying': limn.get('drying') or {},
+                'dry_off': bool(limn.get('dry_off')),
                 'swap': limn.get('swap'), 'wipe': limn.get('wipe'), 'sheet': limn.get('sheet'),
                 'paused': ps.get('state') == 'paused', 'run': ws.run.summary(), 'klippy': 'ready',
                 'strip': (ws.data / 'xy' / 'strip.json').exists(),

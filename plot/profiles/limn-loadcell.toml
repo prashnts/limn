@@ -97,14 +97,16 @@ rect = [160, 0, 180, 177]
 # rect = [0, 170, 20, 177]
 # z = 2.5
 
-# Buttons for Klipper's macros in the web UI (Printer panel), the useful ones of
+# Buttons for Klipper's macros in the web UI (Machine page), the useful ones of
 # Fluidd's. One shows only when Klipper has its command; the tool changes (T0.., UNDOCK)
 # come from `holders`. confirm = false: no question first (only for what doesn't move).
+# Left out: the ones that need a holder or numbers (DOCK_CALIBRATE, TOOL_HOLDER_*, PROBE_XY,
+# GUARDED_MOVE..: the console), K and the key posts (K_*, KEY_*), the FSR bed's, boop's.
 [[macros]]
 label = "Home"
 gcode = "G28"
 group = "Home"
-title = "Home every axis"
+title = "Home every axis (guarded by LIT)"
 
 [[macros]]
 label = "Home if needed"
@@ -113,16 +115,133 @@ group = "Home"
 title = "Home the axes that aren't"
 
 [[macros]]
+label = "Home unguarded"
+gcode = "HOME_UNGUARDED"
+group = "Home"
+title = "G28 without LIT's homing guard (debug: the cell not reading, a false stop): watch the head, hand on the e-stop"
+
+[[macros]]
 label = "Reset dock"
 gcode = "DOCK_RESET"
 group = "Tools"
 title = "Forget which tool is carried (after a crash)"
 
 [[macros]]
+label = "Hand-off"
+gcode = "TOOL_HANDOFF"
+group = "Tools"
+title = "When a return fails: the carried tool into your hand (the key opens after 8 s), then into its holder by hand"
+
+[[macros]]
+label = "Dock by hand"
+gcode = "DOCK_MANUAL"
+group = "Tools"
+title = "Dock a tool by hand: hold its tag to the reader, then push it onto the carriage"
+
+[[macros]]
+label = "Hand dock off"
+gcode = "DOCK_CLEAR"
+group = "Tools"
+title = "The tool docked by hand is off the carriage: the dock is free again"
+
+[[macros]]
+label = "Chain settle"
+gcode = "CHAIN_SETTLE"
+group = "Tools"
+title = "The settle run of the cable chain, now (it runs after each tool change)"
+
+[[macros]]
+label = "Holders"
+gcode = "TOOL_HOLDERS"
+group = "Tools"
+title = "Which holders have their tool (in the console)"
+confirm = false
+
+[[macros]]
+label = "Tags"
+gcode = "TOOL_TAGS"
+group = "Tools"
+title = "The last tag read of each holder's tool (in the console)"
+confirm = false
+
+[[macros]]
+label = "Redraw LEDs"
+gcode = "TOOL_LEDS"
+group = "Tools"
+title = "Redraw the tool holder and UI LEDs, their states in the console"
+confirm = false
+
+[[macros]]
+label = "Prime"
+gcode = "PRIME_PEN"
+group = "Pens"
+title = "The carried pen primes in its band above the strip's notch"
+
+[[macros]]
+label = "New prime bands"
+gcode = "PRIME_PEN RESET=1"
+group = "Pens"
+title = "Every holder's priming band starts over (a fresh sheet); a carried pen primes in it"
+
+[[macros]]
+label = "Prepare"
+gcode = "TOOL_PREPARE"
+group = "Pens"
+title = "The carried pen before it plots: probed when its tag has no offsets, primed in the wipe area"
+
+[[macros]]
+label = "Dry clocks"
+gcode = "TOOL_DRY"
+group = "Pens"
+title = "How long each known pen has been out of its cap (in the console)"
+confirm = false
+
+[[macros]]
+label = "All primed"
+gcode = "TOOL_DRY RESET=1"
+group = "Pens"
+title = "Every pen's dry clock starts afresh: they were just primed"
+confirm = false
+
+[[macros]]
+label = "Silence"
+gcode = "TOOL_DRY SILENCE=1"
+group = "Pens"
+title = "No more beeps for the pens overdue now (they still blink)"
+confirm = false
+
+[[macros]]
+label = "Pens capped"
+gcode = "TOOL_DRY ON=0"
+group = "Pens"
+title = "The dry watch off: no pen is overdue, nothing blinks or beeps (kept over restarts)"
+confirm = false
+
+[[macros]]
+label = "Pens uncapped"
+gcode = "TOOL_DRY ON=1"
+group = "Pens"
+title = "The dry watch on again, every pen's clock afresh"
+confirm = false
+
+[[macros]]
+label = "Idle priming on"
+gcode = "PRIME_IDLE ON=1"
+group = "Pens"
+title = "Debug mode: the machine primes the pens left in their holders when idle, before they dry (off again after a Klipper restart)"
+
+[[macros]]
+label = "Idle priming off"
+gcode = "PRIME_IDLE ON=0"
+group = "Pens"
+title = "No priming when idle"
+confirm = false
+
+[[macros]]
 label = "Sensors"
 gcode = "LIMN_SENSOR_CALIBRATE"
 group = "Calibration"
-title = "LRT_CALIBRATE: the bed's touch sensors"
+title = "LRT_CALIBRATE: the bed's touch sensors, with the reference tool (T4)"
 
 [[macros]]
 label = "Carried tool"
@@ -135,6 +254,19 @@ label = "All tools"
 gcode = "LIMN_CALIBRATE_ALL"
 group = "Calibration"
 title = "Every holder's tool, one after the other"
+
+[[macros]]
+label = "Test mark"
+gcode = "LRT_MARK"
+group = "Calibration"
+title = "The carried pen draws the next test mark on the sheet"
+
+[[macros]]
+label = "Marks"
+gcode = "LRT_MARKS"
+group = "Calibration"
+title = "How full the sheet is: marks, purges (in the console)"
+confirm = false
 
 [[macros]]
 label = "New sheet"
@@ -162,6 +294,12 @@ group = "Bed mesh"
 title = "LRT_MESH_CALIBRATE: the meshes of the bed on the plotter"
 
 [[macros]]
+label = "Mesh if stale"
+gcode = "LRT_MESH_CALIBRATE IF_STALE=1"
+group = "Bed mesh"
+title = "The bed's meshes again, only when they're stale (the bed moved, or none yet)"
+
+[[macros]]
 label = "Load paper"
 gcode = "BED_MESH_PROFILE LOAD=lrt_paper"
 group = "Bed mesh"
@@ -176,7 +314,7 @@ title = "No mesh"
 confirm = false
 
 [[macros]]
-label = "Prime"
+label = "Zigzag"
 gcode = "TOOL_PRIME"
 group = "Wipe"
 title = "The carried pen draws a zigzag in the wipe area"
@@ -189,17 +327,155 @@ title = "A fresh pad on the wipe area: the next prime goes in its first slot"
 confirm = false
 
 [[macros]]
-label = "Lights on"
-gcode = "LIGHTS_ON"
-group = "Lights"
-title = "A white background on the UI matrix; the UI keeps showing over it"
+label = "Status"
+gcode = "LIT_STATUS"
+group = "Load cell"
+title = "LIT: the head's load cell, its force now and its flags (in the console)"
 confirm = false
 
 [[macros]]
-label = "Lights off"
-gcode = "LIGHTS_OFF"
+label = "Tare"
+gcode = "LIT_TARE"
+group = "Load cell"
+title = "Zero the head's load cell here: nothing touching"
+confirm = false
+
+[[macros]]
+label = "Force log on"
+gcode = "LIT_DEBUG ON=1"
+group = "Load cell"
+title = "A console line with the force every 0.5 s"
+confirm = false
+
+[[macros]]
+label = "Force log off"
+gcode = "LIT_DEBUG ON=0"
+group = "Load cell"
+title = "No more force lines"
+confirm = false
+
+[[macros]]
+label = "Qwiic scan"
+gcode = "LIT_QWIIC_SCAN"
+group = "Load cell"
+title = "The addresses on LIT's Qwiic port: 0x20 holders, 0x1e buzzer (in the console)"
+confirm = false
+
+[[macros]]
+label = "Restart LIT"
+gcode = "LIT_RESET"
+group = "Load cell"
+title = "Restart LIT (USB back in ~3 s, tared on boot); a second one in a session once hung the Qwiic bus"
+
+[[macros]]
+label = "Status"
+gcode = "TOOLCAM_STATUS"
+group = "Tool camera"
+title = "The tool camera's state (in the console)"
+confirm = false
+
+[[macros]]
+label = "LEDs on"
+gcode = "TOOLCAM_LED ALL=1"
+group = "Tool camera"
+title = "Every LED of the tool camera on, at its kept level"
+confirm = false
+
+[[macros]]
+label = "LEDs off"
+gcode = "TOOLCAM_LED ALL=0"
+group = "Tool camera"
+title = "The tool camera's LEDs off"
+confirm = false
+
+[[macros]]
+label = "Auto exposure"
+gcode = "TOOLCAM_EXPOSURE AUTO=1"
+group = "Tool camera"
+title = "The sensor's exposure and gain found again"
+confirm = false
+
+[[macros]]
+label = "Sleep"
+gcode = "TOOLCAM_SLEEP ON=1"
+group = "Tool camera"
+title = "The sensor powered down (it forgets its registers)"
+confirm = false
+
+[[macros]]
+label = "Wake"
+gcode = "TOOLCAM_SLEEP ON=0"
+group = "Tool camera"
+title = "The sensor woken, its registers written again"
+confirm = false
+
+[[macros]]
+label = "Reset"
+gcode = "TOOLCAM_RESET"
+group = "Tool camera"
+title = "Power the sensor off and on (its registers back to power-up)"
+confirm = false
+
+[[macros]]
+label = "IMU"
+gcode = "TOOLCAM_IMU"
+group = "Tool camera"
+title = "The head's MPU now: machine axes, mm/s² and g (in the console)"
+confirm = false
+
+[[macros]]
+label = "Level"
+gcode = "MAINTENANCE"
+group = "Maintenance"
+title = "The maintenance level now (in the console)"
+confirm = false
+
+[[macros]]
+label = "Off"
+gcode = "MAINTENANCE LEVEL=off"
+group = "Maintenance"
+title = "No maintenance level: no stripes, motion allowed"
+
+[[macros]]
+label = "Dev"
+gcode = "MAINTENANCE LEVEL=dev"
+group = "Maintenance"
+title = "Firmware or software being developed or tested: teal stripes, motion allowed (the usual level for now)"
+confirm = false
+
+[[macros]]
+label = "Locked"
+gcode = "MAINTENANCE LEVEL=locked"
+group = "Maintenance"
+title = "Work on the machine with it on: motion refused (XYZ, homing, probing, K, the beam servo), kept over restarts"
+confirm = false
+
+[[macros]]
+label = "Offline"
+gcode = "MAINTENANCE LEVEL=offline"
+group = "Maintenance"
+title = "Parts off on purpose (LIT, the Melzi..), the Pi up: motion refused too, red stripes"
+confirm = false
+
+[[macros]]
+label = "Night"
+gcode = "NIGHT"
 group = "Lights"
-title = "The background off, the UI matrix as before (its effects back on, TOOL_LEDS)"
+title = "limn's lights off (dock strip, UI matrix, key panels); a key, a pad, a boop, any motion or Wake brings them back"
+confirm = false
+
+[[macros]]
+label = "Wake"
+gcode = "WAKE"
+group = "Lights"
+title = "limn's lights back on after Night"
+confirm = false
+
+[[macros]]
+label = "UI demo"
+gcode = "UI_DEMO"
+group = "Lights"
+title = "The UI matrix shows all its states and effects, under a minute"
 confirm = false
 
 # The Z axis's play (GEOMETRY.md): a pen pressed past touch lifts the axis, and

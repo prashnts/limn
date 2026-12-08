@@ -2735,7 +2735,12 @@ function renderTools() {
   const busy = !!(job && !job.done);
   const status = busy ? `${esc(job.what)}…` : job ? (job.error ? `⚠ ${esc(job.error)}` : `${esc(job.what)}: done`) : 'reads every tool’s tag';
   const scan = printer && printer.scan;
+  const dryOff = !!(printer && printer.dry_off);
+  const dryBtn = printer && printer.ok ? `<button data-act="dry" data-on="${dryOff ? 1 : 0}"${busy ? ' disabled' : ''} title="${dryOff
+    ? 'The dry watch is off (the pens are capped): TOOL_DRY ON=1 turns it on, every pen’s clock afresh'
+    : 'The pens are capped: TOOL_DRY ON=0 turns the dry watch off (no blinking, no beeps) until they’re uncapped'}">${dryOff ? 'Pens uncapped' : 'Pens capped'}</button>` : '';
   const head = `<div class="row tools-head"><button data-act="scan"${busy ? ' disabled' : ''} title="TOOL_SCAN: each tool in turn to the tag reader">Scan holders</button>
+    ${dryBtn}${dryOff ? '<span class="badge" title="TOOL_DRY ON=0: no pen is overdue, nothing blinks or beeps">dry watch off</span>' : ''}
     <span class="note">${status}</span></div>
     ${scan ? `<div class="scan-now"><span class="swatch" style="background:${esc(scan.color || '#888')}"></span>
       <b>${esc(scan.name)}</b> scanned: into its holder, ${Math.max(0, Math.round(scan.left))} s</div>`
@@ -2884,6 +2889,13 @@ $('#tools').addEventListener('click', async (e) => {
     if (el.dataset.pcolor) return patchPlan(pid, { color: el.dataset.pcolor });
     if (el.dataset.act === 'unplan' && twice(`unplan-${pid}`, el, `Remove ${pid} from the plan`)) return patchPlan(pid, null);
     if (el.dataset.act !== 'reset') return;
+  }
+  if (el.dataset.act === 'dry') {
+    const gcode = `TOOL_DRY ON=${el.dataset.on}`;
+    printer = { ...(printer || {}), job: (await api('POST', '/api/printer/macro', { gcode })).job };
+    toast(`${gcode} sent`);
+    renderTools(); watchJob();
+    return;
   }
   if (el.dataset.act === 'scan') {
     if (!twice('scan-tags', el, 'Take each tool to the tag reader in turn and read its tag')) return;

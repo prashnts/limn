@@ -640,7 +640,7 @@ def test_macro_buttons_run_on_klipper(page, served, monkeypatch):
 
     def get(u, **kw):
         if u.endswith('/printer/gcode/help'):
-            return R({'G28': 'Home', 'LAZY_HOME': '', 'T0': '', 'T1': '', 'UNDOCK': '', 'BED_MESH_CLEAR': ''})
+            return R({'G28': 'Home', 'LAZY_HOME': '', 'T0': '', 'T1': '', 'UNDOCK': '', 'BED_MESH_CLEAR': '', 'TOOL_DRY': ''})
         if 'objects/query' in u:
             return R({'status': {'print_stats': {'state': 'standby'}}})
         raise requests.ConnectionError('no')
@@ -669,6 +669,13 @@ def test_macro_buttons_run_on_klipper(page, served, monkeypatch):
                 break
             time.sleep(0.05)
         assert sent[-1] == 'BED_MESH_CLEAR'
+        app.state.ws.printer_job = None
+        page.click('#macros button[data-gcode="TOOL_DRY ON=0"]')     # the pens capped: the dry watch off
+        for _ in range(50):
+            if len(sent) > 2:
+                break
+            time.sleep(0.05)
+        assert sent[-1] == 'TOOL_DRY ON=0'
     finally:
         app.state.ws.gcode_help = None
         app.state.ws.printer_job = None
