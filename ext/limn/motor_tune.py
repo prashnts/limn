@@ -18,8 +18,10 @@
 # 220 Hz shake into a flood of tiny steps and the Melzi shut down, Timer too close), no move checks
 # (the head stays within REACH of where it was, checked first), and every motor ends where it began.
 # Limits of the Melzi: its 250 kbaud link (~25 KB/s) carries every turn of a shake as a queue_step
-# and a direction change, ~15 B (more for a sine past AMP 4, its steps spaced unevenly: 27 B), so a
-# shake costs about 2 f x 15 B/s: link_load() checks a tune first. And Klipper drops a step and the
+# and a direction change, ~15 B for a tri (A3-G#4), so a shake costs about 2 f x 15 B/s: link_load()
+# checks a tune first. A sine's steps come unevenly (more queue_steps): 15 B at A3 AMP 4 but more by
+# G#4 (fmart's melody an octave down as a sine flooded the link, 12.5 KB/s by 15 B a turn: Timer too
+# close, 2026-12-08, as a tri it played): counted 27 B a turn. And Klipper drops a step and the
 # reversed step after it when they come under 750 us apart (stepcompress.c SDS_FILTER_TIME): a quick
 # small shake loses a microstep at each turn.
 # By ear (2026-12-08, the user): an A3 shake buzzes (tri) or nearly sings (sine, AMP 8-16); an A4 tri
@@ -30,7 +32,7 @@ import math
 
 MODES = ('shake', 'move')
 WAVES = ('sine', 'tri')
-TURN_BYTES = {'tri': 15, 'sine': 15, 'sine_wide': 27}   # sent each half period of a shake (measured: A3/A4, AMP 4-16)
+TURN_BYTES = {'tri': 15, 'sine': 27}  # sent each half period of a shake (tri measured A3-G#4; sine: its worst seen)
 RETURN_V = 20.                          # mm/s, a move tune's way back to where it began
 MAX_PIECES = 64
 
@@ -128,8 +130,8 @@ def move_plan(notes, full_step, reach, accel):
 
 
 def turn_bytes(wave, amp_steps):
-    '''What a shake's turn costs on the link, by its wave and amplitude (microsteps).'''
-    return TURN_BYTES['sine_wide' if wave == 'sine' and amp_steps > 4 else wave]
+    '''What a shake's turn costs on the link, by its wave (the amplitude: not, as far as measured).'''
+    return TURN_BYTES[wave]
 
 
 def link_load(voices):

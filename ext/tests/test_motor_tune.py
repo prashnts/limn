@@ -77,7 +77,7 @@ def test_the_link_load_adds_the_voices_that_overlap():
     b = [(0., 400, 0), (110., 600, 0)]
     per = turn_bytes('tri', 4)
     assert link_load([(a, per), (b, per)]) == 2 * 440 * per + 2 * 110 * per
-    assert turn_bytes('sine', 8) > turn_bytes('sine', 4) == per        # a wide sine: uneven steps, more messages
+    assert turn_bytes('sine', 4) > per                                 # a sine's uneven steps: more messages
     assert link_load([]) == 0.                                         # moved voices: not counted
 
 
