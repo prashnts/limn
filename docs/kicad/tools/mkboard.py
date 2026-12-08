@@ -3,7 +3,7 @@
 # board's: these sheets' parts are "not on board" there (sheets_b.own_board), so Update PCB never brings them in.
 # Never writes over an existing board (--force does); later changes: by hand, or a sync like tools/sync.py.
 #
-#   python3 tools/mkboard.py aux|beam|head|cam|ink|power|fire1|fire0 [--force]
+#   python3 tools/mkboard.py aux|beam|head|cam|ink|power|fire1|fire0|v1drv|v1pwr [--force]
 import json, re, sys, subprocess, tempfile
 from pathlib import Path
 import pcbnew
@@ -45,8 +45,13 @@ BOARDS = {   # sheet name, file, title, perfboard args
               dict(cols=13, rows=9, margin=1.27, holes=False)),       # 33 x 23 mm
     'fire0': ('', 'inkjet_fire_v0_board.kicad_pcb', 'Limn inkjet tool: fire board v0, bench (plotted)',
               dict(cols=9, rows=7, margin=1.27, holes=False)),        # 23 x 18 mm
+    # the inkjet v1, from the drawer (2026-12-08): the cartridge's top (48 x 31.8), placed + routed by tools/inkjet_v1/
+    'v1drv': ('', 'inkjet_v1_driver_board.kicad_pcb', 'Limn inkjet v1: driver board, from the drawer (plotted)',
+              dict(cols=19, rows=13, margin=1.27, holes=False)),
+    'v1pwr': ('', 'inkjet_v1_power_board.kicad_pcb', 'Limn inkjet v1: power board, from the drawer (plotted)',
+              dict(cols=19, rows=13, margin=1.27, holes=False)),
 }
-PLOTTED_BOARDS = ('cam', 'ink', 'power', 'fire1', 'fire0')
+PLOTTED_BOARDS = ('cam', 'ink', 'power', 'fire1', 'fire0', 'v1drv', 'v1pwr')
 
 # Boards made on limn (marker resist, notebooks/pcb-20261117): what the 0.5 pen draws. Traces < 0.7 came out dashed
 # (0.5 only as a fan-out between fine pads), gaps 0.5 not yet proven by an etch. One copper side; B.Cu = wire links
@@ -64,19 +69,28 @@ PLOTTED = {
            '  (constraint clearance (min 0.5mm)))\n',
 }
 
+# The inkjet v1 boards (2026-12-08): the user's S-size markers draw thinner lines, on 1 mm clad: tracks 0.6 (power 0.8),
+# gaps 0.5 everywhere; a link may land on a part's pad (a pad tap: 1.2 ring, 0.5 drill)
+PLOTTED_S = dict(PLOTTED, rules=dict(PLOTTED['rules'], min_via_diameter=1.2, min_through_hole_diameter=0.5),
+                 via_dimensions=[{'diameter': 0.0, 'drill': 0.0}, {'diameter': 2.0, 'drill': 0.8}, {'diameter': 1.2, 'drill': 0.5}],
+                 classes=[('Default', 0.6, 0.5), ('Power', 0.8, 0.5)],
+                 severities={'silk_over_copper': 'ignore', 'silk_overlap': 'ignore'})     # etched: no silkscreen
+S_MARKER_BOARDS = ('v1drv', 'v1pwr')
 
-def plotted_settings(pro, pcb):
+
+def plotted_settings(pro, pcb, rules=PLOTTED):
     '''A plotted board's rules into its project (KiCad fills in the rest on open) and B.Cu as the links layer.'''
     proj = json.loads(pro.read_text()) if pro.exists() else {'meta': {'filename': pro.name, 'version': 3}}
     ds = proj.setdefault('board', {}).setdefault('design_settings', {})
-    ds.setdefault('rules', {}).update(PLOTTED['rules'])
-    ds['track_widths'], ds['via_dimensions'] = PLOTTED['track_widths'], PLOTTED['via_dimensions']
+    ds.setdefault('rules', {}).update(rules['rules'])
+    ds['track_widths'], ds['via_dimensions'] = rules['track_widths'], rules['via_dimensions']
+    ds.setdefault('rule_severities', {}).update(rules.get('severities', {}))
     ns = proj.setdefault('net_settings', {'meta': {'version': 4}})
     ns['classes'] = [{'name': n, 'track_width': t, 'clearance': c, 'via_diameter': 2.0, 'via_drill': 0.8,
-                      'priority': 2147483647 if n == 'Default' else 0} for n, t, c in PLOTTED['classes']]
-    ns['netclass_patterns'] = [{'netclass': n, 'pattern': p} for n, p in PLOTTED['patterns']]
+                      'priority': 2147483647 if n == 'Default' else 0} for n, t, c in rules['classes']]
+    ns['netclass_patterns'] = [{'netclass': n, 'pattern': p} for n, p in rules['patterns']]
     pro.write_text(json.dumps(proj, indent=2) + '\n')
-    pro.with_suffix('.kicad_dru').write_text(PLOTTED['dru'])
+    pro.with_suffix('.kicad_dru').write_text(rules['dru'])
     text = pcb.read_text()
     links = re.sub(r'\((\d+) "B\.Cu" \w+( "[^"]*")?\)', r'(\1 "B.Cu" jumper "B.Links")', text, count=1)
     if links == text:
@@ -173,7 +187,7 @@ def main():
         shelf = max(shelf, py + by + bh - y)
     board.Save(str(dst))
     if key in PLOTTED_BOARDS:
-        plotted_settings(dst.with_suffix('.kicad_pro'), dst)
+        plotted_settings(dst.with_suffix('.kicad_pro'), dst, PLOTTED_S if key in S_MARKER_BOARDS else PLOTTED)
     off = [r for r, c in comps.items() if c['sheet'] == sheet and not c['fp'] and not r.startswith('#')]
     print(f'wrote {file}: {len(parts)} parts, {len(nets)} nets; no footprint (off the board): {" ".join(off) or "-"}')
 

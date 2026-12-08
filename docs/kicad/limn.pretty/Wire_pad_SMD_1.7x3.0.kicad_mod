@@ -1,0 +1,12 @@
+(footprint "Wire_pad_SMD_1.7x3.0"
+	(version 20241229)
+	(generator "limn_gen")
+	(layer "F.Cu")
+	(descr "One fine wire on a flat 1.7 x 3.0 pad (no hole)")
+	(property "Reference" "REF**" (at 0 -2.75 0) (layer "F.SilkS") (effects (font (size 0.8 0.8) (thickness 0.120))))
+	(property "Value" "Wire_pad_SMD_1.7x3.0" (at 0 2.75 0) (layer "F.Fab") (effects (font (size 0.8 0.8) (thickness 0.120))))
+	(attr smd)
+	(fp_rect (start -0.85 -1.5) (end 0.85 1.5) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))
+	(fp_rect (start -1.1 -1.75) (end 1.1 1.75) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))
+	(pad "1" smd rect (at 0 0) (size 1.7 3.0) (layers "F.Cu" "F.Mask"))
+)

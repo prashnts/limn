@@ -555,6 +555,39 @@ def sot89_etch():
                    (-1.25, -2.25, 1.25, 2.25), (-3.35, -2.5, 2.15, 2.5), [(-2.2, -2.3, '1', 0.5)])
 
 
+def l_drum():
+    # an open drum power inductor (the user's 470 / 101 off old boards, 2026-12-08): long pads that take a CD54
+    # (terminals ~2.0-2.9 out) or a CD75 (~3.0-3.9 out); a bigger drum stands on its leads over the pads
+    return _smd_fp('L_Drum_CD54-CD75', 'Open drum power inductor, CD54 to CD75 size (pads 3.0 x 2.4, 3.2 apart); '
+                   'larger ones on their leads', [('1', -3.1, 0, 3.0, 2.4, True), ('2', 3.1, 0, 3.0, 2.4, True)],
+                   (-3.9, -3.5, 3.9, 3.5), (-4.85, -3.75, 4.85, 3.75), [(0, 0, 'L', 0.8)])
+
+
+def wire_pad_smd():
+    # one fine wire soldered flat (v1 inkjet: the cart's pigtail, a wire per line, 2026-12-08): no hole
+    return _smd_fp('Wire_pad_SMD_1.7x3.0', 'One fine wire on a flat 1.7 x 3.0 pad (no hole)',
+                   [('1', 0, 0, 1.7, 3.0, False)], (-0.85, -1.5, 0.85, 1.5), (-1.1, -1.75, 1.1, 1.75))
+
+
+# the inkjet v1 boards (2026-12-08): only the holes v1 uses get pads (the stream + the GND corners down; power, USB,
+# RUN/BOOT, the boost, the sense and the fire enables up), so traces run where the unused pins would be
+CORE_DOWN_V1 = [36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 28, 19]
+CORE_UP_V1 = [1, 3, 5, 6, 7, 8, 10, 11, 22, 25, 53, 62]
+
+
+def _core_v1(which):
+    pos = _core_pos()
+    pads, labels = [], []
+    for n in (CORE_DOWN_V1 if which == 'down' else CORE_UP_V1):
+        c, r, name = pos[n]
+        x, y = round(c * P, 2), round(r * P, 2)
+        pads.append(f'\t(pad "{n}" smd circle (at {x} {y}) (size 1.6 1.6) (layers "F.Cu" "F.Paste" "F.Mask"))')
+        labels.append((x, round(y + (1.15 if which == 'down' else -1.15), 2), name))
+    return _module_fp(f'Waveshare_Core2350B_{which}_v1', f'Waveshare Core2350B, the inkjet v1 board {"under" if which == "down" else "over"} '
+                      f'it: pads at the pins v1 uses only (pad = hole position, top view, the same origin as the phase 2 halves)',
+                      pads, labels)
+
+
 ALL = {'FPC20_breakout': fpc20_breakout, 'Pogo_pin_D2.0_L5.0': pogo_pin, 'Micro_limit_sw_inline': micro_limit_sw_inline,
        'Stepper_slider_5mm_flex4': stepper_slider,
        'Waveshare_RP2040_Zero': rp2040_zero, 'Waveshare_RP2040_Zero_SMD': rp2040_zero_smd,
@@ -572,4 +605,5 @@ ALL = {'FPC20_breakout': fpc20_breakout, 'Pogo_pin_D2.0_L5.0': pogo_pin, 'Micro_
        'Pads_1x09_P2.54': lambda: pads_row(9),
        'Wire_pads_1x05_SMD': lambda: wire_pads_smd(5), 'Wire_pads_1x03_SMD': lambda: wire_pads_smd(3),
        'Wire_pads_1x02_SMD': lambda: wire_pads_smd(2),
-       'Cable_tie_5.08': lambda: cable_tie(2), 'Cable_tie_7.62': lambda: cable_tie(3), 'Pololu_Mini_MOSFET_Slide_Switch': pololu_slide_switch, 'ADS1220_module': ads1220_module, 'SparkFun_Pro_Micro_RP2040': pro_micro_rp2040, 'Mini_buck_3A': mini_buck}
+       'Cable_tie_5.08': lambda: cable_tie(2), 'Cable_tie_7.62': lambda: cable_tie(3), 'Pololu_Mini_MOSFET_Slide_Switch': pololu_slide_switch, 'ADS1220_module': ads1220_module, 'SparkFun_Pro_Micro_RP2040': pro_micro_rp2040, 'Mini_buck_3A': mini_buck, 'L_Drum_CD54-CD75': l_drum, 'Wire_pad_SMD_1.7x3.0': wire_pad_smd, 'Pads_1x05_P2.54': lambda: pads_row(5),
+       'Waveshare_Core2350B_down_v1': lambda: _core_v1('down'), 'Waveshare_Core2350B_up_v1': lambda: _core_v1('up')}

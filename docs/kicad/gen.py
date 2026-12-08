@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from kicad_gen.core import Sheet, Q, dump, font, num, u, stable  # noqa: E402
-from kicad_gen import sheets_a, sheets_b, sheets_c, sheets_d, sheets_e     # noqa: E402
+from kicad_gen import sheets_a, sheets_b, sheets_c, sheets_d, sheets_e, sheets_f     # noqa: E402
 
 PROJECT = 'limn'
 ROOT_UUID = stable('root', 'limn.kicad_sch')
@@ -51,6 +51,8 @@ STANDALONE = [  # file, project, builder, title
     ('inkjet_power_board.kicad_sch', 'inkjet_power_board', sheets_e.inkjet_power_sheet, 'Limn: the inkjet power board (its own project)'),
     ('inkjet_fire_v1_board.kicad_sch', 'inkjet_fire_v1_board', sheets_e.inkjet_fire_v1_sheet, 'Limn: the inkjet fire board v1 (its own project)'),
     ('inkjet_fire_v0_board.kicad_sch', 'inkjet_fire_v0_board', sheets_e.inkjet_fire_v0_sheet, 'Limn: the inkjet fire board v0 (its own project)'),
+    ('inkjet_v1_driver_board.kicad_sch', 'inkjet_v1_driver_board', sheets_f.inkjet_v1_driver_sheet, 'Limn: the inkjet v1 driver board, from the drawer (its own project)'),
+    ('inkjet_v1_power_board.kicad_sch', 'inkjet_v1_power_board', sheets_f.inkjet_v1_power_sheet, 'Limn: the inkjet v1 power board, from the drawer (its own project)'),
 ]
 
 DESCRIPTIONS = [
@@ -125,6 +127,9 @@ def main():
         uid = stable('sheet', file)
         s = Sheet('Root', file, project, f'/{uid}', title)
         build(s, standalone=True)
+        for lib_id, sym in s.lib.items():                   # its own blocks into the library too (the machine's win)
+            if lib_id.startswith('limn:'):
+                libs.setdefault(lib_id, sym)
         rs = s.sexpr()
         rs.insert(-1, ['sheet_instances', ['path', Q('/'), ['page', Q('1')]]])
         out[file] = dump(rs) + '\n'
