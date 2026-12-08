@@ -818,6 +818,13 @@ def test_a_pen_left_uncapped_goes_red_and_beeps():
     gcode.run('TOOL_DRY', RESET=1, T=44)
     wait(printer, 2)
     assert leds['holder_44'].state == 'occupied' and 'uncapped' in ext.get_status(0)['drying']['44']
+    gcode.run('TOOL_DRY', ON=0)                         # capped in the machine: the watch off
+    clock[0] += 3600
+    wait(printer, 2)
+    assert leds['holder_44'].state == 'occupied' and ext.get_status(0)['drying'] == {}
+    assert ext.get_status(0)['dry_off'] and svv['dry_off'] is True
+    gcode.run('TOOL_DRY', ON=1)                         # uncapped: every clock afresh
+    assert not svv['dry_off'] and ext.get_status(0)['drying']['44']['uncapped'] < 5
     mcp.low.discard(11)                                 # taken out by hand, capped: the clock stops
     wait(printer, 2)
     assert '44' in ext.get_status(0)['drying']          # not yet: a dock looks the same for a moment

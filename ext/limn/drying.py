@@ -11,7 +11,9 @@
 # it is overdue; a pen of the library can have its own (`dry` in pens.toml, in
 # `limits`), and gets worse by stages: the LEDs go from amber to red and blink
 # faster (leds.py), and the machine beeps. Taking it out by hand (to cap it)
-# stops its clock for good; docking and undocking don't.
+# stops its clock for good; docking and undocking don't. The watch can be off
+# (`off`, TOOL_DRY ON=0): the pens are capped in the machine, none is ever
+# overdue; back on, every clock starts afresh.
 #
 # Times are wall clock (time.time()), so they survive a Klipper restart through
 # the saved variables: `since` is when the pen was uncapped, moved on by the
@@ -32,6 +34,7 @@ class Drying:
         self.away = {}              # tool -> not in the machine since
         self.limits = {}            # tool -> its own idle limit, s (its pen's `dry`)
         self.busy = False           # the pens are wanted: the clocks stand still
+        self.off = False            # the watch is off: the pens are capped, none is overdue
         self._busy_from = None
         self._at = None             # the last update
 
@@ -69,8 +72,8 @@ class Drying:
         return self.limits.get(tool, self.idle)
 
     def stage(self, tool, now):
-        '''0: fine (or the pens are wanted), 1..3: overdue, worse and worse.'''
-        if tool not in self.since or self.busy:
+        '''0: fine (or the pens are wanted, or capped), 1..3: overdue, worse and worse.'''
+        if self.off or tool not in self.since or self.busy:
             return 0
         over = now - self.since[tool] - self.limit(tool)
         return 0 if over < 0 else sum(1 for s in STAGES if over >= s)
@@ -79,7 +82,19 @@ class Drying:
         '''{tool: stage} of the overdue pens.'''
         return {t: s for t in self.since if (s := self.stage(t, now))}
 
+    def switch(self, on, now):
+        '''The watch on or off -> whether it changed. Back on: the pens were just uncapped.'''
+        if on != self.off:
+            return False
+        self.off = not on
+        if on:
+            self.reset(now)
+        return True
+
     def status(self, now):
+        '''{tool: its clock}; {} while the watch is off.'''
+        if self.off:
+            return {}
         return {str(t): {'uncapped': round(now - since), 'limit': self.limit(t),
                          'stage': self.stage(t, now), 'paused': self.busy}
                 for t, since in sorted(self.since.items())}

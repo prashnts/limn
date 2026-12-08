@@ -47,6 +47,16 @@ def test_a_pen_of_its_own():
     assert d.limit(41) == 240 * 60 and d.limit(42) == 600
 
 
+def test_off_while_capped():
+    d = Drying(idle=600)
+    d.update({41}, 0.0)
+    assert d.stages(700.0) == {41: 1}
+    assert d.switch(False, 700.0) and not d.switch(False, 710.0)
+    assert d.stages(5000.0) == {} and d.status(5000.0) == {}
+    assert d.switch(True, 5000.0) and d.since == {41: 5000.0}     # uncapped just now
+    assert d.stages(5599.0) == {} and d.stages(5600.0) == {41: 1}
+
+
 def test_reset_and_saved():
     d = Drying(since={'41': 100.0, '42': 200.0})
     d.reset(900.0, 41)

@@ -557,7 +557,8 @@ class Limn:
              "PRIME_IDLE [ON=1|0] [AT=0.8] [QUIET=60]: debug mode: prime the pens left in their holders when "
              "idle, before they dry (fineliners first)"),
             ('TOOL_DRY', self.cmd_TOOL_DRY,
-             "TOOL_DRY [RESET=1 [T=41]] [SILENCE=1]: how long each known pen has been out of its cap"),
+             "TOOL_DRY [RESET=1 [T=41]] [SILENCE=1] [ON=0|1]: how long each known pen has been out of its cap; "
+             "ON=0: the pens are capped, the watch off (kept over restarts), ON=1: back on, the clocks afresh"),
             ('DOCK_MANUAL', self.cmd_DOCK_MANUAL,
              "Dock a tool by hand: hold its tag to the reader, then push it onto the carriage"),
             ('DOCK_CLEAR', self.cmd_DOCK_CLEAR, "The tool docked by hand is off the carriage: the dock is free again"),
@@ -3944,6 +3945,7 @@ class Limn:
             return
         if self.drying is None:
             self.drying = Drying(self.dry_idle, self._vars().get('pen_since'))
+            self.drying.off = bool(self._vars().get('dry_off'))
         if self.drying.update(self._pens_in(), self.clock(), busy):
             self._save_vars({'pen_since': self.drying.saved()})
         dry = self._pen_dry()
@@ -4012,6 +4014,8 @@ class Limn:
         '''Holders whose pen wants priming: past prime_idle_at of its dry time, fineliners (the
         shortest dry time) first, then the driest.'''
         d = self.drying
+        if d.off:
+            return []                           # capped
         occupied = (self.holder.occupied or set()) if self.holder else set()
         due = [(d.limit(t), -(now - since) / d.limit(t), t) for t, since in d.since.items()
                if t in occupied and now - since >= self.prime_idle_at * d.limit(t)]
@@ -4091,6 +4095,14 @@ class Limn:
         if self.drying is None:
             raise gcmd.error("[Tool holder] the holders haven't been read yet")
         now = self.clock()
+        on = gcmd.get_int('ON', None, minval=0, maxval=1)
+        if on is not None and self.drying.switch(bool(on), now):
+            self._save_vars({'dry_off': self.drying.off, 'pen_since': self.drying.saved()})
+            self._dry_stages, self._dry_silenced = self.drying.stages(now), set()
+            self._request_leds()
+        if self.drying.off:
+            gcmd.respond_info("[Tool holder] Dry watch off: the pens are capped (TOOL_DRY ON=1 once they're uncapped)")
+            return
         if gcmd.get_int('RESET', 0):
             tool = gcmd.get_int('T', None)
             self.drying.reset(now, tool)
@@ -4128,6 +4140,7 @@ class Limn:
             'tag': self.tag,
             'scan': self._scan_status(eventtime),
             'drying': self.drying.status(self.clock()) if self.drying else {},
+            'dry_off': bool(self.drying and self.drying.off),
             'probe_xy': self.probe_xy,
             'guard': self.guard,
             # a copy: the tags change in place, and Klipper sends subscribers only fields unequal to the
