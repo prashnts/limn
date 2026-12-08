@@ -2733,16 +2733,23 @@ const tunedPill = (t) => { const n = Object.keys(S.job.tool_overrides[t] || {}).
 function renderTools() {
   const job = printer && printer.job;
   const busy = !!(job && !job.done);
-  const status = busy ? `${esc(job.what)}…` : job ? (job.error ? `⚠ ${esc(job.error)}` : `${esc(job.what)}: done`) : 'reads every tool’s tag';
-  const scan = printer && printer.scan;
+  const tagsOff = !!(printer && printer.ok && printer.tags_on === false);       // TOOL_TAG_USE ON=0: no RFID
+  const status = busy ? `${esc(job.what)}…` : job ? (job.error ? `⚠ ${esc(job.error)}` : `${esc(job.what)}: done`)
+    : tagsOff ? 'tags off: each holder’s pen as set here' : 'reads every tool’s tag';
+  const scan = !tagsOff && printer && printer.scan;
+  const tagsBtn = printer && printer.ok ? `<button data-act="tags" data-on="${tagsOff ? 1 : 0}"${busy ? ' disabled' : ''} title="${tagsOff
+    ? 'TOOL_TAG_USE ON=1: tags read after each pick, hand scans heard, the tags name the pens'
+    : 'TOOL_TAG_USE ON=0: no RFID (no reads, no hand scans): set each holder’s pen here'}">${tagsOff ? 'Tags on' : 'Tags off'}</button>` : '';
   const dryOff = !!(printer && printer.dry_off);
   const dryBtn = printer && printer.ok ? `<button data-act="dry" data-on="${dryOff ? 1 : 0}"${busy ? ' disabled' : ''} title="${dryOff
     ? 'The dry watch is off (the pens are capped): TOOL_DRY ON=1 turns it on, every pen’s clock afresh'
     : 'The pens are capped: TOOL_DRY ON=0 turns the dry watch off (no blinking, no beeps) until they’re uncapped'}">${dryOff ? 'Pens uncapped' : 'Pens capped'}</button>` : '';
-  const head = `<div class="row tools-head"><button data-act="scan"${busy ? ' disabled' : ''} title="TOOL_SCAN: each tool in turn to the tag reader">Scan holders</button>
+  const head = `<div class="row tools-head">${tagsOff ? '' : `<button data-act="scan"${busy ? ' disabled' : ''} title="TOOL_SCAN: each tool in turn to the tag reader">Scan holders</button>`}
+    ${tagsBtn}${tagsOff ? '<span class="badge" title="TOOL_TAG_USE ON=0: no reads, no hand scans">tags off</span>' : ''}
     ${dryBtn}${dryOff ? '<span class="badge" title="TOOL_DRY ON=0: no pen is overdue, nothing blinks or beeps">dry watch off</span>' : ''}
     <span class="note">${status}</span></div>
-    ${scan ? `<div class="scan-now"><span class="swatch" style="background:${esc(scan.color || '#888')}"></span>
+    ${tagsOff ? '<p class="note">Put a pen in a holder, choose its pen and colour below, Set. Nothing is read or written on the tool.</p>'
+    : scan ? `<div class="scan-now"><span class="swatch" style="background:${esc(scan.color || '#888')}"></span>
       <b>${esc(scan.name)}</b> scanned: into its holder, ${Math.max(0, Math.round(scan.left))} s</div>`
     : '<p class="note">Or by hand: hold a pen to the reader until it beeps, then put it into a holder within 8 s.</p>'}`;
   const cards = S.holders.map(({ t, holder, tag }) => {
@@ -2756,7 +2763,8 @@ function renderTools() {
           <p class="note">A camera tool: it takes photos from the Scan tab.</p>` });
     }
     const d = draftOf(t, tag, tool);
-    const badge = !tag ? '<span class="badge">not scanned</span>'
+    const badge = tagsOff ? (tag && tag.declared ? '<span class="badge ok" title="Set here by hand">set</span>' : '<span class="badge">not set</span>')
+      : !tag ? '<span class="badge">not scanned</span>'
       : tag.stale ? '<span class="badge warn" title="A hand was on this holder since: scan it again, at the reader by hand or with Scan holders">stale</span>'
       : !tag.pen ? '<span class="badge warn" title="The tag has only a name: give it a pen">name only</span>'
       : tag.by === 'hand' ? '<span class="badge ok" title="Scanned by hand at the reader, then put into this holder">scanned</span>'
@@ -2772,12 +2780,13 @@ function renderTools() {
     const dryBadge = dry ? `<span class="badge ${dry.stage ? 'bad' : 'warn'}" title="Out of its cap in the machine, left alone${dry.paused ? ' (in use now: the clock stands still)' : ''}; ${Math.round(dry.limit / 60)} min allowed (TOOL_DRY RESET=1 T=${holder} after priming it)">uncapped ${Math.floor(dry.uncapped / 60)} min</span>` : '';
     return tile(t, { swatch: `<span class="swatch" style="background:${esc(tool.color || '#000')}"></span>`, name: (tag && tag.name) || tool.name || '',
       attrs: `data-holder="${holder}"`, pills: holderPill + badge + dryBadge + tunedPill(t),
-      setup: `${tag ? `<p class="note mono">${tag.pen ? esc(penName(tag.pen)) + ' · ' : ''}${num(tool.width)} mm · dx ${num(tag.dx)} dy ${num(tag.dy)} dz ${num(tag.dz)}</p>` : ''}
-      <h4>Tag</h4><div class="assign">
+      setup: `${tag && !tagsOff ? `<p class="note mono">${tag.pen ? esc(penName(tag.pen)) + ' · ' : ''}${num(tool.width)} mm · dx ${num(tag.dx)} dy ${num(tag.dy)} dz ${num(tag.dz)}</p>` : ''}
+      <h4>${tagsOff ? 'Pen' : 'Tag'}</h4><div class="assign">
         <select data-d="pen" title="The kind of pen (pens.toml)">${pens}</select>
         <div class="sws">${sws}<input type="color" data-d="color" value="${esc(d.color)}" title="Any colour"></div>
         <input data-d="name" maxlength="20" value="${esc(d.name)}" placeholder="${esc(suggestName(d.pen, d.color) || 'name')}" title="The tag's name, up to 20">
-        <button data-act="write" class="${changed ? 'primary' : ''}"${busy || !changed ? ' disabled' : ''} title="Dock ${esc(t)}, write this onto its tag, put it back">Write to tag</button>
+        <button data-act="write" class="${changed ? 'primary' : ''}"${busy || !changed ? ' disabled' : ''} title="${tagsOff
+          ? `Holder ${esc(String(holder))} has this pen (nothing written on the tool)` : `Dock ${esc(t)}, write this onto its tag, put it back`}">${tagsOff ? 'Set' : 'Write to tag'}</button>
       </div>${bladesHtml(t, tool, d)}${tuneHtml(t, tool)}` });
   }).join('');
   fill($('#tools'), `${head}<div class="tiles">${cards}</div>${planPensHtml()}`);
@@ -2890,8 +2899,8 @@ $('#tools').addEventListener('click', async (e) => {
     if (el.dataset.act === 'unplan' && twice(`unplan-${pid}`, el, `Remove ${pid} from the plan`)) return patchPlan(pid, null);
     if (el.dataset.act !== 'reset') return;
   }
-  if (el.dataset.act === 'dry') {
-    const gcode = `TOOL_DRY ON=${el.dataset.on}`;
+  if (el.dataset.act === 'tags' || el.dataset.act === 'dry') {
+    const gcode = el.dataset.act === 'tags' ? `TOOL_TAG_USE ON=${el.dataset.on}` : `TOOL_DRY ON=${el.dataset.on}`;
     printer = { ...(printer || {}), job: (await api('POST', '/api/printer/macro', { gcode })).job };
     toast(`${gcode} sent`);
     renderTools(); watchJob();
@@ -2908,7 +2917,12 @@ $('#tools').addEventListener('click', async (e) => {
   if (el.dataset.color) return redraft(t, { color: el.dataset.color });
   const bl = el.closest('[data-blade]');
   if (bl) return redraft(t, { pen: bl.dataset.blade });
-  if (el.dataset.act === 'write') {
+  if (el.dataset.act === 'write' && printer && printer.tags_on === false) {      // tags off: the rack, no tag
+    const d = drafts[t], holder = card.dataset.holder;
+    setState(await api('PUT', `/api/rack/${holder}`, { pen: d.pen, color: d.color, name: d.name || suggestName(d.pen, d.color) }));
+    toast(`Holder ${holder}: ${penName(d.pen) || d.pen} set`);
+    renderTools();
+  } else if (el.dataset.act === 'write') {
     const d = drafts[t], holder = card.dataset.holder;
     const what = [d.pen && penName(d.pen), colourName(d.pen, d.color) || d.color, d.name && `"${d.name}"`].filter(Boolean).join(', ');
     if (!twice(`write-${holder}`, el, `Dock ${t} (holder ${holder}), write ${what} onto its tag, and put it back`)) return;

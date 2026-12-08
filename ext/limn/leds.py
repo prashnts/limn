@@ -214,7 +214,7 @@ class ToolLeds:
         return 0
 
     def _carried_digit(self, carried):
-        if self.tag_state == 'ok' and self.tag_tool == carried:
+        if (self.tag_state == 'ok' and self.tag_tool == carried) or not getattr(self, 'tags_on', True):
             return (carried, 'carried')
         return (carried, 'untagged')
 

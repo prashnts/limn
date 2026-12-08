@@ -109,6 +109,7 @@ class Workspace:
         self.undos, self.redos = [], []
         self.raw_tags = None        # printer.limn.tools: what the tools' tags say, None: not asked yet
         self.present = None         # the holders with their pen there or on the head, None: not known
+        self.tags_on = True         # printer.limn.tags_on (TOOL_TAG_USE): off, the pens are the rack's alone
         self.jog_lock = threading.Lock()
         self.rack = Rack(self.data / 'rack.json')       # what the user says is in the holders: over the tags
         self.run = Run(self.data / 'live')              # the live plot, running or to go on with
@@ -124,7 +125,7 @@ class Workspace:
     def tags(self):
         if self.raw_tags is None:
             return None
-        tags = self.rack.apply(self.raw_tags)
+        tags = self.rack.apply(self.raw_tags if self.tags_on else {})     # tags off: what was set by hand only
         if self.present is None:
             return tags
         return {h: {**t, 'here': int(h) in self.present} for h, t in tags.items()}
@@ -133,14 +134,15 @@ class Workspace:
     def tags(self, value):
         self.raw_tags = value
 
-    def see_holders(self, tags, occupied, carried):
+    def see_holders(self, tags, occupied, carried, tags_on=True):
         '''What Klipper says of the tools -> whether the plan may change. A run's own picks don't
         count: it keeps its steps, the plan follows when it is over.'''
         present = None if occupied is None else {*occupied, *([carried] if carried else [])}
         if self.run.live:
             present = self.present
-        changed = tags != self.raw_tags or present != self.present
-        self.raw_tags, self.present = tags, present
+        tags_on = tags_on is not False
+        changed = tags != self.raw_tags or present != self.present or tags_on != self.tags_on
+        self.raw_tags, self.present, self.tags_on = tags, present, tags_on
         return changed
 
     def slice_key(self):
@@ -187,7 +189,7 @@ class Workspace:
         '''The tags from Klipper, when it can be reached -> whether they changed.'''
         machine = job_machine(self.job)
         try:
-            r = requests.get(f'{machine.moonraker.rstrip("/")}/printer/objects/query', params={'limn': 'tools,tool_holder', 'save_variables': 'variables'},
+            r = requests.get(f'{machine.moonraker.rstrip("/")}/printer/objects/query', params={'limn': 'tools,tool_holder,tags_on', 'save_variables': 'variables'},
                              timeout=timeout)
             r.raise_for_status()
             st = r.json()['result']['status']
@@ -197,7 +199,8 @@ class Workspace:
             return False
         limn = st.get('limn') or {}
         carried = int(((st.get('save_variables') or {}).get('variables') or {}).get('currently_docked_tool') or 0)
-        return self.see_holders(limn.get('tools') or {}, (limn.get('tool_holder') or {}).get('occupied'), carried)
+        return self.see_holders(limn.get('tools') or {}, (limn.get('tool_holder') or {}).get('occupied'), carried,
+                                limn.get('tags_on', True))
 
     def state(self):
         if self.tags is None:
@@ -1100,7 +1103,7 @@ def create_app(data=None):
         tags = limn.get('tools') or {}
         carried = int(((st.get('save_variables') or {}).get('variables') or {}).get('currently_docked_tool') or 0)
         with ws.lock:
-            changed = ws.see_holders(tags, holder.get('occupied'), carried)
+            changed = ws.see_holders(tags, holder.get('occupied'), carried, limn.get('tags_on', True))
         if ws.printer_job and ws.printer_job.get('live'):
             ws.printer_job['paused'] = ws.run.live.paused if ws.run.live else None
         return {'ok': True, 'url': url, 'state': ps.get('state'), 'file': ps.get('filename'),
@@ -1109,7 +1112,7 @@ def create_app(data=None):
                 'homed': (st.get('toolhead') or {}).get('homed_axes'),
                 'bed': limn.get('bed'), 'occupied': holder.get('occupied'), 'tag': limn.get('tag'),
                 'scan': limn.get('scan'), 'drying': limn.get('drying') or {},
-                'dry_off': bool(limn.get('dry_off')),
+                'dry_off': bool(limn.get('dry_off')), 'tags_on': limn.get('tags_on', True) is not False,
                 'swap': limn.get('swap'), 'wipe': limn.get('wipe'), 'sheet': limn.get('sheet'),
                 'paused': ps.get('state') == 'paused', 'run': ws.run.summary(), 'klippy': 'ready',
                 'strip': (ws.data / 'xy' / 'strip.json').exists(),

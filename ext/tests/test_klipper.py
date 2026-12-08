@@ -1772,3 +1772,25 @@ def test_guarded_move_nowhere_to_go_returns_at_once():
     at = printer.objects['toolhead'].get_position()
     gcode.run('GUARDED_MOVE', X=at[0], Y=at[1], Z=at[2], F=2000, MODE='band', LO=6, HI=60)
     assert trips == [] and ext.guard['tripped'] is False and ext.guard['travel'] == 0.0
+
+def test_tags_off_no_reads_no_scans_any_tool_for_a_swap():
+    '''TOOL_TAG_USE ON=0 (user 2026-12-09: "make rfid completely optional"): kept over restarts; no read at the
+    reader, no hand scans, a swap goes on with whatever tool is put in; the carried tool isn't "untagged".'''
+    ext, printer, mcp, gcode, svv, leds = swapping()
+    assert ext.get_status(0)['tags_on'] is True
+    gcode.run('TOOL_TAG_USE', ON=0)
+    assert svv['tags_off'] is True and ext.get_status(0)['tags_on'] is False and 'tags off' in gcode.said[-1]
+    assert ext._scan_gate() is None                                     # no hand scans
+    moves = len(printer.objects['toolhead'].moves)
+    gcode.run('TOOL_TAG_READ')
+    assert 'not read' in gcode.said[-1] and len(printer.objects['toolhead'].moves) == moves    # no trip to the reader
+    assert ext.leds._carried_digit(43) == (43, 'carried')
+    gcode.run('TOOL_SWAP', T=41, PEN='mic-01', COLOR='e8651a', NAME='Micron 01 Orange')
+    assert gcode.scripts[-1] == 'PAUSE_BASE'
+    mcp.low.discard(15)
+    wait(printer, 1)
+    mcp.low.add(15)                                     # a tool in, not scanned
+    wait(printer, 1)
+    assert 'RESUME_BASE' in gcode.scripts and ext.swap is None
+    gcode.run('TOOL_TAG_USE', ON=1)
+    assert svv['tags_off'] is False and ext.get_status(0)['tags_on'] is True and ext._scan_gate() is not None

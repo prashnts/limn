@@ -598,6 +598,10 @@ class Limn:
             ('PRIME_IDLE', self.cmd_PRIME_IDLE,
              "PRIME_IDLE [ON=1|0] [AT=0.8] [QUIET=60]: debug mode: prime the pens left in their holders when "
              "idle, before they dry (fineliners first)"),
+            ('TOOL_TAG_USE', self.cmd_TOOL_TAG_USE,
+             "TOOL_TAG_USE [ON=0|1]: tags read or not (kept over restarts). Off: no read at the reader after a pick "
+             "(RFID_READ, TOOL_SCAN, TOOL_TAG_READ skip it), no hand scans, any tool goes for a swap; the plot UI "
+             "takes the pens as set by hand. No ON: says which"),
             ('TOOL_DRY', self.cmd_TOOL_DRY,
              "TOOL_DRY [RESET=1 [T=41]] [SILENCE=1] [ON=0|1]: how long each known pen has been out of its cap; "
              "ON=0: the pens are capped, the watch off (kept over restarts), ON=1: back on, the clocks afresh"),
@@ -2538,6 +2542,7 @@ class Limn:
     def _attach_holder(self, holder):
         self.holder = holder
         self.leds = ToolLeds(holder.tools)
+        self.leds.tags_on = self._tags_on()
         holder.on('ready', self._on_holders_ready)
         holder.on('change', self._on_holders_change)
         holder.on('status', self._on_holders_status)
@@ -2578,6 +2583,8 @@ class Limn:
 
     def _on_holders_ready(self, occupied):
         logging.info("[Tool holder] occupied: %s", sorted(occupied))
+        if self.leds:
+            self.leds.tags_on = self._tags_on()     # the saved switch is in by now
         self._reconcile(occupied, startup=True)
         gone = self._prune_tags(occupied)
         if gone:
@@ -2608,6 +2615,13 @@ class Limn:
                 self._save_vars({'tool_tags': tags})
             if scanned and self.swap:
                 self._check_swap(*scanned)
+            elif self.swap and self.swap['holder'] in added and not self._tags_on():
+                want, self.swap = self.swap, None           # tags off: the tool put in is the one asked for
+                if want['calibrate']:
+                    self._calibrate_next.add(want['holder'])
+                self.gcode.respond_info(f"[Swap] Holder {want['holder']} has a tool (tags off: taken as "
+                                        f"{want['name']}): going on")
+                self._resume()
             elif self.swap and self.swap['holder'] in added and not scanned:
                 self.gcode.respond_info(f"[Swap] Holder {self.swap['holder']} has a tool, but it wasn't scanned: "
                                         f"take it out, hold it to the reader until it beeps, put it back")
@@ -2921,6 +2935,8 @@ class Limn:
         the PN532 with a 250 ms bus timeout and the notes wait behind it.'''
         if self._at_reader_now or self.holder.busy() or (self.leds and self.leds.phase in CHANGE_PHASES):
             return None
+        if not self._tags_on():
+            return None                 # tags off: no hand scans
         now = self.reactor.monotonic()
         if now < self._sound_until:
             return None
@@ -3000,8 +3016,31 @@ class Limn:
             raise gcmd.error(f"[Dock] {self.manual['name']} was docked by hand: {what} would take it into the "
                              f"dock. Take it off and DOCK_CLEAR (or hold it to the reader) first")
 
+    def _tags_on(self):
+        '''RFID in use (TOOL_TAG_USE; on unless switched off, user 2026-12-09: "make rfid completely optional").'''
+        try:
+            return not self._vars().get('tags_off')
+        except Exception:
+            return True
+
+    def cmd_TOOL_TAG_USE(self, gcmd):
+        on = gcmd.get_int('ON', None, minval=0, maxval=1)
+        if on is not None and bool(on) != self._tags_on():
+            self._save_vars({'tags_off': not on})
+            if not on:
+                self.scan = None
+            if self.leds:
+                self.leds.tags_on = bool(on)
+            self._request_leds()
+        gcmd.respond_info("[Tag] tags on: read after each pick, hand scans heard" if self._tags_on() else
+                          "[Tag] tags off: no reads, no hand scans; the plot takes the pens as set by hand "
+                          "(TOOL_TAG_USE ON=1 to use them again)")
+
     def cmd_TOOL_TAG_READ(self, gcmd):
         self._require_holder(gcmd)
+        if not self._tags_on():
+            gcmd.respond_info("[Tag] tags off (TOOL_TAG_USE ON=1): not read")
+            return
         self._no_manual(gcmd, "reading its tag")
         tag, tries, error = self._at_reader(gcmd, self.holder.read_tag)
         if tag is None:
@@ -4334,6 +4373,7 @@ class Limn:
     def get_status(self, eventtime):
         holder = self.holder
         return {
+            'tags_on': self._tags_on(),
             'bed': self.bed,
             'placement': self.placement,
             'rtp_calibrated': self.calibrated('rtp'),

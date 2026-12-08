@@ -210,6 +210,20 @@ title = "The dry watch on again, every pen's clock afresh"
 confirm = false
 
 [[macros]]
+label = "Tags off"
+gcode = "TOOL_TAG_USE ON=0"
+group = "Pens"
+title = "No RFID: no reads after a pick, no hand scans; say each holder's pen on the Tools page (kept over restarts)"
+confirm = false
+
+[[macros]]
+label = "Tags on"
+gcode = "TOOL_TAG_USE ON=1"
+group = "Pens"
+title = "RFID back: tags read after each pick, hand scans heard, the tags name the pens"
+confirm = false
+
+[[macros]]
 label = "Idle priming on"
 gcode = "PRIME_IDLE ON=1"
 group = "Pens"
