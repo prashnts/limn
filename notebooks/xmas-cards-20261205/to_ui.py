@@ -118,7 +118,10 @@ def main():
         raise SystemExit(f'the baked SVG slices differently: {len(sa)} vs {len(sb)} paths')
     pa = np.array([p for q in sa for p in q])
     pb = np.array([p for q in sb for p in q])
-    err = float(np.abs(pa - pb).max())
+    # order-free: each point's distance to the other side's nearest (2026-12-10, B1 run 2: the sort above rounds to
+    # 0.01 mm, the fit's 0.003 noise flipped two near-equal spiral/needle strokes -> "8.9 mm off" for one geometry)
+    near = lambda u, v: max(float(np.sqrt(((v - p) ** 2).sum(axis=1)).min()) for p in u)
+    err = max(near(pa, pb), near(pb, pa))
     print(f'baked vs fit: {len(pa)} points, max {err:.4f} mm')
     if err > 0.01:
         raise SystemExit('the baked SVG is off the fit')
