@@ -273,7 +273,7 @@ def test_side_mode_by_probe_xy():
     sim = StripSim(Strip(**TRUE), Pen(**pen), wobble=0.015, seed=3)
     res = measure(Touch(sim, strip, Settings(mode='side'), tip=0.15, prior=first), 42)
     assert res['a'] == pytest.approx(first['a'], abs=0.02)
-    assert res['touches'] <= 8                                  # top + 4 sideways
+    assert res['touches'] <= 12     # top (2-3) + 4 sideways, each after a touch at its start (no blind lowering)
 
 
 @pytest.mark.parametrize('ox, oy', [(-4.34, -0.2), (3.6, 2.1), (0.4, -3.2)])
@@ -342,3 +342,59 @@ def test_side_mode_a_posca_off_the_reference(ox, oy):
     kinds = [json.loads(ln)['kind'] for ln in log.getvalue().splitlines()]
     assert 'drop' not in kinds and 'located' not in kinds       # every rim by PROBE_XY
     assert offsets(res, first)['a'] == pytest.approx((ox, oy), abs=0.02)
+
+
+# 2026-12-09, on the plotter: the side mode lowered the pen blind to side_depth at starts it only guessed were in the
+# pocket, and a Micron's tip crashed into the strip 5+ times; every test above passed (they checked results, never
+# moves). Now every test fails on a crash (conftest.py), and these sweep what the plotter met: pens far off, unknown
+# or wrong priors, longer pens, touches made late by Z play.
+WRONG = {'rims': {'-1.25': {'+x': 0.39, '-x': -0.29, '+y': 0.17, '-y': -0.23}}, 'tip': 0.15, 'top': None}
+
+
+@pytest.mark.parametrize('prior', ['none', 'other', 'wrong'])
+@pytest.mark.parametrize('ox, oy', [(0, 0), (2, 0), (-3, 1), (0, -3.5)])
+@pytest.mark.parametrize('shape', [dict(needle=0.15), dict(needle=0.35), dict(needle=0.0, cone=1.0, r_max=1.8)])
+@pytest.mark.parametrize('dz, late', [(0.9, 0.0), (1.8, 0.2)])
+def test_side_mode_never_crashes_the_tip(prior, ox, oy, shape, dz, late, no_crashes):
+    strip, first, pen = needle_pair(0.0)
+    priors = {'none': None, 'other': {k: v for k, v in first.items() if k != 'top'},
+              'wrong': dict(first, **{**WRONG, 'top': first['top'] - 0.6})}     # its top 0.6 too low
+    sim = StripSim(Strip(**TRUE), Pen(**dict(pen, ox=pen['ox'] + ox, oy=pen['oy'] + oy, dz=dz, **shape)),
+                   wobble=0.015, seed=3, late=late)
+    try:
+        res = measure(Touch(sim, strip, Settings(mode='side'), tip=0.3, prior=priors[prior]), 42)
+    except PlotError as e:
+        assert 'refused' not in str(e)          # the algorithm never asks for a move the checker refuses
+        res = None
+    assert not sim.crashes                      # (the fixture checks it too)
+    if res is not None and not late:
+        assert math.dist(res['a'], (first['a'][0] - ox, first['a'][1] - oy)) < 0.05
+
+
+def test_the_move_checker_refuses_going_under_the_top_but_by_probes():
+    strip, first, pen = needle_pair(0.0)
+    sim = StripSim(Strip(**TRUE), Pen(**pen), wobble=0.015, seed=3)
+    t = Touch(sim, strip, Settings(mode='side'), tip=0.15)
+    t.find_top(-1.25)
+    x, y = strip.at(4.0 - 1.0, -1.25)          # 1 mm inside A's +x rim: over the pocket
+    with pytest.raises(PlotError, match='refused'):
+        t.go(x, y, t.top - 0.4)                 # 12-09's move: down to side_depth, blind
+    t.go(x, y, t.over(0.8))                     # over the top: fine
+    with pytest.raises(PlotError, match='refused'):
+        t.go(x + 0.5, y, t.top_hi + 0.1)        # sideways under the clearance
+    assert t.pocket(x, y) > 1.0                 # down there by a touch from over it, then up to the depth
+    assert not sim.crashes
+
+
+@pytest.mark.crashes_ok
+def test_the_crash_detector_sees_a_blind_lowering(no_crashes):
+    '''a test of the tests: a G1 into the strip's top is a crash; going up out of it, or a PROBE, isn't'''
+    strip, first, pen = needle_pair(0.0)
+    sim = StripSim(Strip(**TRUE), Pen(**pen), wobble=0.015, seed=3)
+    x, y = strip.at(0.0, -6.5)                  # on the top, by the lanes
+    sim.run(f'G1 X{x:.3f} Y{y:.3f} Z{sim.top + pen["dz"] + 1.0:.3f}')
+    sim.probe()
+    assert not sim.crashes
+    sim.run(f'G1 Z{sim.top + pen["dz"] - 0.4:.3f}')       # the tip (dz under the head's z) 0.4 into the top
+    sim.run(f'G1 Z{sim.top + 2.0:.3f}')
+    assert len(sim.crashes) == 1 and sim.crashes[0]['under'] == pytest.approx(0.4, abs=0.01)

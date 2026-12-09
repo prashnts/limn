@@ -48,8 +48,9 @@ class Settings:
     ramp_n: int = 3             # A: points on each ramp (spread over the window)
     drop: float = 0.3           # needle: a touch this deep has dropped off the rim
     drop_tol: float = 0.02      # needle: bracketed to this (a rim's noise ~0.01; was 0.004: 11-13 touches a rim)
-    drop_hop: float = 0.3       # needle: tip over the top for moves between its touches (they stay on one rim)
-    drop_start: float = 0.25    # needle: a PROBE starts this far over the top
+    drop_hop: float = 0.3       # needle: tip over the top for moves between its touches (they stay on one rim);
+                                #   over the highest top touch (over()): a late touch reads the top low
+    drop_start: float = 0.25    # needle: a PROBE starts this far over the top (the highest top touch)
     prior_step: float = 0.1     # a rim known from a last measure (prior): first steps this long, doubling
     drop_out: float = 2.0       # drop: never further out than this past a rim's nominal line, nor in
                                 #   past drop_in short of the centre (2026-11-19: a fat pen never dropped and
@@ -66,8 +67,12 @@ class Settings:
                                 #   started on the wall from a Micron's, 2026-11-19: contacts after 0.07-0.4 mm)
     side_min: float = 0.25      # side: a contact this soon after the start started on the wall: again, side_back in
     side_back: float = 0.6
-    side_land_g: float = 5.0    # side: more force than this after going down: landed on a rim's edge, again in
-                                #   (2026-11-19: a Stabilo's X rims read a 1.09 mm nib, its Y 0.53: 0.5 mm off)
+    move_clear: float = 0.15    # every G1 down or sideways keeps the tip this far over the highest top touch (g1(),
+                                #   like the move guard: refused before it goes); under the top only PROBE / PROBE_XY
+    pocket_margin: float = 0.3  # side: never down to side_depth blind. A touch at the start first; it must go this far
+                                #   past side_depth (the pocket), else no pocket there: again further in, then lost (locate).
+                                #   2026-12-09: lowered blind at starts on the top or a rim, the tip crashed 5+ times; the
+                                #   force check after going down (side_land_g, 11-19) never saw it (Z play: no force)
     side_r_tol: float = 0.25    # side: X and Y radii further apart than this: the bigger axis again, further in
     side_air: int = 4           # side: PROBE_XY goes on past this many trips in the air (no force held after the stop)
     side_far: float = 2.0       # side: no wall within a PROBE_XY's reach: on sideways in the pocket, at most this
@@ -186,12 +191,51 @@ class Touch:
         self.gz_now = None          # gcode z now (None: unknown, safe_z first)
         self.xy = None
         self.top = None             # raw z of the strip's top for this pen
+        self.top_hi = None          # its highest touch there: what moves over the top must clear
+        self.last_zs = []           # the last touch()'s touches
         self.n = 0
+        self.held = {}              # side mode: the force PROBE_XY read held after each rim's stop (centre() resets)
 
     def note(self, **kw):
         if self.log:
             self.log.write(json.dumps({'t': round(time.time(), 3), **kw}) + '\n')
             self.log.flush()
+
+    def over(self, h):
+        '''raw z h over the strip's top, from its highest touch: the touches spread when the pen or the head has
+        play, a late trigger reading low (2026-12-09: five walked down 0.19 mm; the mean or the last is too low)'''
+        return max(self.top, self.top_hi if self.top_hi is not None else self.top) + h
+
+    def raw_at(self, x, y, gz):
+        return gz + self.off + self.mesh.z(x, y)
+
+    def g1(self, x=None, y=None, z=None, f=None):
+        '''One G1 (gcode coordinates), checked before it goes, as limn's move guard is: once the top is known, a
+        move down or sideways keeps the tip move_clear over the highest top touch. Under the top only PROBE and
+        PROBE_XY go (they stop on what they meet), and moves up out of them. 2026-12-09: a G1 down to side_depth
+        at a guessed start crashed a tip 5+ times; the tests looked at results, never at moves.
+        -> the G1 line (the position it leaves is kept)'''
+        to_xy = (x if x is not None else (self.xy or (None, None))[0], y if y is not None else (self.xy or (None, None))[1])
+        sideways = (x is not None or y is not None) and to_xy != self.xy
+        if self.top_hi is not None and None not in to_xy:
+            floor = self.over(self.s.move_clear)
+            gz_to = self.gz_now if z is None else z
+            if gz_to is not None:
+                raw_to = self.raw_at(*to_xy, gz_to)
+                raw_from = None if self.gz_now is None or not self.xy else self.raw_at(*self.xy, self.gz_now)
+                lowest = raw_to if not sideways or raw_from is None else min(raw_to, raw_from)
+                down = raw_from is None or raw_to < raw_from - 1e-9
+                if (sideways or down) and lowest < floor - 1e-6:
+                    raise PlotError(f'refused: a G1 to X{to_xy[0]:.3f} Y{to_xy[1]:.3f} would put the tip {floor - lowest:.2f} '
+                                    f'mm under the strip\'s top + {self.s.move_clear:g} (raw {lowest:.3f}); under it only '
+                                    f'probes go')
+        line = 'G1 ' + ' '.join(f'{k}{v:.3f}' for k, v in (('X', x), ('Y', y), ('Z', z)) if v is not None) \
+            + (f' F{f:.0f}' if f else '')
+        if z is not None:
+            self.gz_now = z
+        if x is not None or y is not None:
+            self.xy = to_xy
+        return line
 
     def gz(self, x, y, raw):
         '''gcode z putting the tip at raw z (Klipper adds the mesh and the gcode offset)'''
@@ -201,27 +245,23 @@ class Touch:
         '''To x, y with the tip at raw `up`: up first, over, then down. Queued for the next PROBE.'''
         q = self.pending
         if self.gz_now is None:
-            q += ['G90', f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}']
-            self.gz_now, self.xy = self.s.safe_z, None
+            self.xy = None
+            q += ['G90', self.g1(z=self.s.safe_z, f=self.s.feed_z)]
         z = self.gz(*(self.xy or (x, y)), up)
         if z > self.gz_now:
-            q.append(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
-            self.gz_now = z
+            q.append(self.g1(z=z, f=self.s.feed_z))
         if self.xy != (x, y):
-            q.append(f'G1 X{x:.3f} Y{y:.3f} F{self.s.feed_travel:.0f}')
-            self.xy = (x, y)
+            q.append(self.g1(x, y, f=self.s.feed_travel))
         z = self.gz(x, y, up)
         if z != self.gz_now:
-            q.append(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
-            self.gz_now = z
+            q.append(self.g1(z=z, f=self.s.feed_z))
 
     def probe(self, x, y, frm, args=''):
         '''One PROBE from raw `frm` (args: PROBE's), with the moves queued; one that triggers before
         moving goes again retry_up higher.'''
         for k in range(3):
             z = self.gz(x, y, frm + k * self.s.retry_up)
-            pre, self.pending = '\n'.join(self.pending + [f'G1 Z{z:.3f} F{self.s.feed_z:.0f}']), []
-            self.gz_now = z
+            pre, self.pending = '\n'.join(self.pending + [self.g1(z=z, f=self.s.feed_z)]), []
             try:
                 raw = self.p.probe(pre, args)
                 break
@@ -235,7 +275,7 @@ class Touch:
     def touch(self, x, y, frm, up=None):
         '''Touches at x, y until the last two agree (each from `again` over the last). -> raw z: their
         mean (the last one if none agree)'''
-        self.go(x, y, self.top + self.s.hop if up is None else up)
+        self.go(x, y, self.over(self.s.hop) if up is None else up)
         zs, z = [self.probe(x, y, frm)], None
         while len(zs) < self.s.tries:
             zs.append(self.probe(x, y, zs[-1] + self.s.again))
@@ -243,20 +283,22 @@ class Touch:
                 z = (zs[-1] + zs[-2]) / 2
                 break
         z = zs[-1] if z is None else z
+        self.last_zs = zs
         self.note(kind='touch', x=round(x, 4), y=round(y, 4), z=round(z, 4), zs=[round(v, 4) for v in zs])
         return z
 
     def find_top(self, lane=0.0):
         '''This pen's touch on the strip's top (its length), in its lane: no other pen's ink under it.'''
         x, y = self.strip.at(self.strip.land[0] + lane, self.strip.land[1])
-        if self.prior.get('top') is not None:     # this holder's last: the pen's moved a little at most
-            frm = self.prior['top'] + self.s.again + 0.2
-        elif self.strip.top is not None:
-            frm = self.strip.top + self.s.length_from
-        else:                       # the first pen: from safe_z (the touches walk down)
-            frm = self.s.safe_z + self.off + self.mesh.z(x, y)
+        # The first touch's PROBE starts length_from over the survey pen's top, or 1 mm over this holder's last
+        # top if that's higher: a prior may raise the start, never lower it (2026-12-09 sim: a last top 0.6 mm
+        # too low, another pen in the holder, put the G1 down to the probe's start 0.1-1.0 mm into the strip)
+        frms = ([self.strip.top + self.s.length_from] if self.strip.top is not None else []) \
+            + ([self.prior['top'] + 1.0] if self.prior.get('top') is not None else [])
+        frm = max(frms) if frms else self.s.safe_z + self.off + self.mesh.z(x, y)   # the first pen: from safe_z
         self.top = self.touch(x, y, frm, up=frm)
-        self.note(kind='top', z=round(self.top, 4))
+        self.top_hi = max(self.last_zs)
+        self.note(kind='top', z=round(self.top, 4), hi=round(self.top_hi, 4))
         return self.top
 
     def known(self, rim, lane, k):
@@ -285,7 +327,7 @@ class Touch:
             u = h - d_in
             dx, dy = self.strip.vec(nx * u + ax * lane, ny * u + ay * lane)
             x, y = cx + dx, cy + dy
-            depth = self.top - self.touch(x, y, self.top + s.start)
+            depth = self.top - self.touch(x, y, self.over(s.start))
             seen.append((round(d_in, 4), round(depth, 4)))
             if lo <= depth <= hi:
                 good.append((d_in, depth))
@@ -318,13 +360,19 @@ class Touch:
         self.note(kind='rim', square=k, rim=rim, lane=lane, d0=round(d0, 4), k=round(g, 3), seen=seen)
         return d0, g, seen
 
-    def lit_g(self):
-        '''LIT's force now (the moves done), None: no LIT.'''
-        self.p.run('M400')
-        try:
-            return (self.p.query('limn=lit')['limn'].get('lit') or {}).get('grams')
-        except (PlotError, KeyError, TypeError):
+    def pocket(self, x, y):
+        '''The tip side_depth under the top at x, y, never lowered blind: a touch there first (a PROBE stops on what
+        it meets), down only where it went pocket_margin past side_depth (nothing there: the pocket), and to
+        side_depth from below. -> the touch's depth, or None (the top, a rim's edge: the head back over the top)'''
+        s = self.s
+        self.go(x, y, self.over(s.drop_hop))
+        depth = self.top - self.probe(x, y, self.over(s.drop_start), 'DROP_FIRST=0')
+        self.last_pocket = depth
+        if depth < s.side_depth + s.pocket_margin:
+            self.p.run('G90\n' + self.g1(z=self.gz(x, y, self.over(s.drop_hop)), f=s.feed_z))
             return None
+        self.p.run('G90\n' + self.g1(z=self.gz(x, y, self.top - s.side_depth), f=s.feed_z))   # up from the touch
+        return depth
 
     def side(self, rim, lane, k=0, c=None, more=0.0):
         '''Square k's `rim` at `lane` by PROBE_XY: in the pocket side_depth under the top, out onto the
@@ -344,34 +392,24 @@ class Touch:
         sign = 1 if (ox, oy)[i] > 0 else -1
         # another pen's rims: off either way (a thin Lumocolor after a Stabilo found no wall in 1.9 mm, 2026-11-19)
         extra = (2 * s.side_unknown if unknown else 0.0) + more
+        got, close = {'error': 'no pocket under any start'}, False
         for attempt in range(3):
             dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
             x, y = cx + dx, cy + dy
-            self.go(x, y, self.top + self.s.drop_hop)
-            self.p.run('\n'.join(['G90', *self.pending]))
-            self.pending = []
-            g0 = self.lit_g() if s.side_land_g else None
-            self.go(x, y, self.top - s.side_depth)
-            self.p.run('\n'.join(['G90', *self.pending]))
-            self.pending = []
-            if g0 is not None and attempt < 2:
-                g1 = self.lit_g()
-                if g1 is not None and g1 - g0 > s.side_land_g:      # on a rim the pen is pushed up (+); a felt
-                    # nib dragged on the top at the hop reads -13..-21 g letting go as it goes down (2026-12-09)
-                    # lowered onto a rim's edge: not in the pocket. Up, further in, again
-                    self.note(kind='side_landed', square=k, rim=rim, lane=lane, g=round(g1 - g0, 1), d_in=round(d_in, 4))
-                    up = self.gz(x, y, self.top + self.s.drop_hop)
-                    self.p.run(f'G90\nG1 Z{up:.3f} F{s.feed_z:.0f}')
-                    self.gz_now, self.xy = up, None
-                    d_in += s.side_back
-                    extra += s.side_back
-                    continue
+            if self.pocket(x, y) is None:
+                # the start is over the top or a rim's edge (the pen further off than thought): further in
+                self.note(kind='side_no_pocket', square=k, rim=rim, lane=lane, depth=round(self.last_pocket, 3),
+                          d_in=round(d_in, 4))
+                got = {'error': f'no pocket under the start {d_in:.2f} in (a touch {self.last_pocket:.2f} deep)'}
+                d_in += s.side_back
+                extra += s.side_back
+                continue
             got = self.probe_side(axis, sign, s.side_clear + s.side_depth + s.side_over + extra, d_in + s.side_far)
-            if 'error' in got:
-                self.p.run(f'G90\nG1 X{x:.3f} Y{y:.3f} F300')         # off the wall before going up
-            up = self.gz(x, y, self.top + self.s.drop_hop)
-            self.p.run(f'G90\nG1 Z{up:.3f} F{s.feed_z:.0f}')
-            self.gz_now, self.xy = up, None
+            # straight up, after an error too: nothing moves sideways under the top but PROBE_XY (it stops on contact)
+            self.xy = (x, y)        # about: PROBE_XY took it sideways along the rim's normal, in the pocket
+            self.gz_now = None if 'error' in got else self.gz_now          # an error: where it stopped, unknown
+            self.p.run('G90\n' + self.g1(z=self.gz(x, y, self.over(s.drop_hop)), f=s.feed_z))
+            self.xy = None
             self.n += 1
             close = 'error' not in got and got.get('travel') is not None and got['travel'] < s.side_min
             if not close or attempt == 2:
@@ -381,12 +419,15 @@ class Touch:
             extra += s.side_back
         if 'error' in got or close:
             self.note(kind='side', square=k, rim=rim, lane=lane, error=got.get('error', f"started on the wall: {got}"))
+            if 'no pocket' in got.get('error', ''):
+                raise PlotError(f'square {k} rim {rim} lane {lane:+.2f}: {got["error"]}: the pen is further off')
             return self.drop(rim, lane, k, c)
         u, v = self.strip.vec(got['x'] - cx, got['y'] - cy, back=True)
         d0 = h - (nx * u + ny * v)
         # held: the force after the stop (a wall holds the pen bent); air: trips PROBE_XY went on past
         more = {k_: got[k_] for k_ in ('held', 'air', 'far') if got.get(k_) not in (None, [])}
         self.note(kind='side', square=k, rim=rim, lane=lane, d0=round(d0, 4), at=[got['x'], got['y']], **more)
+        self.held[rim] = got.get('held')
         return d0, None, []
 
     def probe_side(self, axis, sign, dist, most):
@@ -429,9 +470,9 @@ class Touch:
                                 f'(a cone too fat for drop {s.drop:g}?)')
             dx, dy = self.strip.vec(nx * (h - d_in) + ax * lane, ny * (h - d_in) + ay * lane)
             x, y = cx + dx, cy + dy
-            self.go(x, y, self.top + s.drop_hop)
+            self.go(x, y, self.over(s.drop_hop))
             # no dropped first touch after one down in the pocket (~2.4 mm under: limn's probe_drop_first)
-            depth = self.top - self.probe(x, y, self.top + s.drop_start, 'DROP_FIRST=0')
+            depth = self.top - self.probe(x, y, self.over(s.drop_start), 'DROP_FIRST=0')
             seen.append((round(d_in, 4), round(depth, 4)))
             if depth > s.drop:
                 off = min(off, (d_in, depth))
@@ -489,8 +530,8 @@ class Touch:
                 lu, lv = (cu + u, cv) if axis == 'x' else (cu, cv + u)
                 dx, dy = self.strip.vec(lu, lv)
                 x, y = c[0] + dx, c[1] + dy
-                self.go(x, y, self.top + s.drop_hop)
-                seen[u] = self.top - self.probe(x, y, self.top + s.drop_start, 'DROP_FIRST=0')
+                self.go(x, y, self.over(s.drop_hop))
+                seen[u] = self.top - self.probe(x, y, self.over(s.drop_start), 'DROP_FIRST=0')
             us = sorted(seen)
             # in the square: past half its depth; deeper than it: B, a hole, the paper; shallower (a rim's ramp too): top
             cls = ['other' if seen[u] >= depth + 0.25 else 'in' if seen[u] > depth / 2 else 'top' for u in us]
@@ -525,6 +566,7 @@ class Touch:
         pen's by this pen's offset (the centre found here, less the survey's).'''
         sp, t = self.strip, self.strip.lanes[lane_i]
         c = c or sp.square(k)
+        self.held = {}
         raw = {r: self.rim(r, t, k, c)[0] for r in RIMS}
         if self.s.mode == 'side':
             # a round nib: the same radius across X and Y. A contact can only come early (on something
@@ -559,7 +601,7 @@ class Touch:
         for _ in range(3):
             pts, floor = [], 0
             for ex, ey in ring:
-                z = self.touch(cx + ex, cy + ey, self.top + self.s.start)
+                z = self.touch(cx + ex, cy + ey, self.over(self.s.start))
                 depth = self.top - z
                 if depth > hole_depth - 0.25:
                     floor += 1      # the tip on the floor: the cone is too thin for this hole
@@ -578,9 +620,8 @@ class Touch:
         return out
 
     def leave(self):
-        self.p.run('\n'.join(self.pending + [f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}']))
+        self.p.run('\n'.join(self.pending + [self.g1(z=self.s.safe_z, f=self.s.feed_z)]))
         self.pending = []
-        self.gz_now = self.s.safe_z
 
 
 def survey(t):
@@ -640,7 +681,8 @@ def measure(t, tool, holes=(), squares=()):
             raise PlotError(f'square A: the rims put its centre {math.dist((x, y), located):.2f} mm from where '
                             f'the scan found it ({located[0]:.2f}, {located[1]:.2f})')
     shift = (x - sp.x, y - sp.y) if sp.corr else (0.0, 0.0)
-    out = {'tool': tool, 'at': time.strftime('%Y-%m-%d %H:%M'), 'top': round(t.top, 4),
+    held = {r: g for r, g in t.held.items() if g is not None}     # square A's rims (side mode)
+    out = {'tool': tool, 'at': time.strftime('%Y-%m-%d %H:%M'), 'top': round(t.top, 4), 'held': held,
            'a': [round(x, 4), round(y, 4)], 'cone_r': round(cone_r, 4), 'tip': t.tip, 'squares': {}, 'holes': {},
            'rims': {f'{sp.lanes[lane]:g}': {r: round(v, 4) for r, v in raw.items()}}}
     if located:
