@@ -45,29 +45,26 @@ def outcome(p, args):
 
 
 def free_air(p, t, a, rounds, log):
-    '''From the pen's centre at A (machine XY `a`), side_depth under the top: probes out X+, Y+, X-, Y- and back, old
-    rule then new, `rounds` times each.'''
+    """From the pen's centre at A (machine XY `a`), side_depth under the top: probes out X+, Y+, X-, Y-, old rule then
+    new, `rounds` times each. Down into the pocket only by a touch from over it (t.pocket), straight up after each
+    probe, nothing sideways under the top but PROBE_XY (2026-12-09: this script lowered blind and crashed a tip)."""
     s = t.s
-    t.go(*a, t.top + s.drop_hop)
-    t.go(*a, t.top - s.side_depth)
-    p.run('\n'.join(['G90', *t.pending]))
-    t.pending = []
     got = {}
     for rule, extra in (('old', ' SUSTAIN=0'), ('new', '')):
         res = []
         for k in range(rounds):
             for axis, sign in (('X', 1), ('Y', 1), ('X', -1), ('Y', -1)):
+                if t.pocket(*a) is None:
+                    raise lv.PlotError(f'no pocket under the centre {a} (a touch {t.last_pocket:.2f} deep)')
                 o = outcome(p, f'AXIS={axis} DIR={sign} DIST={DIST} BACK=0 G={s.side_g:g} SPEED={s.side_speed:g} '
                                f'AIR=0{extra}')
                 res.append(o)
                 log.write(json.dumps({'t': round(time.time(), 3), 'kind': 'free_air', 'rule': rule, 'axis': axis,
                                       'dir': sign, 'got': o}) + '\n')
                 log.flush()
-                p.run(f'G90\nG1 X{a[0]:.3f} Y{a[1]:.3f} F300')       # back to the centre, still in the pocket
+                t.xy, t.gz_now = tuple(a), None         # about there, 1.5 mm out at most: straight up
+                p.run('G90\n' + t.g1(z=t.gz(*a, t.over(s.drop_hop)), f=s.feed_z))
         got[rule] = res
-    up = t.gz(*a, t.top + s.drop_hop)
-    p.run(f'G90\nG1 Z{up:.3f} F{s.feed_z:.0f}')
-    t.gz_now, t.xy = up, None
     return got
 
 
