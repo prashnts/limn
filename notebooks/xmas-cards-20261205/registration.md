@@ -114,3 +114,14 @@ nothing corrected.
   (stored), so every pen's `d` is against the camera's frame instead of the sheet's first pen.
 - A second stiff pen (a Micron) to split the red's -0.21 mm between the camera's centre and the pen.
 - Flat paper (the vacuum bed) for the camera's view in the middle of the card.
+
+## Camera scale: "beside" crosses are read off (2026-12-09)
+
+A pen's crosses 5 mm beside the printed ones are measured in one picture at peek's 16 px/mm. That holds only at the
+paper height the camera was calibrated at: on 2026-12-09 T1's printed circles (r 1.5 mm) read the pictures ~5 % small
+(paper ~0.5 mm lower), so a 5 mm gap read ~0.25-0.5 mm short, along the offset's axis, more where the sheet sat lower.
+Same pen twice (a Stabilo 88 re-picked, crosses at +5,0 then 0,+5): `measure.py --beside` said B - A = +0.54, -0.48
+with a gradient over the card; the camera centred on each plotted cross (`../xyair-20261209/centred.py`, offsets in the
+picture ~1 mm, the scale barely counts) said +0.13, -0.02, spread 0.06 / 0.05. The 12-05 red test ("over", no offset) is
+not affected; the silver one (+5, 0) may be by ~0.25-0.5 in X. `camxy.py` measures beside: centre on each cross instead.
+
