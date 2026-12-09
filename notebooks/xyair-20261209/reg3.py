@@ -4,6 +4,8 @@
 # the first is the strip's reference (a new sheet).
 # PYTHONPATH=. .venv/bin/python notebooks/xyair-20261209/reg3.py "Micron red" "Lumocolor green" "Posca gold"
 #   -> notebooks/xmas-cards-20261205/out/T1-reg3.svg, then to_ui.py out/T1-reg3.svg --pens ... --load
+# One pen, two runs on the same sheet (re-picked between: its strip XY against the first run's):
+#   reg3.py "Stabilo brown@5,0" --name T1-brownA; reg3.py "Stabilo brown@0,5" --name T1-brownB
 import sys
 from pathlib import Path
 
@@ -17,10 +19,13 @@ BESIDE = [(5.0, 0.0), (0.0, 5.0), (-5.0, 0.0), (0.0, -5.0)]
 
 
 def reg_pens(labels, name='T1-reg3'):
+    '''labels: "Brand colour" (beside in BESIDE's order) or "Brand colour@du,dv"'''
     if not 1 <= len(labels) <= len(BESIDE):
         raise SystemExit(f'1 to {len(BESIDE)} pens')
+    at = [tuple(float(v) for v in lb.split('@')[1].split(',')) if '@' in lb else d for lb, d in zip(labels, BESIDE)]
+    labels = [lb.split('@')[0] for lb in labels]
     art = ''
-    for label, (du, dv) in zip(labels, BESIDE):
+    for label, (du, dv) in zip(labels, at):
         c = cards.pen(label)
         body = ''.join(f'<polyline points="{a5.pts(q)}" stroke="{c}" stroke-width="{cards.width(c)}" fill="none"/>'
                        for u, v in SPOTS for q in ([(u + du - 2.5, v + dv), (u + du + 2.5, v + dv)],
@@ -30,11 +35,13 @@ def reg_pens(labels, name='T1-reg3'):
     path = cards.OUT / f'{name}.svg'
     path.write_text(a5.page(art, marks=False))
     a5.PENS = pens
-    for label, (du, dv) in zip(labels, BESIDE):
+    for label, (du, dv) in zip(labels, at):
         print(f'{label}: measure.py --beside {du:g},{dv:g}')
     print(f"peek spots: {' '.join(f'{u},{v}' for u, v in SPOTS)}")
     return path
 
 
 if __name__ == '__main__':
-    print(reg_pens(sys.argv[1:]))
+    args = sys.argv[1:]
+    name = args[args.index('--name') + 1] if '--name' in args else 'T1-reg3'
+    print(reg_pens([a for i, a in enumerate(args) if a != '--name' and (i == 0 or args[i - 1] != '--name')], name))
