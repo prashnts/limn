@@ -356,7 +356,8 @@ class Touch:
             self.pending = []
             if g0 is not None and attempt < 2:
                 g1 = self.lit_g()
-                if g1 is not None and abs(g1 - g0) > s.side_land_g:
+                if g1 is not None and g1 - g0 > s.side_land_g:      # on a rim the pen is pushed up (+); a felt
+                    # nib dragged on the top at the hop reads -13..-21 g letting go as it goes down (2026-12-09)
                     # lowered onto a rim's edge: not in the pocket. Up, further in, again
                     self.note(kind='side_landed', square=k, rim=rim, lane=lane, g=round(g1 - g0, 1), d_in=round(d_in, 4))
                     up = self.gz(x, y, self.top + self.s.drop_hop)
