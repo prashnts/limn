@@ -74,28 +74,49 @@ class StripSim:
             elif w and w[0] != 'G90':
                 self.cmds.append(line)
 
+    # Sideways motion's noise trips the touch line in the air, on average every 1/air_per_mm mm (2026-12-08, a
+    # plain 2 g: 41 of 57 side contacts; 2 g held 30 ms: none in 38 mm of those traces). held=True: limn's
+    # PROBE_XY since then (a trip with no force held after the stop goes on, AIR=2 times, then an error);
+    # False: the one before (the trip is the contact)
+    air_per_mm = 0.0
+    held = True
+
     def probe_xy(self, a):
         '''PROBE_XY: the pen's side (its needle, else its cone at the depth) meets a rim while the tip is
-        under the top; at most DIST, then the error.'''
+        under the top; at most DIST, then the error (the head at the end, as Klipper leaves it).'''
         i, sign, dist = 'XY'.index(a['AXIS']), int(a['DIR']), float(a['DIST'])
         p = self.pen
         z = self.g[2] + self.off + self.m.z(*self.g[:2]) - p.dz       # the tip itself
         r = p.needle or min(p.cone * max(self.top - z, 0.05), p.r_max)
         self.requests += 1
+        self.clock += dist / self.probe_speed
         landed = self.landed()
+        air, trips = [], int(a.get('AIR', 2))
+        noise = self.rng.expovariate(self.air_per_mm) if self.air_per_mm else math.inf
         for k in range(1, int(dist / 0.0125) + 1):
-            if landed and k * 0.0125 >= self.drag_mm:      # lowered onto a rim's top: its drag trips it
-                g = list(self.g[:2])
-                g[i] += sign * k * 0.0125
-                break
             g = list(self.g[:2])
             g[i] += sign * k * 0.0125
+            if landed and k * 0.0125 >= self.drag_mm:      # lowered onto a rim's top: its drag trips it
+                break
             floor, d = self.surface_under(g[0] + p.ox, g[1] + p.oy)
             if z < self.top and d <= r:
                 break
+            if k * 0.0125 >= noise:
+                if not self.held:
+                    break                                  # the trip taken for the contact
+                air.append(round(k * 0.0125, 4))
+                if len(air) > trips:
+                    self.g[:2] = g
+                    raise PlotError(f"PROBE_XY: {len(air)} trips in the air, no wall within {dist:.3f} mm")
+                noise = k * 0.0125 + self.rng.expovariate(self.air_per_mm)
         else:
+            self.g[:2] = g
+            self.moved = True
             raise PlotError(f"PROBE_XY AXIS={a['AXIS']}: No trigger on probe after full movement")
         self.last_xy = {'x': round(g[0], 4), 'y': round(g[1], 4), 'z': round(self.g[2], 4), 'travel': round(k * 0.0125, 4)}
+        if self.held:
+            self.last_xy.update(held=3.0, air=air)
+        self.xy_air = getattr(self, 'xy_air', 0) + len(air)
         g[i] -= sign * float(a.get('BACK', 0.2))
         self.g[:2] = g
         self.moved = True

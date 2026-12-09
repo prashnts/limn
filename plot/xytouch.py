@@ -69,6 +69,10 @@ class Settings:
     side_land_g: float = 5.0    # side: more force than this after going down: landed on a rim's edge, again in
                                 #   (2026-11-19: a Stabilo's X rims read a 1.09 mm nib, its Y 0.53: 0.5 mm off)
     side_r_tol: float = 0.25    # side: X and Y radii further apart than this: the bigger axis again, further in
+    side_air: int = 4           # side: PROBE_XY goes on past this many trips in the air (no force held after the stop)
+    side_far: float = 2.0       # side: no wall within a PROBE_XY's reach: on sideways in the pocket, at most this
+                                #   past the rim's nominal line (a Posca lands ~1.5 off the others: its far rim
+                                #   lay past the 2.7 mm a probe from another pen's rims reaches, 2026-12-08)
     ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
     ring_n: int = 8
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
@@ -361,12 +365,8 @@ class Touch:
                     d_in += s.side_back
                     extra += s.side_back
                     continue
-            try:
-                self.p.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={min(3.0, s.side_clear + s.side_depth + s.side_over + extra):.3f} '
-                           f'BACK=0.3 G={s.side_g:g} SPEED={s.side_speed:g}')
-                got = self.p.query('limn=probe_xy')['limn']['probe_xy']
-            except PlotError as e:
-                got = {'error': str(e)[:160]}
+            got = self.probe_side(axis, sign, s.side_clear + s.side_depth + s.side_over + extra, d_in + s.side_far)
+            if 'error' in got:
                 self.p.run(f'G90\nG1 X{x:.3f} Y{y:.3f} F300')         # off the wall before going up
             up = self.gz(x, y, self.top + self.s.drop_hop)
             self.p.run(f'G90\nG1 Z{up:.3f} F{s.feed_z:.0f}')
@@ -383,8 +383,31 @@ class Touch:
             return self.drop(rim, lane, k, c)
         u, v = self.strip.vec(got['x'] - cx, got['y'] - cy, back=True)
         d0 = h - (nx * u + ny * v)
-        self.note(kind='side', square=k, rim=rim, lane=lane, d0=round(d0, 4), at=[got['x'], got['y']])
+        # held: the force after the stop (a wall holds the pen bent); air: trips PROBE_XY went on past
+        more = {k_: got[k_] for k_ in ('held', 'air', 'far') if got.get(k_) not in (None, [])}
+        self.note(kind='side', square=k, rim=rim, lane=lane, d0=round(d0, 4), at=[got['x'], got['y']], **more)
         return d0, None, []
+
+    def probe_side(self, axis, sign, dist, most):
+        '''PROBE_XY out to `dist`, and when no wall is there, on from where it stopped until `most` mm in
+        all (the tip under the top in the pocket: nothing in its way but the wall). -> printer.limn.probe_xy,
+        its travel from the first start (`far`: mm gone before the last probe), or {'error': ..}'''
+        s, done, go = self.s, 0.0, min(3.0, dist)
+        while True:
+            try:
+                self.p.run(f'PROBE_XY AXIS={axis} DIR={sign} DIST={go:.3f} BACK=0.3 G={s.side_g:g} SPEED={s.side_speed:g} '
+                           f'AIR={s.side_air}')
+                got = dict(self.p.query('limn=probe_xy')['limn']['probe_xy'])
+            except PlotError as e:
+                done += go
+                if 'No trigger' not in str(e) or done >= most - 0.01:
+                    return {'error': str(e)[:160]}
+                go = min(3.0, most - done)
+                self.note(kind='side_on', axis=axis, dir=sign, done=round(done, 3), go=round(go, 3))
+                continue
+            if done:
+                got['travel'], got['far'] = round(got['travel'] + done, 4), round(done, 3)
+            return got
 
     def drop(self, rim, lane, k=0, c=None):
         '''A needle tip on square k's `rim` at `lane`: how far inside the rim's nominal line it drops

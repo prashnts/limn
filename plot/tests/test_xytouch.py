@@ -293,3 +293,52 @@ def test_a_pen_found_nowhere_is_an_error():
     strip, _ = surveyed()
     with pytest.raises(PlotError):
         measure(Touch(sim, strip, tip=0.35), 45)
+
+
+# 2026-12-08 cards: moving sideways at 2 mm/s the cell read sd 0.9 g (peaks 3-5 g), and PROBE_XY's plain 2 g
+# tripped in the air: 41 of 57 side contacts had no force held after the stop (LIT's logs). Since 12-09 it holds
+# 2 g for 30 ms and goes on past a stop nothing holds (xysim: held=True; the one before: held=False)
+def noisy(pen, rate, held=True, seed=3):
+    sim = StripSim(Strip(**TRUE), Pen(**pen), wobble=0.015, seed=seed)
+    sim.air_per_mm, sim.held = rate, held
+    return sim
+
+
+@pytest.mark.parametrize('seed', range(5))
+def test_side_mode_goes_on_past_trips_in_the_air(seed):
+    strip, first, pen = needle_pair(0.0)
+    sim = noisy(pen, 1.0, seed=seed)
+    res = measure(Touch(sim, strip, Settings(mode='side'), tip=0.15, prior=first), 42)
+    assert sim.xy_air > 0                                       # it met the noise
+    assert res['a'] == pytest.approx(first['a'], abs=0.02)
+
+
+def test_side_mode_the_old_probe_took_air_for_walls():
+    # the same noise with the trip taken for the contact: centres off by up to ~1 mm, as on the cards
+    strip, first, pen = needle_pair(0.0)
+    errs = []
+    for seed in range(5):
+        try:
+            res = measure(Touch(noisy(pen, 1.0, held=False, seed=seed), strip, Settings(mode='side'), tip=0.15,
+                                prior=first), 42)
+            errs.append(math.dist(res['a'], first['a']))
+        except PlotError:
+            errs.append(math.inf)
+    assert max(errs) > 0.2
+
+
+@pytest.mark.parametrize('ox, oy', [(1.5, -0.3), (-1.9, 0.4), (0.3, 1.7)])
+def test_side_mode_a_posca_off_the_reference(ox, oy):
+    # 12-08: the Posca landed ~1.5 mm off the other pens in X. From their rims its far rim lay past a probe's
+    # reach (No trigger, then the drop: its valve nib gives under a touch), and the noise stopped it short of
+    # the wall. Now: on sideways in the pocket, past the air trips
+    import io
+    import json
+    strip, first, pen = needle_pair(0.0)
+    prior = {k: v for k, v in first.items() if k != 'top'}     # the reference's rims: another pen's
+    posca = dict(pen, needle=0.35, ox=pen['ox'] + ox, oy=pen['oy'] + oy, dz=0.4)
+    log = io.StringIO()
+    res = measure(Touch(noisy(posca, 0.5), strip, Settings(mode='side'), tip=0.35, prior=prior, log=log), 42)
+    kinds = [json.loads(ln)['kind'] for ln in log.getvalue().splitlines()]
+    assert 'drop' not in kinds and 'located' not in kinds       # every rim by PROBE_XY
+    assert offsets(res, first)['a'] == pytest.approx((ox, oy), abs=0.02)
