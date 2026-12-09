@@ -309,6 +309,10 @@ class Limn:
         # threshold for <= ~30 ms then a snap (2026-11-28); contact stays. Each result is put back by
         # speed x probe_sustain, so touches read as before. 0: the plain threshold, at once.
         self.probe_sustain = float(config.get('probe_sustain', 40.0))
+        # PROBE_XY the same way (its SUSTAIN=): 2026-12-08 the cell read sd 0.9 g moving sideways at 2 mm/s,
+        # peaks to 3-5 g, and 41 of 57 side contacts tripped the plain 2 g in the air (no force held after
+        # the stop). On those traces 2 g held 30 ms tripped none; a wall (30-40 g/mm) trips ~0.06 mm later
+        self.probe_xy_sustain = float(config.get('probe_xy_sustain', 30.0))
         self.probe_agree = float(config.get('probe_agree', 0.1))
         self.probe_agree_tries = int(config.get('probe_agree_tries', 4))
         # Off by default (2026-11-28 later): slow descents ratchet (+3..+9 g builds, -8..-16 g snaps, every
@@ -460,9 +464,10 @@ class Limn:
             ('LIT_STATUS', self.cmd_LIT_STATUS, "LIT_STATUS: the head's load cell: force now, its flags"),
             ('LIT_TARE', self.cmd_LIT_TARE, "LIT_TARE: zero the head's load cell here (nothing touching)"),
             ('PROBE_XY', self.cmd_PROBE_XY,
-             "PROBE_XY AXIS=X|Y DIR=1|-1 [DIST=1] [SPEED=0.5] [BACK=0.2] [G=2]: the carried pen moves sideways until "
-             "LIT's touch line triggers at G grams (at most DIST mm, then an error), backs off BACK; the contact in "
-             "printer.limn.probe_xy"),
+             "PROBE_XY AXIS=X|Y DIR=1|-1 [DIST=1] [SPEED=0.5] [BACK=0.2] [G=2] [SUSTAIN=30] [AIR=2]: the carried pen "
+             "moves sideways until LIT's touch line triggers, G grams held SUSTAIN ms (at most DIST mm, then an "
+             "error); a trip with no force held after the stop was in the air: on, AIR times at most; backs off "
+             "BACK; the contact in printer.limn.probe_xy"),
             ('GUARDED_MOVE', self.cmd_GUARDED_MOVE,
              "GUARDED_MOVE [X=] [Y=] [Z=] [F=120] [MODE=band|pierce|above] [LO=0] [HI=40] [SUSTAIN=0 ms] [DRIFT=0 g/mm] [MIN=5] [DROP=1.5] "
              "[FLAT=300] [RISE=] [MAX=0] [ARM=0]: a move (machine mm, mm/min) LIT's touch line stops, all axes, "
@@ -1840,6 +1845,8 @@ class Limn:
         speed = gcmd.get_float('SPEED', 0.5, above=0., maxval=3.)
         back = gcmd.get_float('BACK', 0.2, minval=0., maxval=1.)
         grams = gcmd.get_float('G', 2.0, minval=1.0, maxval=20.)
+        sustain = gcmd.get_float('SUSTAIN', self.probe_xy_sustain, minval=0., maxval=200.) if self.lit else 0.
+        air = gcmd.get_int('AIR', 2, minval=0, maxval=5)
         if self.lit:
             try:
                 # + only: at -2 g the noise (sd 0.9 g, dips to -3.5) tripped 83 of 242 bench probes early
@@ -1848,33 +1855,70 @@ class Limn:
             except ROUTINE_ERRORS as e:
                 raise gcmd.error(f"PROBE_XY: LIT's threshold: {e}")
         try:
-            self._probe_xy(gcmd, axis, sign, dist, speed, back)
+            self._probe_xy(gcmd, axis, sign, dist, speed, back, grams, sustain, air)
         finally:
             if self.lit:
+                if sustain:
+                    self.lit.trip('off')
                 self.lit.threshold(*self.lit_threshold)
 
-    def _probe_xy(self, gcmd, axis, sign, dist, speed, back):
+    def _arm_xy(self, grams, sustain):
+        '''PROBE_XY's rule on LIT's line: over `grams` for `sustain` ms in a row (LIT's band trip, latched),
+        0: the threshold, at once.'''
+        if sustain:
+            self.lit.trip('band', 0.0, grams, sustain)
+
+    def _held_xy(self, wait=0.12):
+        '''After PROBE_XY's stop: LIT's mean force while still (None: no LIT, no samples). A pen stopped
+        against a wall stays bent into it: the 12-08 contacts held 1.3-5.9 g; trips in the air ~0 +- 1.'''
+        if not self.lit:
+            return None
+        self.reactor.pause(self.reactor.monotonic() + wait)
+        return self.lit.mean(wait - 0.02)
+
+    def _probe_xy(self, gcmd, axis, sign, dist, speed, back, grams=2.0, sustain=0.0, air=0):
         es = self._probe_endstop()
         i = 'XY'.index(axis)
         toolhead = self.printer.lookup_object('toolhead')
         self.gcode.run_script_from_command('M400\nLIT_ARM')
+        if self.lit:
+            self._arm_xy(grams, sustain)
         start = toolhead.get_position()
-        target = list(start)
-        target[i] += sign * dist
         kin = toolhead.get_kinematics()
-        have = es.get_steppers()
-        added = [s for s in kin.get_steppers()
-                 if (s.is_active_axis('x') or s.is_active_axis('y')) and s not in have]
-        for s in added:
-            es.add_stepper(s)
-        try:
-            # Klipper's own check would fail on Z, standing still on the same pin: travel checked here
-            epos = self.printer.lookup_object('homing').probing_move(es, target, speed, check_movement=False)
-        finally:
-            self._drop_steppers(es, added)
-        contact = list(epos[:3])
-        if abs(contact[i] - start[i]) < 0.005:
-            raise gcmd.error("PROBE_XY: triggered before moving (touching already?)")
+        lifted, held, at = [], None, list(start)
+        while True:
+            target = list(at)
+            target[i] = start[i] + sign * dist
+            have = es.get_steppers()
+            added = [s for s in kin.get_steppers()
+                     if (s.is_active_axis('x') or s.is_active_axis('y')) and s not in have]
+            for s in added:
+                es.add_stepper(s)
+            try:
+                # Klipper's own check would fail on Z, standing still on the same pin: travel checked here
+                epos = self.printer.lookup_object('homing').probing_move(es, target, speed, check_movement=False)
+            finally:
+                self._drop_steppers(es, added)
+            contact = list(epos[:3])
+            if abs(contact[i] - at[i]) < 0.005:
+                raise gcmd.error("PROBE_XY: triggered before moving (touching already?)")
+            held = self._held_xy()
+            if held is None or held >= grams * 0.5:
+                break
+            # nothing holds the pen: the trip was the motion's noise, not a wall. On from here, re-armed (no tare:
+            # it may be near a wall), as often as AIR allows
+            lifted.append(round(sign * (contact[i] - start[i]), 4))
+            gcmd.respond_info(f"[PROBE_XY] {axis}{'+' if sign > 0 else '-'} tripped in the air after "
+                              f"{lifted[-1]:.3f} mm ({held:+.1f} g held): on")
+            if len(lifted) > air or dist - lifted[-1] < 0.02:
+                raise gcmd.error(f"PROBE_XY: {len(lifted)} trips in the air, no wall within {dist:.3f} mm "
+                                 f"(after {', '.join(f'{v:.3f}' for v in lifted)})")
+            at = contact
+            if sustain:
+                self.lit.trip('off')
+            self._arm_xy(grams, sustain)
+        # the line tripped `sustain` ms after the force crossed G: the contact was that much earlier
+        contact[i] -= sign * speed * sustain / 1000.0
         if back:
             away = list(toolhead.get_position())
             away[i] = contact[i] - sign * back
@@ -1883,9 +1927,12 @@ class Limn:
         if gm is not None:
             gm.reset_last_position()
         self.probe_xy = {'axis': axis, 'dir': sign, 'x': round(contact[0], 4), 'y': round(contact[1], 4),
-                         'z': round(contact[2], 4), 'travel': round(sign * (contact[i] - start[i]), 4)}
+                         'z': round(contact[2], 4), 'travel': round(sign * (contact[i] - start[i]), 4),
+                         'held': None if held is None else round(held, 2), 'air': lifted}
         gcmd.respond_info(f"[PROBE_XY] {axis}{'+' if sign > 0 else '-'} contact X{contact[0]:.4f} Y{contact[1]:.4f} "
-                          f"Z{contact[2]:.3f} after {self.probe_xy['travel']:.3f} mm")
+                          f"Z{contact[2]:.3f} after {self.probe_xy['travel']:.3f} mm"
+                          + ('' if held is None else f", {held:+.1f} g held")
+                          + (f", {len(lifted)} in the air" if lifted else ''))
 
     def _trip_args(self, gcmd, mode):
         '''GUARDED_MOVE's / LIT_TRIP's mode -> (LIT's trip mode, its values).'''

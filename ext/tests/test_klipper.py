@@ -1483,8 +1483,11 @@ if __name__ == '__main__':
     run_tests(globals())
 
 
-def test_probe_xy_moves_sideways_until_the_touch():
-    # 2026-11-19: the pen's touch stops X/Y moves too (the probe's pin gets the X/Y steppers)
+def probe_xy_rig(stops, held):
+    '''make() with a probe pin, X/Y/Z steppers, a homing whose probing moves stop at `stops` (Y, one a
+    move; None: no trigger) and a LIT whose mean force after each stop is the next of `held`.
+    -> ext, printer, es, z, pos, moves, resets, calls (LIT's: ('threshold', ..), ('trip', ..), ('mean',)),
+    probes (target, speed) of each probing move'''
     ext, printer = make()
 
     class Stepper:
@@ -1525,33 +1528,88 @@ def test_probe_xy_moves_sideways_until_the_touch():
     resets = []
     printer.objects['gcode_move'] = types.SimpleNamespace(reset_last_position=lambda: resets.append(1))
 
+    probes = []
+    stops, held = list(stops), list(held)
+
     class Homing:
         def probing_move(self, endstop, target, speed, check_movement=True):
-            assert endstop is es and target[:3] == [100.0, 161.5, 2.5] and speed == 0.5 and not check_movement
+            assert endstop is es and not check_movement
             assert [s.name for s in es.get_steppers()] == ['stepper_z', 'stepper_x', 'stepper_y']
-            pos[1] = 160.83                     # stopped by the touch
-            return [100.0, 160.83, 2.5, 0.0]
+            probes.append((list(target[:3]), speed))
+            y = stops.pop(0)
+            if y is None:
+                raise GcodeError('No trigger on probe after full movement')
+            pos[1] = y                          # stopped by the touch
+            return [pos[0], y, pos[2], 0.0]
     printer.objects['homing'] = Homing()
-    sets = []
-    ext.lit = types.SimpleNamespace(threshold=lambda *g: sets.append(g),
-                                    status=lambda t: {})
+    calls = []
+
+    def mean(seconds):
+        calls.append(('mean',))
+        return held.pop(0)
+    ext.lit = types.SimpleNamespace(threshold=lambda *g: calls.append(('threshold',) + g),
+                                    trip=lambda *a: calls.append(('trip',) + a), mean=mean, status=lambda t: {})
+    return ext, printer, es, z, pos, moves, resets, calls, probes
+
+
+def test_probe_xy_moves_sideways_until_the_touch():
+    # 2026-11-19: the pen's touch stops X/Y moves too (the probe's pin gets the X/Y steppers). 2026-12-08:
+    # the touch is 2 g held 30 ms (LIT's band trip after the arm's tare), the contact put back by 0.5 mm/s x 30 ms
+    ext, printer, es, z, pos, moves, resets, calls, probes = probe_xy_rig([160.83], [3.0])
     gcode = printer.objects['gcode']
     gcode.run('PROBE_XY', AXIS='y', DIR=1, DIST=1.5)
-    assert sets == [(2.0, 2.0 * 0.7), (5.0, 3.5)]            # 2 g (+ only) for this move, LIT's own after
+    assert probes == [([100.0, 161.5, 2.5], 0.5)]
+    assert calls == [('threshold', 2.0, 2.0 * 0.7), ('trip', 'band', 0.0, 2.0, 30.0), ('mean',),
+                     ('trip', 'off'), ('threshold', 5.0, 3.5)]      # 2 g (+ only) for this move, LIT's own after
     assert 'M400\nLIT_ARM' in gcode.scripts
     (away, speed), = moves
-    assert abs(away[1] - 160.63) < 1e-9 and away[0] == 100.0 and speed == 0.5     # backed off BACK
-    assert ext.get_status(0)['probe_xy'] == {'axis': 'Y', 'dir': 1, 'x': 100.0, 'y': 160.83, 'z': 2.5, 'travel': 0.83}
-    assert resets and any('[PROBE_XY] Y+ contact' in m for m in gcode.said)
+    assert abs(away[1] - 160.615) < 1e-9 and away[0] == 100.0 and speed == 0.5     # backed off BACK
+    assert ext.get_status(0)['probe_xy'] == {'axis': 'Y', 'dir': 1, 'x': 100.0, 'y': 160.815, 'z': 2.5,
+                                             'travel': 0.815, 'held': 3.0, 'air': []}
+    assert resets and any('[PROBE_XY] Y+ contact' in m and '+3.0 g held' in m for m in gcode.said)
     assert es.get_steppers() == [z]                          # off again
-    sets.clear()
-    printer.objects['homing'].probing_move = lambda *a, **k: (_ for _ in ()).throw(GcodeError('No trigger'))
+
+
+def test_probe_xy_sustain_0_is_the_plain_threshold():
+    ext, printer, es, z, pos, moves, resets, calls, probes = probe_xy_rig([160.83], [3.0])
+    printer.objects['gcode'].run('PROBE_XY', AXIS='Y', DIR=1, DIST=1.5, SUSTAIN=0)
+    assert calls == [('threshold', 2.0, 1.4), ('mean',), ('threshold', 5.0, 3.5)]
+    assert ext.get_status(0)['probe_xy']['y'] == 160.83 and ext.get_status(0)['probe_xy']['travel'] == 0.83
+
+
+def test_probe_xy_goes_on_past_a_trip_in_the_air():
+    # 2026-12-08: 41 of 57 side contacts on the cards were the motion's noise: the pen stopped, nothing held it
+    ext, printer, es, z, pos, moves, resets, calls, probes = probe_xy_rig([160.4, 160.9], [0.2, 3.1])
+    gcode = printer.objects['gcode']
+    gcode.run('PROBE_XY', AXIS='Y', DIR=1, DIST=1.5, SPEED=2)
+    assert [t for t, _ in probes] == [[100.0, 161.5, 2.5]] * 2      # on from the stop to the same end
+    assert gcode.scripts.count('M400\nLIT_ARM') == 1                # no tare near a wall: re-armed only
+    assert calls[1:6] == [('trip', 'band', 0.0, 2.0, 30.0), ('mean',), ('trip', 'off'),
+                          ('trip', 'band', 0.0, 2.0, 30.0), ('mean',)]
+    got = ext.get_status(0)['probe_xy']
+    assert got['air'] == [0.4] and abs(got['y'] - (160.9 - 2 * 0.03)) < 1e-9 and got['held'] == 3.1
+    assert abs(got['travel'] - 0.84) < 1e-9
+    assert any('tripped in the air after 0.400 mm' in m for m in gcode.said)
+
+
+def test_probe_xy_only_air_is_an_error_and_puts_lit_back():
+    ext, printer, es, z, pos, moves, resets, calls, probes = probe_xy_rig([160.3, 160.6, 160.9], [0.1, -0.4, 0.3])
+    gcode = printer.objects['gcode']
+    msg = raises(lambda: gcode.run('PROBE_XY', AXIS='Y', DIR=1, DIST=1.5))
+    assert '3 trips in the air' in msg and len(probes) == 3 and not moves
+    assert calls[-2:] == [('trip', 'off'), ('threshold', 5.0, 3.5)] and es.get_steppers() == [z]
+
+
+def test_probe_xy_errors_put_lit_back():
+    ext, printer, es, z, pos, moves, resets, calls, probes = probe_xy_rig([None], [])
+    gcode = printer.objects['gcode']
     try:
         gcode.run('PROBE_XY', AXIS='X', DIR=-1, G=3)
         assert False
     except GcodeError:
         pass
-    assert sets == [(3.0, 3.0 * 0.7), (5.0, 3.5)] and es.get_steppers() == [z]     # put back on errors too
+    assert calls == [('threshold', 3.0, 3.0 * 0.7), ('trip', 'band', 0.0, 3.0, 30.0), ('trip', 'off'),
+                     ('threshold', 5.0, 3.5)] and es.get_steppers() == [z]     # put back on errors too
     for bad in ({'AXIS': 'Z', 'DIR': 1}, {'AXIS': 'X', 'DIR': 0}, {'AXIS': 'X', 'DIR': 1, 'DIST': 'x'}):
         try:
             gcode.run('PROBE_XY', **bad)
