@@ -1120,7 +1120,7 @@ def create_app(data=None):
                 'dry_off': bool(limn.get('dry_off')), 'tags_on': limn.get('tags_on', True) is not False,
                 'swap': limn.get('swap'), 'wipe': limn.get('wipe'), 'sheet': limn.get('sheet'),
                 'paused': ps.get('state') == 'paused', 'run': ws.run.summary(), 'klippy': 'ready',
-                'strip': (ws.data / 'xy' / 'strip.json').exists(),
+                'strip': (ws.data / 'xy' / 'strip.json').exists(), 'live_mode': live_mode()[0],
                 'absolute': (st.get('gcode_move') or {}).get('absolute_coordinates'),
                 'lit': limn.get('lit'), 'manual': limn.get('manual'), 'phase': holder.get('phase'),
                 'last_manual': holder.get('last_manual'), 'position': (st.get('gcode_move') or {}).get('gcode_position'),
@@ -1305,11 +1305,28 @@ def create_app(data=None):
     def settings_get():
         from dataclasses import asdict
         from . import live as lv
-        return {**ws.settings(), 'live_defaults': asdict(lv.Settings())}
+        mode, changed = live_mode()
+        return {**ws.settings(), 'live_defaults': asdict(lv.Settings()), 'live_mode': mode, 'live_changed': changed}
 
     def live_presets():
         import tomllib
         return tomllib.loads((Path(__file__).parent / 'profiles' / 'live.toml').read_text())
+
+    def live_mode():
+        '''The live settings as a mode: (the preset of profiles/live.toml they are, None: set by hand; every
+        value apart from the defaults). 2026-12-08: a card's first live run went on clad's mesh grid by force and
+        drop XY, and no page showed it.'''
+        from dataclasses import asdict
+        from . import live as lv
+        known = asdict(lv.Settings())
+        now = asdict(live_settings())
+        try:
+            presets = live_presets()
+        except (OSError, ValueError):
+            presets = {}
+        name = next((n for n, p in presets.items()
+                     if asdict(lv.Settings(**{k: type(known[k])(v) for k, v in p.items() if k in known})) == now), None)
+        return name, {k: v for k, v in now.items() if v != known[k]}
 
     @app.post('/api/settings/live-preset')
     def live_preset(body: dict = Body(...)):
@@ -1328,7 +1345,8 @@ def create_app(data=None):
         cur = ws.settings()
         cur['live'] = {k: type(known[k])(v) for k, v in presets[name].items()}
         ws.settings_path.write_text(json.dumps(cur, indent=2) + '\n')
-        return {**cur, 'preset': name}
+        mode, changed = live_mode()
+        return {**cur, 'preset': name, 'live_mode': mode, 'live_changed': changed}
 
     @app.get('/api/settings/live-presets')
     def live_presets_get():
@@ -1366,7 +1384,8 @@ def create_app(data=None):
                 raise HTTPException(400, f'{k} {v!r}: http(s)://host[:port][/path]')
             cur[k] = v
         ws.settings_path.write_text(json.dumps(cur, indent=2) + '\n')
-        return cur
+        mode, changed = live_mode()
+        return {**cur, 'live_mode': mode, 'live_changed': changed}
 
     def macro_list():
         '''The machine's macro buttons, and one per holder (T0..) and UNDOCK; the ones
@@ -2018,7 +2037,7 @@ def create_app(data=None):
             raise HTTPException(409, 'a run is going')
         pause_after = body.get('pause_after') or ()
         pause_after = tuple(pause_after.replace(',', ' ').split()) if isinstance(pause_after, str) else tuple(pause_after)
-        ws.run.begin(steps, {'xy': bool(body.get('xy')), 'pause_after': list(pause_after)})
+        ws.run.begin(steps, {'xy': bool(body.get('xy')), 'pause_after': list(pause_after), 'mode': live_mode()[0]})
         return launch(new=not body.get('same_sheet'))
 
     @app.post('/api/printer/live/stop')

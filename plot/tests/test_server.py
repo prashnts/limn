@@ -505,11 +505,45 @@ def test_live_settings_are_kept_and_checked(client):
 
 def test_live_presets(client):
     presets = client.get('/api/settings/live-presets').json()
-    assert {'paper', 'clad'} <= set(presets)
+    assert {'paper', 'clad', 'clad-force'} <= set(presets)
     r = client.post('/api/settings/live-preset', json={'name': 'clad'}).json()
     assert r['live']['mesh_fill'] is True and r['live']['hop'] == 1.2 and r['live']['squish'] == 0.12
-    assert client.post('/api/settings/live-preset', json={'name': 'paper'}).json()['live'] == {}
+    assert r['live_mode'] == 'clad' and r['live_changed']['mesh_fill'] is True
+    # paper: side touches on the strip (12-08: the defaults' drops can't read a Stabilo or a Posca)
+    r = client.post('/api/settings/live-preset', json={'name': 'paper'}).json()
+    assert r['live'] == {'xy_side': True} and r['live_mode'] == 'paper' and r['live_changed'] == {'xy_side': True}
+    r = client.post('/api/settings/live-preset', json={'name': 'clad-force'}).json()
+    assert r['live']['mesh_force_g'] == 10.0 and r['live']['pen_ride_g'] == 10.0 and 'squish' not in r['live']
     assert client.post('/api/settings/live-preset', json={'name': 'nope'}).status_code == 400
+
+
+def test_live_mode_says_which_preset_the_settings_are(client):
+    # 2026-12-08: clad's settings and a hand-set pen ride stayed on for a card; nothing showed it
+    client.post('/api/settings/live-preset', json={'name': 'clad'})
+    got = client.get('/api/settings').json()
+    assert got['live_mode'] == 'clad'
+    r = client.put('/api/settings', json={'live': {'pen_ride_g': 10}}).json()
+    assert r['live_mode'] is None and r['live_changed']['pen_ride_g'] == 10.0     # set by hand: no preset's
+    assert client.get('/api/settings').json()['live_mode'] is None
+    client.put('/api/settings', json={'live': {'pen_ride_g': None}})
+    assert client.get('/api/settings').json()['live_mode'] == 'clad'
+    client.put('/api/settings', json={'live': {k: None for k in client.get('/api/settings').json()['live']}})
+    got = client.get('/api/settings').json()
+    assert got['live_mode'] is None and got['live_changed'] == {}           # the bare defaults: no preset now
+
+
+def test_every_preset_is_live_settings_and_none_equal():
+    import tomllib
+    from dataclasses import asdict
+    from pathlib import Path
+    from plot import live as lv
+    presets = tomllib.loads((Path(lv.__file__).parent / 'profiles' / 'live.toml').read_text())
+    known = asdict(lv.Settings())
+    made = {}
+    for name, p in presets.items():
+        assert set(p) <= set(known), name
+        made[name] = asdict(lv.Settings(**p))
+    assert len({str(sorted(v.items())) for v in made.values()}) == len(made)   # each one its own mode
 
 
 def test_a_moved_pen_is_found_where_it_is():

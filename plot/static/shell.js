@@ -308,7 +308,10 @@ async function renderSettings() {
   $('#paper-hex').textContent = $('#paper-color').value;
   if (!liveSet) { try { liveSet = await api('GET', '/api/settings'); } catch { return; } }
   if (!livePresets) { try { livePresets = await api('GET', '/api/settings/live-presets'); } catch { livePresets = {}; } }
-  fill($('#live-presets'), `<span class="note">Preset:</span> ${Object.keys(livePresets).map((n) => `<button class="small" data-preset="${esc(n)}">${esc(n)}</button>`).join(' ')}`);
+  // which mode the next live run goes in: the preset the settings are (lit), or 'set by hand' and what differs
+  const mode = liveSet.live_mode, changed = Object.entries(liveSet.live_changed || {});
+  fill($('#live-presets'), `<span class="note">Preset:</span> ${Object.keys(livePresets).map((n) => `<button class="small${n === mode ? ' on' : ''}" data-preset="${esc(n)}">${esc(n)}</button>`).join(' ')}
+    <span class="note">${mode ? `now: ${esc(mode)}` : 'now: set by hand'}${changed.length ? ` · ${changed.map(([k, v]) => `${esc(k)} ${esc(String(v))}`).join(', ')}` : ' · the defaults'}</span>`);
   fill($('#live-set'), LIVE_SET.map(([k, label, unit]) => `<label for="ls-${k}">${label}</label>
     <div class="row nowrap"><input id="ls-${k}" data-ls="${k}" type="number" min="0" step="any" value="${liveSet.live[k] ?? ''}" placeholder="${liveSet.live_defaults[k]}">
     <span class="note">${unit}</span></div>`).join(''));
@@ -322,15 +325,16 @@ $('#live-set').addEventListener('change', async (e) => {
   const k = e.target.dataset.ls;
   if (!k) return;
   const r = await api('PUT', '/api/settings', { live: { [k]: e.target.value === '' ? null : +e.target.value } });
-  liveSet = { ...liveSet, live: r.live };
+  liveSet = { ...liveSet, live: r.live, live_mode: r.live_mode, live_changed: r.live_changed };
   touchesFor = null;
+  renderSettings();
   toast('Saved: the next run uses it');
 });
 $('#live-presets').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-preset]');
   if (!b) return;
   const r = await api('POST', '/api/settings/live-preset', { name: b.dataset.preset });
-  liveSet = { ...liveSet, live: r.live };
+  liveSet = { ...liveSet, live: r.live, live_mode: r.live_mode, live_changed: r.live_changed };
   touchesFor = null;
   renderSettings();
   toast(`Live settings: ${r.preset}`);

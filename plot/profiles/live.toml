@@ -1,8 +1,10 @@
 # Live plot presets (plot/live.py Settings): POST /api/settings/live-preset {"name": ...} sets the
 # live settings to exactly these (the rest back to their defaults). The settings page has a button each.
 
-# Paper on the bed: Settings' own defaults.
+# Paper on the bed (cards, drawings): Settings' own defaults, each pen's XY on the touch strip by side touches
+# (PROBE_XY). Drop touches can't read soft tips (Stabilo, Posca); the plain defaults left them on (2026-12-08).
 [paper]
+xy_side = true
 
 # Marker resist on copper clad taped on paper (PCB runs 4-6, 2026-11-24): the paper gives under the
 # pen (~30 g/mm), touches right after a Z move trip in the air, a 0.5 hop dragged ~8 g on the clad.
@@ -22,3 +24,28 @@ mesh_fill = true        # the whole box, the unclamped middle too
 probe_settle = 0.3      # LIT tares as the probe arms: still first
 squish = 0.12           # the paper gives: deeper than the touches (0.07 press + 0.12)
 purge_loops = 5         # purges are circles: a fibre nib wets only the side a straight line drags (2026-11-25)
+
+# Clad by force (PCB, task "Mesh by force + batched strokes", 2026-12-04..08): clad's, the mesh by force (each point
+# a guarded touch to 10 g) and pens riding at 10 g, no squish (force, not depth). Was hand edits on top of clad: it
+# stayed on for a card, 2026-12-08 (~20 red dots of its mesh grid on A1).
+[clad-force]
+hop = 1.2
+travel_clear = 2.5
+approach = 0.4
+first_from = 1.8
+length_from = 0.8
+spacing = 15.0
+skip_near = 4.0
+verify_unknown = false
+mesh_pitch = 10.0
+mesh_fill = true
+probe_settle = 0.3
+purge_loops = 5
+mesh_force_g = 10.0
+pen_ride_g = 10.0
+pen_dig_feed = 150.0
+pen_anchor_near = 10.0
+agree = 0.15
+feed_z = 600
+paper_w = 14.0
+paper_loops = 4

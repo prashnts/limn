@@ -28,7 +28,8 @@ function renderLive() {
   const pauses = (S.job.program || []).filter((p) => p.kind === 'pause').length;
   const strip = printer && printer.strip;
   $('#preflight').textContent = st && st.draw_mm ? [`~${Math.round(st.time_s / 60)} min`, swaps && `${swaps} swap${swaps > 1 ? 's' : ''}`,
-    pauses && `${pauses} pause${pauses > 1 ? 's' : ''}`, touchData && `~${touchData.touches} touches`, strip ? 'strip ok' : 'no strip'].filter(Boolean).join(' · ') : '';
+    pauses && `${pauses} pause${pauses > 1 ? 's' : ''}`, touchData && `~${touchData.touches} touches`, strip ? 'strip ok' : 'no strip',
+    printer && `live: ${printer.live_mode || 'set by hand'}`].filter(Boolean).join(' · ') : '';
   loadTouches();
   const xy = $('#live-xy');
   xy.disabled = !strip;
@@ -40,7 +41,9 @@ $('#live-xy').addEventListener('change', (e) => store.set('liveXy', e.target.che
 $('#live').addEventListener('click', async () => {
   const same = $('#live-same').checked, xy = $('#live-xy').checked;
   const skip = [...hiddenLayers].filter((t) => /^T\d+$/.test(t));
-  if (!twice('live', $('#live'), `Plot live${same ? ' on the same sheet' : ' on a new sheet'}${xy ? ', XY on the strip' : ''}: the machine moves`)) return;
+  const mode = printer && printer.live_mode;     // 12-08: a card went on clad's settings, unseen
+  if (!twice('live', $('#live'), `Plot live${same ? ' on the same sheet' : ' on a new sheet'}${xy ? ', XY on the strip' : ''}, `
+    + `${mode ? `${mode} settings` : 'settings set by hand'}: the machine moves`)) return;
   await api('POST', '/api/printer/live', { same_sheet: same, xy, skip_tools: skip });
   toast('Live plot started');
   showPage('plot');
