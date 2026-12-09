@@ -324,6 +324,38 @@ def test_xy_cone_too_wide_measures_again_then_stops(monkeypatch):
     assert sim.g[2] == s.safe_z
 
 
+def test_xy_round_nib_radii_apart_measure_again_then_stop(monkeypatch):
+    '''2026-12-08: the Posca gold's rims (d0, mm) read X radius 1.22, Y 0.31: its cone (0.76) passed.'''
+    from plot import xytouch
+    monkeypatch.setattr(xytouch, 'Touch', FakeTouch)
+    posca = {'+x': 0.3835, '-x': 2.0665, '+y': 1.4068, '-y': -0.7817}
+    good = {'+x': 0.31, '-x': 0.29, '+y': 0.33, '-y': 0.27}
+    base = fake_measure({45: (60.0, 20.0), 43: (60.2, 20.0)})
+
+    def runs(*rims):
+        seq = iter(rims)
+
+        def measure(t, tool, holes=(), squares=()):
+            m = base(t, tool, holes, squares)
+            m['cone_r'], m['rims'] = 0.3, {'-1.25': next(seq) if tool == 43 else good}
+            return m
+        return measure
+    monkeypatch.setattr(xytouch, 'measure', runs(posca, good))
+    s = Settings(xy_side=True)
+    live = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s, strip=object())
+    live.plot(two_holders([[(26, 95), (66, 95)]]))                  # apart, then round: measured again, plotted
+    assert live.dxy == pytest.approx((-0.2, 0.0))
+    monkeypatch.setattr(xytouch, 'measure', runs(posca, posca))
+    s = Settings(xy_side=True)
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    with pytest.raises(PlotError, match='radii 1.23 / 0.31'):
+        Live(sim, s, strip=object()).plot(two_holders([[(26, 95), (66, 95)]]))
+    assert sim.g[2] == s.safe_z
+    monkeypatch.setattr(xytouch, 'measure', runs(posca))           # drop mode: the radii aren't a nib's
+    s = Settings()
+    Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s, strip=object()).plot(two_holders([[(26, 95), (66, 95)]]))
+
+
 @pytest.mark.parametrize('squares', ['', '1'])
 def test_xy_on_the_strip_sim(squares):
     # xytouch for real on xysim's strip: T2's tip lands 0.12 right, 0.05 down of T4's -> commands shifted back

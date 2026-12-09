@@ -63,6 +63,8 @@ class Settings:
     xy_far: float = 6.0         # the same for a pen the strip had to locate first (its rims far off: a Posca 4.34)
     xy_cone_max: float = 0.6    # mm: a wider cone = the pen never met a rim (2026-12-08, user saw it: soft tips read
                                 # 0.76-1.18, side touches tripped in the air; good reads -0.05..0.47): again, then stop
+    xy_round_max: float = 0.4   # mm: side mode, a round nib's X and Y radii further apart = a rim missed (12-08 Posca:
+                                # 1.22 / 0.31, its cone 0.76 passed): again, then stop
     xy_squares: str = ''        # touch strip squares besides A, e.g. "1" (B): the offset is their mean with A's
     xy_holes: str = ''          # touch strip holes measured too (logged; the offset is the squares'), e.g. "0"
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
@@ -705,14 +707,13 @@ class Live:
         holes = [int(i) for i in self.s.xy_holes.split(',') if i.strip()]
         squares = [int(k) for k in self.s.xy_squares.split(',') if k.strip()]
         m = xytouch.measure(t, step.get('holder'), holes, squares)
-        for again in (True, False):         # a cone too wide: no rim was met, the touches tripped in the air
-            cone = m.get('cone_r')
-            if cone is None or cone <= self.s.xy_cone_max:
+        for again in (True, False):         # a cone too wide, radii apart: a rim not met, touches in the air
+            why = self.xy_bad(m)
+            if why is None:
                 break
-            self.note(kind='xy_wide', holder=step.get('holder'), cone_r=cone, again=again)
+            self.note(kind='xy_wide', holder=step.get('holder'), cone_r=m.get('cone_r'), why=why, again=again)
             if not again:
-                raise PlotError(f"{step.get('tool')}: XY on the touch strip read a {cone:.2f} mm cone (over "
-                                f"{self.s.xy_cone_max}): the pen never met a rim. Plot it without XY on strip")
+                raise PlotError(f"{step.get('tool')}: XY on the touch strip read {why}. Plot it without XY on strip")
             m = xytouch.measure(t, step.get('holder'), holes, squares)
         m['pen'] = step.get('pen')
         self.xy_keep(step, m)
@@ -729,6 +730,19 @@ class Live:
                             f'{most} mm, a bad measure?')
         self.dxy = tuple(d)
         self.z, self.xy = None, None
+
+    def xy_bad(self, m):
+        '''Why a strip measure can't be trusted, None: it can. A cone wider than any nib (no rim met), or side
+        mode's X and Y radii apart (a round nib reads the same both ways: one axis met something else).'''
+        cone = m.get('cone_r')
+        if cone is not None and cone > self.s.xy_cone_max:
+            return f'a {cone:.2f} mm cone (over {self.s.xy_cone_max}): the pen never met a rim'
+        rims = next(iter((m.get('rims') or {}).values()), {})
+        if self.s.xy_side and len(rims) == 4:
+            rx, ry = (rims['+x'] + rims['-x']) / 2, (rims['+y'] + rims['-y']) / 2
+            if abs(rx - ry) > self.s.xy_round_max:
+                return f'X and Y radii {rx:.2f} / {ry:.2f} mm (over {self.s.xy_round_max} apart): a rim was missed'
+        return None
 
     def xy_pens(self):
         '''The strip's pens.json (xytouch's last measure per holder) and its path, or ({}, None).'''
