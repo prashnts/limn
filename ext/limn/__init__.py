@@ -466,8 +466,8 @@ class Limn:
             ('PROBE_XY', self.cmd_PROBE_XY,
              "PROBE_XY AXIS=X|Y DIR=1|-1 [DIST=1] [SPEED=0.5] [BACK=0.2] [G=2] [SUSTAIN=30] [AIR=2]: the carried pen "
              "moves sideways until LIT's touch line triggers, G grams held SUSTAIN ms (at most DIST mm, then an "
-             "error); a trip with no force held after the stop was in the air: on, AIR times at most; backs off "
-             "BACK; the contact in printer.limn.probe_xy"),
+             "error); SUSTAIN=0, the plain G: a trip with no force held after the stop was in the air, on, AIR times "
+             "at most; backs off BACK; the contact (and the force held) in printer.limn.probe_xy"),
             ('GUARDED_MOVE', self.cmd_GUARDED_MOVE,
              "GUARDED_MOVE [X=] [Y=] [Z=] [F=120] [MODE=band|pierce|above] [LO=0] [HI=40] [SUSTAIN=0 ms] [DRIFT=0 g/mm] [MIN=5] [DROP=1.5] "
              "[FLAT=300] [RISE=] [MAX=0] [ARM=0]: a move (machine mm, mm/min) LIT's touch line stops, all axes, "
@@ -1903,10 +1903,12 @@ class Limn:
             if abs(contact[i] - at[i]) < 0.005:
                 raise gcmd.error("PROBE_XY: triggered before moving (touching already?)")
             held = self._held_xy()
-            if held is None or held >= grams * 0.5:
+            if held is None or held >= grams * 0.5 or sustain:
+                # held 30 ms, a trip is a contact: 2026-12-09 none in free air (0/12, old rule 5/12), and a felt nib
+                # (Stabilo) let go of a real wall once stopped (4.8 g, then -1.6 g held): going on pushed 0.17 mm in
                 break
-            # nothing holds the pen: the trip was the motion's noise, not a wall. On from here, re-armed (no tare:
-            # it may be near a wall), as often as AIR allows
+            # the plain rule (SUSTAIN=0): nothing holds the pen, the trip was the motion's noise, not a wall. On from
+            # here, re-armed (no tare: it may be near a wall), as often as AIR allows
             lifted.append(round(sign * (contact[i] - start[i]), 4))
             gcmd.respond_info(f"[PROBE_XY] {axis}{'+' if sign > 0 else '-'} tripped in the air after "
                               f"{lifted[-1]:.3f} mm ({held:+.1f} g held): on")

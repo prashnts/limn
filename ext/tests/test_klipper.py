@@ -1577,27 +1577,37 @@ def test_probe_xy_sustain_0_is_the_plain_threshold():
     assert ext.get_status(0)['probe_xy']['y'] == 160.83 and ext.get_status(0)['probe_xy']['travel'] == 0.83
 
 
-def test_probe_xy_goes_on_past_a_trip_in_the_air():
-    # 2026-12-08: 41 of 57 side contacts on the cards were the motion's noise: the pen stopped, nothing held it
+def test_probe_xy_plain_goes_on_past_a_trip_in_the_air():
+    # 2026-12-08: 41 of 57 side contacts on the cards were the plain 2 g's trips on the motion's noise: the pen
+    # stopped, nothing held it. SUSTAIN=0 (the plain rule): on from the stop
     ext, printer, es, z, pos, moves, resets, calls, probes = probe_xy_rig([160.4, 160.9], [0.2, 3.1])
     gcode = printer.objects['gcode']
-    gcode.run('PROBE_XY', AXIS='Y', DIR=1, DIST=1.5, SPEED=2)
+    gcode.run('PROBE_XY', AXIS='Y', DIR=1, DIST=1.5, SPEED=2, SUSTAIN=0)
     assert [t for t, _ in probes] == [[100.0, 161.5, 2.5]] * 2      # on from the stop to the same end
-    assert gcode.scripts.count('M400\nLIT_ARM') == 1                # no tare near a wall: re-armed only
-    assert calls[1:6] == [('trip', 'band', 0.0, 2.0, 30.0), ('mean',), ('trip', 'off'),
-                          ('trip', 'band', 0.0, 2.0, 30.0), ('mean',)]
+    assert gcode.scripts.count('M400\nLIT_ARM') == 1                # no tare near a wall
+    assert calls == [('threshold', 2.0, 1.4), ('mean',), ('mean',), ('threshold', 5.0, 3.5)]
     got = ext.get_status(0)['probe_xy']
-    assert got['air'] == [0.4] and abs(got['y'] - (160.9 - 2 * 0.03)) < 1e-9 and got['held'] == 3.1
-    assert abs(got['travel'] - 0.84) < 1e-9
+    assert got['air'] == [0.4] and got['y'] == 160.9 and got['held'] == 3.1 and abs(got['travel'] - 0.9) < 1e-9
     assert any('tripped in the air after 0.400 mm' in m for m in gcode.said)
+
+
+def test_probe_xy_held_trip_is_the_contact_whatever_is_held_after():
+    # 2026-12-09, a Stabilo 88 on the strip: a real wall at 4.8 g, then -1.6 g once stopped (the felt nib let go);
+    # the old way on from there pushed 0.17 mm into the wall. Held 30 ms a trip is a contact (none in free air)
+    ext, printer, es, z, pos, moves, resets, calls, probes = probe_xy_rig([160.4], [-1.6])
+    gcode = printer.objects['gcode']
+    gcode.run('PROBE_XY', AXIS='Y', DIR=1, DIST=1.5, SPEED=2)
+    assert len(probes) == 1
+    got = ext.get_status(0)['probe_xy']
+    assert got['air'] == [] and got['held'] == -1.6 and abs(got['y'] - (160.4 - 2 * 0.03)) < 1e-9
 
 
 def test_probe_xy_only_air_is_an_error_and_puts_lit_back():
     ext, printer, es, z, pos, moves, resets, calls, probes = probe_xy_rig([160.3, 160.6, 160.9], [0.1, -0.4, 0.3])
     gcode = printer.objects['gcode']
-    msg = raises(lambda: gcode.run('PROBE_XY', AXIS='Y', DIR=1, DIST=1.5))
+    msg = raises(lambda: gcode.run('PROBE_XY', AXIS='Y', DIR=1, DIST=1.5, SUSTAIN=0))
     assert '3 trips in the air' in msg and len(probes) == 3 and not moves
-    assert calls[-2:] == [('trip', 'off'), ('threshold', 5.0, 3.5)] and es.get_steppers() == [z]
+    assert calls[-1:] == [('threshold', 5.0, 3.5)] and es.get_steppers() == [z]
 
 
 def test_probe_xy_errors_put_lit_back():
