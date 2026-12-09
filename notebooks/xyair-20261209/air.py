@@ -75,6 +75,7 @@ def main():
     ap.add_argument('--repeat', type=int, default=3)
     ap.add_argument('--rounds', type=int, default=3, help='free-air probes: 4 directions x this, per rule')
     ap.add_argument('--moon', default='https://limn.lan.malow.im')
+    ap.add_argument('--speed', type=float, help='side probes mm/s (Settings.side_speed, 2): the push past 2 g scales with it')
     ap.add_argument('--sim', action='store_true', help="xysim's strip and pen, air trips at 1/mm")
     a = ap.parse_args()
     lib = pen_lib(a.pen)
@@ -96,11 +97,14 @@ def main():
         if not holder:
             raise SystemExit('no tool on the head: --holder')
     OUT.mkdir(exist_ok=True)
-    name = f"air-{holder}-{a.pen}-{time.strftime('%Y%m%d-%H%M%S')}{'-sim' if a.sim else ''}"
+    name = (f"air-{holder}-{a.pen}-{time.strftime('%Y%m%d-%H%M%S')}{f'-v{a.speed:g}' if a.speed else ''}"
+            f"{'-sim' if a.sim else ''}")
     allp = json.loads((DATA / 'xy' / 'pens.json').read_text()) if (DATA / 'xy' / 'pens.json').exists() else {}
     last = allp.get(str(holder))
     prior = last if last and last.get('pen') == a.pen and last.get('rims') else None
     s = X.Settings(mode='side')
+    if a.speed:
+        s.side_speed = a.speed
     if lib.get('drop') is not None:
         s.drop = lib['drop']
     with open(OUT / f'{name}.jsonl', 'w') as log:

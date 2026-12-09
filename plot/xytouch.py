@@ -61,8 +61,9 @@ class Settings:
     side_clear: float = 0.4     # side: starts this far in from where the contact should be
     side_over: float = 0.3      # side: may go this far past it, then a drop instead
     side_g: float = 2.0         # side: PROBE_XY's G (sideways motion alone reads 0 +- 0.4 g)
-    side_speed: float = 2.0     # side: PROBE_XY's SPEED, mm/s: 2 repeated 0.01-0.05 on both Microns, 0.5 stopped
-                                #   0.6-0.8 early on some rims (2026-11-19 eve, notebooks/xyprobe-20261119)
+    side_speed: float = 0.5     # side: PROBE_XY's SPEED, mm/s. Held 30 ms, a trip pushes the pen ~speed x 50 ms past 2 g:
+                                #   2 mm/s held 10-11 g in X and the pen tilted visibly, 0.5: 2-4 g, barely any (user), free
+                                #   air 8/8 clean (2026-12-09, a Micron; 11-19 with the plain 2 g, 0.5 had stopped 0.6-0.8 early)
     side_unknown: float = 0.8   # side: further in when the rims known are another pen's (a fatter cone: the Stabilo
                                 #   started on the wall from a Micron's, 2026-11-19: contacts after 0.07-0.4 mm)
     side_min: float = 0.25      # side: a contact this soon after the start started on the wall: again, side_back in
