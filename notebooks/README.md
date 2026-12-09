@@ -41,6 +41,7 @@ Most scripts talk to Moonraker and expect to run from the repo root (`uv run pyt
 | `pcb-20261117/` | marker resist on copper clad from KiCad footprints |
 | `xmas-cards-20261115/` | card templates and pens |
 | `xmas-cards-20261205/` | cards over an inkjet print: designs, A4 print sheets, camera registration (marks → fit → plot), `registration.md`: how well the print and the pens line up |
+| `xyair-20261209/` | strip XY after the 12-09 fix (PROBE_XY held 30 ms + held force): `air.py` (a pen measured on the strip again and again, then free-air side probes, old rule vs new), `reg3.py` (each pen's crosses 5 mm beside T1's printed ones: pen-to-pen by the camera); runs in `out/` (untracked) |
 
 ## Docking, 2026-12
 | | |

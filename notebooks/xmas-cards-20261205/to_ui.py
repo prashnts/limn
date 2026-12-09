@@ -95,10 +95,21 @@ def main():
     a, _ = PC.build(art, pens, tags)
     a = PC.through(a, m)
     b, _ = PC.build(out, pens, tags)
-    pa = np.array([p for s in a for path in s['paths'] for p in path])
-    pb = np.array([p for s in b for path in s['paths'] for p in path])
-    if pa.shape != pb.shape:
-        raise SystemExit(f'the baked SVG slices differently: {pa.shape} vs {pb.shape} points')
+
+    def strokes(steps):
+        '''each path, the end with the lower coordinates first, sorted: the order and direction the planner picks
+        may differ between the two (2026-12-09: crosses' arms, equal either way, came out reversed: "5 mm off")'''
+        got = []
+        for s in steps:
+            for path in s['paths']:
+                q = [tuple(p[:2]) for p in path]
+                got.append(q if q[0] <= q[-1] else q[::-1])
+        return sorted(got, key=lambda q: (len(q), np.round(q, 2).ravel().tolist()))
+    sa, sb = strokes(a), strokes(b)
+    if [len(q) for q in sa] != [len(q) for q in sb]:
+        raise SystemExit(f'the baked SVG slices differently: {len(sa)} vs {len(sb)} paths')
+    pa = np.array([p for q in sa for p in q])
+    pb = np.array([p for q in sb for p in q])
     err = float(np.abs(pa - pb).max())
     print(f'baked vs fit: {len(pa)} points, max {err:.4f} mm')
     if err > 0.01:
