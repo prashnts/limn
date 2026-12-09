@@ -6,7 +6,9 @@
 # Runs the G-code plot.live sends (G1, PROBE) with Klipper's mesh and gcode
 # offset applied, touches the hidden surface with noise, a first-touch bias
 # and false air touches, and records how deep the tip is along every move
-# (0.25 mm samples): `drawn` at the drawing feed, `drags` = travels under the paper.
+# (0.25 mm samples): `drawn` at the drawing feed, `drags` = travels under the paper, `crashes` = any move but a
+# drawing one or one tagged as a press (plot.live.PRESS) that takes the tip under the paper (plot/tests/conftest.py
+# fails every test that makes one: 2026-12-09, the tests had checked results, never moves).
 import math
 import random
 
@@ -46,7 +48,11 @@ class Sim:
         self.shut = None            # the shutdown message, while shut down
         self.restarts = 0
         self.stiff = stiff          # g/mm under the surface: what LIT reads in a guarded move (f(x, y, depth) too)
-        self.guards = []            # every GUARDED_MOVE's result
+        self.guards = []            # every GUARDED_MOVE's result (but descents)
+        self.descents = []          # the GUARDED_MOVEs that were a touch's way down (DESCEND)
+        self.crash_tol = 0.06       # mm under the paper a move may put the tip: a light touch (paper ~30-70 g/mm: a few g,
+                                    # under LIT's touch), not a crash
+        self.crashes = []
 
     # the printer interface plot.live uses
     def mesh(self):
@@ -70,19 +76,20 @@ class Sim:
             raise PlotError(f'{script.splitlines()[0]}: Unknown')
         self.scripts.append(script)
         draws = any(line.startswith('G1 X') and f' F{self.s.feed_travel:.0f}' not in line
-                    or line.startswith('GUARDED_MOVE') for line in script.splitlines())
+                    or line.startswith('GUARDED_MOVE') and 'descend' not in line for line in script.splitlines())
         if draws:
             self.strokes += 1
             if self.strokes in self.jam_at:
                 self.shut = 'LIT: +120 g on the head with a knife on (knife_crash_g 110): a jam? Look, then FIRMWARE_RESTART'
                 raise PlotError(f'{script.splitlines()[0]}: Unknown')
         for line in script.splitlines():
+            line, _, note = line.partition(';')
             w = line.split()
             if w and w[0] == 'G1':
-                self.move({t[0]: float(t[1:]) for t in w[1:]})
+                self.move({t[0]: float(t[1:]) for t in w[1:]}, press='press' in note, line=line.strip())
             elif w and w[0] == 'GUARDED_MOVE':
                 self.cmds.append(line)
-                self.guarded({k: v for k, v in (t.split('=', 1) for t in w[1:])})
+                self.guarded({k: v for k, v in (t.split('=', 1) for t in w[1:])}, descend='descend' in note)
             elif w and (w[0] == 'M117' or line.startswith('SET_GCODE_VARIABLE MACRO=_UI ')):
                 self.ui.append(line)
             elif w:
@@ -90,22 +97,31 @@ class Sim:
                 if w[0] in self.pens:
                     self.pen = self.pens[w[0]]
 
-    def move(self, a):
+    def move(self, a, press=False, line=''):
+        '''A G1: the tip's depth under the paper along it. Drawing (XY at a drawing feed) and tagged presses may go
+        under; anything else that goes deeper under than it started is a crash (a travel under it: a drag too).'''
         self.feed = a.get('F', self.feed)
         end = [a.get('X', self.g[0]), a.get('Y', self.g[1]), a.get('Z', self.g[2])]
         xy = math.dist(self.g[:2], end[:2])
-        n = max(1, math.ceil(xy / 0.25))
+        n = max(1, math.ceil(max(xy / 0.25, abs(end[2] - self.g[2]) / 0.02)))
+        drawing = xy and self.feed not in (self.s.feed_travel, self.s.feed_z)
+        start = self.f(self.g[0], self.g[1]) + self.pen - self.raw(*self.g)
+        worst = None
         for k in range(1, n + 1):
             p = [self.g[i] + (end[i] - self.g[i]) * k / n for i in range(3)]
             z = self.raw(p[0], p[1], p[2])
             if z < self.z_min:
                 raise PlotError(f'Move out of range: z {z:.3f}')
             depth = self.f(p[0], p[1]) + self.pen - z
-            if xy and self.feed not in (self.s.feed_travel, self.s.feed_z):
+            if drawing:
                 self.drawn.append((p[0], p[1], depth))
                 self.lowest = min(self.lowest, z - self.m.z(p[0], p[1]))
             elif xy and depth > 0.001:
                 self.drags.append((p[0], p[1], depth))
+            if not (drawing or press) and (worst is None or depth > worst[0]):
+                worst = (depth, p[0], p[1])
+        if worst and worst[0] > self.crash_tol and worst[0] > start + 0.01:
+            self.crashes.append({'line': line, 'under': round(worst[0], 3), 'at': [round(worst[1], 2), round(worst[2], 2)]})
         if xy:
             self.moved = True
         self.g = end
@@ -121,8 +137,9 @@ class Sim:
         x, y = self.g[:2]
         return self.grams(x, y, self.raw(x, y, self.g[2]))
 
-    def guarded(self, a):
-        '''GUARDED_MOVE: toolhead X Y Z (raw), stopped where the grams leave the mode's band.'''
+    def guarded(self, a, descend=False):
+        '''GUARDED_MOVE: toolhead X Y Z (raw), stopped where the grams leave the mode's band. descend: a touch's way
+        down (live's DESCEND tag): like a probe, kept apart (descents), nothing drawn.'''
         start = [self.g[0], self.g[1], self.raw(*self.g)]
         end = [float(a.get(k, start[i])) for i, k in enumerate('XYZ')]
         mode, lo, hi = a.get('MODE', 'band'), float(a.get('LO', 0.0)), float(a.get('HI', 40.0))
@@ -134,7 +151,9 @@ class Sim:
             if p[2] < self.z_min:
                 raise PlotError(f'Move out of range: z {p[2]:.3f}')
             g = self.grams(*p)
-            self.drawn.append((p[0], p[1], self.f(p[0], p[1]) + self.pen - p[2]))
+            depth = self.f(p[0], p[1]) + self.pen - p[2]
+            if depth > -0.05 and not descend:      # touching: drawn (a knife's ride, a pen by force)
+                self.drawn.append((p[0], p[1], depth))
             reached = reached or g >= lo
             if g > hi or (mode == 'band' and reached and lo > 0 and g < lo):
                 tripped = True
@@ -143,7 +162,7 @@ class Sim:
         self.moved = True
         self.last_guard = {'tripped': tripped, 'mode': mode, 'x': p[0], 'y': p[1], 'z': p[2],
                            'travel': math.dist(start, p), 'of': whole, 'grams': round(g, 2)}
-        self.guards.append(self.last_guard)
+        (self.descents if descend else self.guards).append(self.last_guard)
 
     def guard(self):
         return self.last_guard

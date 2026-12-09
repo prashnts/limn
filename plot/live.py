@@ -27,11 +27,19 @@ from pathlib import Path
 
 import numpy as np
 
+PRESS = ' ; press'      # ends a G1 meant to press the tip under the surface (see plot_job)
+DESCEND = ' ; descend'  # ends a GUARDED_MOVE that is a touch's way down (a probe), not a cut or a ride
+
 
 @dataclass
 class Settings:
     spacing: float = 10.0       # mm between touches along a stroke
     press: float = 0.15         # mm past the touch while drawing (a tool's own press wins)
+    descend_g: float = 20.0     # g: a touch where the model doesn't know the ground (a sheet's first, a far box) goes
+                                # down to its start by a guarded move, stopped over this, not a G1 that presses the pen
+                                # into a surface higher than thought (2026-12-09 sim: 0.47 and 2.97 mm into the paper)
+    surface_jump: float = 2.0   # mm: that descent stopped further over its start than this: not a plausible ground
+                                # (an object, another sheet, a bed swapped): the plot stops
     approach: float = 0.4       # fast down to the model + this, then PROBE (from 1.5+: 35-100 um high)
     seek: float = 1.0           # a touch that fell further than this is touched again from approach over it,
     seek_max: int = 12          #   until one falls less: LIT reads ~1.2 g a mm of Z travel in the air (2026-11-24,
@@ -65,6 +73,11 @@ class Settings:
                                 # 0.76-1.18, side touches tripped in the air; good reads -0.05..0.47): again, then stop
     xy_round_max: float = 0.4   # mm: side mode, a round nib's X and Y radii further apart = a rim missed (12-08 Posca:
                                 # 1.22 / 0.31, its cone 0.76 passed): again, then stop
+    xy_radius_min: float = -0.1 # mm: side mode, a radius under this can't be (a pen isn't thinner than nothing; the
+                                # square printed ~0.05 off): the pen gave way, the head went past the wall (12-09: a
+                                # Micron in a loose holder read -0.24..-0.40; good reads -0.05 and up): again, then stop
+    xy_held_min: float = 0.5    # g: side mode, a rim whose contact held less after the stop: the pen gave way there (12-09,
+                                # that Micron's -x rims: -1.9..+0.1 g; walls held 2-21 g): again, then stop
     xy_squares: str = ''        # touch strip squares besides A, e.g. "1" (B): the offset is their mean with A's
     xy_holes: str = ''          # touch strip holes measured too (logged; the offset is the squares'), e.g. "0"
     feed: float = 1500          # mm/min drawing (a tool's own feed wins)
@@ -740,8 +753,15 @@ class Live:
         rims = next(iter((m.get('rims') or {}).values()), {})
         if self.s.xy_side and len(rims) == 4:
             rx, ry = (rims['+x'] + rims['-x']) / 2, (rims['+y'] + rims['-y']) / 2
+            if min(rx, ry) < self.s.xy_radius_min:
+                return (f'X and Y radii {rx:.2f} / {ry:.2f} mm: a pen is not thinner than nothing, it gave way at the '
+                        f'walls (a loose holder, play?)')
             if abs(rx - ry) > self.s.xy_round_max:
                 return f'X and Y radii {rx:.2f} / {ry:.2f} mm (over {self.s.xy_round_max} apart): a rim was missed'
+            soft = {r: g for r, g in (m.get('held') or {}).items() if g < self.s.xy_held_min}
+            if soft:
+                return (f"no force held after the stop at {', '.join(f'{r} ({g:+.1f} g)' for r, g in soft.items())}: "
+                        f'the pen gave way there (a loose holder, play?)')
         return None
 
     def xy_pens(self):
@@ -855,6 +875,7 @@ class Live:
         -> r of the touch.'''
         lift = self.s.dab_lift if dab else 0.0
         m = self.mesh.z(x, y)
+        frm = self.guarded_start(x, y, frm)
         for n in range(self.s.seek_max + 1):
             for k in range(3):
                 start = frm + k * self.s.retry_up
@@ -892,6 +913,29 @@ class Live:
         self.z = self.gz(r) + lift
         return r
 
+    def guarded_start(self, x, y, frm):
+        '''A touch's start where the model doesn't know the ground (no touch within spacing) and the tip is higher:
+        gone down to by a guarded move (LIT over descend_g stops it), not the G1 touch() queues, which checks
+        nothing: PROBE refused to start only after the pen had been pressed into a surface higher than thought.
+        Stopped further over frm than surface_jump: not a plausible ground, PlotError. -> where to start from'''
+        if self.z is None:
+            return frm
+        # known: the ground (a touch within 2 spacings) and this pen's length (touched since its pick: a knife 2.5 mm
+        # longer than the pens went 0.9 mm into a known sheet, 2026-12-09 sim; the crash watch on the plotter)
+        known = (self.length is not None and bool(self.model.pts)
+                 and self.model.predict(x, y)[1] <= 2 * self.s.spacing)
+        if known or frm >= self.z + self.off - 0.05:
+            return frm
+        self.pending += ['M400', f'G4 P{1000 * self.s.pen_tare_s:.0f}']       # still in the air: ARM=1 tares there
+        tripped, _, _, gr, g = self.guard(x, y, frm, self.s.feed_z, 'above', hi=self.s.descend_g, arm=True, tag=DESCEND)
+        if not tripped:
+            return frm
+        self.note(kind='descend', x=round(x, 3), y=round(y, 3), frm=round(frm, 4), stopped=round(gr, 4), grams=g)
+        if gr - frm > self.s.surface_jump:
+            raise PlotError(f'touch at {x:.2f}, {y:.2f}: the ground is {gr - frm:.1f} mm over where its touch was to '
+                            f'start (an object? another sheet?): out of reach, stopped')
+        return gr + self.s.approach
+
     def find_length(self, paths):
         '''The carried pen's length over the surface: touched where it draws nearest to known ground,
         twice (the first after a travel lands high). The sheet's first touch is its zero.'''
@@ -899,7 +943,9 @@ class Live:
         known = bool(self.model.pts)
         above = self.length_from or self.s.length_from      # a knife's own: its blade sits lower
         frm = self.model.predict(x, y)[0] + above if known else self.s.first_from + above - self.s.length_from + self.off
-        self.go(x, y, self.gz(max(frm, self.model.high() + above if known else frm)))
+        # this pen's length unknown (a pick): over at the height it is (safe_z after its pick), its touch goes down
+        # guarded (guarded_start): a G1 down to frm put a knife 2.5 mm longer 0.9 mm into a known sheet (12-09 sim)
+        self.go(x, y, self.z if self.z is not None else self.s.safe_z)
         r1 = self.touch(x, y, frm)
         r = self.touch(x, y, r1 + self.s.approach)
         if abs(r - r1) > 2 * self.s.reject:
@@ -945,7 +991,7 @@ class Live:
             z = self.gz(self.r(x, y) - self.press + lift)
             zs.append(round(z, 4))
             if k == 0:      # down, and the pass's rest there (ink into the nib)
-                lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}' + (f'\nG4 P{self.dwell * 1000:.0f}' if self.dwell else ''))
+                lines.append(f'G1 Z{z:.3f} F{s.feed_z:.0f}{PRESS}' + (f'\nG4 P{self.dwell * 1000:.0f}' if self.dwell else ''))
                 continue
             run += math.dist(dense[k - 1][:2], (x, y))
             feed = self.feed * self.slow[1] if self.slow and run > self.slow[0] else self.feed
@@ -993,14 +1039,16 @@ class Live:
                 up = max(up, self.model.high() + self.length + s.hop + 0.2 + s.travel_clear)
             self.go(x0, y0, self.gz(up))
 
-    def guard(self, x, y, r, feed, mode, lo=None, hi=None, then=None):
+    def guard(self, x, y, r, feed, mode, lo=None, hi=None, then=None, arm=False, tag=''):
         '''GUARDED_MOVE (ext) of the tip to x, y at r (over the mesh): LIT stops it out of its band.
         Its target and answer are the toolhead's (no mesh, no offsets). then: r to go up to after it, in
-        the same script (no dot while its answer is read). -> (tripped, x, y, r, grams).'''
+        the same script (no dot while its answer is read). arm: LIT tared first (ARM=1, still in the air); tag: a
+        comment on its line (DESCEND: a touch's way down, not a cut). -> (tripped, x, y, r, grams).'''
         tx, ty = x - self.dxy[0], y - self.dxy[1]
         args = ''.join(f' {k}={v:g}' for k, v in (('LO', lo), ('HI', hi)) if v is not None)
         lift = '' if then is None else f'\nG1 Z{self.gz(then):.3f} F{self.s.feed_z:.0f}'
-        self.send(f'GUARDED_MOVE X={tx:.4f} Y={ty:.4f} Z={r + self.mesh.z(tx, ty):.4f} F={feed:g} MODE={mode}{args}{lift}')
+        self.send(f'GUARDED_MOVE X={tx:.4f} Y={ty:.4f} Z={r + self.mesh.z(tx, ty):.4f} F={feed:g} MODE={mode}{args}'
+                  f'{" ARM=1" if arm else ""}{tag}{lift}')
         g = self.p.guard()
         gr = g['z'] - self.mesh.z(g['x'], g['y'])
         at = (g['x'] + self.dxy[0], g['y'] + self.dxy[1])
@@ -1242,11 +1290,11 @@ class Live:
         d, g = 0.0, None
         while d < depth - 1e-6:         # the first push in steps, reading the force
             d = round(min(depth, d + 0.1), 3)
-            self.p.run(f'G1 Z{z - d:.3f} F120\nM400')
+            self.p.run(f'G1 Z{z - d:.3f} F120{PRESS}\nM400')
             g = self.grams()
             if g is not None and g > self.s.pump_g:
                 break
-        down = '\n'.join(f'G1 Z{z + 0.5:.3f} {fz}\nG1 Z{z - d:.3f} F120\nG4 P300' for _ in range(n - 1))
+        down = '\n'.join(f'G1 Z{z + 0.5:.3f} {fz}\nG1 Z{z - d:.3f} F120{PRESS}\nG4 P300' for _ in range(n - 1))
         self.p.run(f'G4 P300\n{down}\nG1 Z{z + 0.5:.3f} {fz}\nG1 Z{self.s.safe_z:.3f} {fz}\nM400')
         self.z, self.xy = self.s.safe_z, None
         ink = self.ink.get(self.ink_key) if self.ink_key else None
@@ -1264,7 +1312,7 @@ class Live:
         z, wait = self.gz(r), f'M400\nG4 P{self.s.verify_ms}'
         self.p.run(f'G90\nG1 Z{z:.3f} F{self.s.feed_z:.0f}\n{wait}')
         g0 = read()
-        self.p.run(f'G1 Z{z - self.s.verify:.3f} F60\n{wait}')
+        self.p.run(f'G1 Z{z - self.s.verify:.3f} F60{PRESS}\n{wait}')
         g1 = read()
         self.p.run(f'G1 Z{z + lift:.3f} F{self.s.feed_z:.0f}')
         self.z = z + lift
@@ -1283,7 +1331,7 @@ class Live:
         prev, tared, start = read(), r, r
         while start - r < self.s.feel_max:
             r -= self.s.feel_step
-            self.p.run(f'G1 Z{self.gz(r):.3f} F60\n{wait}')
+            self.p.run(f'G1 Z{self.gz(r):.3f} F60{PRESS}\n{wait}')
             g = read()
             if g is not None and prev is not None and g - prev >= self.s.verify_g:
                 self.note(kind='feel', x=round(x, 3), y=round(y, 3), frm=round(start, 3), r=round(r, 4),
@@ -2083,6 +2131,9 @@ def load_strip(path):
     return strip if strip.surveyed and strip.top is not None else None
 
 
+# A move meant to press the tip under the surface says so: PRESS ends its G-code line (Klipper reads ';' on as a
+# comment). The simulators (livesim, xysim) take any other move that puts the tip under the surface for a crash,
+# and every test fails on one (plot/tests/conftest.py, 2026-12-09: the tests checked results, never moves)
 def plot_job(printer, steps, s=None, out='plot-live', new=True, prior='', progress=None, hook=None, strip=None,
              resume=False, pause_after=(), on_pause=None, skip=None, start=0, setup=None):
     '''A live plot: the start, LIT's log, the steps (Live.plot). The sheet's touches are kept in

@@ -99,14 +99,18 @@ def test_missed_trigger_stops_with_the_pen_up():
 
 
 def test_surface_far_up_is_touched_from_higher():
-    # paper 2.5 over the mesh: the first touch starts in it, PROBE refuses, it goes up and tries again
+    # paper 2.5 over the mesh: the first touch's way down (guarded) stops on it and touches from there. Before
+    # 2026-12-09 a G1 went down to the touch's start 0.47 mm into the paper, then PROBE refused and it went up
     sim, live = run(lambda x, y: bowl(x, y) + 2.5, mesh_of=bowl)
     assert sim.press_error() < 0.02
+    assert sim.descents and sim.descents[0]['tripped']
 
 
 def test_surface_out_of_reach_stops_before_drawing():
+    # 5 mm over the mesh: the guarded way down stops on it, 2.7 mm over the touch's start: not a plausible ground.
+    # Before 2026-12-09 a G1 pressed the pen 2.97 mm into it, then PROBE refused (the crash watch on the plotter)
     sim = Sim(lambda x, y: bowl(x, y) + 5, grid_mesh(bowl))
-    with pytest.raises(PlotError, match='prior to movement'):
+    with pytest.raises(PlotError, match='out of reach'):
         Live(sim, Settings()).run(big_a())
     assert not sim.drawn
 
@@ -482,7 +486,8 @@ def test_one_request_a_touch_and_one_tap_at_the_pen_down():
     # moves go with the PROBE; a scout touch lifts in its own script; a pen-down's stroke goes on
     # from its touch
     sim, live = run(bowl, s=Settings(ui=False), strokes=[[(20, 60), (60, 60)], [(20, 80), (24, 80)]])
-    assert len(sim.scripts) <= live.touches + live.seeks + 3 * live.felts + 2 + 3   # + presses, strokes, the end
+    assert len(sim.scripts) <= live.touches + live.seeks + 3 * live.felts + 2 + 3 + 2 * len(sim.descents)
+    # (+ presses, strokes, the end; a guarded way down to a touch over unknown ground: its move and its answer)
     # the first stroke's pen-down is the length's touch (dabbed); the second's is touched, not lifted
     assert sim.lifts[-1] == 0.0 and sim.lifts[:-1] == [Settings().dab_lift] * (len(sim.lifts) - 1)
     assert sim.scripts[-3].startswith('BOOP_CHECK\nG1 Z-0.19')     # its stroke: straight down to press
@@ -627,17 +632,20 @@ def test_knife_step_no_prime_no_strip_its_offset_and_ramp(monkeypatch):
 
 
 def test_a_knife_longer_than_the_pens_starts_its_touch_over_the_paper():
-    # its blade 2.5 under the sheet's pen: from length_from (1.5) it would start in the paper
-    # (on the plotter: ~250 g/mm, the crash watch); from its reach it starts above
+    # its blade 2.5 under the sheet's pen: from length_from (1.5) its touch would start 1 mm in the paper (on the
+    # plotter: ~250 g/mm, the crash watch). Before 2026-12-09 a G1 took it there and PROBE refused ('early'); now a
+    # new tool's way down is guarded: it stops on the paper (descend) and touches from over it. Its reach: no stop
     import io
-    for reach, early in ((None, True), (4.0, False)):
+    for reach, stopped in ((None, True), (4.0, False)):
         s, log = Settings(), io.StringIO()
         sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 2.5})
         knife = {'tool': 'T2', 'call': 'T2', 'press': 0.1, 'paths': [[(40, 90, 0.0), (60, 90, 0.0)]],
                  'inks': False, 'length_from': reach}
         Live(sim, s, log=log).plot([{'tool': 'T4', 'call': 'T4', 'press': 0.15, 'paths': [[(26, 95), (66, 95)]]}, knife])
         notes = [json.loads(x) for x in log.getvalue().splitlines()]
-        assert any(n['kind'] == 'early' and n['tool'] == 'T2' for n in notes) is early
+        assert not any(n['kind'] == 'early' for n in notes)       # no touch ever started in the paper
+        assert any(n['kind'] == 'descend' and n['tool'] == 'T2' for n in notes) is stopped
+        assert not sim.crashes
 
 
 def test_keep_tool_leaves_it_on():
@@ -1160,3 +1168,19 @@ def test_a_full_purge_wakes_the_nib_on_paper_first():
     i = notes.index(on_paper[0])
     assert any(n['kind'] == 'stroke' and n['pts'][0][0] > 70 for n in notes[i:])    # copper circles after it
     assert not sim.drags and max(d for *_, d in sim.drawn) < 1.0             # drawn on the paper, not dug into it
+
+
+@pytest.mark.crashes_ok
+def test_the_crash_detector_sees_a_move_into_the_paper(no_crashes):
+    '''a test of the tests (2026-12-09: they had checked results, never moves): a G1 that takes the tip under the
+    paper is a crash, the same move tagged as a press (PRESS) or a drawing move isn't; nor is going up out of it'''
+    from plot.live import PRESS
+    sim = Sim(lambda x, y: 0.0, grid_mesh(lambda x, y: 0.0))
+    sim.run('G90\nG1 Z2.000 F300\nG1 X50.000 Y90.000 F6000')
+    sim.run(f'G1 Z-0.150 F300{PRESS}')         # a pen-down
+    sim.run('G1 X60.000 Y90.000 F1500')         # drawing
+    sim.run('G1 Z1.000 F300')
+    assert not sim.crashes
+    sim.run('G1 Z-0.400 F300')                  # down, untagged: a crash
+    sim.run('G1 X70.000 Y90.000 F6000')         # a travel at it: a drag, no deeper: no second crash
+    assert [c['under'] for c in sim.crashes] == [pytest.approx(0.4)] and sim.drags
