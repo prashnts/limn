@@ -41,6 +41,7 @@ button.route { border: 0; background: none; padding: 0 2px; cursor: pointer; }
 .route.ok { color: var(--ok); } .route.warn { color: var(--warn); }
 .chip { border-radius: 12px; padding: 2px 9px; flex: none; }
 .chip.on { background: var(--accent); color: var(--accent-ink); }
+#live-presets button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .side { position: fixed; z-index: 4; right: 0; top: var(--top); bottom: var(--status); width: var(--side); overflow-y: auto; padding: 8px 10px 16px;
   background: var(--panel); border-left: 1px solid var(--rule); display: flex; flex-direction: column; gap: 12px; }
 .side section > h2, .machine h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 6px; font-weight: 600; display: flex; gap: 6px; }
