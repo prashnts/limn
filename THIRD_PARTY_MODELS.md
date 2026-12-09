@@ -38,6 +38,12 @@ Credit goes to each model's author, on its page
 | [pn532-nfc-rfid-module-v3-kits-1](https://grabcad.com/library/pn532-nfc-rfid-module-v3-kits-1) | [Alexey Voloshchenko](https://grabcad.com/alexey.voloshchenko-1) | PN532_NFC_Assembly.STEP |
 | [ads1220-spi-24-bit-assembly-module-1](https://grabcad.com/library/ads1220-spi-24-bit-assembly-module-1) | [Nicole Lemes Carvalho](https://grabcad.com/nicole.lemes.carvalho-1) | ADS1220_Module.step |
 
+### Vacuum bed (2026-12)
+
+| Model | Author | Name in the assembly |
+|---|---|---|
+| [gy-bme280-1](https://grabcad.com/library/gy-bme280-1) | Marcell Stoer | GY-BME280 (fan box, chamber L) |
+
 ## Manufacturer parts
 
 ### Bambu Lab
