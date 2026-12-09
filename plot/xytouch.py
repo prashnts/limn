@@ -82,6 +82,12 @@ class Settings:
     ring: float = 0.4           # C: touches on a circle this big around the centre, and at it
     ring_n: int = 8
     safe_z: float = 6.0         # gcode z to and from the strip (the move guard's carried_safe_z)
+    unknown_z: float = 9.0      # gcode z after a pick, the pen's length unknown: to the strip at this height (Z max 10), its
+                                #   first touch's PROBE from there (2026-12-09: a G1 down to 2 mm over the survey pen's top
+                                #   pressed two Microns ~2 mm longer into the strip at 162 / 197 g, user saw it)
+    touch_speed: float = 0.5    # PROBE_SPEED of the touches on the strip but a pick's first: at 2 mm/s a touch stopped at
+                                #   ~42 g on the PLA (the 40 ms hold), a Micron dented it 0.03 a touch (the top touches walked
+                                #   down and never agreed, 12-09)
     feed_travel: float = 3000
     feed_z: float = 300
     # A pen whose rims aren't where they should be (a Posca in an old holder landed 4.34 mm off, 2026-11-20):
@@ -245,9 +251,9 @@ class Touch:
     def go(self, x, y, up):
         '''To x, y with the tip at raw `up`: up first, over, then down. Queued for the next PROBE.'''
         q = self.pending
-        if self.gz_now is None:
+        if self.gz_now is None:         # first: up, never down (a pick's: at unknown_z, over every pen)
             self.xy = None
-            q += ['G90', self.g1(z=self.s.safe_z, f=self.s.feed_z)]
+            q += ['G90', self.g1(z=max(self.s.safe_z, self.gz(x, y, up)), f=self.s.feed_z)]
         z = self.gz(*(self.xy or (x, y)), up)
         if z > self.gz_now:
             q.append(self.g1(z=z, f=self.s.feed_z))
@@ -273,13 +279,14 @@ class Touch:
         self.gz_now = self.gz(x, y, raw)
         return raw
 
-    def touch(self, x, y, frm, up=None):
-        '''Touches at x, y until the last two agree (each from `again` over the last). -> raw z: their
-        mean (the last one if none agree)'''
+    def touch(self, x, y, frm, up=None, first=False):
+        '''Touches at x, y until the last two agree (each from `again` over the last), at touch_speed but a pick's
+        first (first: from unknown_z, at the probe's own speed). -> raw z: their mean (the last one if none agree)'''
         self.go(x, y, self.over(self.s.hop) if up is None else up)
-        zs, z = [self.probe(x, y, frm)], None
+        slow = f'PROBE_SPEED={self.s.touch_speed:g}'
+        zs, z = [self.probe(x, y, frm, '' if first else slow)], None
         while len(zs) < self.s.tries:
-            zs.append(self.probe(x, y, zs[-1] + self.s.again))
+            zs.append(self.probe(x, y, zs[-1] + self.s.again, slow))
             if abs(zs[-1] - zs[-2]) <= self.s.agree:
                 z = (zs[-1] + zs[-2]) / 2
                 break
@@ -291,13 +298,12 @@ class Touch:
     def find_top(self, lane=0.0):
         '''This pen's touch on the strip's top (its length), in its lane: no other pen's ink under it.'''
         x, y = self.strip.at(self.strip.land[0] + lane, self.strip.land[1])
-        # The first touch's PROBE starts length_from over the survey pen's top, or 1 mm over this holder's last
-        # top if that's higher: a prior may raise the start, never lower it (2026-12-09 sim: a last top 0.6 mm
-        # too low, another pen in the holder, put the G1 down to the probe's start 0.1-1.0 mm into the strip)
-        frms = ([self.strip.top + self.s.length_from] if self.strip.top is not None else []) \
-            + ([self.prior['top'] + 1.0] if self.prior.get('top') is not None else [])
-        frm = max(frms) if frms else self.s.safe_z + self.off + self.mesh.z(x, y)   # the first pen: from safe_z
-        self.top = self.touch(x, y, frm, up=frm)
+        # After a pick its length is unknown (a prior or the survey pen's top is another pen's, RFID off): over at
+        # unknown_z, the first touch's PROBE from there, its own guarded way down (2026-12-09: a G1 down to 2 mm over
+        # the survey pen's top pressed two Microns ~2 mm longer into the strip at 162 / 197 g; a prior's top 0.6 low
+        # did the same in the sim)
+        frm = self.s.unknown_z + self.off + self.mesh.z(x, y)
+        self.top = self.touch(x, y, frm, up=frm, first=True)
         self.top_hi = max(self.last_zs)
         self.note(kind='top', z=round(self.top, 4), hi=round(self.top_hi, 4))
         return self.top

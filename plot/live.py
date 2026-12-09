@@ -38,6 +38,8 @@ class Settings:
     descend_g: float = 20.0     # g: a touch where the model doesn't know the ground (a sheet's first, a far box) goes
                                 # down to its start by a guarded move, stopped over this, not a G1 that presses the pen
                                 # into a surface higher than thought (2026-12-09 sim: 0.47 and 2.97 mm into the paper)
+    unknown_z: float = 9.0      # gcode z of a pen's first travel after its pick (its length unknown; Z max 10): the
+                                # user, 2026-12-09: 'we don't really know its height: travel at max z'
     surface_jump: float = 2.0   # mm: that descent stopped further over its start than this: not a plausible ground
                                 # (an object, another sheet, a bed swapped): the plot stops
     approach: float = 0.4       # fast down to the model + this, then PROBE (from 1.5+: 35-100 um high)
@@ -854,9 +856,10 @@ class Live:
         '''Travel to x, y at `up` gcode z, then stay there; the first after a pick goes over at safe_z.
         Queued: sent with the next PROBE or stroke.'''
         q = self.pending
-        if self.z is None:
-            q.append(f'G1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}')
-            self.z = self.s.safe_z
+        if self.z is None:              # the first after a pick: its length unknown, over at unknown_z
+            z0 = self.s.unknown_z if self.length is None else self.s.safe_z
+            q.append(f'G1 Z{z0:.3f} F{self.s.feed_z:.0f}')
+            self.z = z0
         if up > self.z:
             q.append(f'G1 Z{up:.3f} F{self.s.feed_z:.0f}')
         q.append(f'G1 {self.at(x, y)} F{self.s.feed_travel:.0f}')

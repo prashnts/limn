@@ -354,7 +354,7 @@ WRONG = {'rims': {'-1.25': {'+x': 0.39, '-x': -0.29, '+y': 0.17, '-y': -0.23}}, 
 @pytest.mark.parametrize('prior', ['none', 'other', 'wrong'])
 @pytest.mark.parametrize('ox, oy', [(0, 0), (2, 0), (-3, 1), (0, -3.5)])
 @pytest.mark.parametrize('shape', [dict(needle=0.15), dict(needle=0.35), dict(needle=0.0, cone=1.0, r_max=1.8)])
-@pytest.mark.parametrize('dz, late', [(0.9, 0.0), (1.8, 0.2)])
+@pytest.mark.parametrize('dz, late', [(0.9, 0.0), (1.8, 0.2), (2.5, 0.0), (3.5, 0.1)])
 def test_side_mode_never_crashes_the_tip(prior, ox, oy, shape, dz, late, no_crashes):
     strip, first, pen = needle_pair(0.0)
     priors = {'none': None, 'other': {k: v for k, v in first.items() if k != 'top'},

@@ -98,11 +98,19 @@ def main():
 
     def strokes(steps):
         '''each path, the end with the lower coordinates first, sorted: the order and direction the planner picks
-        may differ between the two (2026-12-09: crosses' arms, equal either way, came out reversed: "5 mm off")'''
+        may differ between the two (2026-12-09: crosses' arms, equal either way, came out reversed: "5 mm off");
+        a closed path from its lowest corner, the way round with the lower second point (where it enters it too)'''
         got = []
         for s in steps:
             for path in s['paths']:
                 q = [tuple(p[:2]) for p in path]
+                if len(q) > 2 and np.allclose(q[0], q[-1], atol=1e-3):
+                    ring = q[:-1]
+                    i = min(range(len(ring)), key=lambda k: np.round(ring[k], 2).tolist())
+                    ring = ring[i:] + ring[:i]
+                    back = [ring[0]] + ring[1:][::-1]
+                    ring = min(ring, back, key=lambda r: np.round(r[1], 2).tolist())
+                    q = ring + [ring[0]]
                 got.append(q if q[0] <= q[-1] else q[::-1])
         return sorted(got, key=lambda q: (len(q), np.round(q, 2).ravel().tolist()))
     sa, sb = strokes(a), strokes(b)
