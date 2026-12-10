@@ -8,7 +8,8 @@ Everything in the clad's frame as drawn: board copper landed at the plan + COPPE
     PYTHONPATH=. .venv/bin/python notebooks/pcb-20261210/maskfilm.py [--at X,Y]
         -> maskfilm-pads.svg (copper colour: a PCB object), maskfilm-lines.svg (strokes), maskfilm.json (origins),
            ~/limn-shot/pcb-20261210/maskfilm-preview.png (unmirrored over the copper)
---at: the film position of the mirrored clad's low corner (bed mm), default the clad's own.
+--at: the film position of the clad's low corner (bed mm), default the clad's own. --ink-up: not mirrored, for the
+ink side up, away from the wet mask (it can dissolve marker ink; the film stays reusable) -> maskfilm-up-*.svg
 '''
 import json
 import re
@@ -36,6 +37,7 @@ MASK_GROW = 0.1
 RINGS = [(23.0, 31.0), (81.0, 31.0), (23.0, 118.0)]
 SQ = 1.2
 TEXT, CAP = 'limn 2.4 noop.pw', 1.6
+NO_MIRROR = False
 
 
 def layer_shapes(board, layers, grow=None):
@@ -127,8 +129,9 @@ def main(at=None):
     rings = [(x + COPPER_OFF[0], y + COPPER_OFF[1]) for x, y in RINGS]
     # mirrored about the clad's middle (ink side down), then moved to `at`
     cx = np.mean([p[0] for p in poly_clad])
-    mir = lambda g: affinity.scale(g, -1, 1, origin=(cx, 0))
-    mx = lambda p: np.column_stack([2 * cx - p[:, 0], p[:, 1]])
+    sgn = 1 if NO_MIRROR else -1      # ink side up (no mirror): wet mask resin can dissolve marker ink
+    mir = lambda g: affinity.scale(g, sgn, 1, origin=(cx, 0))
+    mx = lambda p: np.column_stack([cx + sgn * (p[:, 0] - cx), p[:, 1]])
     clad_m = mx(np.array(poly_clad + [poly_clad[0]]))
     low = clad_m.min(axis=0)
     dx, dy = (0.0, 0.0) if at is None else (at[0] - low[0], at[1] - low[1])
@@ -152,17 +155,18 @@ def main(at=None):
                 c = np.array(r.coords)
                 out.append('M ' + ' L '.join(f'{x - ox:.3f},{H - (y - oy):.3f}' for x, y in c) + ' Z')
         return ' '.join(out)
-    (HERE / 'maskfilm-pads.svg').write_text(
+    stem = 'maskfilm-up' if NO_MIRROR else 'maskfilm'
+    (HERE / f'{stem}-pads.svg').write_text(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}">\n'
         f'<path d="{path_d(black_m)}" style="fill:#C83434;fill-rule:evenodd;stroke:none"/>\n</svg>\n')
-    (HERE / 'maskfilm-lines.svg').write_text(
+    (HERE / f'{stem}-lines.svg').write_text(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}">\n' + '\n'.join(
             '<polyline points="' + ' '.join(f'{x - ox:.3f},{H - (y - oy):.3f}' for x, y in l)
             + '" style="fill:none;stroke:#000000;stroke-width:0.3"/>' for l in lines) + '\n</svg>\n')
     meta = {'origin': [float(ox), float(oy)], 'size': [float(W), float(H)], 'text_at': spot,
             'text_w': round(tw, 2), 'mirror_x': round(float(cx), 3), 'moved': [round(dx, 3), round(dy, 3)],
             'pads': len(shapely.get_parts(unary_union(pads)))}
-    (HERE / 'maskfilm.json').write_text(json.dumps(meta, indent=1) + '\n')
+    (HERE / f'{stem}.json').write_text(json.dumps(meta, indent=1, default=str) + '\n')
     print(meta)
     # preview, unmirrored, over the copper: what the board will look like
     S = 12
@@ -188,6 +192,7 @@ def main(at=None):
 
 if __name__ == '__main__':
     at = None
+    NO_MIRROR = '--ink-up' in sys.argv
     if '--at' in sys.argv:
         at = tuple(float(v) for v in sys.argv[sys.argv.index('--at') + 1].split(','))
     main(at)
