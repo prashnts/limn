@@ -97,8 +97,10 @@ body:not([data-page=plot]) .scrub, body:not([data-page=plot]) .gcode { display: 
 .pen-pop .lh { font-size: 10px; color: var(--muted); text-transform: uppercase; margin-top: 6px; }
 .pen-pop .row-b { width: 100%; display: flex; gap: 6px; align-items: center; border: 0; background: none; text-align: left; padding: 4px; }
 .pen-pop .row-b:hover, .combo-pop li:hover, #pal-list li:hover, li.hot { background: var(--bg); }
-.pen-pop .lib { display: flex; justify-content: space-between; gap: 8px; padding: 3px 4px; align-items: center; }
-.pen-pop .sws { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; }
+/* the name keeps its room: a pen of many colours (Stabilo's 12) wraps its swatches under it, never squeezes it to nothing */
+.pen-pop .lib { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; padding: 3px 4px; align-items: center; }
+.pen-pop .lib .pname { flex: 1 0 8em; white-space: normal; }
+.pen-pop .sws { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; flex: 0 1 auto; min-width: 0; }
 .pen-pop .sw { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--rule); }
 .stack { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
 .combo-pop li { padding: 3px 6px; cursor: default; } .combo-pop li.cur { font-weight: 600; }
@@ -114,6 +116,11 @@ dialog::backdrop { background: rgb(0 0 0 / .3); }
 .holder { display: grid; grid-template-columns: 26px 62px 14px 1fr auto; gap: 6px; align-items: center; text-align: left; padding: 5px 6px; background: none; }
 .holder .sw-state { font-size: 11px; color: var(--muted); } .holder.in .sw-state { color: var(--ok); } .holder.head .sw-state { color: var(--accent); }
 .holder.empty { border-style: dashed; }
+.holder-row { display: flex; gap: 4px; align-items: stretch; } .holder-row .holder { flex: 1; min-width: 0; }
+.holder.alone { border-style: dotted; opacity: .65; }
+.hq { display: grid; place-items: center; width: 26px; flex: none; border: 1px solid var(--rule); border-radius: 5px;
+  color: var(--muted); cursor: pointer; user-select: none; } .hq:hover, .hq:focus-visible { color: var(--ink); background: var(--bg); }
+.kind-ic { width: 14px; text-align: center; color: var(--muted); }
 .hname { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .colour-row { display: grid; grid-template-columns: 16px 70px 1fr 40px; gap: 6px; align-items: center; padding: 2px 0; }
 .colour-row select { min-width: 0; width: 100%; }
