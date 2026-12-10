@@ -205,18 +205,46 @@ FANFARE = dict(
 TUNES = dict(KING=KING, BELLS=BELLS, JINGLE=JINGLE, FANFARE=FANFARE)
 
 
+# Family Mart (the user's notes, _FMART_MOTORS): already NAME:MS:GAP, the melody an octave down on A
+FMART_V1 = ("D5:535:65,D5:535:65,B4:265:5,Cs5:130:5,D5:670:65,Cs5:210:60,Cs5:265:5,D5:174:5,Cs5:84:5,Gs5:174:5,"
+            "Fs5:1164:65,D5:210:60,D5:265:5,Cs5:130:5,D5:400:65,D5:400:5,Cs5:400:5,B4:265:5,A4:1075:5")
+FMART_V2 = ("D3:270:180,Fs3:270:180,A3:180:120,F3:257:171,A3:257:171,D4:170:114,E3:244:162,Gs3:244:162,"
+            "B3:162:108,Cs4:255:170,Gs3:170:114,F3:170:114,Cs3:85:56,D3:257:171,Fs3:257:171,A3:170:114,"
+            "E3:243:162,Gs3:243:162,R:270,A2:243:162,A2:150:255,A2:80:190")
+FMART = dict(title="Family Mart (the user's notes), v1_motor", raw=True, v1=FMART_V1, v2=FMART_V2, v3=FMART_V2,
+             buzz=FMART_V1)
+
+
 def voices(tune):
+    if tune.get('raw'):
+        return [tune.get(k, '') for k in ('v1', 'v2', 'v3', 'buzz')]
     return [render(tune[k], legato=tune['legato'][i]) if tune.get(k) else ''
             for i, k in enumerate(('v1', 'v2', 'v3'))] + [render(tune['buzz'], legato=0.5) if tune.get('buzz') else '']
 
 
+def at(segs, t):
+    '''Where a plan has its motor at time t (mm from where it began).'''
+    pos = 0.
+    for g in segs:
+        if t < g.t:
+            break
+        dt = t - g.t
+        a = min(dt, g.accel_t)
+        d = g.start_v * a + 0.5 * g.accel * a * a
+        d += g.cruise_v * min(max(0., dt - g.accel_t), g.cruise_t)
+        b = min(max(0., dt - g.accel_t - g.cruise_t), g.decel_t)
+        d += g.cruise_v * b - (0.5 * g.accel * b * b if g.accel else 0.)
+        pos = g.start + g.dirn * d
+    return pos
+
+
 def check(name, tune, shaken=(), amp=8, octs=(0, 0, 0), quiet=False):
-    '''Plan every motor as MOTOR_TUNE would (move: reach from the spot, speeds; shake: the link) -> problems.'''
+    '''Plan every motor as MOTOR_TUNE would (move: the room from the spot, shared between A and B as the
+    ext does; speeds; shake: the link), then follow the head every ms -> problems.'''
     vs = voices(tune)
     problems, lines = [], []
     reach = mt.reach_in(SPOT, AREA)
-    lengths = []
-    shakes = []
+    lengths, shakes, plans, moved = [], [], {}, {}
     for i, (text, motor) in enumerate(zip(vs[:3], ('A', 'B', 'Z'))):
         if not text:
             continue
@@ -224,28 +252,45 @@ def check(name, tune, shaken=(), amp=8, octs=(0, 0, 0), quiet=False):
         lengths.append(sum(ms + gap for _, ms, gap in notes) / 1000.)
         hz = [h for h, ms, _ in notes if h > 0 and ms > 0]
         if i in shaken:
-            segs, length = mt.shake_plan(notes, amp * (STEP if motor != 'Z' else Z_FULL_STEP / 16.), 'tri')
+            plans[motor] = mt.shake_plan(notes, amp * (STEP if motor != 'Z' else Z_FULL_STEP / 16.), 'tri')
             shakes.append((notes, mt.turn_bytes('tri', amp)))
             lines.append(f"  {motor} shake AMP {amp}: {min(hz):.0f}-{max(hz):.0f} Hz, {len(notes)} notes")
             continue
         fs, acc, vmax, rch = (Z_FULL_STEP, Z_ACCEL, Z_V_MAX, Z_REACH) if motor == 'Z' else (FULL_STEP, ACCEL, V_MAX, reach)
+        plan = (lambda r, n=notes, fs=fs, acc=acc, vmax=vmax, z=motor == 'Z':
+                mt.move_plan(n, fs, r, acc, return_v=1. if z else mt.RETURN_V, v_max=vmax))
         try:
-            segs, length = mt.move_plan(notes, fs, rch, acc, return_v=1. if motor == 'Z' else mt.RETURN_V, v_max=vmax)
+            plans[motor] = plan(rch)
         except ValueError as e:
             problems.append(f"{motor}: {e}")
             continue
-        pos = far = 0.
-        for g in segs:
-            pos = g.start + mt.seg_dist(g)
-            far = max(far, abs(g.start), abs(pos))
-        lo, hi = min(hz) * fs, max(hz) * fs
-        lines.append(f"  {motor} move: {min(hz):.0f}-{max(hz):.0f} Hz, {lo:.2f}-{hi:.2f} mm/s, within +-{far:.1f} mm "
-                     f"(reach {rch:g}), {len(notes)} notes")
+        if motor != 'Z':
+            moved[motor] = plan
+        lines.append(f"  {motor} move: {min(hz):.0f}-{max(hz):.0f} Hz, {min(hz) * fs:.2f}-{max(hz) * fs:.2f} mm/s, "
+                     f"{len(notes)} notes")
         if motor != 'Z':
             out = sorted({n for n in text.split(',') if n.split(':')[0] != 'R'
                           and not LOUD_V[0] <= buzzer.note_hz(n.split(':')[0]) * 2 ** octs[i] * fs <= LOUD_V[1]})
             if out:
                 lines.append(f"    outside the heard band {LOUD_V} mm/s: {sorted({o.split(':')[0] for o in out})}")
+    if moved:
+        turns = {m: len(plans[m][0]) for m in moved}
+        wide = max(moved, key=lambda m: mt.excursion(plans[m][0]))
+        other = max([mt.excursion(plans[m][0]) for m in plans if m not in (wide, 'Z')], default=0.)
+        plans[wide] = moved[wide](2 * reach - other)
+        if len(plans[wide][0]) < turns[wide]:
+            lines.append(f"  {wide}: {turns[wide] - len(plans[wide][0])} mid-note turn(s) gone with the shared room")
+    a, b = plans.get('A', ([], 0.)), plans.get('B', ([], 0.))
+    worst = [0., 0.]
+    for k in range(int(max(a[1], b[1]) * 1000) + 1):
+        pa, pb = at(a[0], k / 1000.), at(b[0], k / 1000.)
+        x, y = SPOT[0] + (pa + pb) / 2, SPOT[1] + (pa - pb) / 2
+        worst = [max(worst[0], abs(x - SPOT[0])), max(worst[1], abs(y - SPOT[1]))]
+        if not (AREA[0] - 1e-6 <= x <= AREA[2] + 1e-6 and AREA[1] - 1e-6 <= y <= AREA[3] + 1e-6):
+            problems.append(f"head out of motor_tune_area at {k} ms: X{x:.1f} Y{y:.1f}")
+            break
+    lines.append(f"  head: within X+-{worst[0]:.1f} Y+-{worst[1]:.1f} mm of X{SPOT[0]:g} Y{SPOT[1]:g}"
+                 + (f", Z +-{mt.excursion(plans['Z'][0]):.2f}" if 'Z' in plans else ''))
     if vs[3]:
         lines.append(f"  piezo: {len(buzzer.parse_voice(vs[3]))} notes, {length_ms(vs[3]) / 1000:.1f} s")
         lengths.append(length_ms(vs[3]) / 1000.)
@@ -284,4 +329,8 @@ if __name__ == '__main__':
     print()
     bad += len(check('KING shaken', KING, shaken=(0,), octs=(0, 0, 0)))
     bad += len(check('BELLS shaken', BELLS, shaken=(0,), octs=(1, 0, 0)))
+    print()
+    bad += len(check('FMART dance', FMART, octs=(-1, 0, 0)))
+    bad += len(check('FMART in place', FMART, shaken=(0,), amp=8, octs=(-1, 0, 0)))
+    bad += len(check('FMART in place STILL=1', dict(FMART, v2=''), shaken=(0,), amp=8, octs=(-1, 0, 0)))
     sys.exit(1 if bad else 0)
