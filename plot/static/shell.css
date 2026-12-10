@@ -270,6 +270,17 @@ body[data-page=settings] .side, body[data-page=settings] #stage { display: none;
 #purge-layer .purge-box { fill: rgb(217 119 6 / .14); stroke: #d97706; }
 #purge-layer .paper-box { fill: rgb(37 99 235 / .10); stroke: #2563eb; }
 .runset .form { grid-template-columns: auto minmax(0, 1fr); margin-top: 4px; }
+/* camera marks: where they should be (squares), where found (crosses), the drawings through the fit (dashed) */
+#marks-layer .mk-want { fill: none; stroke: #7c3aed; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+#marks-layer .mk-got { fill: none; stroke: #db2777; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+#marks-layer .mk-fitted { fill: none; stroke: #db2777; stroke-width: 1px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.marks > .row { gap: 4px; align-items: center; margin: 4px 0; }
+.mk-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
+.mk-table th { text-align: left; font-weight: 600; color: var(--muted); }
+.mk-table input { width: 100%; min-width: 0; }
+.mk-table td:nth-child(1) { width: 3.6em; } .mk-table td:nth-child(2), .mk-table td:nth-child(3) { width: 4.6em; }
+.mk-fit { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.mk-job .bar { min-width: 80px; }
 .runset > .row { gap: 4px; align-items: center; }
 /* the Live dialog: the run as it will go, then Start */
 dialog.live-dlg { width: min(780px, calc(100vw - 16px)); }

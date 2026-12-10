@@ -524,3 +524,29 @@ def test_the_a5_frame_notch_is_not_drawn_on():
     out = _on_paper(m, 'o', 'T3', [np.array([[30, 140, 0], [30, 160, 0]], float)], Placement(), [])
     assert [p[:, :2].round(2).tolist() for p in out] == [[[30, 140], [30, 150]]]
     assert problems
+
+
+def test_a_camera_fit_moves_what_is_plotted_not_the_drawing(write_svg, job_of):
+    '''2026-12-10: the job's camera fit (marks found on the print) goes on every drawing as it is plotted; the
+    placement stays as designed, off: as designed.'''
+    import math
+    from plot.job import CameraFit
+    def drawn(job):         # every drawing move's end, XY carried over from the moves before
+        at, out = [None, None], []
+        for c, q in moves(plot(job)[0].gcode):
+            at = [q.get('X', at[0]), q.get('Y', at[1])]
+            if c == 'G1' and ('X' in q or 'Y' in q):
+                out.append(tuple(at))
+        return out
+    p = write_svg('<path d="M10 10 H40 V30" stroke="#ff0000" stroke-width="0.5" fill="none"/>')
+    job = job_of(p, groups=RED)
+    plain = drawn(job)
+    th, s = math.radians(0.5), 1.004
+    m = [[s * math.cos(th), -s * math.sin(th), 1.2], [s * math.sin(th), s * math.cos(th), -0.8]]
+    job.fit = CameraFit(matrix=m, n=4)
+    fitted = drawn(job)
+    want = [(m[0][0] * x + m[0][1] * y + m[0][2], m[1][0] * x + m[1][1] * y + m[1][2]) for x, y in plain]
+    assert len(fitted) == len(plain) and np.allclose(fitted, want, atol=2e-3)
+    assert job.objects[0].placement == Placement(x=10, y=40)
+    job.fit_on = False
+    assert drawn(job) == plain

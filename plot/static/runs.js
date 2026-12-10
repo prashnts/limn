@@ -95,12 +95,20 @@ function liveDialogHtml() {
     <div class="row wrap">${Object.keys(livePresets || {}).map((n) => `<button class="small${n === mode ? ' on' : ''}" data-ld-preset="${esc(n)}" title="Set every live setting to ${esc(n)} (saved)">${esc(n)}</button>`).join('')}
       <span class="note">${changed.length ? `apart from the defaults: ${changed.map(([k, v]) => `${esc(k)} ${esc(JSON.stringify(v))}`).join(', ')}` : 'the defaults'}</span></div>
     <div class="ld-switches"><span class="note">This run only:</span>${RUN_SWITCHES.map(([k, l]) => `<label class="check${k in L.own ? ' own' : ''}" title="${esc(k)}${k in L.own ? ': this run only, saved: ' + (liveVal(k) ? 'on' : 'off') : ''}"><input type="checkbox" data-ld-own="${k}"${val(k) ? ' checked' : ''}> ${esc(l)}${k === 'vacuum' && noPin ? ' <span class="note">(no fans on this printer)</span>' : ''}</label>`).join('')}</div>
+    ${liveFitHtml()}
     ${S.job.purge ? '' : '<p class="note">No purge box: pens prime by PRIME_PEN beside the strip (Plot page, Run settings: draw one on the bed).</p>'}
     ${d && d.error ? `<p class="ld-problems">Can't run live: ${esc(d.error)}</p>` : ''}
     ${hard.length ? `<ul class="problems ld-problems">${hard.map((x) => `<li>${penWords(x)}</li>`).join('')}</ul>` : ''}
     <div class="ld-foot"><button data-ld="settings" title="Every live setting, on the Settings page">All settings…</button><span class="grow"></span>
       <button data-close>Cancel</button>
       <button class="primary" data-ld="start"${!st || !st.draw_mm || !d || !plan.length ? ' disabled' : ''} title="The machine moves">Start: the machine moves</button></div>`;
+}
+// The camera fit as the run will take it: on, how old (another sheet since?), or marks never found
+function liveFitHtml() {
+  const fit = S.job.fit, n = S.job.marks.length;
+  if (!fit) return n ? `<p class="ld-problems">${n} camera marks, not found: plotted as designed (Plot page, Camera marks: Find marks)</p>` : '';
+  const age = Date.now() / 1000 - fit.at, old = age > FIT_OLD_S && S.job.fit_on;
+  return `<p class="${old ? 'ld-problems' : 'note'}">Camera fit ${S.job.fit_on ? 'on' : '<b>off</b> (as designed)'}: ${fitWords(fit)}, found ${ago(age)}${old ? ': the same sheet still? Find the marks again' : ''}</p>`;
 }
 function renderLiveDialog() {
   if (!liveDlg) return;
@@ -297,8 +305,10 @@ function programNow() {
 }
 const saveProgram = async (p) => setState(await api('PATCH', '/api/job', { program: p }));
 function renderProgram() {
+  if (typeof drawMarks === 'function') drawMarks();
   if (!S || curPage !== 'plot') return drawPurges();
   renderRunSet();
+  if (typeof renderMarks === 'function') (MK ? renderMarks() : loadMarks());
   const seen = {};
   fill($('#program'), programNow().map((p, i) => {
     const tools = `<span class="pact"><button class="icon" data-act="up" title="Earlier" aria-label="Earlier">↑</button>

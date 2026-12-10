@@ -54,12 +54,12 @@ class ZoneObstacle:
 class ObjectObstacle:
     '''A placed object that isn't flat: travels go clear of its surface.'''
 
-    def __init__(self, obj, surface):
+    def __init__(self, obj, surface, placement=None):
         self.name = obj.id
-        self.placement = obj.placement
+        self.placement = placement or obj.placement
         self.surface = surface
         fp = np.asarray(surface.footprint.exterior.coords)
-        self.poly = Polygon(obj.placement.apply(fp)[:, :2])
+        self.poly = Polygon(self.placement.apply(fp)[:, :2])
 
     def top(self, geom):
         if not self.poly.intersects(geom):
@@ -495,7 +495,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
         s = sliced[obj.id]
         problems += [p for p in s.problems if p not in problems]
         if s.surface.max_z > 0:
-            obstacles.append(ObjectObstacle(obj, s.surface))
+            obstacles.append(ObjectObstacle(obj, s.surface, job.placement_of(obj)))
         for tid in s.paths:
             if tid not in tools:
                 problems.append(f'{obj.id}: no tool {tid}')
@@ -511,7 +511,7 @@ def emit(job, machine, tools, sliced, marks=None, quiet=False, count=None) -> Re
                     continue
             if tid in under.get(obj.id, {}):        # cut in order: the pieces stay in it
                 paths = [s.surface.drape(p) for p in cut([p[:, :2] for p in paths], under[obj.id][tid])]
-            placed = _on_paper(machine, obj.id, tid, paths, obj.placement, problems, quiet)
+            placed = _on_paper(machine, obj.id, tid, paths, job.placement_of(obj), problems, quiet)
             by_tool.setdefault(tools[tid].alias or tid, []).append(placed)     # a plan pen a holder has: its tool
 
     # The order asked for (the Layers panel; a plan pen a holder has: its tool), else light first:

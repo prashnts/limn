@@ -1,0 +1,7 @@
+# Camera marks printed with a sheet (ArUco 4x4, DICT_4X4_50, ~5 mm): where each lies on the bed (mm) when the
+# sheet is placed as designed. The Plot page's Camera marks loads a set, the tool camera finds them (empty head),
+# and the plot goes where the print really is (a shift, a turn, one scale). [id, x, y]
+
+[cards-a5]
+note = "Christmas cards 2026 (notebooks/xmas-cards-20261205 cards.MARKS): an A5 half on the A5 frame, the filled corner under the touch strip"
+marks = [[40, 14.0, 173.0], [41, 70.0, 173.0], [42, 118.0, 140.0], [43, 118.0, 16.0]]

@@ -485,6 +485,43 @@ def test_a_holder_left_alone_or_holding_a_knife(client):
     assert st['holders'][1]['tag'] is None                                       # back to nothing said
 
 
+def test_camera_marks_found_fit_the_plot(tmp_path, monkeypatch):
+    '''2026-12-10 (user): the camera's correction exposed: the job's marks (a preset or by hand), Find marks (the tool
+    camera; faked here), the fit kept in the job (one undo step), on or off; other marks drop the fit.'''
+    import math
+    import time
+    from plot import sheet_bed as B
+    app = server.create_app(tmp_path / 'ws')
+    client = TestClient(app)
+    presets = client.get('/api/marks/presets').json()
+    marks = [dict(id=i, x=x, y=y) for i, x, y in presets['cards-a5']['marks']]
+    st = client.patch('/api/job', json={'marks': marks}).json()
+    assert [m['id'] for m in st['job']['marks']] == [40, 41, 42, 43] and st['job']['fit'] is None
+    assert client.patch('/api/job', json={'marks': [dict(id=1, x=0, y=0)] * 2}).status_code == 400
+    assert client.post('/api/job/marks/find').status_code == 409          # no tool camera
+    app.state.toolcam = 'http://toolcam.invalid'
+    th = math.radians(0.4)
+
+    def fake_run(self):             # where a turned, shifted sheet put the marks
+        for m in self.marks:
+            x, y = m['page']
+            m['found'] = [math.cos(th) * x - math.sin(th) * y + 1.0, math.sin(th) * x + math.cos(th) * y - 0.5]
+        self.state.update(fit=self.fit_with(self.marks), done=True)
+    monkeypatch.setattr(B.Finder, '_run', fake_run)
+    assert client.post('/api/job/marks/find').status_code == 200
+    for _ in range(100):
+        if client.get('/api/state').json()['job']['fit']:
+            break
+        time.sleep(0.02)
+    job = client.get('/api/state').json()['job']
+    assert job['fit']['rot'] == pytest.approx(0.4, abs=1e-3) and job['fit']['n'] == 4 and job['fit_on']
+    assert client.get('/api/job/marks/find').json()['age_s'] < 5
+    assert client.patch('/api/job', json={'fit_on': False}).json()['job']['fit_on'] is False
+    assert client.post('/api/undo').status_code == 200 and client.get('/api/state').json()['job']['fit_on']
+    st = client.patch('/api/job', json={'marks': marks[:3]}).json()
+    assert st['job']['fit'] is None                                       # other marks: the old fit is gone
+
+
 def test_the_program_is_kept_in_the_job(client):
     prog = [{'kind': 'pen', 'tool': 'T0'}, {'kind': 'pause', 'note': 'tape'}, {'kind': 'pen', 'tool': 'T0'}]
     st = client.patch('/api/job', json={'program': prog}).json()

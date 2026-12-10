@@ -33,7 +33,7 @@ from . import pens as pen_library
 from . import cuts, kicad, poster, profile, sheet_api, svg
 from .emit import ink_boxes, job_machine, load, plot
 from .fonts import HERSHEY, FontStore
-from .job import Group, Job, Obj, Pcb, PlanPen, Placement, Poster, ProgramStep, ShapePaint
+from .job import CameraFit, Group, Job, Mark, Obj, Pcb, PlanPen, Placement, Poster, ProgramStep, ShapePaint
 from .preview import parse
 from .profile import bed_papers, bed_wipe, holder_tools, load_materials, load_pens, reach
 from .raster import spec_of
@@ -943,6 +943,22 @@ def create_app(data=None):
                 return (min(b[0], b[2]), min(b[1], b[3]), max(b[0], b[2]), max(b[1], b[3]))
             purge = box('purge', job.purge)                  # a scrap board to prime on; null: PRIME_PEN
             paper_purge = box('paper_purge', job.paper_purge)    # paper a dry nib is wicked awake on, before a purge
+            marks, fit, fit_on = job.marks, job.fit, job.fit_on
+            if 'marks' in body:                 # [{id, x, y}]: the camera marks printed with the sheet (bed mm)
+                try:
+                    marks = [Mark(**m) for m in (body['marks'] or [])]
+                except (TypeError, ValueError) as e:
+                    raise HTTPException(400, f'marks: [{{id 0-49, x, y}}] ({e})')
+                if len({m.id for m in marks}) != len(marks):
+                    raise HTTPException(400, 'marks: each id once')
+                if [m.model_dump() for m in marks] != [m.model_dump() for m in job.marks]:
+                    fit = None                  # other marks: the fit was of the old ones
+            if 'fit' in body:
+                if body['fit'] is not None:
+                    raise HTTPException(400, 'fit: null (it comes from finding the marks)')
+                fit = None
+            if 'fit_on' in body:
+                fit_on = bool(body['fit_on'])
             for key in ('machine', 'tools'):     # profile names only, no paths
                 if body.get(key) and not re.fullmatch(r'[\w-]+', body[key]):
                     raise HTTPException(400, f'{key}: a profile name (plot/profiles), not {body[key]!r}')
@@ -964,6 +980,7 @@ def create_app(data=None):
             new = job.model_copy(update={'machine_overrides': mo, 'draw': draw, 'tool_overrides': {k: v for k, v in to.items() if v},
                                          'tool_order': body.get('tool_order', job.tool_order), 'pens': plan, 'poster': post,
                                          'program': program, 'purge': purge, 'paper_purge': paper_purge,
+                                         'marks': marks, 'fit': fit, 'fit_on': fit_on,
                                          'machine': body.get('machine') or job.machine,
                                          'tools': body.get('tools') or job.tools})
             new._root = ws.data
@@ -1603,6 +1620,59 @@ def create_app(data=None):
             return {'error': str(e)}
         return {'lens': st.get('lens'), 'calibration': st.get('calibration'), 'boards': sorted(boards),
                 'fixed_boards': sorted(k for k, b in boards.items() if b.get('head_x'))}
+
+    # Camera marks (2026-12-10, user: the camera's correction and turn exposed): the job's marks found by the tool
+    # camera (empty head, sheet_bed.Finder), a similarity fit kept in the job and applied to every drawing as it is
+    # plotted (Job.placement_of); presets in profiles/marks.toml
+    marks_find = {}
+
+    @app.get('/api/marks/presets')
+    def marks_presets():
+        import tomllib
+        return tomllib.loads((Path(__file__).parent / 'profiles' / 'marks.toml').read_text())
+
+    def marks_state():
+        f = marks_find.get('finder')
+        return {'finder': f.state if f else None, 'fit': ws.job.fit.model_dump() if ws.job.fit else None,
+                'fit_on': ws.job.fit_on, 'age_s': round(time.time() - ws.job.fit.at) if ws.job.fit else None}
+
+    @app.get('/api/job/marks/find')
+    def marks_find_state():
+        return marks_state()
+
+    @app.post('/api/job/marks/find')
+    def marks_find_start():
+        '''The empty head over each of the job's marks, the tool camera finds it, the fit goes into the job (one
+        undo step): moves the printer.'''
+        from . import sheet_bed as B
+        if len(ws.job.marks) < 2:
+            raise HTTPException(400, 'two marks at least (the Plot page: Camera marks)')
+        if toolcam_base() is None:
+            raise HTTPException(409, 'no tool camera (LIMN_TOOLCAM) with a lens')
+        job = ws.printer_job
+        f = marks_find.get('finder')
+        if ws.run.live or (job and not job['done']) or (f and not f.state['done']):
+            raise HTTPException(409, 'the printer is busy' + (f": {job['what']}" if job and not job['done'] else ''))
+        marks = [dict(id=m.id, page=[m.x, m.y], bed=[m.x, m.y]) for m in ws.job.marks]
+        keep = ws.data / 'marks' / time.strftime('%Y%m%d-%H%M%S')
+        f = marks_find['finder'] = B.Finder(moonraker(), toolcam_base(), keep=keep, marks=marks, fit_with=B.similar)
+
+        def go():
+            f._run()
+            st_, ft = f.state, f.state.get('fit')
+            if st_.get('error') or not ft:
+                return
+            found = {str(m['id']): tuple(m['found']) for m in st_['marks'] if m.get('found')}
+            with ws.lock:
+                ws.remember()
+                job = ws.job.model_copy(update={'fit': CameraFit(
+                    matrix=ft['matrix'], rms=ft['rms'], n=ft['n'], rot=ft['rot'], scale=ft['scale'],
+                    shift=tuple(ft['shift']), at=time.time(), found=found), 'fit_on': True})
+                job._root = ws.data
+                ws.job = job
+                ws.save()
+        threading.Thread(target=go, daemon=True, name='job-marks').start()
+        return marks_state()
 
     # Calibration labels (2026-12-10, user: the tool camera's lens board printed on the thermal label to put on the
     # bed): a board of limn_cam/boards.toml with a `page`, as an SVG, or previewed / printed by Printher's printd

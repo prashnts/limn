@@ -80,6 +80,26 @@ def fit(marks):
                 residuals=res.round(4).tolist(), n=len(got), scale=[round(float(sx), 5), round(float(sy), 5)])
 
 
+def similar(marks):
+    '''Shift + turn + one scale, page -> bed, from the marks found (2 at least; 3 or more: a check): the printer
+    stretches evenly (0.36-0.40 % in X and Y, 2026-12-05), 4 numbers hold better than an affine's 6.
+    {matrix 2x3, rms, residuals, n, scale, rot, shift}'''
+    got = [m for m in marks if m.get('found')]
+    if len(got) < 2:
+        return None
+    P = np.array([m['page'] for m in got], float)
+    B = np.array([m['found'] for m in got], float)
+    pc, bc = P.mean(0), B.mean(0)
+    zp, zb = (P - pc) @ (1, 1j), (B - bc) @ (1, 1j)
+    z = (np.conj(zp) @ zb) / (np.conj(zp) @ zp).real            # b = z p: z = s e^{i th}
+    R = np.array([[z.real, -z.imag], [z.imag, z.real]])
+    t = bc - R @ pc
+    res = P @ R.T + t - B
+    return dict(matrix=np.c_[R, t].round(6).tolist(), rms=round(float(np.sqrt((res ** 2).sum(1).mean())), 4),
+                residuals=res.round(4).tolist(), n=len(got), scale=round(float(abs(z)), 6),
+                rot=round(float(np.degrees(np.angle(z))), 4), shift=np.round(bc - pc, 4).tolist())
+
+
 def to_bed(matrix, pts):
     m = np.asarray(matrix)
     return np.asarray(pts) @ m[:, :2].T + m[:, 2]
@@ -128,11 +148,14 @@ def knife_steps(items, tool, g=CUT['g'], passes=CUT['passes'], alternate=CUT['al
 
 
 class Finder:
-    '''The marks found in a thread: the empty head over each, a fresh undistorted picture. state: how it goes.'''
+    '''The marks found in a thread: the empty head over each, a fresh undistorted picture. state: how it goes.
+    The Sheet tab's half (frame, half, turned), or marks of their own: [{id, page, bed}] (a job's camera marks:
+    page = bed = where each is when the sheet lies as designed), fitted by `fit_with` (fit: affine, similar).'''
 
-    def __init__(self, moonraker, toolcam, frame, half, turned, keep=None):
+    def __init__(self, moonraker, toolcam, frame=None, half=0, turned=False, keep=None, marks=None, fit_with=None):
         self.mr, self.tc = moonraker.rstrip('/'), toolcam.rstrip('/')
-        self.marks = expected(frame, half, turned)
+        self.marks = [dict(m) for m in marks] if marks is not None else expected(frame, half, turned)
+        self.fit_with = fit_with or fit
         self.keep = keep                # a folder: the pictures kept there
         self.state = dict(done=False, error=None, i=0, n=len(self.marks), marks=self.marks, fit=None,
                           started=time.time())
@@ -169,9 +192,12 @@ class Finder:
                                   round(float(y + off[1] - (px[1] - h / 2) / PPM), 4)]
                     m['off'] = np.round(np.subtract(m['found'], m['bed']), 3).tolist()
                 self.state['i'] = i + 1
-            self.state['fit'] = fit(self.marks)
+            fit_with = getattr(self, 'fit_with', fit)      # a subclass that sets its own marks (notebooks): affine
+            self.state['fit'] = fit_with(self.marks)
             if self.state['fit'] is None:
-                raise RuntimeError(f"{sum(bool(m.get('found')) for m in self.marks)} of 4 marks found: 3 at least")
+                least = 2 if fit_with is similar else 3
+                raise RuntimeError(f"{sum(bool(m.get('found')) for m in self.marks)} of {len(self.marks)} marks found: "
+                                   f"{least} at least")
             self.gcode(f'G1 Y{max(self.marks[0]["head"][1], 60):.2f} F4000')     # out of the way
         except Exception as e:
             self.state['error'] = str(e)

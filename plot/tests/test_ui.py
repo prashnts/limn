@@ -1052,6 +1052,38 @@ def test_live_shows_the_plan_and_settings_before_it_goes(page, base, drawing):
     assert requests.get(base + '/api/settings').json()['live'] == {}         # saved: unchanged
 
 
+def test_camera_marks_and_their_fit_on_the_plot_page(page, served, drawing):
+    '''2026-12-10 (user): the camera's correction exposed: a preset's marks, the fit (set here: no camera) shown
+    with each mark's offset, the drawings as plotted through it, on or off.'''
+    import math
+    import time
+    from plot.job import CameraFit
+    base, app = served
+    drawing()
+    page.goto(base + '/')
+    go(page, 'plot')
+    page.click('#marks-box > summary')
+    page.click('#marks [data-mk-preset="cards-a5"]')
+    page.wait_for_selector('#marks .mk-table tbody tr >> nth=3')
+    assert page.locator('#marks-layer .mk-want').count() == 4
+    ws = app.state.ws
+    th = math.radians(0.5)
+    m = [[math.cos(th), -math.sin(th), 1.0], [math.sin(th), math.cos(th), -0.5]]
+    found = {str(k.id): (m[0][0] * k.x + m[0][1] * k.y + 1.0, m[1][0] * k.x + m[1][1] * k.y - 0.5) for k in ws.job.marks}
+    ws.job = ws.job.model_copy(update={'fit': CameraFit(matrix=m, n=4, rot=0.5, at=time.time(), found=found)})
+    ws.job._root = ws.data
+    page.reload()
+    go(page, 'plot')
+    if not page.is_visible('#marks .mk-fit'):
+        page.click('#marks-box > summary')
+    page.wait_for_selector('#marks .mk-fit')
+    assert page.locator('#marks-layer .mk-got').count() == 4 and page.locator('#marks-layer .mk-fitted').count() == 1
+    with page.expect_response(lambda r: '/api/job' in r.url and r.request.method == 'PATCH'):
+        page.uncheck('#marks [data-mk-act="on"]')
+    assert requests.get(base + '/api/state').json()['job']['fit_on'] is False
+    requests.patch(base + '/api/job', json={'marks': [], 'fit_on': True})
+
+
 TEXTS = '''<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 80 60">
 <path d="M5 5 H70" fill="none" stroke="#000000"/>
 <text x="10" y="20" font-size="5" fill="#000000">Hello there</text>

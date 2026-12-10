@@ -1,3 +1,4 @@
+import pytest
 import re
 
 import numpy as np
@@ -47,3 +48,19 @@ def test_nested_prefixes_names():
     assert 'id="p0-root"' in out and 'id="p0-g"' in out and 'url(#p0-g)' in out and 'href="#p0-b"' in out
     assert 'class="p0-a"' in out and '#p0-root .p0-a' in out and '#p0-root #p0-b' in out
     assert 'width="10.0000"' in out and not re.search(r'<\?xml', out)
+
+
+def test_a_similarity_fit_finds_the_shift_turn_and_scale():
+    '''Camera marks (2026-12-10): 4 marks found where a turned, shifted, stretched sheet put them.'''
+    import math
+    import numpy as np
+    from plot import sheet_bed as B
+    th, s, t = math.radians(0.6), 1.0038, np.array([1.4, -2.1])
+    R = s * np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])
+    page = np.array([[14, 173], [70, 173], [118, 140], [118, 16]], float)
+    rng = np.random.default_rng(3)
+    marks = [dict(id=40 + i, page=p.tolist(), found=(R @ p + t + rng.normal(0, 0.02, 2)).tolist()) for i, p in enumerate(page)]
+    f = B.similar(marks)
+    assert f['rot'] == pytest.approx(0.6, abs=0.02) and f['scale'] == pytest.approx(s, abs=3e-4) and f['rms'] < 0.04
+    assert np.allclose(np.array(f['matrix'])[:, 2], t, atol=0.1)
+    assert B.similar(marks[:1]) is None and B.similar(marks[:2])['n'] == 2

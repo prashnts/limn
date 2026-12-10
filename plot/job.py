@@ -213,6 +213,48 @@ class ProgramStep(BaseModel):
     note: str = ''                  # kind pause: what to do
 
 
+class Mark(BaseModel):
+    '''A camera mark printed with the sheet (ArUco 4x4, DICT_4X4_50): where it lies on the bed when the sheet is
+    placed as designed.'''
+    model_config = ConfigDict(extra='forbid')
+    id: int = Field(ge=0, lt=50)
+    x: float
+    y: float
+
+
+class CameraFit(BaseModel):
+    '''Where the sheet really lies: the marks found by the tool camera (plot/sheet_bed.py), designed bed mm -> bed
+    mm (2 x 3), a similarity (shift, turn, one scale: the printer stretches evenly, 0.36-0.40 % in X and Y,
+    2026-12-05). Applied to every drawing as it is plotted (Job.fit_on); the placements stay as designed.'''
+    model_config = ConfigDict(extra='forbid')
+    matrix: list[list[float]]
+    rms: float = 0.0                # mm, the marks off the fit
+    n: int = 0                      # marks found
+    rot: float = 0.0                # degrees
+    scale: float = 1.0
+    shift: tuple[float, float] = (0.0, 0.0)     # where the marks' middle went
+    at: float = 0.0                 # time.time() of the find: a sheet changed since is another sheet
+    found: dict[str, tuple[float, float]] = {}  # mark id -> bed mm
+
+
+class Fitted:
+    '''A drawing's placement through the job's camera fit: what emit places its paths with (apply, local).'''
+
+    def __init__(self, placement, matrix):
+        self.p, self.m = placement, np.asarray(matrix, float)
+        self.rotate = placement.rotate + math.degrees(math.atan2(self.m[1, 0], self.m[0, 0]))
+
+    def apply(self, pts):
+        pts = self.p.apply(pts)
+        pts[:, :2] = pts[:, :2] @ self.m[:, :2].T + self.m[:, 2]
+        return pts
+
+    def local(self, pts):
+        pts = np.array(pts, float)
+        pts[:, :2] = (pts[:, :2] - self.m[:, 2]) @ np.linalg.inv(self.m[:, :2]).T
+        return self.p.local(pts)
+
+
 class Job(BaseModel):
     model_config = ConfigDict(extra='forbid')
     machine: str = 'limn'
@@ -230,7 +272,16 @@ class Job(BaseModel):
                                     # primed there by straight lines after its pick, not PRIME_PEN (live)
     paper_purge: tuple[float, float, float, float] | None = None  # bed mm x0 y0 x1 y1 on paper: a dry nib wicked
                                     # awake there by long figure eights before each full purge on `purge` (live)
+    marks: list[Mark] = []          # camera marks printed with the sheet: the tool camera finds them (fit)
+    fit: CameraFit | None = None    # where the sheet really lies (the marks found), applied to every drawing
+    fit_on: bool = True             #   when on (not posters): plots go where the print is
     _root: Path = PrivateAttr(default_factory=lambda: Path('.'))
+
+    def placement_of(self, obj):
+        '''Where a drawing is plotted: its placement, through the camera fit when it is on.'''
+        if self.fit is not None and self.fit_on and self.poster is None:
+            return Fitted(obj.placement, self.fit.matrix)
+        return obj.placement
 
     @classmethod
     def load(cls, path):
