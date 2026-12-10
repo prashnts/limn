@@ -31,12 +31,14 @@ function renderLive() {
     pauses && `${pauses} pause${pauses > 1 ? 's' : ''}`, touchData && `~${touchData.touches} touches`, strip ? 'strip ok' : 'no strip',
     printer && `live: ${printer.live_mode || 'set by hand'}`].filter(Boolean).join(' · ') : '';
   loadTouches();
+  // On unless you turned it off (kept in this browser); off only while there is no strip. Not unticked for good
+  // before the printer's state is in (it was: unchecked at every load, the choice never came back)
   const xy = $('#live-xy');
   xy.disabled = !strip;
-  if (!strip) xy.checked = false;
+  xy.checked = !!strip && xyWanted();
 }
-const xyWanted = store.get('liveXy', true);
-$('#live-xy').checked = xyWanted;
+function xyWanted() { return store.get('liveXy', true); }
+$('#live-xy').checked = xyWanted();
 $('#live-xy').addEventListener('change', (e) => store.set('liveXy', e.target.checked));
 $('#live').addEventListener('click', async () => {
   const same = $('#live-same').checked, xy = $('#live-xy').checked;
