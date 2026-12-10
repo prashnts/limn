@@ -239,10 +239,10 @@ function renderRack() {
     const state = head ? ['head', 'on the head'] : there === null ? ['', '?'] : there ? ['in', 'in'] : ['empty', 'empty'];
     const gone = there === false && !head;      // the switch says empty: the tag is the last pen's
     const alone = !!(tag && tag.ignore);
-    const known = alone ? 'left alone' : gone ? (tag ? `last tag: ${t.name}` : '') : tag ? (tag.declared ? 'you said' : tag.stale ? 'last tag' : 'tag') : 'unknown';
+    const known = alone ? 'the plot leaves it be' : gone ? (tag ? `last tag: ${t.name}` : '') : tag ? (tag.declared ? 'you said' : tag.stale ? 'last tag' : 'tag') : 'unknown';
     const kind = t.kind && t.kind !== 'pen' && tag && !gone && !alone ? `${t.kind} · ` : '';
     const quick = alone ? `<span class="hq" role="button" tabindex="0" data-q="clear" title="Use ${esc(tid)} again">↺</span>`
-      : tag && !gone ? `<span class="hq" role="button" tabindex="0" data-q="ignore" title="Not what is there, or not for this plot: leave ${esc(tid)} alone (nothing moves; ↺ undoes)">✕</span>` : '';
+      : `<span class="hq" role="button" tabindex="0" data-q="ignore" title="Not what is there, or not for this plot: leave ${esc(tid)} alone, no colour goes to it (nothing moves; ↺ undoes)">✕</span>`;
     return `<div class="holder-row"><button class="holder ${state[0]}${alone ? ' alone' : ''}" data-h="${holder}" title="Say what is in ${esc(tid)}">
       <b>${esc(tid)}</b><span class="sw-state">${state[1]}</span>
       <i class="swatch dot" style="background:${esc(tag && !gone && !alone ? t.color : 'transparent')}"></i>

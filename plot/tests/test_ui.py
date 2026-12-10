@@ -1030,6 +1030,28 @@ def test_the_settings_page_has_the_plotters_settings(page, base):
     go(page, 'draw')
 
 
+def test_live_shows_the_plan_and_settings_before_it_goes(page, base, drawing):
+    '''2026-12-10 (user): Live plot opens a dialog with the run's steps and its settings; Start sends what was
+    picked there, the switches for this run only.'''
+    drawing()
+    page.goto(base + '/')
+    page.wait_for_selector('#live:not([disabled])')
+    page.click('#live')
+    page.wait_for_selector('#dlg-live[open] .ld-steps tbody td.mono')
+    assert page.locator('#dlg-live .ld-steps tbody tr').count() >= 1
+    sent = []
+
+    def fake(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(json={'job': None, 'run': None})
+    page.route('**/api/printer/live', fake)
+    page.uncheck('#dlg-live [data-ld-own="vacuum"]')
+    page.click('#dlg-live [data-ld="start"]')
+    page.wait_for_function('!document.querySelector("#dlg-live").open')
+    assert sent[0]['settings'] == {'vacuum': False} and sent[0]['same_sheet'] is False
+    assert requests.get(base + '/api/settings').json()['live'] == {}         # saved: unchanged
+
+
 TEXTS = '''<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 80 60">
 <path d="M5 5 H70" fill="none" stroke="#000000"/>
 <text x="10" y="20" font-size="5" fill="#000000">Hello there</text>

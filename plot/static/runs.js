@@ -40,16 +40,213 @@ function renderLive() {
 function xyWanted() { return store.get('liveXy', true); }
 $('#live-xy').checked = xyWanted();
 $('#live-xy').addEventListener('change', (e) => store.set('liveXy', e.target.checked));
-$('#live').addEventListener('click', async () => {
-  const same = $('#live-same').checked, xy = $('#live-xy').checked;
-  const skip = [...hiddenLayers].filter((t) => /^T\d+$/.test(t));
-  const mode = printer && printer.live_mode;     // 12-08: a card went on clad's settings, unseen
-  if (!twice('live', $('#live'), `Plot live${same ? ' on the same sheet' : ' on a new sheet'}${xy ? ', XY on the strip' : ''}, `
-    + `${mode ? `${mode} settings` : 'settings set by hand'}: the machine moves`)) return;
-  await api('POST', '/api/printer/live', { same_sheet: same, xy, skip_tools: skip });
-  toast('Live plot started');
-  showPage('plot');
-  pollPrinter();
+$('#live').addEventListener('click', () => openLiveDialog());
+
+// The Live dialog (2026-12-10, user: the plan and the settings before anything moves): the run step by step as it
+// will go (holders, swaps, pauses, touches, primes), the sheet, XY, the mode and what is set apart, a few switches
+// for this run only (not saved: the Settings page keeps the rest), then Start.
+const RUN_SWITCHES = [['vacuum', 'Vacuum bed fans on for the run, off after'], ['prime', 'Prime each pen after its pick'],
+  ['boop', 'Two taps on the head pause it'], ['demo', 'Demo: tunes, a reveal park']];
+let liveDlg = null;             // {same, xy, own: {key: value} for this run, data: /api/live/preview}
+async function openLiveDialog() {
+  const strip = printer && printer.strip;
+  liveDlg = { same: $('#live-same').checked, xy: !!strip && xyWanted(), own: {}, data: null, loading: true };
+  renderLiveDialog();
+  $('#dlg-live').showModal();
+  try { liveSet = await api('GET', '/api/settings'); } catch { /* said */ }
+  await liveDialogData();
+}
+async function liveDialogData() {
+  const skip = [...hiddenLayers].filter((t) => /^T\d+$/.test(t)).join(',');
+  liveDlg.loading = true;
+  renderLiveDialog();
+  try { liveDlg.data = await api('GET', `/api/live/preview?same=${liveDlg.same}&skip=${encodeURIComponent(skip)}`); }
+  catch { liveDlg.data = null; }
+  liveDlg.loading = false;
+  renderLiveDialog();
+}
+function liveDialogHtml() {
+  const L = liveDlg, d = L.data, st = preview && preview.stats, strip = printer && printer.strip;
+  const val = (k) => (k in L.own ? L.own[k] : liveSet ? liveVal(k) : null);
+  const mode = liveSet && liveSet.live_mode, changed = Object.entries((liveSet && liveSet.live_changed) || {});
+  const plan = (d && d.plan) || [];
+  const steps = plan.map((x, i) => {
+    if (x.pause !== undefined) return `<tr class="pause"><td class="mono">${i + 1}</td><td colspan="5">⏸ pause${x.pause ? `: ${esc(x.pause)}` : ''} <span class="note">the pen home, Continue goes on</span></td></tr>`;
+    const empty = x.holder && !x.swap && isIn(x.holder) === false && !(printer && printer.carried === x.holder);
+    const alone = x.holder && ((S.holders.find((h) => h.holder === x.holder) || {}).tag || {}).ignore;
+    const from = x.swap ? `<b class="warn" title="Put in by hand when asked">swap into ${esc(holderT(x.swap))} (${x.swap})</b>`
+      : x.holder ? `${esc(holderT(x.holder))} <span class="note">(${x.holder})</span>${empty ? ' <b class="bad" title="Its switch says nothing is in it: the run stops at its pick. Load it, or give its colours another pen">empty!</b>' : ''}${alone ? ' <b class="warn" title="You said to leave this holder alone (Pens page)">left alone</b>' : ''}`
+      : '<span class="note">carried</span>';
+    const primed = !x.prime ? '<span class="note">no prime</span>' : x.purge ? `purge box${x.paper_purge ? ' + paper' : ''}` : 'PRIME_PEN';
+    return `<tr><td class="mono">${i + 1}</td><td><i class="swatch dot" style="background:${esc(x.color || '#888')}"></i> ${esc(x.name || x.tool)} <span class="note">${esc(x.tool || '')}</span></td>
+      <td>${from}</td><td class="mono">${x.strokes} · ${num(x.mm / 1000, 2)} m</td><td class="mono">${x.touches}</td><td>${primed}</td></tr>`;
+  }).join('');
+  const swaps = plan.filter((x) => x.swap).length, pauses = plan.filter((x) => x.pause !== undefined).length;
+  const [, hard] = splitProblems(preview ? preview.problems : []);
+  const vac = printer && printer.vacuum, noPin = vac && vac.on == null;
+  return `<div class="ld-top">
+      <div class="seg" role="group" aria-label="Sheet"><button data-ld-same="0" class="${L.same ? '' : 'on'}" title="Touch the sheet from scratch">New sheet</button>
+        <button data-ld-same="1" class="${L.same ? 'on' : ''}" title="Keep the touches of the last run: the sheet has not moved">Same sheet</button></div>
+      <label class="check" title="${strip ? 'Measure each pen on the touch strip after it is picked up' : 'No surveyed touch strip'}"><input type="checkbox" data-ld-xy${L.xy ? ' checked' : ''}${strip ? '' : ' disabled'}> XY on the strip</label>
+    </div>
+    <h3>Steps <span class="note">${L.loading ? 'reading…' : d ? `${plan.filter((x) => x.pause === undefined).length} pen step${plan.length === 1 ? '' : 's'}${swaps ? ` · ${swaps} swap${swaps > 1 ? 's' : ''} by hand` : ''}${pauses ? ` · ${pauses} pause${pauses > 1 ? 's' : ''}` : ''} · ~${d.touches} touches${st ? ` · ~${Math.round(st.time_s / 60)} min of drawing` : ''}` : 'nothing to plot'}</span></h3>
+    <div class="ld-steps"><table><thead><tr><th>#</th><th>Pen</th><th>From</th><th>Strokes</th><th>Touches</th><th>Prime</th></tr></thead><tbody>${steps || '<tr><td colspan="6" class="note">—</td></tr>'}</tbody></table></div>
+    <h3>Settings <span class="note">${liveSet ? (mode ? `preset ${esc(mode)}` : changed.length ? 'set by hand' : '') : ''}</span></h3>
+    <div class="row wrap">${Object.keys(livePresets || {}).map((n) => `<button class="small${n === mode ? ' on' : ''}" data-ld-preset="${esc(n)}" title="Set every live setting to ${esc(n)} (saved)">${esc(n)}</button>`).join('')}
+      <span class="note">${changed.length ? `apart from the defaults: ${changed.map(([k, v]) => `${esc(k)} ${esc(JSON.stringify(v))}`).join(', ')}` : 'the defaults'}</span></div>
+    <div class="ld-switches"><span class="note">This run only:</span>${RUN_SWITCHES.map(([k, l]) => `<label class="check${k in L.own ? ' own' : ''}" title="${esc(k)}${k in L.own ? ': this run only, saved: ' + (liveVal(k) ? 'on' : 'off') : ''}"><input type="checkbox" data-ld-own="${k}"${val(k) ? ' checked' : ''}> ${esc(l)}${k === 'vacuum' && noPin ? ' <span class="note">(no fans on this printer)</span>' : ''}</label>`).join('')}</div>
+    ${S.job.purge ? '' : '<p class="note">No purge box: pens prime by PRIME_PEN beside the strip (Plot page, Run settings: draw one on the bed).</p>'}
+    ${d && d.error ? `<p class="ld-problems">Can't run live: ${esc(d.error)}</p>` : ''}
+    ${hard.length ? `<ul class="problems ld-problems">${hard.map((x) => `<li>${penWords(x)}</li>`).join('')}</ul>` : ''}
+    <div class="ld-foot"><button data-ld="settings" title="Every live setting, on the Settings page">All settings…</button><span class="grow"></span>
+      <button data-close>Cancel</button>
+      <button class="primary" data-ld="start"${!st || !st.draw_mm || !d || !plan.length ? ' disabled' : ''} title="The machine moves">Start: the machine moves</button></div>`;
+}
+function renderLiveDialog() {
+  if (!liveDlg) return;
+  fill($('#live-dlg-body'), liveDialogHtml());
+}
+$('#dlg-live').addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.ldXy !== undefined) { liveDlg.xy = t.checked; store.set('liveXy', t.checked); renderLive(); }
+  else if (t.dataset.ldOwn) {
+    const k = t.dataset.ldOwn;
+    if (liveSet && t.checked === !!liveVal(k)) delete liveDlg.own[k]; else liveDlg.own[k] = t.checked;
+  }
+  renderLiveDialog();
+});
+$('#dlg-live').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.ldSame !== undefined) {
+    liveDlg.same = b.dataset.ldSame === '1';
+    $('#live-same').checked = liveDlg.same;
+    return liveDialogData();
+  }
+  if (b.dataset.ldPreset) {
+    const r = await api('POST', '/api/settings/live-preset', { name: b.dataset.ldPreset });
+    liveSet = { ...liveSet, live: r.live, live_mode: r.live_mode, live_changed: r.live_changed };
+    touchesFor = null;
+    toast(`Live settings: ${r.preset}`);
+    return liveDialogData();
+  }
+  if (b.dataset.ld === 'settings') { $('#dlg-live').close(); showPage('settings'); return $('#live-section').scrollIntoView(); }
+  if (b.dataset.ld === 'start') {
+    b.disabled = true;
+    const skip = [...hiddenLayers].filter((t) => /^T\d+$/.test(t));
+    try {
+      await api('POST', '/api/printer/live', { same_sheet: liveDlg.same, xy: liveDlg.xy, skip_tools: skip, settings: liveDlg.own });
+    } catch { b.disabled = false; return; }
+    $('#dlg-live').close();
+    toast(Object.keys(liveDlg.own).length ? `Live plot started (this run: ${Object.entries(liveDlg.own).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')})` : 'Live plot started');
+    showPage('plot');
+    pollPrinter();
+  }
+});
+$('#dlg-live').addEventListener('close', () => { liveDlg = null; });
+
+// The run's settings where the plot is planned (2026-12-10, user: every setting and mode of a plot in view): the
+// mode, the switches, priming and its boxes (drawn on the bed, dragged there); the rest on the Settings page
+const RUNSET_KEYS = [['vacuum', 'Vacuum bed fans for the run'], ['prime', 'Prime each pen after its pick'],
+  ['xy_side', 'Strip XY by side touches'], ['boop', 'Two taps on the head pause'], ['demo', 'Demo: tunes, a reveal park']];
+let boxDraw = null, boxDrag = null;     // 'purge' | 'paper_purge': the next drag on the bed sets that box
+async function renderRunSet() {
+  if (!S || curPage !== 'plot') return;
+  if (!liveSet) { try { liveSet = await api('GET', '/api/settings'); } catch { return; } }
+  if (!livePresets) { try { livePresets = await api('GET', '/api/settings/live-presets'); } catch { livePresets = {}; } }
+  const mode = liveSet.live_mode, changed = Object.keys(liveSet.live_changed || {}), v = liveVal;
+  const boxRow = (key, label, tip) => {
+    const b = S.job[key];
+    return `<label title="${esc(tip)}">${label}</label><div class="row wrap">
+      ${b ? `<span class="mono">${b.map((x) => num(x, 1)).join(', ')}</span>` : '<span class="note">none</span>'}
+      <button class="small${boxDraw === key ? ' on' : ''}" data-box="${key}" title="${esc(tip)}. Drag it on the bed (Esc: no)">${boxDraw === key ? 'Drag on the bed…' : b ? 'Redraw' : 'Draw'}</button>
+      ${b ? `<button class="small" data-box-clear="${key}" title="No ${esc(label.toLowerCase())}">Clear</button>` : ''}</div>`;
+  };
+  fill($('#runset'), `<div class="row wrap"><span class="note">Preset</span>${Object.keys(livePresets).map((n) => `<button class="small${n === mode ? ' on' : ''}" data-rs-preset="${esc(n)}" title="Every live setting to ${esc(n)} (profiles/live.toml)">${esc(n)}</button>`).join('')}
+      <span class="note">${mode ? '' : 'set by hand'}${changed.length ? `${mode ? '' : ' · '}${changed.length} apart from the defaults` : ''}</span></div>
+    <div class="form">
+    ${RUNSET_KEYS.map(([k, l]) => `<label></label><label class="check" title="${esc(k)} (saved: every run)"><input type="checkbox" data-rs="${k}"${v(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}
+    ${boxRow('purge', 'Purge box', 'A scrap board each pen primes on after its pick: straight lines, or circles with purge loops. None: PRIME_PEN by the strip')}
+    ${boxRow('paper_purge', 'Paper purge', 'Paper a dry nib is woken on by long figure eights before each full purge (with a purge box only)')}
+    <label>Purge</label><div class="note mono">${v('purge_loops') ? `${v('purge_loops')} loops r ${num(v('purge_r'), 1)} + ${v('purge_eights')} ∞` : `${v('purge_lines')} lines ${num(v('purge_gap'), 2)} apart, ≤ ${num(v('purge_len'), 0)} mm`}${S.job.paper_purge && S.job.purge ? ` · paper ∞ ×${v('paper_loops')} ${num(v('paper_w'), 0)} mm` : ''}${v('dry_dab') ? ` · dabs every ${num(v('dry_dab'), 0)} s drying` : ''}</div>
+    <label>Z</label><div class="note mono">${v('mesh_pitch') ? `mesh first every ${num(v('mesh_pitch'), 0)} mm${v('mesh_force_g') ? ` by force ${num(v('mesh_force_g'), 0)} g` : ''}` : `touch every ${num(v('spacing'), 1)} mm`}${v('pen_ride_g') ? ` · pens ride ${num(v('pen_ride_g'), 0)} g` : ` · press ${num(v('press'), 2)}`}${v('squish') ? ` · squish ${num(v('squish'), 2)}` : ''}</div>
+    </div>
+    <div class="row"><button class="small" data-act="all-settings" title="Every live setting, grouped, with what each does">All live settings…</button></div>`);
+  $('#runset-sum').textContent = `· ${mode || 'by hand'}${v('vacuum') ? ' · fans' : ''}${v('prime') ? ' · prime' : ''}${S.job.purge ? ' · purge box' : ''}`;
+  drawPurges();
+}
+function drawPurges() {
+  const g = $('#purge-layer');
+  let out = '';
+  if (S && curPage === 'plot') {
+    for (const [key, cls, label] of [['purge', 'purge-box', 'Purge box'], ['paper_purge', 'paper-box', 'Paper purge']]) {
+      const b = boxDrag && boxDrag.key === key ? boxDrag.box : S.job[key];
+      if (!b) continue;
+      const [x0, x1] = [Math.min(b[0], b[2]), Math.max(b[0], b[2])], [y0, y1] = [Math.min(b[1], b[3]), Math.max(b[1], b[3])];
+      out += `<rect class="${cls}" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><title>${label}: ${[x0, y0, x1, y1].map((x) => num(x, 1)).join(', ')}</title></rect>`;
+    }
+  }
+  g.innerHTML = out;
+}
+$('#runset').addEventListener('change', (e) => {
+  const k = e.target.dataset.rs;
+  if (k) saveLive({ [k]: e.target.checked }).then(renderRunSet);
+});
+$('#runset').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.rsPreset) {
+    const r = await api('POST', '/api/settings/live-preset', { name: b.dataset.rsPreset });
+    liveSet = { ...liveSet, live: r.live, live_mode: r.live_mode, live_changed: r.live_changed };
+    touchesFor = null;
+    toast(`Live settings: ${r.preset}`);
+    renderLive();
+    return renderRunSet();
+  }
+  if (b.dataset.box) {
+    boxDraw = boxDraw === b.dataset.box ? null : b.dataset.box;
+    if (boxDraw) flash(`Drag the ${boxDraw === 'purge' ? 'purge box' : 'paper purge'} on the bed`);
+    return renderRunSet();
+  }
+  if (b.dataset.boxClear) {
+    setState(await api('PATCH', '/api/job', { [b.dataset.boxClear]: null }));
+    return renderRunSet();
+  }
+  if (b.dataset.act === 'all-settings') { showPage('settings'); $('#live-section').scrollIntoView(); }
+});
+// A box dragged on the bed: before the canvas's own tools see the pointer
+svg.addEventListener('pointerdown', (e) => {
+  if (!boxDraw || curPage !== 'plot' || e.button !== 0) return;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  const p = worldPt(e);
+  boxDrag = { key: boxDraw, a: [p.x, p.y], box: [p.x, p.y, p.x, p.y] };
+  try { svg.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ }
+  drawPurges();
+}, true);
+svg.addEventListener('pointermove', (e) => {
+  if (!boxDrag) return;
+  e.stopImmediatePropagation();
+  const p = worldPt(e);
+  boxDrag.box = [boxDrag.a[0], boxDrag.a[1], p.x, p.y];
+  drawPurges();
+}, true);
+svg.addEventListener('pointerup', async (e) => {
+  if (!boxDrag) return;
+  e.stopImmediatePropagation();
+  const { key, box } = boxDrag;
+  boxDrag = null;
+  boxDraw = null;
+  const b = [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])].map((x) => +x.toFixed(1));
+  if (b[2] - b[0] < 2 || b[3] - b[1] < 2) { toast('A box 2 mm a side at least: drag it again', true); drawPurges(); return renderRunSet(); }
+  try {
+    setState(await api('PATCH', '/api/job', { [key]: b }));
+    toast(`${key === 'purge' ? 'Purge box' : 'Paper purge'}: ${b.join(', ')}`);
+  } catch { /* said */ }
+  renderRunSet();
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && boxDraw) { boxDraw = null; boxDrag = null; drawPurges(); renderRunSet(); }
 });
 $('#run-pill').addEventListener('click', () => showPage('plot'));
 $('#run-pause').addEventListener('click', () => runAct('pause').then(() => toast('Pausing before the next stroke')));
@@ -100,7 +297,8 @@ function programNow() {
 }
 const saveProgram = async (p) => setState(await api('PATCH', '/api/job', { program: p }));
 function renderProgram() {
-  if (!S || curPage !== 'plot') return;
+  if (!S || curPage !== 'plot') return drawPurges();
+  renderRunSet();
   const seen = {};
   fill($('#program'), programNow().map((p, i) => {
     const tools = `<span class="pact"><button class="icon" data-act="up" title="Earlier" aria-label="Earlier">↑</button>
