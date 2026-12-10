@@ -47,6 +47,7 @@
       <g id="scan-under"></g>
       <g id="design-layer"></g>
       <g id="paths-layer"></g>
+      <g id="purge-layer"></g>
       <g id="touch-layer"></g>
       <g id="run-layer"></g>
       <g id="overlay-layer"></g>
@@ -88,7 +89,7 @@
   <div id="slice-status" class="status">—</div>
   <button id="run-pill" class="pill" hidden title="The run: open the Plot page"></button>
   <div id="printer-pill" class="pill" title="Klipper">printer …</div>
-  <button id="live" class="primary" title="Plot it live: each pen touches the paper where it draws. Press twice">Live plot</button>
+  <button id="live" class="primary" title="Plot it live: each pen touches the paper where it draws. Shows the plan and its settings first">Live plot…</button>
   <button id="estop" class="estop" title="Emergency stop: press twice">Stop!</button>
 </header>
 
@@ -241,6 +242,7 @@
   <section data-pages="plot" id="run-steps-box" hidden><h2>This run <span class="note">pen of each step</span></h2><ol id="run-steps" class="program"></ol></section>
   <section data-pages="plot"><h2>Plot</h2><div id="stats" class="stats"></div><div id="swap-now" class="swap-now" hidden></div>
     <ul id="problems" class="problems"></ul></section>
+  <details data-pages="plot" data-panel="runset" id="runset-box" open><summary>Run settings <span id="runset-sum" class="note mono"></span></summary><div id="runset" class="runset"></div></details>
   <details data-pages="plot"><summary>Steps and timing</summary><div id="plan"></div></details>
   <details data-pages="plot" data-panel="layers"><summary>Layers</summary><ul id="layers-all" class="list"></ul>
     <div class="row"><button id="layers-auto" class="small" hidden>Auto order</button><button id="layers-show" class="small" hidden>Show all</button></div>
@@ -302,10 +304,11 @@
     <label class="setrow"><span>Bed art<small>The bed's artwork under the drawing</small></span><input type="checkbox" id="show-art"></label>
     <label class="setrow"><span>Paper colour<small id="paper-hex" class="mono"></small></span><span class="colorchip"><input type="color" id="paper-color" value="#ffffff"></span></label>
   </section>
-  <section><h2>Live plot</h2><div class="row" id="live-presets" title="Set every live setting to a preset (plot/profiles/live.toml)"></div><div id="live-set" class="form"></div></section>
   <section><h2>Printer and cameras</h2><div id="printer-url" class="form printer-url"></div></section>
   <section><h2>Plotter, for this job</h2><div id="machine" class="form"></div></section>
   <section><h2>How every pen draws</h2><div id="drawset" class="drawset"></div></section>
+  <section class="live-section" id="live-section"><h2>Live plot <span class="note">every setting a live run goes by (plot/live.py); a preset sets them all, a run can bring its own (the Live dialog)</span></h2>
+    <div class="row" id="live-presets" title="Set every live setting to a preset (plot/profiles/live.toml)"></div><div id="live-set" class="lsets"></div></section>
 </main>
 
 <footer id="statusbar" class="statusbar">
@@ -327,6 +330,7 @@
 <dialog id="dlg-pens" class="sheet"><h2>Pen library <button data-close>×</button></h2><div id="pens" class="pens"></div></dialog>
 <dialog id="dlg-tools" class="sheet"><h2>Tool setup <button data-close>×</button></h2><div id="tools" class="tools"></div></dialog>
 <dialog id="dlg-display" class="sheet"><h2>LEDs <button data-close>×</button></h2><div id="leds"></div></dialog>
+<dialog id="dlg-live" class="sheet live-dlg" aria-label="Plot live"><h2>Plot live <button data-close>×</button></h2><div id="live-dlg-body"></div></dialog>
 <dialog id="dlg-fonts" class="sheet"><h2>Fonts <button data-close>×</button></h2>
   <label class="drop small"><input type="file" id="font-input" accept=".ttf,.otf,.svg" multiple hidden>Upload TTF / OTF, or SVG single-line fonts</label>
   <ul id="fonts" class="list"></ul></dialog>

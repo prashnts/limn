@@ -926,17 +926,22 @@ def create_app(data=None):
                         post = post.model_copy(update={'origin': lay.origin, 'cols': lay.cols, 'rows': lay.rows})
                     elif not post.locked:
                         post = post.model_copy(update={'origin': None, 'cols': None, 'rows': None})
-            purge = job.purge
-            if 'purge' in body:                 # [x0, y0, x1, y1] bed mm, a scrap board to prime on; null: PRIME_PEN
+            def box(key, cur):          # [x0, y0, x1, y1] bed mm in the draw area, low corner first; null: none
+                if key not in body:
+                    return cur
                 try:
-                    purge = None if body['purge'] is None else tuple(float(v) for v in body['purge'])
+                    b = None if body[key] is None else tuple(float(v) for v in body[key])
                 except (TypeError, ValueError):
-                    raise HTTPException(400, 'purge: [x0, y0, x1, y1] bed mm, or null')
-                if purge is not None:
-                    x0, y0, x1, y1 = machine.draw_area
-                    if len(purge) != 4 or min(abs(purge[2] - purge[0]), abs(purge[3] - purge[1])) < 2 \
-                            or not all(x0 <= v <= x1 for v in purge[::2]) or not all(y0 <= v <= y1 for v in purge[1::2]):
-                        raise HTTPException(400, f'purge: a box 2 mm a side at least, inside the draw area {machine.draw_area}')
+                    raise HTTPException(400, f'{key}: [x0, y0, x1, y1] bed mm, or null')
+                if b is None:
+                    return None
+                x0, y0, x1, y1 = machine.draw_area
+                if len(b) != 4 or min(abs(b[2] - b[0]), abs(b[3] - b[1])) < 2 \
+                        or not all(x0 <= v <= x1 for v in b[::2]) or not all(y0 <= v <= y1 for v in b[1::2]):
+                    raise HTTPException(400, f'{key}: a box 2 mm a side at least, inside the draw area {machine.draw_area}')
+                return (min(b[0], b[2]), min(b[1], b[3]), max(b[0], b[2]), max(b[1], b[3]))
+            purge = box('purge', job.purge)                  # a scrap board to prime on; null: PRIME_PEN
+            paper_purge = box('paper_purge', job.paper_purge)    # paper a dry nib is wicked awake on, before a purge
             for key in ('machine', 'tools'):     # profile names only, no paths
                 if body.get(key) and not re.fullmatch(r'[\w-]+', body[key]):
                     raise HTTPException(400, f'{key}: a profile name (plot/profiles), not {body[key]!r}')
@@ -957,7 +962,7 @@ def create_app(data=None):
                         cur[k] = v
             new = job.model_copy(update={'machine_overrides': mo, 'draw': draw, 'tool_overrides': {k: v for k, v in to.items() if v},
                                          'tool_order': body.get('tool_order', job.tool_order), 'pens': plan, 'poster': post,
-                                         'program': program, 'purge': purge,
+                                         'program': program, 'purge': purge, 'paper_purge': paper_purge,
                                          'machine': body.get('machine') or job.machine,
                                          'tools': body.get('tools') or job.tools})
             new._root = ws.data
@@ -1306,7 +1311,40 @@ def create_app(data=None):
         from dataclasses import asdict
         from . import live as lv
         mode, changed = live_mode()
-        return {**ws.settings(), 'live_defaults': asdict(lv.Settings()), 'live_mode': mode, 'live_changed': changed}
+        return {**ws.settings(), 'live_defaults': asdict(lv.Settings()), 'live_mode': mode, 'live_changed': changed,
+                'live_doc': lv.settings_doc()}
+
+    def live_values(v):
+        '''{key: value} for the live settings (JSON) -> ({key: value} checked, [keys back to their default: null]).
+        Numbers 0 or more (any, when their default is under 0: xy_radius_min), true/false, a string of numbers (xy_squares,
+        xy_holes), [x, y] (park_end).'''
+        from dataclasses import asdict
+        from . import live as lv
+        known, out, unset = asdict(lv.Settings()), {}, []
+        for key, x in (v or {}).items():
+            if key not in known:
+                raise HTTPException(400, f'no live setting {key}')
+            d = known[key]
+            if x is None:
+                unset.append(key)
+            elif key == 'park_end':
+                if not (isinstance(x, (list, tuple)) and len(x) == 2
+                        and all(isinstance(a, (int, float)) and not isinstance(a, bool) for a in x)):
+                    raise HTTPException(400, 'park_end: [x, y] mm, or null (0, 0)')
+                out[key] = [float(a) for a in x]
+            elif isinstance(d, bool):
+                if not isinstance(x, bool):
+                    raise HTTPException(400, f'{key}: true or false')
+                out[key] = x
+            elif isinstance(d, str):
+                if not isinstance(x, str) or not re.fullmatch(r'[0-9 ,]*', x):
+                    raise HTTPException(400, f'{key}: numbers, eg. "1" or "0,1"')
+                out[key] = x.strip()
+            elif isinstance(x, bool) or not isinstance(x, (int, float)) or (x < 0 <= d):
+                raise HTTPException(400, f'{key}: a number, 0 or more')
+            else:
+                out[key] = type(d)(x)
+        return out, unset
 
     def live_presets():
         import tomllib
@@ -1360,24 +1398,10 @@ def create_app(data=None):
         for k, v in body.items():
             if k not in SETTINGS:
                 raise HTTPException(400, f'no setting {k}')
-            if k == 'live':                 # {key: number or true/false, null: its default}
-                from dataclasses import asdict
-                from . import live as lv
-                known, now = asdict(lv.Settings()), dict(cur['live'])
-                for key, x in (v or {}).items():
-                    if not isinstance(known.get(key), (int, float)):
-                        raise HTTPException(400, f'no live setting {key}')
-                    if x is None:
-                        now.pop(key, None)
-                    elif isinstance(known[key], bool):
-                        if not isinstance(x, bool):
-                            raise HTTPException(400, f'{key}: true or false')
-                        now[key] = x
-                    elif not isinstance(x, (int, float)) or x < 0:
-                        raise HTTPException(400, f'{key}: a number, 0 or more')
-                    else:
-                        now[key] = type(known[key])(x)
-                cur['live'] = now
+            if k == 'live':                 # {key: value, null: its default}: live_values
+                got, unset = live_values(v)
+                now = {key: x for key, x in cur['live'].items() if key not in unset}
+                cur['live'] = {**now, **got}
                 continue
             v = (v or '').strip().rstrip('/')
             if k in ('printer_url', 'endoscope_url') and v and not re.match(r'^https?://[^\s/]+', v):
@@ -2019,10 +2043,12 @@ def create_app(data=None):
         '''The plot, live (plot/live.py, as a run: plot/run.py). {"same_sheet": true} goes on with the
         last plot's touches, {"xy": true} measures each pen on the touch strip, {"tools": [..]} plots
         those pens only, {"skip_tools": [..]} all but those, {"pause_after": ["T1", "end"] | "each"} waits
-        after them, {"resume": true} restarts the last run where it ended.'''
+        after them, {"settings": {key: value}} live settings for this run only (over the saved ones; restarts
+        keep them), {"resume": true} restarts the last run where it ended.'''
         from . import live as lv
         if body.get('resume') and ws.run.meta:
             return run_restart({'paper': 'same'})
+        own, _ = live_values(body.get('settings'))
         with ws.lock:
             ws.fetch_tags()             # the plan goes by what the holders have now
         ws.sliced()
@@ -2037,7 +2063,8 @@ def create_app(data=None):
             raise HTTPException(409, 'a run is going')
         pause_after = body.get('pause_after') or ()
         pause_after = tuple(pause_after.replace(',', ' ').split()) if isinstance(pause_after, str) else tuple(pause_after)
-        ws.run.begin(steps, {'xy': bool(body.get('xy')), 'pause_after': list(pause_after), 'mode': live_mode()[0]})
+        ws.run.begin(steps, {'xy': bool(body.get('xy')), 'pause_after': list(pause_after), 'mode': live_mode()[0],
+                             **({'live': own} if own else {})})
         return launch(new=not body.get('same_sheet'))
 
     @app.post('/api/printer/live/stop')
@@ -2202,8 +2229,8 @@ def create_app(data=None):
             result, program = ws.result, ws.job.program
         try:
             steps = lv.job_steps(result, skip=set(filter(None, skip.split(','))), program=program)
-        except lv.PlotError:
-            return {'touches': 0, 'steps': [], 'strip': None}
+        except lv.PlotError as e:
+            return {'touches': 0, 'steps': [], 'strip': None, 'plan': [], 'error': str(e)}
         return lv.touch_preview(steps, live_settings(), lv.load_strip(ws.data / 'xy' / 'strip.json'),
                                 sheet=live_sheet() if same else None)
 

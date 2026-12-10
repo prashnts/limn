@@ -295,11 +295,80 @@ function applyUi(first) {
     renderSettings();
   }
 }
-const LIVE_SET = [['spacing', 'Touch every', 'mm'], ['press', 'Press past the touch', 'mm'], ['hop', 'Pen-up hop', 'mm'],
-                  ['approach', 'Approach', 'mm'], ['clamp', 'Never deeper than touches by', 'mm'], ['reject', 'Touch again when off by', 'mm'],
-                  ['safe_z', 'Safe Z', 'mm'], ['xy_max', 'Largest XY offset', 'mm'], ['feed', 'Draw speed', 'mm/min'],
-                  ['feed_travel', 'Travel speed', 'mm/min'], ['feed_z', 'Z speed', 'mm/min']];
-let liveSet = null, livePresets = null;
+// Every live setting (plot/live.py Settings), in groups. The server sends each with its help (its comment in the
+// code) and default: one not named here still shows, under Other, so none is ever hidden. [key, label, unit]
+const LIVE_GROUPS = [
+  ['Run', 'How the run starts and ends', [['vacuum', 'Vacuum bed fans for the run'], ['vacuum_settle', 'Fans settle before moving', 's'],
+    ['prime', 'Prime each pen after its pick'], ['park_end', 'The head parks at the end', 'X, Y'], ['keep_tool', 'The tool stays on at the end'],
+    ['ui', 'Phase on the LED matrix'], ['demo', 'Demo: tunes, a reveal park']]],
+  ['Prime and purge', 'Ink down before drawing: on the job\'s purge box (Plot page), else PRIME_PEN by the strip',
+    [['purge_lines', 'Purge: lines', '×'], ['purge_gap', 'Purge lines apart', 'mm'], ['purge_len', 'Purge line, at most', 'mm'],
+    ['redab_lines', 'Mid-pass purge: lines', '×'], ['purge_loops', 'Purge as circles: loops (0: lines)', '×'], ['purge_r', 'Purge circle radius', 'mm'],
+    ['purge_eights', 'Figure eights after the circles', '×'], ['paper_loops', 'Paper purge: ∞ loops', '×'], ['paper_w', 'Paper purge: ∞ width', 'mm'],
+    ['paper_first', 'Paper loops after a pick', '×'], ['dry_dab', 'While ink dries: a purge every', 's'], ['pump_g', 'Valve pen: first pump stops at', 'g']]],
+  ['Touches', 'Z: where each pen meets the paper', [['spacing', 'Touch every', 'mm'], ['press', 'Press past the touch', 'mm'],
+    ['skip_near', 'No touch this near another', 'mm'], ['approach', 'Fast down to, over the model', 'mm'], ['clamp', 'Never deeper than the touches by', 'mm'],
+    ['reject', 'Touch again when off by', 'mm'], ['agree', 'Two touches agree within', 'mm'], ['first_from', 'Sheet\'s first touch from', 'mm over'],
+    ['length_from', 'A pen\'s length touch from', 'mm over'], ['descend_g', 'Guarded descent stops at', 'g'], ['unknown_z', 'Travel Z right after a pick', 'Z'],
+    ['surface_jump', 'Ground higher than this: stop', 'mm'], ['seek', 'Fell further than this: touch again', 'mm'], ['seek_max', 'Seeks at most', '×'],
+    ['verify', 'Verify: press further', 'mm'], ['verify_g', 'Verify: ground pushes back', 'g'], ['verify_ms', 'Verify: hold', 'ms'],
+    ['verify_unknown', 'A second touch on unknown ground'], ['feel_step', 'Feel: step down', 'mm'], ['feel_max', 'Feel: down at most', 'mm'],
+    ['feel_over', 'Feel: touch again from', 'mm over'], ['retry_up', 'Up before a retry', 'mm'], ['samples', 'Touches per point', '×'],
+    ['dab_lift', 'Up right after a touch', 'mm'], ['probe_settle', 'Still before a probe', 's']]],
+  ['Travel and speed', '', [['hop', 'Pen-up hop', 'mm'], ['travel_clear', 'Long travels: over the highest touch', 'mm'], ['safe_z', 'Safe Z', 'mm'],
+    ['seg', 'Strokes split every', 'mm'], ['feed', 'Draw speed', 'mm/min'], ['feed_travel', 'Travel speed', 'mm/min'], ['feed_z', 'Z speed', 'mm/min']]],
+  ['XY on the strip', 'Each pen measured on the touch strip after its pick (Live: XY on strip)', [['xy_side', 'Side touches (PROBE_XY), not drops'],
+    ['xy_max', 'Largest XY offset', 'mm'], ['xy_far', 'Largest, a located pen', 'mm'], ['xy_cone_max', 'Widest cone', 'mm'],
+    ['xy_round_max', 'Round nib: radii apart at most', 'mm'], ['xy_radius_min', 'Smallest radius', 'mm'], ['xy_held_min', 'A rim held at least', 'g'],
+    ['xy_squares', 'Squares besides A', 'ids'], ['xy_holes', 'Holes measured too', 'ids']]],
+  ['Mesh first', 'A grid of touches before drawing (clads), then strokes ride it', [['mesh_pitch', 'Mesh grid (0: off)', 'mm'], ['mesh_fill', 'Over the whole box'],
+    ['mesh_hop', 'Mesh travel hop', 'mm'], ['mesh_slope', 'Rise allowed to the next point', 'mm/mm'], ['mesh_force_g', 'By force at (0: touches)', 'g'],
+    ['mesh_force_max', 'Force descent at most', 'mm'], ['mesh_force_sustain', 'Force held', 'ms'], ['squish', 'Squish: more press for every pen', 'mm']]],
+  ['Pens by force', 'Each stroke rides a force, as the knife cuts (0: off)', [['pen_ride_g', 'Ride at (0: off)', 'g'], ['pen_ride_lo', 'Band, low', 'g'],
+    ['pen_ride_hi', 'Band, high', 'g'], ['pen_ride_seg', 'A guarded move', 'mm'], ['pen_ride_max', 'Under the touches at most', 'mm'],
+    ['pen_ride_nudge', 'Press nudge a move', 'mm'], ['pen_tare_s', 'Still before a tare', 's'], ['pen_tare_every', 'Tare again after', 's'],
+    ['pen_dig_feed', 'Dig speed', 'mm/min'], ['pen_anchor_near', 'Plain stroke near a ridden one', 'mm']]],
+  ['Boop', 'Two taps on the head pause the plot, two more go on', [['boop', 'Boop pauses'], ['boop_piece', 'Strokes in pieces of', 'mm'],
+    ['boop_overlap', 'Goes on from this far back', 'mm'], ['boop_measure', 'The pen measured again after'], ['boop_guard_g', 'Way home: crash limit', 'g'],
+    ['boop_hands_s', 'Hands off before going on', 's']]],
+  ['Knife', '', [['jam_max', 'Jams recovered at most', '×'], ['keep_knife', 'The knife stays on at the end']]],
+];
+let liveSet = null, livePresets = null, liveFind = '';
+const liveVal = (k) => (liveSet.live[k] !== undefined ? liveSet.live[k] : liveSet.live_defaults[k]);
+// One setting's row: a number, a tick, a string of ids, X Y; set apart from its default: marked, ↺ puts it back
+function liveRow(d, label, unit) {
+  const k = d.key, set = liveSet.live[k] !== undefined, help = `${k}: ${d.help || label}`;
+  const reset = set ? `<button class="icon ls-reset" data-reset="${esc(k)}" title="Back to its default: ${esc(JSON.stringify(d.default))}">↺</button>` : '';
+  const lab = `<label for="ls-${k}" class="${set ? 'ls-set' : ''}" title="${esc(help)}">${esc(label)}</label>`;
+  if (d.type === 'bool') {
+    return `${lab}<div class="row nowrap"><input id="ls-${k}" data-ls="${k}" type="checkbox"${liveVal(k) ? ' checked' : ''} title="${esc(help)}">
+      <span class="note">${liveVal(k) === d.default ? '' : `default ${d.default ? 'on' : 'off'}`}</span>${reset}</div>`;
+  }
+  if (d.type === 'xy') {
+    const v = liveSet.live[k] || [];
+    return `${lab}<div class="row nowrap">${[0, 1].map((i) => `<input data-ls="${k}" data-i="${i}" type="number" step="any" value="${v[i] ?? ''}" placeholder="${i ? 'Y' : 'X'} 0" title="${esc(help)}">`).join('')}
+      <span class="note">${esc(unit || '')}</span>${reset}</div>`;
+  }
+  const type = d.type === 'str' ? 'text' : 'number', min = d.default < 0 ? '' : ' min="0"';
+  return `${lab}<div class="row nowrap"><input id="ls-${k}" data-ls="${k}" type="${type}"${type === 'number' ? `${min} step="any"` : ''}
+      value="${esc(String(liveSet.live[k] ?? ''))}" placeholder="${esc(String(d.default))}" title="${esc(help)}"><span class="note">${esc(unit || '')}</span>${reset}</div>`;
+}
+function liveGroupsHtml() {
+  const doc = liveSet.live_doc || [], by = Object.fromEntries(doc.map((d) => [d.key, d]));
+  const named = new Set(LIVE_GROUPS.flatMap(([, , rows]) => rows.map((r) => r[0])));
+  const groups = [...LIVE_GROUPS, ['Other', 'Settings without a place here yet', doc.filter((d) => !named.has(d.key)).map((d) => [d.key, d.key, ''])]];
+  const q = liveFind.trim().toLowerCase();
+  return groups.map(([title, note, rows]) => {
+    const shown = rows.filter(([k, label]) => by[k] && (!q || `${k} ${label} ${by[k].help}`.toLowerCase().includes(q)));
+    if (!shown.length) return '';
+    const n = shown.filter(([k]) => liveSet.live[k] !== undefined).length;
+    const slug = title.toLowerCase().replace(/\W+/g, '-');
+    const open = q || store.get(`more:live-${slug}`, ['Run', 'Prime and purge', 'Touches', 'Travel and speed'].includes(title));
+    return `<details class="lset" data-more="live-${slug}"${open ? ' open' : ''}><summary>${esc(title)}
+        <span class="note">${shown.length}${n ? ` · <b>${n} set</b>` : ''}</span></summary>
+      ${note ? `<p class="note">${esc(note)}</p>` : ''}<div class="form">${shown.map(([k, label, unit]) => liveRow(by[k], label, unit)).join('')}</div></details>`;
+  }).join('') || '<p class="note">No setting has that.</p>';
+}
 async function renderSettings() {
   $$('#set-font button').forEach((b) => b.classList.toggle('on', b.dataset.v === UI.font));
   $('#set-two').checked = twoPresses();
@@ -312,23 +381,48 @@ async function renderSettings() {
   const mode = liveSet.live_mode, changed = Object.entries(liveSet.live_changed || {});
   fill($('#live-presets'), `<span class="note">Preset:</span> ${Object.keys(livePresets).map((n) => `<button class="small${n === mode ? ' on' : ''}" data-preset="${esc(n)}">${esc(n)}</button>`).join(' ')}
     <span class="note">${mode ? `now: ${esc(mode)}` : 'now: set by hand'}${changed.length ? ` · ${changed.map(([k, v]) => `${esc(k)} ${esc(String(v))}`).join(', ')}` : ' · the defaults'}</span>`);
-  fill($('#live-set'), LIVE_SET.map(([k, label, unit]) => `<label for="ls-${k}">${label}</label>
-    <div class="row nowrap"><input id="ls-${k}" data-ls="${k}" type="number" min="0" step="any" value="${liveSet.live[k] ?? ''}" placeholder="${liveSet.live_defaults[k]}">
-    <span class="note">${unit}</span></div>`).join(''));
+  if (!$('#ls-find')) $('#live-set').insertAdjacentHTML('beforebegin', '<input id="ls-find" type="search" placeholder="Find a live setting" aria-label="Find a live setting">');
+  fill($('#live-set'), liveGroupsHtml());
 }
 $('#set-font').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setUi('font', b.dataset.v); });
 $('#set-two').addEventListener('change', (e) => setUi('twoPress', e.target.checked));
 $('#set-rotate').addEventListener('change', (e) => setUi('rotate', e.target.checked));
 $('#show-art').addEventListener('change', (e) => setUi('bedArt', e.target.checked));
 $('#paper-color').addEventListener('input', (e) => { $('#paper-hex').textContent = e.target.value; });
-$('#live-set').addEventListener('change', async (e) => {
-  const k = e.target.dataset.ls;
-  if (!k) return;
-  const r = await api('PUT', '/api/settings', { live: { [k]: e.target.value === '' ? null : +e.target.value } });
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'ls-find') return;
+  liveFind = e.target.value;
+  fill($('#live-set'), liveGroupsHtml());
+});
+async function saveLive(patch, words = 'Saved: the next run uses it') {
+  const r = await api('PUT', '/api/settings', { live: patch });
   liveSet = { ...liveSet, live: r.live, live_mode: r.live_mode, live_changed: r.live_changed };
   touchesFor = null;
   renderSettings();
-  toast('Saved: the next run uses it');
+  if (typeof renderLive === 'function') renderLive();
+  toast(words);
+}
+// a setting's new value as the server takes it: empty = its default
+function liveInput(el) {
+  const k = el.dataset.ls, d = (liveSet.live_doc || []).find((x) => x.key === k) || {};
+  if (d.type === 'bool') return el.checked;
+  if (d.type === 'xy') {
+    const v = $$(`#live-set [data-ls="${k}"]`).map((x) => x.value);
+    return v.every((x) => x === '') ? null : v.some((x) => x === '') ? undefined : v.map(Number);
+  }
+  if (el.value === '') return null;
+  return d.type === 'str' ? el.value : +el.value;
+}
+$('#live-set').addEventListener('change', async (e) => {
+  const k = e.target.dataset.ls;
+  if (!k) return;
+  const v = liveInput(e.target);
+  if (v === undefined) return;        // X typed, Y not yet
+  saveLive({ [k]: v });
+});
+$('#live-set').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-reset]');
+  if (b) saveLive({ [b.dataset.reset]: null }, `${b.dataset.reset}: back to its default`);
 });
 $('#live-presets').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-preset]');
@@ -337,6 +431,7 @@ $('#live-presets').addEventListener('click', async (e) => {
   liveSet = { ...liveSet, live: r.live, live_mode: r.live_mode, live_changed: r.live_changed };
   touchesFor = null;
   renderSettings();
+  if (typeof renderLive === 'function') renderLive();
   toast(`Live settings: ${r.preset}`);
 });
 applyUi(true);

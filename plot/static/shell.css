@@ -117,6 +117,8 @@ dialog::backdrop { background: rgb(0 0 0 / .3); }
 .holder .sw-state { font-size: 11px; color: var(--muted); } .holder.in .sw-state { color: var(--ok); } .holder.head .sw-state { color: var(--accent); }
 .holder.empty { border-style: dashed; }
 .holder-row { display: flex; gap: 4px; align-items: stretch; } .holder-row .holder { flex: 1; min-width: 0; }
+.holder-row .holder { grid-template-columns: 24px 44px 14px minmax(0, 1fr); row-gap: 0; }
+.holder-row .holder > .note { grid-column: 4; font-size: 10px; line-height: 1.2; }
 .holder.alone { border-style: dotted; opacity: .65; }
 .hq { display: grid; place-items: center; width: 26px; flex: none; border: 1px solid var(--rule); border-radius: 5px;
   color: var(--muted); cursor: pointer; user-select: none; } .hq:hover, .hq:focus-visible { color: var(--ink); background: var(--bg); }
@@ -239,9 +241,42 @@ body[data-page=settings] .side, body[data-page=settings] #stage { display: none;
 .colorchip input[type=color] { width: 54px !important; height: 20px !important; padding: 0; border: 0; border-radius: 3px; background: none; cursor: pointer; }
 .settings .form { grid-template-columns: minmax(120px, 1fr) minmax(0, 1fr); }
 .settings input[type=number] { width: 100%; min-width: 0; }
+/* the live settings: all of them, full width under the rest, their groups in columns */
+.settings .live-section { column-span: all; break-inside: auto; }
+.settings .live-section h2 .note { text-transform: none; letter-spacing: 0; font-weight: normal; margin-left: 6px; }
+#ls-find { width: min(360px, 100%); margin: 6px 0; }
+.lsets { columns: 3 330px; column-gap: 14px; }
+.lsets details.lset { break-inside: avoid; margin-bottom: 8px; border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; }
+.lsets details.lset > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.lsets details.lset > p.note { margin: 2px 0 6px; }
+.lsets .form { grid-template-columns: minmax(120px, 1.3fr) minmax(0, 1fr); }
+.lsets .form label.ls-set { color: var(--ink); font-weight: 600; }
+.lsets .row.nowrap input[type=number], .lsets .row.nowrap input[type=text] { flex: 1; min-width: 0; width: 4em; }
+.ls-reset { border: 0; background: none; padding: 0 2px; color: var(--muted); }
 /* the touches a run will make */
 .touch-dot { fill: none; stroke-width: 4px; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .75; }
 .touch-len { fill: none; stroke-width: 1.5px; vector-effect: non-scaling-stroke; opacity: .85; }
 .touch-way { stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: .55; }
 .touch-strip { fill: none; stroke: var(--warn); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+/* the job's purge boxes on the bed (Plot page): where each pen primes */
+#purge-layer rect { stroke-width: 1.5px; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
+#purge-layer .purge-box { fill: rgb(217 119 6 / .14); stroke: #d97706; }
+#purge-layer .paper-box { fill: rgb(37 99 235 / .10); stroke: #2563eb; }
+.runset .form { grid-template-columns: auto minmax(0, 1fr); margin-top: 4px; }
+.runset > .row { gap: 4px; align-items: center; }
+/* the Live dialog: the run as it will go, then Start */
+dialog.live-dlg { width: min(780px, calc(100vw - 16px)); }
+.live-dlg h3 { margin: 12px 0 4px; font-size: 12px; }
+.ld-top { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.ld-steps { max-height: 36dvh; overflow: auto; border: 1px solid var(--rule); border-radius: 6px; }
+.ld-steps table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ld-steps th { text-align: left; font-weight: 600; color: var(--muted); position: sticky; top: 0; background: var(--panel); padding: 3px 6px; }
+.ld-steps td { padding: 3px 6px; border-top: 1px solid var(--rule); vertical-align: middle; }
+.ld-steps tr.pause td { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.ld-switches { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 4px; align-items: center; }
+.ld-switches .own { font-weight: 600; }
+.ld-foot { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.ld-foot .grow { flex: 1; }
+.ld-problems { margin: 6px 0; padding-left: 18px; color: var(--bad); }
+.ld-steps b.bad { color: var(--bad); } .ld-steps b.warn { color: var(--warn); }
 body:not([data-page=plot]) #touch-layer { display: none; }

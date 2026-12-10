@@ -525,6 +525,23 @@ def test_live_settings_are_kept_and_checked(client):
     assert client.put('/api/settings', json={'live': {'verify_unknown': 1}}).status_code == 400
 
 
+def test_every_live_setting_is_listed_and_can_be_set(client):
+    '''2026-12-10 (user): all of a plot's settings in the UI (purge, ...): each with its help from live.Settings.'''
+    from dataclasses import fields
+    from plot.live import Settings
+    doc = client.get('/api/settings').json()['live_doc']
+    assert [d['key'] for d in doc] == [f.name for f in fields(Settings)]
+    by = {d['key']: d for d in doc}
+    assert 'purge_gap' in by['purge_lines']['help'] and by['prime']['type'] == 'bool' and by['park_end']['type'] == 'xy'
+    assert 'loops of purge_r' in by['purge_eights']['help']           # a sentence over three fields: theirs all
+    ok = {'xy_squares': '1', 'park_end': [5, 7.5], 'xy_radius_min': -0.2, 'vacuum': False, 'purge_lines': 4}
+    live = client.put('/api/settings', json={'live': ok}).json()['live']
+    assert live == {**ok, 'park_end': [5.0, 7.5]}
+    for bad in ({'xy_squares': 'a'}, {'park_end': [1]}, {'xy_radius_min': 'x'}, {'purge_gap': -1}, {'prime': 'yes'}):
+        assert client.put('/api/settings', json={'live': bad}).status_code == 400, bad
+    assert client.post('/api/printer/live', json={'settings': {'nope': 1}}).status_code == 400
+
+
 def test_live_presets(client):
     presets = client.get('/api/settings/live-presets').json()
     assert {'paper', 'clad', 'clad-force'} <= set(presets)

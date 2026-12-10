@@ -169,6 +169,31 @@ class Settings:
                                     # Run 11: fill lines 0.2-0.5 apart each touched by force, ~5 s a stroke
 
 
+def settings_doc():
+    '''Every live setting, for the UI to list them all: [{key, type, default, help}], help = its comment in
+    Settings (a comment at the class's indent leads the next field's help: a section's words).'''
+    import inspect
+    from dataclasses import fields
+    groups, of, lead = [], {}, []           # a sentence may run over several fields: '#   ' goes on the one before
+    for line in inspect.getsource(Settings).splitlines()[1:]:
+        m = re.match(r'^    (\w+)\s*:[^=]+=[^#]*(?:#( *)(.*))?$', line)
+        if m:
+            if m.group(3) is not None and len(m.group(2)) > 1 and groups and not lead:
+                groups[-1].append(m.group(3).strip())
+            else:
+                groups.append(lead + ([m.group(3).strip()] if m.group(3) else []))
+            of[m.group(1)], lead = len(groups) - 1, []
+            continue
+        c = re.match(r'^(\s*)#\s?(.*)$', line)
+        if c and len(c.group(1)) == 4:
+            lead.append(c.group(2).strip())
+        elif c and groups:
+            groups[-1].append(c.group(2).strip())
+    return [{'key': f.name, 'type': type(f.default).__name__ if f.default is not None else 'xy',
+             'default': f.default, 'help': ' '.join(groups[of[f.name]]) if f.name in of else ''}
+            for f in fields(Settings)]
+
+
 def pen_force(s, feed, g=None):
     '''A pen's ride by force (Settings.pen_ride_*), as a knife's step['force'] (knife.force); g: a step's own
     grams (its ride_g) instead of pen_ride_g, the band widened around it.'''
@@ -2169,7 +2194,28 @@ def touch_preview(steps, s=None, strip=None, sheet=None, most=1500):
     marks = None
     if strip:
         marks = {'squares': [[round(v, 2) for v in strip.square(k)] + [q[2]] for k, q in enumerate(strip.squares)]}
-    return {'touches': total, 'steps': out, 'strip': marks}
+    return {'touches': total, 'steps': out, 'strip': marks, 'plan': run_plan(steps, s, out)}
+
+
+def run_plan(steps, s, touched=()):
+    '''The run in words for the Live dialog: each step (a pen's pass: its holder, a swap by hand, strokes, mm,
+    touches, primed and where) or a pause.'''
+    plan, it = [], iter(touched)
+    for st_ in steps:
+        if st_.get('pause') is not None:
+            plan.append({'pause': st_['pause'] or ''})
+            continue
+        if not st_.get('paths'):
+            continue
+        t = next(it, {})
+        mm = sum(math.dist(a[:2], b[:2]) for p in st_['paths'] for a, b in zip(p, p[1:]))
+        plan.append({'tool': st_.get('base') or st_.get('tool'), 'name': st_.get('name'), 'color': st_.get('color'),
+                     'holder': st_.get('holder'), 'swap': st_.get('swap'), 'pen': st_.get('pen'),
+                     'kind': st_.get('kind'), 'strokes': len(st_['paths']), 'mm': round(mm, 1), 'touches': t.get('n', 0),
+                     'press': st_.get('press'), 'feed': st_.get('feed'),
+                     'prime': bool(s.prime and st_.get('inks', True)),
+                     'purge': st_.get('purge'), 'paper_purge': st_.get('paper')})
+    return plan
 
 
 def load_strip(path):
