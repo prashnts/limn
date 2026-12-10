@@ -276,6 +276,7 @@ img.last { width: 100%; margin-top: 6px; border-radius: var(--radius); cursor: z
 .grid-tiles img { width: 100%; border-radius: 4px; cursor: zoom-in; background: #000; }
 #scan-layer image.shot { opacity: 0.95; }
 #scan-under image.under { opacity: 0.9; }
+body.tab-scan #scan-under { display: none; }     /* pinned for the other tabs: the Scan tab draws its own shots */
 .stitchbar { width: 100%; gap: 8px; }
 .stitching { align-self: center; }
 h2 .check.small { float: right; text-transform: none; letter-spacing: 0; font-size: 11px; }

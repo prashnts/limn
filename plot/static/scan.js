@@ -12,6 +12,7 @@ let sdrag = null;               // a region being drawn
 let viewing = null;             // {meta, info, view: 'stitch'|'tiles'|file, ppm}
 let camTimer = null;
 let openWhenDone = false;       // the corners being checked: open them when they are in
+let capturesWere = null;        // the captures' ids last seen: pinned scans follow when one goes
 
 const scanTab = () => document.body.classList.contains('tab-scan');
 
@@ -46,6 +47,9 @@ async function loadCamera(background = false) {
   }
   background ? quietly(draw) : draw();
   drawScanLayer();
+  // a capture gone (deleted here or elsewhere, the RAM store full): not pinned under the plot any more
+  const ids = C.captures.map((c) => c.id).join(' ');
+  if (ids !== capturesWere) { capturesWere = ids; drawUnder(); }
   clearTimeout(camTimer);
   const busy = (C.job && !C.job.done) || Object.values(N.uploads).some((u) => !u.done);
   if (scanTab()) camTimer = setTimeout(() => loadCamera(true), busy ? 1000 : 5000);
