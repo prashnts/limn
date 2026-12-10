@@ -143,11 +143,16 @@ class Sim:
         start = [self.g[0], self.g[1], self.raw(*self.g)]
         end = [float(a.get(k, start[i])) for i, k in enumerate('XYZ')]
         mode, lo, hi = a.get('MODE', 'band'), float(a.get('LO', 0.0)), float(a.get('HI', 40.0))
+        # SUSTAIN ms out of the band before LIT trips: the move goes on F x SUSTAIN past where the grams left it
+        over = float(a.get('F', 120.0)) / 60 * float(a.get('SUSTAIN', 0.0)) / 1000
         whole = math.dist(start, end)
         n = max(1, math.ceil(whole / 0.02))
-        p, g, reached, tripped = start, self.grams(*start), False, False
-        for k in range(1, n + 1):
-            p = [start[i] + (end[i] - start[i]) * k / n for i in range(3)]
+        p, g, reached, tripped, out_at = start, self.grams(*start), False, False, None
+        d = 0.0
+        while d < whole - 1e-12:
+            # 0.02 steps; with SUSTAIN, the stop exactly `over` past where the grams left the band
+            d = min(whole, d + whole / n, out_at + over if out_at is not None else whole)
+            p = [start[i] + (end[i] - start[i]) * d / whole for i in range(3)]
             if p[2] < self.z_min:
                 raise PlotError(f'Move out of range: z {p[2]:.3f}')
             g = self.grams(*p)
@@ -156,8 +161,12 @@ class Sim:
                 self.drawn.append((p[0], p[1], depth))
             reached = reached or g >= lo
             if g > hi or (mode == 'band' and reached and lo > 0 and g < lo):
-                tripped = True
-                break
+                out_at = out_at if out_at is not None else d
+                if d - out_at >= over - 1e-9:
+                    tripped = True
+                    break
+            else:
+                out_at = None
         self.g = [p[0], p[1], p[2] - self.off - self.m.z(p[0], p[1])]
         self.moved = True
         self.last_guard = {'tripped': tripped, 'mode': mode, 'x': p[0], 'y': p[1], 'z': p[2],

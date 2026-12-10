@@ -113,6 +113,9 @@ class Settings:
                                 #   felts, the clad sinking 0.1 a touch); not reached in mesh_force_max: touched instead.
                                 #   Its surface is pressed (g / stiffness): pens by force (pen_ride_g) keep the same
     mesh_force_max: float = 1.5     # mm under the guess the descent may go
+    mesh_force_sustain: float = 30.0    # ms over mesh_force_g before the descent stops (GUARDED_MOVE SUSTAIN), its
+                                # result put back by the feed x this. 2026-12-10 vacuum bed: LIT reads +9..+12 g for a
+                                # moment as Z starts down at F300; at 10 g with no sustain each point tripped in the air
     mesh_pitch: float = 0.0     # mm, > 0: mesh first (a clad, 2026-11-24): a grid of touches this far apart over
                                 # all the run still draws, after the first pick; then strokes ride it, touched
                                 # only where no touch is within this (0: touched as they go)
@@ -872,9 +875,10 @@ class Live:
         self.pending.append(f'G1 Z{z:.3f} F{self.s.feed_z:.0f}')
         self.z = z
 
-    def touch(self, x, y, frm, dab=True):
+    def touch(self, x, y, frm, dab=True, verify=True):
         '''One PROBE from r `frm`, with the moves queued; one that triggers before moving (it started
-        in the paper) is tried again retry_up higher, twice. dab: up dab_lift right after it.
+        in the paper) is tried again retry_up higher, twice. dab: up dab_lift right after it. verify: a touch
+        the model can't vouch for pressed verify further (False: the caller judges, mesh_touch).
         -> r of the touch.'''
         lift = self.s.dab_lift if dab else 0.0
         m = self.mesh.z(x, y)
@@ -898,7 +902,8 @@ class Live:
                 self.touches += 1
             r = raw - m
             pred = self.r(x, y) if self.model.pts and self.length is not None else None
-            if self.s.verify and (pred is None or abs(r - pred) > self.s.reject) and self.felt(x, y, r, lift) is False:
+            if verify and self.s.verify and (pred is None or abs(r - pred) > self.s.reject) \
+                    and self.felt(x, y, r, lift) is False:
                 self.note(kind='air', x=round(x, 3), y=round(y, 3), frm=round(start, 3), r=round(r, 4))
                 frm = self.feel_down(x, y, r - self.s.verify) + self.s.feel_over    # then a short touch onto it
                 continue
@@ -1042,13 +1047,14 @@ class Live:
                 up = max(up, self.model.high() + self.length + s.hop + 0.2 + s.travel_clear)
             self.go(x0, y0, self.gz(up))
 
-    def guard(self, x, y, r, feed, mode, lo=None, hi=None, then=None, arm=False, tag=''):
+    def guard(self, x, y, r, feed, mode, lo=None, hi=None, then=None, arm=False, tag='', sustain=None):
         '''GUARDED_MOVE (ext) of the tip to x, y at r (over the mesh): LIT stops it out of its band.
         Its target and answer are the toolhead's (no mesh, no offsets). then: r to go up to after it, in
         the same script (no dot while its answer is read). arm: LIT tared first (ARM=1, still in the air); tag: a
-        comment on its line (DESCEND: a touch's way down, not a cut). -> (tripped, x, y, r, grams).'''
+        comment on its line (DESCEND: a touch's way down, not a cut). sustain: ms out of the band before it stops
+        (LIT's own count; the result is where it stopped). -> (tripped, x, y, r, grams).'''
         tx, ty = x - self.dxy[0], y - self.dxy[1]
-        args = ''.join(f' {k}={v:g}' for k, v in (('LO', lo), ('HI', hi)) if v is not None)
+        args = ''.join(f' {k}={v:g}' for k, v in (('LO', lo), ('HI', hi), ('SUSTAIN', sustain)) if v is not None)
         lift = '' if then is None else f'\nG1 Z{self.gz(then):.3f} F{self.s.feed_z:.0f}'
         self.send(f'GUARDED_MOVE X={tx:.4f} Y={ty:.4f} Z={r + self.mesh.z(tx, ty):.4f} F={feed:g} MODE={mode}{args}'
                   f'{" ARM=1" if arm else ""}{tag}{lift}')
@@ -1479,12 +1485,13 @@ class Live:
         r = None
         for k in range(2):
             self.send(f'G1 Z{self.gz(frm):.3f} F{s.feed_z:.0f}\nG4 P{tare:.0f}\nLIT_TARE\nG4 P{min(300, tare / 2):.0f}')
-            tripped, _, _, tr, grams = self.guard(x, y, top - s.mesh_force_max, s.pen_dig_feed, 'above', hi=g, then=frm)
+            tripped, _, _, tr, grams = self.guard(x, y, top - s.mesh_force_max, s.pen_dig_feed, 'above', hi=g, then=frm,
+                                                  sustain=s.mesh_force_sustain)
             self.touches += 1
             if not tripped:
                 self.note(kind='mesh_miss', x=round(x, 3), y=round(y, 3), frm=round(frm, 4), to=round(tr, 4))
                 return self.mesh_touch(x, y, tr + s.approach)
-            r = tr
+            r = tr + s.pen_dig_feed / 60 * s.mesh_force_sustain / 1000     # where it crossed g, not where it stopped
             self.note(kind='mesh_force', x=round(x, 3), y=round(y, 3), r=round(r, 4), grams=grams,
                       pred=None if near > 1.5 * s.mesh_pitch else round(pred + self.length, 4))
             if k or near > 1.5 * s.mesh_pitch or abs(r - (pred + self.length)) <= 3 * s.reject:
@@ -1497,10 +1504,13 @@ class Live:
     def mesh_touch(self, x, y, frm, tries=5):
         '''A mesh point: a touch from `frm`, then again from just over the last (0.15: a real touch
         repeats, one in the air lands lower next time) until two in a row agree; their mean, into the
-        model (2026-11-24: 2.82, 1.36, 0.80 took the median 1.36, its neighbours 0.8). -> r'''
-        rs = [self.touch(x, y, frm)]
+        model (2026-11-24: 2.82, 1.36, 0.80 took the median 1.36, its neighbours 0.8). No verify press: the
+        point isn't in the model yet, so each touch was off it and pressed 0.1 further (24-27 g), the next one
+        landed in that dent; 2026-12-10, vacuum bed: 5 touches a point, each 0.08-0.24 lower, never agreeing.
+        Agreeing touches vouch for the ground (one in the air lands high, the next lower). -> r'''
+        rs = [self.touch(x, y, frm, verify=False)]
         while len(rs) < tries:
-            rs.append(self.touch(x, y, rs[-1] + 0.15))
+            rs.append(self.touch(x, y, rs[-1] + 0.15, verify=False))
             if abs(rs[-1] - rs[-2]) <= self.s.agree:
                 break
         r = (rs[-1] + rs[-2]) / 2 if abs(rs[-1] - rs[-2]) <= self.s.agree else min(rs[-2:])

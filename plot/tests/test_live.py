@@ -963,10 +963,13 @@ def test_mesh_touch_until_two_agree():
     live = Live(Sim(bowl, grid_mesh(lambda x, y: 0.0), s), s)
     live.length = 0.0
     seq = iter([2.82, 1.36, 0.80, 0.81])
-    live.touch = lambda x, y, frm, dab=True: next(seq)
+    verifies = []
+    live.touch = lambda x, y, frm, dab=True, verify=True: verifies.append(verify) or next(seq)
     assert live.mesh_touch(46.0, 62.0, 3.0) == pytest.approx(0.805)
     seq = iter([0.70, 0.72])
     assert live.mesh_touch(40.0, 62.0, 1.0) == pytest.approx(0.71)
+    # 2026-12-10: no verify press on a mesh point (each pressed 0.1 further and the next touch met its dent)
+    assert verifies and not any(verifies)
 
 
 def test_mesh_by_force_one_guarded_descent_a_point():
@@ -984,7 +987,9 @@ def test_mesh_by_force_one_guarded_descent_a_point():
     mesh = next(n for n in notes if n['kind'] == 'mesh')
     forced = [n for n in notes if n['kind'] == 'mesh_force']
     assert mesh['force'] == 10.0 and len(forced) >= mesh['points'] >= 12
-    assert all(n['grams'] == pytest.approx(10, abs=1) for n in forced)
+    # held 30 ms over 10 g (mesh_force_sustain): it stops F x 30 ms deeper (+0.15 at F300, 30 g/mm: ~14.5 g),
+    # the point put back to where it crossed 10 g (the model check below)
+    assert all(n['grams'] == pytest.approx(10 + 30.0 * 0.15, abs=1) for n in forced)
     assert sim.probes <= 3                                  # the length's touches only
     assert any(n['kind'] == 'mesh_drop' for n in notes)
     assert not sim.drags
