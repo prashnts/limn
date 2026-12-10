@@ -166,7 +166,20 @@ async function removeObject(id) {
 // half-typed value or end a drag. It comes once you leave the panel.
 let background = false;
 const later = new Map();        // panel -> the html it waits to show
-const busyIn = (el) => el.contains(document.activeElement) || !!(numDrag && el.contains(numDrag.input));
+// Busy = typing in it, a select open, a drag, or a pointer held down on it (the click lands first).
+// Not a focused button: a click leaves focus on it (Chrome, Firefox), and the panel then froze until a
+// click elsewhere (2026-12-10: the Machine page's cards stopped after On/Status/Tare).
+const TYPED = /^(text|number|search|email|url|tel|password|date|time|datetime-local|month|week|color)$/;
+const typing = (a) => !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'
+  || (a.tagName === 'INPUT' && TYPED.test(a.type)));
+let pressed = null;             // what a pointer is held down on
+document.addEventListener('pointerdown', (e) => { pressed = e.target; }, true);
+const release = () => { pressed = null; setTimeout(flushLater, 0); };
+document.addEventListener('pointerup', release, true);
+document.addEventListener('pointercancel', release, true);
+window.addEventListener('blur', release);
+const busyIn = (el) => (typing(document.activeElement) && el.contains(document.activeElement))
+  || !!(pressed && el.contains(pressed)) || !!(numDrag && el.contains(numDrag.input));
 function fill(el, html) {
   if (background) {
     if (el._html === html) return;
