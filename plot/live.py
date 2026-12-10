@@ -29,6 +29,10 @@ import numpy as np
 
 PRESS = ' ; press'      # ends a G1 meant to press the tip under the surface (see plot_job)
 DESCEND = ' ; descend'  # ends a GUARDED_MOVE that is a touch's way down (a probe), not a cut or a ride
+# mm/min at most for a guarded Z descent: Z is 6400 steps/mm, and the Melzi keeps 10 mm/s (64 k steps/s) on a plain
+# G1 but not while it also samples the guard's endstop: 2026-12-10 a descent at feed_z 600 (clad-force) shut it
+# down, 'Rescheduled timer in the past'
+GUARD_FEED_MAX = 300.0
 
 
 @dataclass
@@ -935,7 +939,8 @@ class Live:
         if known or frm >= self.z + self.off - 0.05:
             return frm
         self.pending += ['M400', f'G4 P{1000 * self.s.pen_tare_s:.0f}']       # still in the air: ARM=1 tares there
-        tripped, _, _, gr, g = self.guard(x, y, frm, self.s.feed_z, 'above', hi=self.s.descend_g, arm=True, tag=DESCEND)
+        tripped, _, _, gr, g = self.guard(x, y, frm, min(self.s.feed_z, GUARD_FEED_MAX), 'above', hi=self.s.descend_g, arm=True,
+                                          tag=DESCEND)
         if not tripped:
             return frm
         self.note(kind='descend', x=round(x, 3), y=round(y, 3), frm=round(frm, 4), stopped=round(gr, 4), grams=g)
