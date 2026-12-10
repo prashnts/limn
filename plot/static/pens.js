@@ -8,6 +8,7 @@ const isIn = (h) => { const o = occupied(); return o ? o.includes(h) : null; };
 // A holder in a list: its tool, what it has, and whether that pen is really there
 function holderLabel(h) {
   const t = S.tools[h.t] || {}, there = isIn(h.holder), head = printer && printer.carried === h.holder;
+  if (h.tag && h.tag.ignore) return `${h.t} · left alone`;
   if (there === false && !head) return `${h.t} · empty`;      // the tag is the last pen's
   const state = head ? ' · on the head' : h.tag && h.tag.stale ? ' · old tag' : '';
   return `${h.t} · ${h.tag ? t.name || h.t : 'no tag'}${state}`;
@@ -116,13 +117,23 @@ $('#penstrip').addEventListener('drop', async (e) => {
   setState(await api('PATCH', '/api/job', { tool_order: [...order, ...plotOrder().filter((x) => !order.includes(x))] }));
 });
 
-// The picker: loaded pens first, then the library, by typing
+// The picker: loaded pens first, then the library, by typing. tools: every kind of the library (the rack: a
+// holder may hold a knife, a camera), else pens only
 let picker = null;
-function libraryRows(q) {
+const KIND_WORD = { pen: 'pen', knife: 'knife', camera: 'camera', pencil: 'pencil', brush: 'brush', laser: 'laser' };
+function libraryRows(q, tools = false) {
   q = q.toLowerCase();
-  return Object.entries(S.pens).filter(([, p]) => (p.kind || 'pen') === 'pen').flatMap(([k, p]) => {
+  const kindOf = (p) => p.kind || 'pen';
+  return Object.entries(S.pens).filter(([, p]) => tools || kindOf(p) === 'pen')
+    .sort(([, a], [, b]) => (kindOf(a) !== 'pen') - (kindOf(b) !== 'pen')).flatMap(([k, p]) => {
     const cols = Object.entries(p.colors || {});
-    const hit = (c) => `${p.name} ${p.short || ''} ${k} ${c}`.toLowerCase().includes(q);
+    const hit = (c) => `${p.name} ${p.short || ''} ${k} ${kindOf(p)} ${c}`.toLowerCase().includes(q);
+    if (kindOf(p) !== 'pen' && !cols.length) {         // a knife, a camera: the tool itself, no colour
+      if (!hit('')) return [];
+      return [`<li><button class="row-b" data-pen="${esc(k)}" data-color="" data-kind="${esc(kindOf(p))}">
+        <span class="kind-ic" aria-hidden="true">${kindOf(p) === 'knife' ? '✂' : kindOf(p) === 'camera' ? '◉' : '•'}</span>
+        <span class="pname">${esc(p.name)}</span><span class="note">${esc(KIND_WORD[kindOf(p)] || kindOf(p))}</span></button></li>`];
+    }
     const shown = cols.filter(([c]) => hit(c));
     if (!shown.length && !(cols.length === 0 && hit(''))) return [];
     return [`<li class="lib"><span class="pname">${esc(p.name)}</span><span class="sws">${
@@ -145,7 +156,8 @@ function loadedRows(q) {
 function pickerBody() {
   const q = $('#pp-q') ? $('#pp-q').value : '';
   const loaded = picker.rack ? '' : loadedRows(q);
-  $('#pp-list').innerHTML = (loaded ? `<li class="lh">In the holders</li>${loaded}` : '') + `<li class="lh">Library</li>${libraryRows(q)}`;
+  $('#pp-list').innerHTML = (loaded ? `<li class="lh">In the holders</li>${loaded}` : '')
+    + `<li class="lh">Library${picker.rack ? ': pens, knives, cameras' : ''}</li>${libraryRows(q, !!picker.rack)}`;
 }
 function openPicker(at, opts) {
   picker = opts;
@@ -171,8 +183,9 @@ $('#pen-pop').addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.act === 'remove') { $('#pen-pop').hidePopover(); return picker.remove(); }
   if (b.dataset.act === 'clear') { $('#pen-pop').hidePopover(); return picker.clear(); }
+  if (b.dataset.act === 'ignore') { $('#pen-pop').hidePopover(); return picker.ignore(); }
   if (b.dataset.act === 'tag') return picker.tag(b);
-  if (b.dataset.color) picked({ pen: b.dataset.pen || null, color: b.dataset.color, name: b.dataset.name, tool: b.dataset.tool });
+  if (b.dataset.color !== undefined) picked({ pen: b.dataset.pen || null, color: b.dataset.color, name: b.dataset.name, tool: b.dataset.tool });
 });
 async function picked(v) {
   $('#pen-pop').hidePopover();
@@ -216,31 +229,52 @@ $('#plan-rack').addEventListener('click', planFromRack);
 $('#plan-drawing').addEventListener('click', planFromDrawing);
 $('#plan-add').addEventListener('click', (e) => addPen(e.currentTarget));
 
-// The rack
+// The rack. Each holder: what is in it as said, its tag, or left alone (ignore: whatever it holds or its tag
+// says, the plot leaves it be: a single pen plotted with old pens or the knife still in the other holders)
+const tagsOn = () => !printer || printer.tags_on !== false;
 function renderRack() {
   if (!S || curPage !== 'pens') return;
   fill($('#rack'), S.holders.map(({ t: tid, holder, tag }) => {
     const t = S.tools[tid] || {}, there = isIn(holder), head = printer && printer.carried === holder;
     const state = head ? ['head', 'on the head'] : there === null ? ['', '?'] : there ? ['in', 'in'] : ['empty', 'empty'];
     const gone = there === false && !head;      // the switch says empty: the tag is the last pen's
-    const known = gone ? (tag ? `last tag: ${t.name}` : '') : tag ? (tag.declared ? 'you said' : tag.stale ? 'last tag' : 'tag') : 'unknown';
-    return `<button class="holder ${state[0]}" data-h="${holder}" title="Say what is in ${esc(tid)}">
+    const alone = !!(tag && tag.ignore);
+    const known = alone ? 'left alone' : gone ? (tag ? `last tag: ${t.name}` : '') : tag ? (tag.declared ? 'you said' : tag.stale ? 'last tag' : 'tag') : 'unknown';
+    const kind = t.kind && t.kind !== 'pen' && tag && !gone && !alone ? `${t.kind} · ` : '';
+    const quick = alone ? `<span class="hq" role="button" tabindex="0" data-q="clear" title="Use ${esc(tid)} again">↺</span>`
+      : tag && !gone ? `<span class="hq" role="button" tabindex="0" data-q="ignore" title="Not what is there, or not for this plot: leave ${esc(tid)} alone (nothing moves; ↺ undoes)">✕</span>` : '';
+    return `<div class="holder-row"><button class="holder ${state[0]}${alone ? ' alone' : ''}" data-h="${holder}" title="Say what is in ${esc(tid)}">
       <b>${esc(tid)}</b><span class="sw-state">${state[1]}</span>
-      <i class="swatch dot" style="background:${esc(tag && !gone ? t.color : 'transparent')}"></i>
-      <span class="hname">${gone ? '<span class="note">empty</span>' : tag ? esc(t.name) : '<span class="note">choose a pen</span>'}</span>
-      <span class="note">${esc(known)}</span></button>`;
+      <i class="swatch dot" style="background:${esc(tag && !gone && !alone ? t.color : 'transparent')}"></i>
+      <span class="hname">${alone ? '<span class="note">left alone</span>' : gone ? '<span class="note">empty</span>' : tag ? esc(t.name) : '<span class="note">choose what is in it</span>'}</span>
+      <span class="note">${esc(kind + known)}</span></button>${quick}</div>`;
   }).join(''));
 }
+async function rackQuick(h, what) {
+  setState(what === 'ignore' ? await api('PUT', `/api/rack/${h}`, { ignore: true }) : await api('DELETE', `/api/rack/${h}`));
+  toast(what === 'ignore' ? `${holderT(h)} left alone: no colour goes to it, Use loaded skips it` : `${holderT(h)} back`);
+}
+$('#rack').addEventListener('keydown', (e) => {
+  const q = e.target.closest('[data-q]');
+  if (q && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); q.click(); }
+});
 $('#rack').addEventListener('click', (e) => {
+  const q = e.target.closest('[data-q]');
+  if (q) return rackQuick(+q.closest('.holder-row').querySelector('[data-h]').dataset.h, q.dataset.q);
   const b = e.target.closest('[data-h]');
   if (!b) return;
   const h = +b.dataset.h, x = S.holders.find((y) => y.holder === h), t = S.tools[x.t] || {};
   const raw = x.tag && x.tag.declared ? x.tag.tag : x.tag;
+  const said = x.tag && x.tag.declared;
+  const back = !said ? '' : tagsOn() ? `<button data-act="clear" title="Back to what its tag says${raw ? ': ' + esc(raw.name || '') : ''}">Use the tag</button>`
+    : '<button data-act="clear" title="Forget what was said: nothing known in it until you choose (tags are off)">Forget</button>';
   openPicker(b, { rack: true, title: `In ${x.t} (holder ${h})`, color: t.color, pen: t.pen,
-    extra: `<div class="row">${x.tag && x.tag.declared ? `<button data-act="clear" title="Back to what its tag says${raw ? ': ' + esc(raw.name || '') : ''}">Use the tag</button>` : ''}
-      ${t.pen && x.tag ? '<button data-act="tag" title="Write this pen on the tag (the head goes to the holder). Press twice">Write tag</button>' : ''}</div>`,
+    extra: `<div class="row wrap">${back}
+      ${x.tag && x.tag.ignore ? '' : `<button data-act="ignore" title="Whatever is in it or its tag says: the plot leaves this holder alone (no colour goes to it, Use loaded skips it). Nothing moves">Leave it alone</button>`}
+      ${t.pen && x.tag && !x.tag.ignore && tagsOn() ? '<button data-act="tag" title="Write this pen on the tag (the head goes to the holder). Press twice">Write tag</button>' : ''}</div>`,
     pick: async (v) => setState(await api('PUT', `/api/rack/${h}`, { pen: v.pen, color: v.color, name: v.pen ? '' : v.name || '' })),
     clear: async () => setState(await api('DELETE', `/api/rack/${h}`)),
+    ignore: () => rackQuick(h, 'ignore'),
     tag: async (btn) => {
       if (!twice(`tag-${h}`, btn, `Write ${t.name} on the tag of ${x.t}: the machine moves`)) return;
       await api('POST', `/api/holders/${h}/tag`, { pen: t.pen, color: t.color, name: t.name.slice(0, 20) });

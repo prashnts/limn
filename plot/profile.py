@@ -371,6 +371,10 @@ def with_tags(tools, pens, tags, holders) -> dict[str, Tool]:
             continue
         tid = f'T{i}'
         base = out.get(tid)
+        if tag.get('ignore'):           # the user: leave it alone (rack.py), whatever it holds
+            if base is not None:
+                out[tid] = base.model_copy(update={'holder': holder, 'here': tag.get('here'), 'source': 'ignored'})
+            continue
         source = 'declared' if tag.get('declared') else 'stale' if tag.get('stale') else 'tag'
         pen = pens.get(tag.get('pen') or '')
         if pen:

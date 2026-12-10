@@ -463,6 +463,28 @@ def test_the_rack_says_what_a_holder_has(client):
     assert client.put('/api/rack/999', json={'pen': pen, 'color': color}).status_code == 404
 
 
+def test_a_holder_left_alone_or_holding_a_knife(client):
+    '''2026-12-10 (user): a single pen plotted with old pens (or the knife) still registered in the other holders:
+    a holder can be left alone (no colour goes to it, Use loaded skips it), and any tool of the library can be
+    said to be in one (a knife: no colour needed), not only pens.'''
+    add(client)
+    st = client.get('/api/state').json()
+    h0, h1 = st['holders'][0]['holder'], st['holders'][1]['holder']
+    for h, color in ((h0, '#1b1b1b'), (h1, '#c8102e')):
+        st = client.put(f'/api/rack/{h}', json={'pen': 'mic-01', 'color': color}).json()
+    st = client.put(f'/api/rack/{h1}', json={'ignore': True}).json()
+    assert st['tools']['T1']['source'] == 'ignored' and st['holders'][1]['tag']['ignore']
+    oid = st['job']['objects'][0]['id']
+    autos = {g['default']['tool'] for g in st['objects'][oid]['groups']} - {None}
+    assert 'T1' not in autos and 'T0' in autos               # every colour to the pen still used
+    st = client.post('/api/plan', json={'from': 'rack', 'holders': [h0, h1]}).json()
+    assert [p['color'] for p in st['job']['pens'].values()] == ['#1b1b1b']     # Use loaded: 41 alone
+    st = client.put(f'/api/rack/{h1}', json={'pen': 'knife-60'}).json()          # a knife: no colour asked
+    assert st['tools']['T1']['kind'] == 'knife' and st['tools']['T1']['source'] == 'declared'
+    st = client.delete(f'/api/rack/{h1}').json()
+    assert st['holders'][1]['tag'] is None                                       # back to nothing said
+
+
 def test_the_program_is_kept_in_the_job(client):
     prog = [{'kind': 'pen', 'tool': 'T0'}, {'kind': 'pause', 'note': 'tape'}, {'kind': 'pen', 'tool': 'T0'}]
     st = client.patch('/api/job', json={'program': prog}).json()

@@ -86,7 +86,8 @@ class Tool(BaseModel):
     holder: int | None = None   # the holder it is in, when its tag says what it is
     here: bool | None = None    # that holder's switch: closed, or the pen is on the head; None: not known
     source: str = 'profile'     # profile: tools.toml; tag: its tag; stale: a tag from before a hand was there;
-                                # declared: the user said what it is (rack.py);
+                                # declared: the user said what it is (rack.py); ignored: the user said to leave
+                                # its holder alone (no colour goes to it, Use loaded skips it);
                                 # plan: a pen of the job's plan (job.pens), T5 on: in no holder yet
     # A pen of the plan goes to the plotter one of two ways (profile.plan_pens): drawn by a tool
     # in a holder as it is (alias: the holder's tool id, a pen of the same kind and colour is

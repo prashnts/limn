@@ -5,6 +5,9 @@
 #
 # A pen swapped by hand keeps the old pen's tag. What is said here wins over the tag
 # until it is changed or cleared; the holder's switch says whether anything is there.
+# Any tool of the library goes (a knife, a camera: not only pens). Ignored: whatever is
+# there or its tag says, the plot leaves that holder alone (no colour goes to it, Use loaded
+# skips it): a single pen plotted with old pens or a knife still in the other holders.
 import json
 import os
 import time
@@ -34,6 +37,10 @@ class Rack:
 
     def put(self, holder, pen, color, name=''):
         self.pens[str(holder)] = {'pen': pen, 'color': color.lower(), 'name': name[:20], 'at': round(time.time())}
+        self._save()
+
+    def ignore(self, holder):
+        self.pens[str(holder)] = {'ignore': True, 'at': round(time.time())}
         self._save()
 
     def clear(self, holder):

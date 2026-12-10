@@ -2254,14 +2254,22 @@ def create_app(data=None):
 
     @app.put('/api/rack/{holder}')
     def rack_put(holder: int, body: dict = Body(...)):
-        '''{pen, color, name}: what is in the holder now, whatever its tag says. No move, no tag written.'''
+        '''{pen, color, name}: what is in the holder now, whatever its tag says: any tool of the library (a
+        knife, a camera: no colour needed). {ignore: true}: leave the holder alone, whatever it holds (no
+        colour goes to it, Use loaded skips it). No move, no tag written.'''
         machine = job_machine(ws.job)
         if holder not in machine.holders:
             raise HTTPException(404, f'no holder {holder}')
+        if body.get('ignore'):
+            with ws.lock:
+                ws.rack.ignore(holder)
+                return ws.state()
         pens = load_pens()
         pen, color = body.get('pen') or None, (body.get('color') or '').lower()
         if pen and pen not in pens:
             raise HTTPException(400, f'no pen {pen!r} in the library')
+        if not color and pen and (pens[pen].get('kind') or 'pen') != 'pen':
+            color = next(iter((pens[pen].get('colors') or {}).values()), '#000000').lower()
         if not re.fullmatch(r'#[0-9a-f]{6}', color):
             raise HTTPException(400, f'colour {color!r}: #rrggbb')
         with ws.lock:
@@ -2306,7 +2314,7 @@ def create_app(data=None):
             if body.get('from') == 'rack':
                 for i, h in enumerate(machine.holders):
                     t = tools.get(f'T{i}')
-                    if t and t.draws and h in (body.get('holders') or ()):
+                    if t and t.draws and t.source != 'ignored' and h in (body.get('holders') or ()):
                         ids[t.id] = add(PlanPen(pen=t.pen if t.pen in pens else None, color=t.color, name=t.name,
                                                 use=None if t.pen in pens else t.id))
             elif body.get('from') == 'drawing':
