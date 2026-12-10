@@ -530,6 +530,42 @@ gcode = "_MOTOR_CHIME"
 group = "Sound"
 title = "limn's own three-voice chime: bass on B, middle on A, top on Z (3 s): homes if needed, plays from X57 Y88 Z8"
 
+[[macros]]
+label = "Family Mart (in place, loud)"
+gcode = "_SHAKE_FMART AMP=8"
+group = "Sound"
+title = "Family Mart, the melody shaken in place at AMP 8 (6 microsteps' swing, AMP 4 swings 2): homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
+label = "Mountain King"
+gcode = "_MOTOR_KING"
+group = "Sound"
+title = "In the Hall of the Mountain King (Grieg) on the three motors, faster and louder each time (38 s): homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
+label = "Mountain King (in place)"
+gcode = "_MOTOR_KING SHAKE=1"
+group = "Sound"
+title = "In the Hall of the Mountain King, the melody shaken in place at AMP 8, bass and Z moving (38 s): homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
+label = "Shchedryk (bells)"
+gcode = "_MOTOR_BELLS"
+group = "Sound"
+title = "Leontovych's bells motif on A, a falling bass on B, Z's descant, then all doubled (26 s): homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
+label = "Jingle Bells"
+gcode = "_MOTOR_JINGLE"
+group = "Sound"
+title = "Jingle Bells on the three motors with the piezo's sleigh bells, the chorus twice, louder the second time (38 s): homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
+label = "New Year fanfare"
+gcode = "_MOTOR_FANFARE"
+group = "Sound"
+title = "limn's own New Year fanfare in E-flat, three motors, the piezo sparkling at the end (30 s): homes if needed, plays from X57 Y88 Z8"
+
 # The Z axis's play (GEOMETRY.md): a pen pressed past touch lifts the axis, and
 # only lets go of the paper once it has come back down. After a stroke the pen
 # rises its press, then `clear`, then per_press x press (more far from the
