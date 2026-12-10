@@ -242,13 +242,14 @@ const INFO = [
     render(p) {
       const v = p.vacuum;
       if (!v) return '<span class="note">No sensor: vacuum_sensor_address in [limn]</span>';
-      const s = v.suction, hPa = (pa) => (pa / 100).toFixed(2) + ' hPa';
+      const s = v.suction, hPa = (pa) => (pa / 100).toFixed(2), age = v.ambient_age;
       return `<div class="big-num">${s == null ? '—' : Math.round(s)}<small> Pa suction</small></div>
         <meter min="0" max="1000" value="${Math.max(0, s || 0)}"></meter>
         <dl><dt>fans</dt><dd>${v.on == null ? '<span class="v-off" title="No output_pin vacuum: vacuum.cfg not included">?</span>' : yes(v.on, 'on', 'off')}</dd>
         <dt>sensor</dt><dd>${v.ok ? esc(v.chip) : `<span class="v-off" title="${esc(v.error || '')}">down</span>`}</dd>
-        <dt>chamber</dt><dd>${v.pa == null ? '—' : hPa(v.pa)}</dd>
-        <dt>room</dt><dd>${v.ambient == null ? '<span class="note">fans off 5 s</span>' : `${hPa(v.ambient)} · ${Math.round(v.ambient_age / 60)} min ago`}</dd>
+        <dt>chamber</dt><dd title="hPa, under the paper">${v.pa == null ? '—' : hPa(v.pa)}</dd>
+        <dt>room</dt><dd title="hPa: the chamber's with the fans off 5 s, kept while they run">${v.ambient == null ? '<span class="note">fans off 5 s</span>' : hPa(v.ambient)}</dd>
+        <dt>room age</dt><dd>${age == null ? '—' : age < 60 ? 'now' : Math.round(age / 60) + ' min'}</dd>
         <dt>temp</dt><dd>${v.c == null ? '—' : v.c.toFixed(1) + ' °C'}</dd></dl>`;
     } },
   { id: 'pos', title: 'Position', render(p) {
