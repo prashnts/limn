@@ -26,10 +26,13 @@ ap.add_argument('--dry', action='store_true')
 ap.add_argument('--go', action='store_true')
 ap.add_argument('--pitch', type=float, default=10.0)
 ap.add_argument('--inset', type=float, default=3.0)
+ap.add_argument('--box', type=lambda v: tuple(map(float, v.split(','))), default=None)   # x0,y0,x1,y1: not the clad's
 a = ap.parse_args()
 
 x0, y0, x1, y1 = json.loads((HERE / 'clad.json').read_text())['inner_box']
 x0, y0, x1, y1 = x0 + a.inset, y0 + a.inset, x1 - a.inset, y1 - a.inset
+if a.box:
+    x0, y0, x1, y1 = a.box
 strokes = [[(x0, y0), (x0 + 0.5, y0)], [(x1 - 0.5, y1), (x1, y1)]]     # their box = the grid's (mesh_fill)
 steps = [{'tool': 'T0', 'call': 'DOCK T=41', 'holder': 41, 'name': 'T0 Stabilo 88 (dry)', 'pen': 'stb-88',
           'tip': 0.3, 'drop': 0.8, 'paths': strokes}]
