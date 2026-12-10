@@ -43,6 +43,7 @@ Most scripts talk to Moonraker and expect to run from the repo root (`uv run pyt
 | `xmas-cards-20261205/` | cards over an inkjet print: designs, A4 print sheets, camera registration (marks → fit → plot), `registration.md`: how well the print and the pens line up |
 | `xyair-20261209/` | strip XY after the 12-09 fix (PROBE_XY held 30 ms + held force): `air.py` (a pen measured on the strip again and again, then free-air side probes, old rule vs new), `reg3.py` (each pen's crosses 5 mm beside T1's printed ones), `pair.py` / `scale.py` (two sets in one picture; the picture's scale from the printed circle), `centred.py` (the camera centred on each plotted cross: no scale error); runs in `out/` (untracked) |
 | `vacbed-20261210/` | the vacuum bed's first mesh (one touch a point, 10 mm, raw Z): `mesh.py` (live.py's mesh first with the carried pen, kept on), `surface.py` (plane, X bow, map, against the old bed's card touches); 4x flatter than the old bed, an X bow ~0.26 mm likely the axis; why retouches and by force failed here; runs in `out/` (untracked) |
+| `dock-recal-20261210/` | the rack after the vacuum bed: `calib.py` (the 12-08 approach per slot from `_DOCK_TOOL` slots, one tool moved with SWAP_HOLDER); ~0.15-0.3 lower, X as before, only 43's pick changed (X 174.6, Z 8.25); runs in `run/` (untracked) |
 
 ## Docking, 2026-12
 | | |
