@@ -54,6 +54,7 @@ async function openLiveDialog() {
   renderLiveDialog();
   $('#dlg-live').showModal();
   try { liveSet = await api('GET', '/api/settings'); } catch { /* said */ }
+  if (!livePresets) { try { livePresets = await api('GET', '/api/settings/live-presets'); } catch { livePresets = {}; } }
   await liveDialogData();
 }
 async function liveDialogData() {
