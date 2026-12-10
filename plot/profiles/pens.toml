@@ -89,15 +89,27 @@ tip = 0.3                   # touch strip: its nib, then a shoulder: rims by the
 drop = 0.8
 
 [std-perm]
-short = "Staedtler perm"
-name = "Staedtler Lumocolor permanent S"
-width = 0.37                # S: measured ~0.37 on copper (PCB runs 2-3, 2026-11-24)
+short = "Staedtler perm F"
+name = "Staedtler Lumocolor permanent F"    # the PCB runs' pen (user, 2026-12-10: an F; this said S before)
+width = 0.37                # measured ~0.37 on copper (PCB runs 2-3, 2026-11-24)
 feed = 3000
 press = 0.15                # a fibre tip in a cone, like the Stabilo
 press_max = 0.25            # std-: the fineliners' cap
 dry = 10                    # alcohol ink: short until measured; idle priming takes it with the fineliners
 colors = { black = "#1b1b1b", blue = "#1f4aa8", red = "#c8102e", green = "#1e7b45" }
 tip = 0.3                   # touch strip: as the Stabilo (2026-11-19, assumed)
+drop = 0.8
+
+[std-313s]
+short = "Staedtler perm S"
+name = "Staedtler Lumocolor permanent 313 S"   # finer than the F: the inkjet v1 boards' gaps 0.5 (2026-12-10)
+width = 0.30                # a guess until the coupon's 0.1 lines are measured on copper
+feed = 3000
+press = 0.15
+press_max = 0.25
+dry = 10
+colors = { black = "#1b1b1b" }
+tip = 0.3                   # touch strip: as the F (assumed)
 drop = 0.8
 
 [pc-1mr]
