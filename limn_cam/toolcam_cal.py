@@ -42,7 +42,7 @@ def placed(board, at, lens=None):
         lo = (x0 + APPROACH + b.span + off[0], y0 + APPROACH + b.span + off[1])
         hi = (x1 - b.span + off[0], y1 - b.span + off[1])
         raise ValueError(f'board {board.name} at {at[0]:.1f}, {at[1]:.1f}: the head would leave its reach; its centre '
-                         f'between X {lo[0]:.0f}-{hi[0]:.0f}, Y {lo[1]:.0f}-{hi[1]:.0f}')
+                         f'from X {lo[0]:.0f} to {hi[0]:.0f}, Y {lo[1]:.0f} to {hi[1]:.0f}')
     return b
 
 
