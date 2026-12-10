@@ -27,6 +27,23 @@ from . import lenscal
 APPROACH = 0.5          # mm: every point from -X -Y by this much
 SETTLE = 0.4            # s still before a shot
 TRAVEL_Z = 8.0          # the empty head's Z (home)
+GUESS_OFFSET = (-29.0, 4.5)     # the camera from the head, by eye (2026-11-28): before any offset is measured
+REACH = (0.0, 0.0, 157.0, 177.0)    # the empty head's XY for a sweep: past X160 only docking goes (X157 seen clear at
+                                    # Y160-177, 2026-11-28)
+
+
+def placed(board, at, lens=None):
+    '''A board put down at `at` (its centre, bed mm), the sweep around it from where the camera looks (the lens's
+    offset, else the guess); ValueError when the sweep leaves the empty head's reach.'''
+    off = lens.offset if lens is not None and any(lens.offset) else GUESS_OFFSET
+    b = board.placed((float(at[0]), float(at[1])), off)
+    x0, y0, x1, y1 = REACH
+    if b.head_x[0] - APPROACH < x0 or b.head_x[1] > x1 or b.head_y[0] - APPROACH < y0 or b.head_y[1] > y1:
+        lo = (x0 + APPROACH + b.span + off[0], y0 + APPROACH + b.span + off[1])
+        hi = (x1 - b.span + off[0], y1 - b.span + off[1])
+        raise ValueError(f'board {board.name} at {at[0]:.1f}, {at[1]:.1f}: the head would leave its reach; its centre '
+                         f'between X {lo[0]:.0f}-{hi[0]:.0f}, Y {lo[1]:.0f}-{hi[1]:.0f}')
+    return b
 
 
 def picture(cam, frame):
@@ -196,7 +213,7 @@ class Offset(Calibration):
 
     def guess_offset(self):
         off = np.array(self.lens.offset)
-        return off if off.any() else np.array([-29.0, 4.5])     # by eye, 2026-11-28: lens-only fits have none
+        return off if off.any() else np.array(GUESS_OFFSET)     # lens-only fits have none
 
     def check_empty(self):
         v = self.mr.query(save_variables='variables')['save_variables']['variables']

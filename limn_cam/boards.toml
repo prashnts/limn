@@ -16,9 +16,10 @@ grid = [7, 7]
 tool = false
 
 [b1-label]
-note = "a B1 label (notebooks/toolcam-chart-20261128/make_charuco.py) put down on the sheet"
+note = "a 50 x 80 B1 label (lenscal.label_svg; the plot UI prints it: Machine, Calibrate) stuck flat on the bed, square to the axes; the empty head sweeps around where you say its centre is"
 dictionary = "DICT_4X4_100"
 squares = [10, 18]
 square = 4.0
 marker = 3.0
 z = 0.0
+page = [50.0, 80.0]

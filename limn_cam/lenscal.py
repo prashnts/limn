@@ -13,9 +13,10 @@
 # can't tell the camera's offset from the board's place (both shift every corner alike): offset stays 0
 # there and comes from marks of known place (a pen's crosses), which also give the paper's h.
 import json
+import re
 import time
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -43,6 +44,9 @@ class Board:
     tool: bool = False                      # reachable with a tool carried
     bed: str = ''
     note: str = ''
+    page: tuple[float, float] | None = None     # a label to print, mm (label_svg): put down anywhere, then placed()
+    span: float = 9.0                       # placed: the head sweeps +- this around the board's centre (the a5-frame's
+                                            # 18 x 17 mm over its 21 mm board: corners all over the picture)
 
     def cv(self):
         import cv2
@@ -53,12 +57,54 @@ class Board:
         '''The inner corners, board mm (OpenCV's order: the ids).'''
         return self.cv().getChessboardCorners()[:, :2].astype(float)
 
+    def placed(self, at, offset):
+        '''This board put down with its centre at `at` (bed mm), the camera `offset` from the head: the board
+        with the head's sweep around it.'''
+        hx, hy = at[0] - offset[0], at[1] - offset[1]
+        return replace(self, head_x=(hx - self.span, hx + self.span), head_y=(hy - self.span, hy + self.span))
+
     def sweep(self):
         '''Head XY of the shots: a serpentine grid.'''
         if not (self.head_x and self.head_y):
             raise ValueError(f'board {self.name}: no head_x/head_y (not a fixed board)')
         xs, ys = np.linspace(*self.head_x, self.grid[0]), np.linspace(*self.head_y, self.grid[1])
         return [(float(x), float(y)) for i, x in enumerate(xs) for y in (ys if i % 2 == 0 else ys[::-1])]
+
+
+def label_svg(board: Board, page=None):
+    '''The board as a label to print (SVG, mm), centred on `page` (its own; else the board + 5 mm a side), a line
+    under it saying what it is. Drawn from OpenCV's own picture of the board (the detector reads what is printed:
+    2026-12-10, the 11-28 B1 label matched it pixel for pixel), on its markers' cell grid (4 x 4 bits + a border:
+    3 mm markers -> 0.5 mm cells = 4 dots of a 203 dpi label printer), runs of black merged into rects.'''
+    bits = int(re.search(r'(\d+)X\1', board.dictionary).group(1)) + 2
+    cell = board.marker / bits
+    k = board.square / cell
+    px = cell if abs(k - round(k)) < 1e-6 else 0.05     # mm a pixel: the cells exactly, else fine
+    nx, ny = board.squares
+    img = board.cv().generateImage((round(nx * board.square / px), round(ny * board.square / px)), marginSize=0,
+                                   borderBits=1)
+    w, h = nx * board.square, ny * board.square
+    W, H = page or board.page or (w + 10, h + 10)
+    ox, oy = (W - w) / 2, (H - h) / 2
+    rects, open_ = [], {}           # (x0, x1) -> top row: a run going on down the rows
+    for j in range(img.shape[0] + 1):
+        row = img[j] < 128 if j < img.shape[0] else np.zeros(img.shape[1], bool)
+        edges = np.flatnonzero(np.diff(np.r_[0, row.astype(np.int8), 0]))
+        runs = set(zip(edges[::2].tolist(), edges[1::2].tolist()))
+        for run in [r for r in open_ if r not in runs]:
+            top = open_.pop(run)
+            rects.append((run[0], top, run[1] - run[0], j - top))
+        for run in runs:
+            open_.setdefault(run, j)
+    g = lambda v: f'{v:.4f}'.rstrip('0').rstrip('.')
+    body = '\n'.join(f'<rect x="{g(ox + x * px)}" y="{g(oy + y * px)}" width="{g(cw * px)}" height="{g(rh * px)}"/>'
+                     for x, y, cw, rh in sorted(rects, key=lambda r: (r[1], r[0])))
+    words = f'limn {board.name} · ChArUco {board.dictionary[5:]} {nx}x{ny} · {board.square:g}/{board.marker:g} mm'
+    size = min(2.4, oy * 0.6, (min(W, 48.0) - 4) / (0.56 * len(words)))     # within a 48 mm print (the B1's 384 dots)
+    text = (f'<text x="{g(W / 2)}" y="{g(H - min(1.2, oy / 3))}" font-size="{g(round(size, 2))}" text-anchor="middle" '
+            f'font-family="sans-serif">{words}</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{g(W)}mm" height="{g(H)}mm" viewBox="0 0 {g(W)} {g(H)}" '
+            f'shape-rendering="crispEdges">\n<g fill="#000">\n{body}\n</g>\n{text}\n</svg>\n')
 
 
 def boards(path=BOARDS_FILE):

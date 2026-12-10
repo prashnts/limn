@@ -75,3 +75,35 @@ def test_detect_on_a_drawn_board():
     obj = b.corners()[ids]
     s = (420 - 40) / 21.0                    # px per mm in the drawing
     assert np.abs(px - (obj * s + 20 - 0.5)).max() < 0.6
+
+
+def test_a_label_is_printed_as_opencv_draws_the_board():
+    '''2026-12-10 (user): the camera's lens board printed on the B1 from the plot UI, put down on the bed: the SVG
+    is the board's own picture (detected as itself), centred on its page, on the 0.5 mm cell grid.'''
+    import re
+    b = L.boards()['b1-label']
+    svg = L.label_svg(b)
+    assert 'width="50mm" height="80mm"' in svg and 'b1-label' in svg
+    px = np.zeros((160, 100), np.uint8) + 255                  # the page at 0.5 mm a pixel
+    for x, y, w, h in re.findall(r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"', svg):
+        x, y, w, h = (float(v) / 0.5 for v in (x, y, w, h))
+        assert all(abs(v - round(v)) < 1e-9 for v in (x, y, w, h))      # on the grid: whole dots
+        px[round(y):round(y + h), round(x):round(x + w)] = 0
+    own = b.cv().generateImage((80, 144), marginSize=0, borderBits=1)
+    assert (px[8:152, 10:90] == own).all() and (px[:8] == 255).all()   # centred: 4 mm over, 5 mm aside
+    big = cv2.resize(px, None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST)
+    _, ids, _ = L.detect(cv2.GaussianBlur(big, (0, 0), 1.0), b)
+    assert len(ids) == 9 * 17
+
+
+def test_a_placed_board_is_swept_round_where_it_is():
+    from limn_cam import toolcam_cal
+    b = L.boards()['b1-label']
+    lens = L.Lens(params=TRUE)
+    lens.offset = (-29.6, 5.05)
+    p = toolcam_cal.placed(b, (60, 80), lens)
+    xs, ys = zip(*p.sweep())
+    assert (min(xs) + max(xs)) / 2 == pytest.approx(89.6) and (min(ys) + max(ys)) / 2 == pytest.approx(74.95)
+    assert max(xs) - min(xs) == pytest.approx(2 * b.span) and len(xs) == 49
+    with pytest.raises(ValueError, match='reach'):
+        toolcam_cal.placed(b, (125, 80), lens)                 # the head into the dock's zone

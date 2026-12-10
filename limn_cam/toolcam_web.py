@@ -23,8 +23,9 @@
 #   POST /api/toolcam/imu/start {max_s}   records the MPU at 1 kHz (captures wait)   /imu/stop -> the samples:
 #                                         {t0: wall s, dt: s, n, data: base64 int16 big-endian x y z, per_g, meta}
 #   GET  /api/toolcam/boards              the calibration boards (boards.toml)
-#   POST /api/toolcam/calibrate {board, approach, settle}   the lens: a sweep over the board (moves the head,
-#                                         through Moonraker), fitted, saved if good enough (toolcam_cal.py)
+#   POST /api/toolcam/calibrate {board, at, approach, settle}   the lens: a sweep over the board (moves the head,
+#                                         through Moonraker), fitted, saved if good enough (toolcam_cal.py); at: a
+#                                         printed label's centre on the bed, mm (the sweep goes round it)
 #   POST /api/toolcam/calibrate/stop   /calibrate/fit {run, board}: a kept run fitted again (no moves)
 #   POST /api/toolcam/calibrate/offset {x, y, pitch, z}  the camera's offset + the paper's scale from a 3 x 3
 #                                         grid of crosses a pen plotted there (pitch apart) on paper at z
@@ -314,8 +315,13 @@ def router(cam: Camera, moonraker=None):
         if moonraker is None:
             raise HTTPException(400, 'no Moonraker here (LIMN_MOONRAKER)')
         board = board_named(body.get('board', 'a5-frame'))
-        if not (board.head_x and board.head_y):
-            raise HTTPException(400, f'board {board.name}: not a fixed board (no head_x/head_y)')
+        if not (board.head_x and board.head_y):         # put down anywhere (a printed label): where it is
+            if not body.get('at'):
+                raise HTTPException(400, f'board {board.name}: where is it? at: [x, y], its centre on the bed (mm)')
+            try:
+                board = toolcam_cal.placed(board, body['at'], lenscal.load(cam.data / 'calib'))
+            except (TypeError, ValueError, IndexError) as e:
+                raise HTTPException(400, str(e))
         kw = {k: float(body[k]) for k in ('approach', 'settle') if body.get(k) is not None}
         calibration['job'] = toolcam_cal.Calibration(cam, Moonraker(moonraker()), board, **kw).start()
         return calibration['job'].state
