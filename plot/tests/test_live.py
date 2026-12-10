@@ -226,6 +226,56 @@ def test_stop_puts_the_pen_away():
     assert sim.g[2] == s.safe_z and sim.cmds[-2:] == ['UNDOCK', 'LRT_PROBE_TIP TIP=probe']
 
 
+class VacSim(Sim):
+    '''A plotter with the vacuum bed's fans (klipper/vacuum.cfg): VACUUM ON= switches them.'''
+    fans = False
+
+    def vacuum(self):
+        return self.fans
+
+    def run(self, script):
+        for line in script.splitlines():
+            if line.startswith('VACUUM ON='):
+                self.fans = line.endswith('1')
+        return super().run(script)
+
+
+@pytest.mark.parametrize('end', ['done', 'stop', 'fail'])
+def test_the_vacuum_bed_holds_the_sheet_for_the_run_only(end):
+    '''2026-12-10 (user): the fans on before the plot, never left running after it, however it ends.'''
+    s = Settings()
+    sim = VacSim(bowl, grid_mesh(lambda x, y: 0.0), s, pens={'T4': 0.0, 'T2': 0.9})
+    live = Live(sim, s)
+    seen = []
+
+    def check(lv):
+        seen.append(sim.fans)
+        lv.stop = end == 'stop' and lv.done >= 2
+        if end == 'fail' and lv.done >= 2:
+            raise PlotError('LIT: a crash')
+    live.on_progress = check
+    if end == 'done':
+        live.plot(two_pens(big_a(), big_a()))
+    else:
+        with pytest.raises(PlotError):
+            live.plot(two_pens(big_a(), big_a()))
+    assert seen and all(seen) and not sim.fans
+    on = next(i for i, c in enumerate(sim.cmds) if c == 'VACUUM ON=1')
+    assert sim.cmds[on + 1] == f'G4 P{round(s.vacuum_settle * 1000)}'          # settled before anything moves
+    assert not any(c.startswith(('DOCK', 'T2', 'T4', 'PROBE')) for c in sim.cmds[:on])
+    assert sim.cmds.count('VACUUM ON=1') == 1 and sim.cmds.count('VACUUM ON=0') == 1
+
+
+def test_no_vacuum_bed_no_fans():
+    s = Settings()
+    sim = Sim(bowl, grid_mesh(lambda x, y: 0.0), s)
+    Live(sim, s).plot(two_pens(big_a(), big_a()))
+    assert not any(c.startswith('VACUUM') for c in sim.cmds)
+    sim = VacSim(bowl, grid_mesh(lambda x, y: 0.0), Settings(vacuum=False))
+    Live(sim, Settings(vacuum=False)).plot(two_pens(big_a(), big_a()))
+    assert not any(c.startswith('VACUUM') for c in sim.cmds)
+
+
 def test_dense_fill_skips_pen_downs_next_to_touches():
     # a 0.4 hatch: every other pen-down comes down to the model; 5 mm ahead of the last touched
     # row the bowl's curve leaves the pen up to 0.05 light, never deeper than 0.02

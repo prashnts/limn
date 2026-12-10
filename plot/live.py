@@ -123,6 +123,11 @@ class Settings:
     mesh_pitch: float = 0.0     # mm, > 0: mesh first (a clad, 2026-11-24): a grid of touches this far apart over
                                 # all the run still draws, after the first pick; then strokes ride it, touched
                                 # only where no touch is within this (0: touched as they go)
+    vacuum: bool = True         # the vacuum bed's fans (klipper/vacuum.cfg VACUUM) on before the run's first move, off
+                                # at its end, a stop or a failure; pauses and swaps keep them on (2026-12-10, user:
+                                # on before the plot, never left running after it). A printer without them: nothing
+    vacuum_settle: float = 3.0  # s after the fans come on before the first move (2026-12-10: 0 -> 170 Pa < 1 s,
+                                # steady < 3 s)
     ui: bool = True             # the phase and progress on the UI matrix (leds.cfg _UI live / live_p, dipanel)
     demo: bool = False          # a show for a camera: the buzzer's tunes at the phases (DEMO_TUNES), a reveal park
     park_end: tuple | None = None   # X, Y the empty head goes to at the end; None: 0, 0 (off the sheet, away from
@@ -1746,6 +1751,7 @@ class Live:
             self.ui_run('M117')         # cleared: 'plot done' at the end is news again
         self.ui('start')
         try:
+            self.vacuum(True)
             self.ensure_homed()
             while self.op < len(steps):
                 try:
@@ -1773,6 +1779,7 @@ class Live:
                     self.p.run('UNDOCK\nLRT_PROBE_TIP TIP=probe')     # on (2026-11-19: it hung there, unhomed)
             except Exception:
                 pass
+            self.vacuum(False)
             self.ui_end('plot stopped' if isinstance(e, Stopped) else 'plot failed')
             self.save_ink()
             raise
@@ -1783,11 +1790,33 @@ class Live:
         park = self.s.park_end or (0.0, 0.0)
         if not self.picked or not self.keeps():     # the empty head off the sheet and the holders
             self.p.run(f'G90\nG1 Z{self.s.safe_z:.3f} F{self.s.feed_z:.0f}\nG1 X{park[0]:.2f} Y{park[1]:.2f} F{self.s.feed_travel:.0f}')
+        self.vacuum(False)
         if self.s.demo:
             self.ui_run(f'M400\nG4 P800\n{DEMO_END}')
         self.ui_end('plot done')
         self.save_ink()
         self.note(kind='end', touches=self.touches, lengths=self.lengths)
+
+    def vacuum(self, on):
+        '''The vacuum bed's fans (Settings.vacuum): on, settled, before the run moves; off at its end, a stop, a
+        failure (never raises then: Klipper may be down, its shutdown turns them off anyway). A printer that
+        can't say (a sim) or has none: nothing.'''
+        if not self.s.vacuum or not hasattr(self.p, 'vacuum'):
+            return
+        try:
+            now = self.p.vacuum()
+        except Exception:
+            if on:
+                raise
+            return
+        if now is None or now == on:
+            return
+        try:
+            self.p.run(f'VACUUM ON={int(on)}' + (f'\nG4 P{round(self.s.vacuum_settle * 1000)}' if on and self.s.vacuum_settle > 0 else ''))
+            self.note(kind='vacuum', on=on)
+        except Exception as e:
+            if on:
+                raise PlotError(f'the vacuum bed\'s fans: {e}') from e
 
     def ui_end(self, words):
         '''The phase cleared and the news on the matrix's ticker (M117): never raises.'''
@@ -1893,6 +1922,11 @@ class Moonraker:
 
     def homed(self):
         return self.query('toolhead=homed_axes')['toolhead']['homed_axes']
+
+    def vacuum(self):
+        '''The vacuum bed's fans: on (True/False), None: no such pin (vacuum.cfg not included).'''
+        got = self.query('output_pin%20vacuum').get('output_pin vacuum') or {}
+        return None if 'value' not in got else bool(got['value'])
 
     def carried(self):
         v = self.query('save_variables')['save_variables']['variables']

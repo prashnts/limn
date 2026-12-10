@@ -56,6 +56,9 @@ holders = [41, 42, 43, 44, 45]          # T0, T1, ..: limn.cfg's T0 is DOCK T=41
 # tool_begin (the plot waits, paused, until it is scanned and in its holder).
 start = """
 ; limn 2026-11-15: the pen is the probe (head load cell -> LIT -> PA3): a pen mesh of the plot's box, z 0 = touch
+; 2026-12-10: the vacuum bed's fans hold the sheet from here to the end (klipper/vacuum.cfg; a cancel leaves them on)
+VACUUM ON=1
+G4 P3000
 LAZY_HOME
 SET_GCODE_OFFSET X=0 Y=0 Z=0
 BED_MESH_CLEAR
@@ -78,6 +81,7 @@ LIT_LOG START=0
 BED_MESH_CLEAR
 UNDOCK
 LRT_PROBE_TIP TIP=probe
+VACUUM ON=0
 _BUZZ_711
 """
 
