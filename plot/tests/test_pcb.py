@@ -78,7 +78,7 @@ def test_scan_passes(tmp_path):
     for x, y in ((2.3, 12 - 2.8), (4.6, 12 - 3.5), (12, 12 - 5), (12, 12 - 8), (12, 12 - 10), (24.8, 12 - 6)):
         assert got.contains(Point(x, y)), (x, y)
     assert not got.contains(Point(24, 6))
-    two = obj.model_copy(update={'pcb': Pcb(fill='scan', coats=2)})
+    two = obj.model_copy(update={'pcb': Pcb(fill='scan', coats=2, dry=90)})   # dry given: the default is 0
     t2 = pcb_tools({'T0': Pen(id='T0', width=0.5, color='#000000', press=0.1)}, Job(objects=[two]))
     assert t2['T0@pcb'].rank < t2['T0@pcb2'].rank < t2['T0@pcb-edge'].rank
     assert (t2['T0@pcb'].dry, t2['T0@pcb2'].dry, t2['T0@pcb-edge'].dry) == (0, 90, 90)
@@ -133,7 +133,7 @@ def test_two_copies_coat_by_coat(write_svg, job_of):
     '''Two copies, two coats: both copies' first coat, then both second coats, then the edges; the
     passes carry the ink settings (dwell, redab, slow, dry) and the fill its interlaced order.'''
     p = write_svg('<rect x="2" y="2" width="8" height="5" fill="#000000"/>', 20, 20)
-    job = job_of(p, groups={'fill #000000': Group(tool='T1')}, pcb=Pcb(coats=2))
+    job = job_of(p, groups={'fill #000000': Group(tool='T1')}, pcb=Pcb(coats=2, dry=90))
     job.objects.append(job.objects[0].model_copy(update={'id': 'd2', 'placement': Placement(x=40, y=40)}))
     r, sliced = plot(job)
     st = [s for s in r.steps if s['paths']]

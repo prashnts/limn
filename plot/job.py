@@ -121,8 +121,10 @@ class Pcb(BaseModel):
     scan (run 3, 2026-11-24): passes, each a press of the pen (no tool change): the fill as straight
     lines, each its own stroke (a turn drags the marker's ink off), then the edges, cut at corners.'''
     model_config = ConfigDict(extra='forbid')
-    coats: int = Field(2, ge=1, le=4)   # times over the copper (scan: the fill, a pass each, every copy's coat
-                                        # before the next coat); others: each after the first backwards
+    coats: int = Field(1, ge=1, le=4)   # times over the copper (scan: the fill, a pass each, every copy's coat
+                                        # before the next coat); others: each after the first backwards. 1 (user,
+                                        # 2026-12-10): one interlaced coat then the edges is enough to etch; a 2nd coat
+                                        # meant the pen waiting and drying (inkjet v1 boards, Lumocolor S)
     spread: float = Field(0.05, ge=0, le=0.5)    # mm the ink runs past the line on this copper: kept in by it
     fill: Literal['scan', 'concentric', 'hatch', 'crosshatch'] = 'scan'
     pitch: float | None = Field(None, gt=0, le=2)   # scan: lines apart; None: 0.6 x the pen's width
@@ -144,7 +146,8 @@ class Pcb(BaseModel):
     redab: float | None = Field(80, gt=0)  # mm drawn between primes on the job's purge box (None: at each pass only)
     slow_after: float | None = Field(30, gt=0)  # mm into a stroke, then slow x its feed (the nib empties on long ones)
     slow: float = Field(0.75, gt=0, le=1)
-    dry: float = Field(90, ge=0, le=900)    # s from a pass's end to the next's start (coats, edges): the ink dries
+    dry: float = Field(0, ge=0, le=900)     # s from a pass's end to the next's start (coats, edges): the ink dries;
+                                        # 0 (user, 2026-12-10): the wait dried the S's nib (was 90)
     lift: float = Field(0.015, ge=0, le=0.1)  # mm each pass after the first rides higher (on the ink: no scraping)
 
 
