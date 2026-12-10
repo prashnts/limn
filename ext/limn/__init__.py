@@ -33,6 +33,8 @@
 #   lit_log_dir: ~/printer_data/logs/limn-cell          # LIT_LOG writes there (Moonraker serves logs/)
 #   toolcam_url: http://127.0.0.1:4219      # the tool camera's plot server (TOOLCAM_*, toolcam.py); '': none
 #   toolcam_imu_axes: y, -x, z             # the head's MPU on the camera board, in machine axes (toolcam_imu)
+#   vacuum_sensor_address: 0x76            # optional: the vacuum bed's BMP280/BME280 on LIT's Qwiic port
+#                                           #   (vacuum.py); the fans are `output_pin vacuum` (vacuum.cfg)
 #
 # Install: ln -sfn ~/limn/ext/limn ~/klipper/klippy/extras/limn
 #
@@ -53,6 +55,7 @@
 # drying.py    how long each known pen has been out of its cap
 # lit.py       LIT, the head's load cell: force, tare/arm/threshold, the force log
 # docking.py   tool pickup and return guarded by LIT's force, the two-stage lock, holder calibration
+# vacuum.py    the vacuum bed's chamber pressure: suction against the room's, read with the fans off
 import os
 import json
 import logging
@@ -78,6 +81,7 @@ from .motor_tune import (MODES as TUNE_MODES, WAVES as TUNE_WAVES, MotorPlayer, 
                          link_backlog, reach_in, turn_bytes, parse_notes, sing_points)
 from .toolcam import ToolCam, ToolcamImu, axes_map
 from .maintenance import Maintenance, LEVELS, FILE as MAINT_FILE
+from .vacuum import Bmp280, Vacuum
 from .lit import Lit, LitBus, set_address, STREAM_HZ, LOG_HZ, BUZZER_ADDRESS, KIND_LOAD, RAIL
 from .docking import Docking, DockIO, DockError, Holder, holder_dict
 from .keyposts import (Posts, homing_action, sensed_state, survey_params, touch_report, LOCK, UNLOCK, CHECK_Y,
@@ -389,6 +393,13 @@ class Limn:
                                    player=self.lit.tune)
         else:
             self.buzzers = None
+        self.vacuum = None
+        vac = config.get('vacuum_sensor_address', None)
+        if vac is not None:
+            if not self.lit:
+                raise config.error("vacuum_sensor_address needs lit_serial (the sensor is on LIT's Qwiic port)")
+            self.vacuum = Vacuum(self.reactor, Bmp280(LitBus(self.lit), int(vac, 0)), self._vacuum_fans,
+                                 say=self.gcode.respond_info)
         bus = config.get('tool_holder_i2c_bus', None)
         if bus is not None:
             if bus.strip().lower() == 'lit':
@@ -567,6 +578,9 @@ class Limn:
              "LIT_SERVO US=1500 MS=500: the beam slide's servo on LIT (continuous: US sets speed and direction), for MS ms, then off"),
             ('LIT_QWIIC_SCAN', self.cmd_LIT_QWIIC_SCAN,
              "LIT_QWIIC_SCAN: the addresses on LIT's Qwiic port (0x20 holders, 0x1e buzzer), the 0x24 tag reader not probed"),
+            ('VACUUM_STATUS', self.cmd_VACUUM_STATUS,
+             "VACUUM_STATUS: the vacuum bed: fans, suction (the room's pressure read with the fans off 5 s - "
+             "the chamber's), the chamber's pressure and temperature"),
             ('TOOL_PICK', self.cmd_TOOL_PICK,
              "TOOL_PICK T=41 [PUSH=0.3] [SECOND=auto|holder|air]: take the tool out of its holder, guarded by "
              "LIT: in along X, the nudge, lock 1 (the grab), lock 2 in the air or, a pogo tool, in the holder. "
@@ -704,6 +718,8 @@ class Limn:
             self.lit.connect()          # first: the holders may be on its Qwiic port
         if self.holder:
             self.holder.start()
+        if self.vacuum:
+            self.vacuum.start()
         if self.dock.connect():
             self.dock.send('read_bed_id()')
 
@@ -2432,6 +2448,21 @@ class Limn:
         tag = '' if self.holder is None else \
             f" (0x{self.holder.nfc.address:02x} tag reader not probed: {'ready' if self.holder.nfc_ready else 'not answering'})"
         gcmd.respond_info("[LIT] Qwiic: " + (', '.join(f'0x{a:02x}' for a in found) or 'nothing answers') + tag)
+
+    # The vacuum bed (vacuum.py)
+    def _vacuum_fans(self):
+        '''The fans on (output_pin vacuum), None: no such pin. Off through a shutdown (its shutdown_value).'''
+        pin = self.printer.lookup_object('output_pin vacuum', None)
+        if pin is None:
+            return None
+        if self.printer.is_shutdown():
+            return False
+        return bool(pin.get_status(self.reactor.monotonic()).get('value'))
+
+    def cmd_VACUUM_STATUS(self, gcmd):
+        if self.vacuum is None:
+            raise gcmd.error("[Vacuum] no sensor: vacuum_sensor_address in [limn]")
+        gcmd.respond_info(self.vacuum.describe(self.reactor.monotonic()))
 
     # Docking with LIT (docking.py)
     def _holder_geometry(self, tool):
@@ -4454,6 +4485,7 @@ class Limn:
             'sheet': self._sheet_status(),     # the test marks' and purges' sheet: how full (marks.py)
             'leds': {k: v for k, v in self._led_states.items() if v},     # what the UI and dock LEDs show (leds.py)
             'lit': self.lit.status(eventtime) if self.lit else None,     # the head's load cell (lit.py)
+            'vacuum': self.vacuum.status(eventtime) if self.vacuum else None,     # the vacuum bed (vacuum.py)
             'boop': {'count': self.boops, 'pending': self._boop_pending, 'g': round(self.boop.peak, 1)},
             # the key posts (keyposts.py) for the macros: _TRAVEL_Z keeps Z at free_z or lower in the zones
             'key_posts': {'enabled': bool(self.posts), 'pushing': self._pushing,
