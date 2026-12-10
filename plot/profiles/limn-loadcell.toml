@@ -531,6 +531,12 @@ group = "Sound"
 title = "limn's own three-voice chime: bass on B, middle on A, top on Z (3 s): homes if needed, plays from X57 Y88 Z8"
 
 [[macros]]
+label = "Family Mart (with chime)"
+gcode = "_MOVE_FMART CHIME=1"
+group = "Sound"
+title = "Family Mart dancing on the motors with the piezo playing the melody over them, as _BUZZ_FMART does: homes if needed, plays from X57 Y88 Z8"
+
+[[macros]]
 label = "Family Mart (in place, loud)"
 gcode = "_SHAKE_FMART AMP=8"
 group = "Sound"
