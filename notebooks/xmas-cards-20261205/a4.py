@@ -22,7 +22,10 @@ QR = json.loads((HERE / 'qr-noop-limn.json').read_text())
 MODULE = 0.4                    # mm: 25 modules = 10 mm (version 2, ECC Q), quiet zone 4 modules
 SHEETS = [('A-soft', [('A', 1, 'soft'), ('A', 2, 'soft')]), ('B-soft', [('B', 1, 'soft'), ('B', 2, 'soft')]),
           ('C-soft', [('C', 1, 'soft'), ('C', 2, 'soft')]), ('A-dark', [('A', 1, 'dark'), ('A', 2, 'dark')]),
-          ('B-dark', [('B', 1, 'dark'), ('B', 2, 'dark')]), ('C-dark', [('C', 1, 'dark'), ('C', 2, 'dark')])]
+          ('B-dark', [('B', 1, 'dark'), ('B', 2, 'dark')]), ('C-dark', [('C', 1, 'dark'), ('C', 2, 'dark')]),
+          # 2026-12-10: New Year designs, English or Hindi plotted on the same print
+          ('D-soft', [('D', 1, 'soft'), ('D', 2, 'soft')]), ('D-dark', [('D', 1, 'dark'), ('D', 2, 'dark')]),
+          ('E-soft', [('E', 1, 'soft'), ('E', 2, 'soft')]), ('E-dark', [('E', 1, 'dark'), ('E', 2, 'dark')])]
 INK_TEXT = '#555555'
 
 
@@ -63,6 +66,22 @@ def motif(design, ink, mode, at=(CW / 2, 118), size=26.0):
     from shapely import affinity
     from shapely.geometry import Point
     from shapely.ops import unary_union
+    if design in 'DE':                          # the front's lines, small (white Posca -> navy on the white back)
+        art = s['art']
+        pts = [p for ls in art.values() for l in ls for p in l]
+        x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+        y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+        f = size / max(x1 - x0, y1 - y0)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        move = lambda g: affinity.translate(affinity.scale(g, f, f, origin=(cx, cy)), at[0] - cx, at[1] - cy)
+        out = ''
+        if design == 'E':
+            out += ''.join(f'<path d="{cards.path_d(move(g))}" fill="{k["petal"]}"/>' for g in s['big'])
+            out += ''.join(f'<path d="{cards.path_d(move(g))}" fill="{k["bud"]}"/>' for g in s['small'])
+        for c, ls in art.items():
+            col = '#1d3566' if c == '#fefefe' else c
+            out += ''.join(pl([((x - cx) * f + at[0], (y - cy) * f + at[1]) for x, y in l], col, 0.2) for l in ls)
+        return out
     if design == 'A':
         parts = [(t, k['tree']) for t in s['trees']] + [(s['star'], '#c9a227')]
     elif design == 'B':

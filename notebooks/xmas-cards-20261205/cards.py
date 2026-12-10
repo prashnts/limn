@@ -15,6 +15,8 @@ from shapely.ops import unary_union
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'xmas-cards-20261115'))
 import a5  # noqa: E402
+sys.path.insert(0, str(HERE))
+import deva  # noqa: E402  (Devanagari + Plex single lines)
 
 CW, CH, SAFE = a5.CW, a5.CH, a5.SAFE
 OUT = HERE / 'out'
@@ -173,6 +175,38 @@ def words(s, cap, x, y, font='scriptc', center=True):
     return st, (min(xs), min(ys), max(xs), max(ys))
 
 
+GREET = {'A': {'fr': 'Meilleurs vœux', 'en': 'Best wishes'}, 'B': {'fr': 'Joyeux Noël', 'en': 'Merry Christmas'},
+         'C': {'fr': 'Bonnes fêtes', 'en': 'Happy Holidays'}}
+
+
+def say(design, lang, cap, x, y, maxw=CW - 2 * SAFE - 8):
+    '''the design's greeting in Hershey script; French as before, others shrunk to fit maxw'''
+    st, b = words(GREET[design][lang], cap, x, y)
+    if lang != 'fr' and b[2] - b[0] > maxw:
+        st, b = words(GREET[design][lang], cap * maxw / (b[2] - b[0]), x, y)
+    return st, b
+
+
+# New Year cards (D, E): Plex single lines (deva.plex), lines of (text, em mm, baseline)
+# Both languages fit the same band (v 10-48) so a printed half takes either; the art starts at TEXT_TOP.
+NEW_YEAR = {'en': [('Happy New Year', 11.0, 30.0)],
+            'hi': [('नए साल की', 10.0, 38.0), ('हार्दिक शुभकामनाएँ', 10.0, 23.5)]}
+YEAR = {'en': ('2027', 5.0, 15.0), 'hi': ('2027', 5.0, 10.0)}
+TEXT_TOP = 48.0
+
+
+def greeting(lang):
+    '''-> text strokes, its box, year strokes, its box (card mm)'''
+    st = []
+    for s, em, v in NEW_YEAR[lang]:
+        st += deva.plex(s, em, CW / 2, v)[0]
+    st = [dot(q) for q in st]
+    y, em, v = YEAR[lang]
+    yr, yb = deva.plex(y, em, CW / 2, v)
+    xs, ys = [p[0] for q in st for p in q], [p[1] for q in st for p in q]
+    return st, (min(xs), min(ys), max(xs), max(ys)), yr, yb
+
+
 def dot(q, small=0.9):
     '''a tiny closed bit (an i's dot in Hershey script) as a short dash: the slicer drops tiny closed shapes'''
     xs, ys = [p[0] for p in q], [p[1] for p in q]
@@ -226,7 +260,7 @@ def fir(rng, x, base, h, style):
     return lines, sil
 
 
-def forest(seed, mode='soft'):
+def forest(seed, mode='soft', lang='fr'):
     rng = random.Random(seed)
     dark = mode == 'dark'
     green = pen(rng.choice(['Micron green', 'Stabilo green']))
@@ -275,7 +309,7 @@ def forest(seed, mode='soft'):
                     break
     for p, c in baubles:
         ink.add(c, [ring(p.x, p.y, 0.9 if c == gold else 1.1)] + ([ring(p.x, p.y, 0.45)] if c == red and not dark else []))
-    text, tb = words('Meilleurs vœux', 9.0, CW / 2, 106)
+    text, tb = say('A', lang, 9.0, CW / 2, 106)
     ink.add(black, text)
     yr, yb = words('2026', 4.5 if dark else 3.2, CW / 2, 97 if dark else 98, 'futural')
     ink.add(gold if dark else sky, yr)
@@ -343,7 +377,7 @@ def pine(rng, p0, p1, bend):
     return [stem] + needles
 
 
-def holly(seed, mode='soft'):
+def holly(seed, mode='soft', lang='fr'):
     rng = random.Random(seed)
     dark = mode == 'dark'
     lg, pg = pen('Micron green'), pen(rng.choice(['Stabilo green', 'Stabilo light green']))
@@ -398,7 +432,7 @@ def holly(seed, mode='soft'):
         twigs += pine(rng, p0, p1, rng.uniform(-5, 5))
     card = Polygon([(SAFE + 4, 40), (CW - SAFE - 4, 40), (CW - SAFE - 4, CH - SAFE - 6), (SAFE + 4, CH - SAFE - 6)])
     ink.add(pg, clip(inside(twigs, card), unary_union([lv, bset]).buffer(GAP + 0.6)))
-    text, tb = words('Joyeux Noël', 10.0, CW / 2, 22)
+    text, tb = say('B', lang, 10.0, CW / 2, 22)
     ink.add(black, text)
     frame_r = 3.0                               # a thin frame, the corners turned (double on odd seeds)
     fb = (SAFE + 1.5, SAFE + 1.5, CW - SAFE - 1.5, CH - SAFE - 1.5)
@@ -415,7 +449,7 @@ def holly(seed, mode='soft'):
 
 # ---- C: star (a seeded star polygon, string art, a gold star in its open middle, gold rays) ----
 
-def star(seed, mode='soft'):
+def star(seed, mode='soft', lang='fr'):
     rng = random.Random(seed)
     dark = mode == 'dark'
     n, k = rng.choice([(9, 4), (11, 5), (12, 5), (10, 3), (8, 3), (13, 6)])
@@ -446,7 +480,7 @@ def star(seed, mode='soft'):
         rays.append([(C[0] + (R + 2.5) * math.cos(a), C[1] + (R + 2.5) * math.sin(a)),
                      (C[0] + (R + 2.5 + ln) * math.cos(a), C[1] + (R + 2.5 + ln) * math.sin(a))])
     ink.add(gold, rays)
-    text, tb = words('Bonnes fêtes', 10.0, CW / 2, 24)
+    text, tb = say('C', lang, 10.0, CW / 2, 24)
     ink.add(black, text)
     yr, yb = words('2026', 4.0 if dark else 3.0, CW / 2, 14 if dark else 15, 'futural')
     ink.add(gold if dark else blue, yr)
@@ -457,7 +491,174 @@ def star(seed, mode='soft'):
     return ink, 'Étoile'
 
 
-DESIGNS = {'A': forest, 'B': holly, 'C': star}
+# ---- D: fireworks (seeded bursts over the card, a rocket trail or two, sparkles; New Year) ----
+
+def ray(c, R, a, g, t0, t1, n=14):
+    """a spark's path: out from c along angle a, falling by g (fraction of R) as t^2"""
+    return [(c[0] + R * t * math.cos(a), c[1] + R * t * math.sin(a) - g * R * t * t)
+            for t in [t0 + (t1 - t0) * k / n for k in range(n + 1)]]
+
+
+def dashes(line, on, off):
+    """a polyline cut into dashes `on` long, `off` apart"""
+    g = LineString(line)
+    out, d = [], 0.0
+    while d < g.length:
+        seg = [g.interpolate(x) for x in (d, min(d + on / 2, g.length), min(d + on, g.length))]
+        if seg[-1].distance(seg[0]) > 0.3:
+            out.append([(q.x, q.y) for q in seg])
+        d += on + off
+    return out
+
+
+def burst(rng, c, R, kind, col, accent):
+    """-> {colour: lines}"""
+    out = {col: [], accent: []}
+    n = {'peony': rng.randint(22, 30), 'willow': rng.randint(14, 18), 'ring': rng.randint(26, 34),
+         'dahlia': rng.randint(16, 22)}[kind]
+    a0 = rng.uniform(0, 2 * math.pi)
+    for i in range(n):
+        a = a0 + 2 * math.pi * i / n + rng.uniform(-0.04, 0.04)
+        if kind == 'peony':                     # straight rays, a spark past each tip
+            out[col].append(ray(c, R, a, 0.06, 0.22, rng.uniform(0.88, 1.0)))
+            out[accent].append(ray(c, R, a, 0.06, 1.1, 1.16, 2))
+        elif kind == 'willow':                  # long drooping arcs, breaking into dashes at the end
+            g = rng.uniform(0.32, 0.42)
+            out[col].append(ray(c, R, a, g, 0.15, 0.8))
+            out[col] += dashes(ray(c, R, a, g, 0.86, 1.18, 8), 1.2, 1.4)
+        elif kind == 'ring':                    # an outer ring of short dashes, an inner ring of sparks
+            out[col].append(ray(c, R, a, 0.0, 0.72, 1.0, 3))
+            if i % 2 == 0:
+                out[accent].append(ray(c, R, a + math.pi / n, 0.0, 0.42, 0.5, 2))
+        else:                                   # dahlia: dotted rays
+            out[col] += dashes(ray(c, R, a, 0.08, 0.2, 1.0), 1.6, 1.2)
+    return out
+
+
+def fireworks(seed, mode='soft', lang='en'):
+    rng = random.Random(seed)
+    dark = mode == 'dark'
+    if dark:
+        cols = [pen('Posca white'), pen('Posca silver'), pen('Posca metallic teal')]
+        accent, black, flake = pen('Posca gold'), pen('Posca white'), pen('Posca gold')
+    else:
+        cols = [pen(c) for c in rng.sample(['Stabilo pink', 'Stabilo turquoise', 'Micron red', 'Stabilo purple',
+                                            'Stabilo orange', 'Micron blue'], 3)]
+        accent, black, flake = pen('Posca gold'), pen('Micron black'), cols[1]
+    ink = Ink()
+    text, tb, yr, yb = greeting(lang)
+    low = TEXT_TOP + 8                          # bursts over the text band (not the text: the print is the same for both)
+    bursts, kinds = [], ['peony', 'willow', 'ring', 'dahlia']
+    rng.shuffle(kinds)
+    for i in range(rng.randint(4, 5)):
+        for _ in range(400):
+            R = rng.uniform(21, 26) if i == 0 else rng.uniform(9, 17)
+            g = 0.45 if kinds[i % 4] == 'willow' else 0.1
+            c = (rng.uniform(SAFE + 2 + R, CW - SAFE - 2 - R), rng.uniform(low + R * (1 + g), CH - SAFE - 3 - R * 1.17))
+            if all(math.dist(c, b[0]) > (R + b[1]) * 0.8 for b in bursts):
+                bursts.append((c, R, kinds[i % 4], cols[i % len(cols)]))
+                break
+    for c, R, kind, col in bursts:
+        for k, lines in burst(rng, c, R, kind, col, accent).items():
+            ink.add(k, lines)
+    for c, R, kind, col in rng.sample(bursts, min(2, len(bursts))):   # rocket trails up to two of them
+        if c[1] - R * 0.3 - low < 12:
+            continue
+        x0 = c[0] + rng.uniform(-6, 6)
+        trail = [(x0 + (c[0] - x0) * t + 0.8 * math.sin(t * 9 + seed), low - 4 + (c[1] - R * 0.3 - low + 4) * t)
+                 for t in [k / 30 for k in range(31)]]
+        ink.add(col, dashes(trail, 1.0, 1.6))
+    art = {c: list(v) for c, v in ink.items()}
+    ink.add(black, text)
+    ink.add(accent if dark else cols[0], yr)
+    discs = unary_union([Point(c).buffer(R * 1.25) for c, R, _, _ in bursts])
+    ink.add(flake, snow(rng, 14, (SAFE + 2, low, CW - SAFE - 2, CH - SAFE - 2), discs, 8))
+    settle(ink, [accent] + cols + [flake, black])
+    ink.shapes = dict(bursts=[(c, R, col) for c, R, _, col in bursts], low=low, art=art)
+    return ink, 'Feux'
+
+
+# ---- E: rangoli (a seeded lotus mandala: petals, rings, dots, a scalloped border; New Year) ----
+
+def petal(C, r0, r1, a, w, b=0.45, tip=1.0):
+    """a lotus petal from radius r0 to r1 along angle a: base half-width b*w, bulge w, pointed tip"""
+    L = r1 - r0
+    def side(sgn):
+        p0, c1, p1 = (r0, sgn * b * w), (r0 + 0.5 * L, sgn * 1.25 * w), (r1, 0.0)
+        return [((1 - t) ** 2 * p0[0] + 2 * t * (1 - t) * c1[0] + t ** 2 * p1[0],
+                 (1 - t) ** 2 * p0[1] + 2 * t * (1 - t) * c1[1] + t ** 2 * p1[1] * tip) for t in [k / 16 for k in range(17)]]
+    pts = side(1) + side(-1)[::-1] + [side(1)[0]]
+    ca, sa = math.cos(a), math.sin(a)
+    return [(C[0] + x * ca - y * sa, C[1] + x * sa + y * ca) for x, y in pts]
+
+
+def scallop(C, r, m, a0=0.0):
+    """m outward half-circles round radius r"""
+    out = []
+    h = r * math.sin(math.pi / m)
+    for k in range(m):
+        a = a0 + 2 * math.pi * (k + 0.5) / m
+        cx, cy = C[0] + r * math.cos(a), C[1] + r * math.sin(a)
+        out += [(cx + h * math.cos(a + t), cy + h * math.sin(a + t)) for t in [-math.pi / 2 + math.pi * j / 10 for j in range(11)]]
+    return out + [out[0]]
+
+
+def rangoli(seed, mode='soft', lang='hi'):
+    rng = random.Random(seed)
+    dark = mode == 'dark'
+    n = {1: 8, 2: 12}.get(seed) or rng.choice([8, 12, 16])
+    if dark:
+        line, inner, ring_c, dots, black = (pen('Posca gold'), pen('Posca white'), pen('Posca metallic teal'),
+                                            pen('Posca silver'), pen('Posca white'))
+    else:
+        line = pen(rng.choice(['Micron red', 'Micron purple']))
+        inner = pen(rng.choice(['Stabilo orange', 'Stabilo pink']))
+        ring_c = pen(rng.choice(['Micron green', 'Stabilo turquoise']))
+        dots, black = pen('Posca gold'), pen('Micron black')
+    ink = Ink()
+    C = (CW / 2, 93.0)
+    k_small = rng.uniform(0.85, 1.0)
+    small, big = [], []
+    for i in range(n):                          # small petals, 3.5 -> 12
+        a = math.pi / 2 + 2 * math.pi * i / n
+        w = math.pi * 7.5 / n * k_small
+        small.append(Polygon(petal(C, 3.6, 12.0, a, w)))
+        ink.add(line, [petal(C, 3.6, 12.0, a, w)])
+        ink.add(inner, [[(C[0] + r * math.cos(a), C[1] + r * math.sin(a)) for r in (5.6, 9.6)]])
+    ink.add(line, [ring(*C, 2.4)])
+    ink.add(dots, [[(C[0] - 0.4, C[1]), (C[0] + 0.4, C[1])]])
+    ink.add(ring_c, [ring(*C, 13.4)])
+    for i in range(n):                          # big petals, between the small ones, double outline
+        a = math.pi / 2 + 2 * math.pi * (i + 0.5) / n
+        w = math.pi * 19.5 / n * rng.uniform(0.9, 1.0)
+        pg = Polygon(petal(C, 14.4, 27.5, a, w)).buffer(0)
+        big.append(pg)
+        ink.add(line, outline(pg))
+        ink.add(inner, outline(pg.buffer(-1.4, join_style=2)))
+    for i in range(n):                          # dots at the small petals' angles, between the big tips
+        a = math.pi / 2 + 2 * math.pi * i / n
+        p = (C[0] + 24.5 * math.cos(a), C[1] + 24.5 * math.sin(a))
+        ink.add(dots, [[(p[0] - 0.45 * math.sin(a), p[1] + 0.45 * math.cos(a)), (p[0] + 0.45 * math.sin(a), p[1] - 0.45 * math.cos(a))]])
+    m = n * rng.choice([2, 3])
+    ink.add(ring_c, [scallop(C, 30.0, m, math.pi / 2)])
+    flame = rng.choice(['flame', 'petal'])
+    for i in range(n):                          # flames (or small petals) out past the border, a dot beyond
+        a = math.pi / 2 + 2 * math.pi * (i + 0.5) / n
+        h = 30.0 + 30.0 * math.sin(math.pi / m)
+        f = petal(C, h + 0.6, h + 7.5, a, 2.2 if flame == 'flame' else 2.8, b=0.2 if flame == 'flame' else 0.5)
+        ink.add(line, [f])
+        p = (C[0] + (h + 9.6) * math.cos(a), C[1] + (h + 9.6) * math.sin(a))
+        ink.add(dots, [[(p[0] - 0.45, p[1]), (p[0] + 0.45, p[1])]])
+    art = {c: list(v) for c, v in ink.items()}
+    text, tb, yr, yb = greeting(lang)
+    ink.add(black, text)
+    ink.add(dots if dark else line, yr)
+    settle(ink, [dots, line, ring_c, inner, black])
+    ink.shapes = dict(C=C, n=n, small=small, big=big, disc=30.0 + 30.0 * math.sin(math.pi / m), art=art)
+    return ink, 'Rangoli'
+
+
+DESIGNS = {'A': forest, 'B': holly, 'C': star, 'D': fireworks, 'E': rangoli}
 
 
 # ---- the inkjet base (Canon GX6100, rear tray): fills under the plot, soft (any pen on top) or dark (Posca) ----
@@ -471,6 +672,9 @@ SOFT = dict(sky0='#d6e4f5', sky1='#f2f6fb', tree='#d3e8d3', glow='#f3e2a6', leaf
             halo='#e4f1df', star0='#d3e0f4', star1='#ffffff')
 DARK = dict(sky0='#0b1736', sky1='#223e74', tree='#0f3b2b', glow='#c9a227', leaf='#2f7a4c', berry='#c8102e',
             bg0='#0d3324', bg1='#16503a', halo='#2a6b49', star0='#263f7c', star1='#0a1330')
+SOFT.update(dusk0='#e4def2', dusk1='#fcefe3', disc='#e9f4e4', petal='#f8d3dc', bud='#fde2b4', heart='#f7df8a')
+DARK.update(dusk0='#060d27', dusk1='#1b2b58', disc='#4a1430', petal='#b5122b', bud='#e8731c', heart='#c9a227',
+            bgE='#2a0a1c')
 
 
 def path_d(geom, dx=0.0, dy=0.0):
@@ -534,6 +738,21 @@ def base(design, ink, mode):
         g += glow(f'haloB-{mode}', *s['P'], 42, k['halo'], 1.0)
         g += ''.join(fill(lf, k['leaf']) for lf in s['leaves'])
         g += ''.join(fill(Point(b).buffer(r), k['berry']) for b, r in s['berries'])
+    elif design == 'D':
+        x0, y0 = a5.card(0, CH + MIS)
+        x1, y1 = a5.card(0, -MIS)
+        g += (f'<defs><linearGradient id="dusk-{mode}" gradientUnits="userSpaceOnUse" x1="0" y1="{y0:.2f}" x2="0" y2="{y1:.2f}">'
+              f'<stop offset="0" stop-color="{k["dusk0"]}"/><stop offset="1" stop-color="{k["dusk1"]}"/></linearGradient></defs>')
+        g += f'<path d="{path_d(bg_box())}" fill="url(#dusk-{mode})"/>'
+        for i, (c, R, col) in enumerate(s['bursts']):
+            g += glow(f'glowD{i}-{mode}', *c, R * 1.35, col, 0.32 if mode == 'dark' else 0.38)
+    elif design == 'E':
+        if mode == 'dark':
+            g += fill(bg_box(), k['bgE'], off=False)
+        g += fill(Point(s['C']).buffer(s['disc']), k['disc'])
+        g += ''.join(fill(pg, k['petal']) for pg in s['big'])
+        g += ''.join(fill(pg, k['bud']) for pg in s['small'])
+        g += fill(Point(s['C']).buffer(3.4), k['heart'])
     else:
         x, y = a5.card(*s['C'])
         r = s['R'] + 18 if mode == 'soft' else (CH / 2 + MIS) * 1.25
@@ -573,10 +792,14 @@ def back_art(code):
     return a5.layer(f'Micron-black {pen("Micron black")}', body)
 
 
-def build(design, seed, mode='soft'):
-    ink, title = DESIGNS[design](seed, mode)
+LANGS = {'A': 'fr', 'B': 'fr', 'C': 'fr', 'D': 'en', 'E': 'hi'}       # each design's first language
+
+
+def build(design, seed, mode='soft', lang=None):
+    lang = lang or LANGS[design]
+    ink, title = DESIGNS[design](seed, mode, lang)
     a5.PENS = [(f'P{i}', PALETTE[c][0], c) for i, c in enumerate(sorted(ink, key=lambda c: 'Posca' in PALETTE[c][0]))]
-    name = f'{design}{seed}' + ('-dark' if mode == 'dark' else '')
+    name = f'{design}{seed}' + ('-dark' if mode == 'dark' else '') + ('' if lang == 'fr' else f'-{lang}')
     OUT.mkdir(exist_ok=True)
     (OUT / f'{name}.svg').write_text(a5.page(art_layers(ink)))
     (OUT / f'{name}-base.svg').write_text(f'<svg {a5.NS} width="{a5.W:g}mm" height="{a5.H:g}mm" viewBox="0 0 {a5.W:g} {a5.H:g}">\n'
@@ -617,11 +840,42 @@ def vellum(built):
     (OUT / 'vellum-add.json').write_text(json.dumps({'adds': adds}, indent=1))
 
 
+def vellum_more(built):
+    '''out/vellum-more.json: the English / Hindi boards (2026-12-10), each front with its inkjet base, on page
+    "English + Hindi": a row per design and mode, a column per seed and language'''
+    rows, boards = {}, []
+    for name, title in built:
+        row = name[0] + ('-dark' if '-dark' in name else '')
+        rows.setdefault(row, []).append((name, title))
+    for j, (row, items) in enumerate(sorted(rows.items())):
+        for i, (name, title) in enumerate(sorted(items)):
+            boards.append({'page': 'English + Hindi', 'name': f'{name} {title}', 'x': i * 170, 'y': j * 260,
+                           'svg': with_base(name)})
+    colours = [[label.split(' ', 1)[0].replace('/', ' + ') + '/' + label.split(' ', 1)[1], hx]
+               for hx, (label, _) in sorted(PALETTE.items(), key=lambda kv: kv[1][0])]
+    (OUT / 'vellum-more.json').write_text(json.dumps({'boards': boards, 'colours': colours}, indent=1))
+
+
+def parse(t):
+    '''"D1-dark-hi" -> ('D', 1, 'dark', 'hi')'''
+    parts = t.split('-')
+    lang = next((x for x in parts[1:] if x in ('fr', 'en', 'hi')), LANGS[t[0]])
+    return t[0], int(parts[0][1:]), 'dark' if 'dark' in parts else 'soft', lang
+
+
+MORE = (['A2-en', 'B2-en', 'C1-en', 'C2-en', 'A1-dark-en', 'A2-dark-en']
+        + [f'{d}{s}{m}-{l}' for d in 'DE' for s in (1, 2) for m in ('', '-dark') for l in ('en', 'hi')])
+
+
 if __name__ == '__main__':
-    todo = sys.argv[1:] or ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'A1-dark', 'B1-dark', 'C1-dark']
+    args = sys.argv[1:]
+    todo = MORE if args == ['more'] else args or ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'A1-dark', 'B1-dark', 'C1-dark']
     built = []
     for t in todo:
-        name, title, mm = build(t[0], int(t[1:].split('-')[0]), 'dark' if t.endswith('-dark') else 'soft')
+        name, title, mm = build(*parse(t))
         built.append((name, title))
         print(name, title, ', '.join(f'{k} {v / 1000:.2f} m' for k, v in mm.items()))
-    vellum(built)
+    if all(parse(t)[0] in 'ABC' and parse(t)[3] == 'fr' for t in todo):
+        vellum(built)
+    else:
+        vellum_more(built)
