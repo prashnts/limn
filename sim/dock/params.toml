@@ -99,7 +99,8 @@ magnet_z_ramp_mm = 3.0      #   (carried Z - pick Z ~1.05) is pulled down: locke
 magnet_z_cap_N = 3.0        #   push-back), open, the K pin in its slot (returns -27..-193 g by slot)
 magnet_model = "law"        # v3b: "cuboid" = the real 10x5x1 magnets at their CAD pockets (forces.cuboid)
 magnet_Br_T = 1.3           #   cuboid: their remanence (N42 ~1.3; grade unknown: fitted)
-magnet_polarity = 1.0       #   cuboid: +1 the faces across each gap attract, -1 repel (user: same pole out in every pocket)
+magnet_polarity = 1.0       #   cuboid: +1 the faces across each gap attract (the build: S faces the centre on rack and tool,
+                            #   user 2026-12-08), -1 repel
 magnet_wall_mm = 0.0        #   cuboid: a slot's walls (their magnets) further out (per slot, fitted)
 magnet_dx_mm = 0.0          #   cuboid: the holder's magnets off their CAD pockets along x (+ deeper), fitted
 magnet_dz_mm = 0.0          #   cuboid: ... and in z

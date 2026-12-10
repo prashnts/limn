@@ -293,7 +293,8 @@ def stage_show(out_dir=None):
     print(plot(res, out))
 
 
-GRID_M = list(itertools.product((-1.0,), (0.5, 0.7, 0.9), (-4.0, -3.0, -2.0, -1.0), (0.0, 0.5, 1.0, 1.5), (0.3, 0.8, 1.5)))
+# 2026-12-08: the user's build: S faces the centre on the rack's and the tool's magnets -> across each gap S|N: attract (+1)
+GRID_M = list(itertools.product((1.0,), (0.6, 0.8, 1.0, 1.3), (0.0, 1.0, 2.0, 3.0), (-1.5, -1.0, -0.5, 0.0), (0.3, 0.8)))
 
 
 def stage_m(slots=(41,)):
