@@ -133,6 +133,11 @@ def move_plan(notes, full_step, reach, accel, return_v=RETURN_V, v_max=None):
     return segs, t
 
 
+def excursion(segs):
+    '''The furthest a plan takes its motor from where it began (mm).'''
+    return max((max(abs(g.start), abs(g.start + seg_dist(g))) for g in segs), default=0.)
+
+
 def turn_bytes(wave, amp_steps):
     '''What a shake's turn costs on the link, by its wave (the amplitude: not, as far as measured).'''
     return TURN_BYTES[wave]

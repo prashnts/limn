@@ -78,7 +78,7 @@ from .drying import Drying
 from .boop import Boop
 from .buzzer import Buzzers, parse_voice
 from .motor_tune import (MODES as TUNE_MODES, WAVES as TUNE_WAVES, MotorPlayer, shake_plan, move_plan, link_load,
-                         link_backlog, reach_in, turn_bytes, parse_notes, sing_points)
+                         link_backlog, reach_in, turn_bytes, parse_notes, sing_points, excursion)
 from .toolcam import ToolCam, ToolcamImu, axes_map
 from .maintenance import Maintenance, LEVELS, FILE as MAINT_FILE
 from .vacuum import Bmp280, Vacuum
@@ -2272,6 +2272,7 @@ class Limn:
                         pos[2] - self.tune_z_reach >= self.tune_min_z and pos[2] + self.tune_z_reach <= z_max):
                     raise gcmd.error(f"[Motor tune] V3 moved at Z{pos[2]:.2f}: needs Z "
                                      f"{self.tune_min_z + self.tune_z_reach:g}..{z_max - self.tune_z_reach:g}")
+            moved_xy = {}       # index in plans -> how to plan it again
             for name, notes, m, a in zip(names, voices, modes, amps):
                 if not notes:
                     continue
@@ -2282,9 +2283,19 @@ class Limn:
                 elif m == 'move':
                     full_step = s.get_rotation_distance()[0] / self.tune_full_steps
                     v_max = toolhead.get_status(self.reactor.monotonic())['max_velocity']
-                    plans.append((s, *move_plan(notes, full_step, reach, self.tune_accel, v_max=v_max)))
+                    moved_xy[len(plans)] = lambda r, s=s, n=notes, f=full_step, v=v_max: (
+                        s, *move_plan(n, f, r, self.tune_accel, v_max=v))
+                    plans.append(moved_xy[len(plans)](reach))
                 else:
                     plans.append((s, *shake_plan(notes, a * s.get_step_dist(), wave)))
+            if moved_xy:
+                # A and B share the head's room: it is off (a + b) / 2 in X and (a - b) / 2 in Y, so the
+                # motor running wider may have 2 x reach less what the other runs (the other idle: all of
+                # it). A long note then runs in one go instead of turning back mid-note (fmart's F#).
+                xy = [i for i, p in enumerate(plans) if p[0].get_name() != 'stepper_z']
+                wide = max(moved_xy, key=lambda i: excursion(plans[i][1]))
+                others = [excursion(plans[i][1]) for i in xy if i != wide]
+                plans[wide] = moved_xy[wide](2. * reach - max(others, default=0.))
         except ValueError as e:
             raise gcmd.error(f"[Motor tune] {e}")
         off = self.motors.play(plans, enable=not moving, at_start=piezo, length=buzz_s if self.buzzers else 0.)
