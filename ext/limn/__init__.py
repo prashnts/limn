@@ -554,7 +554,8 @@ class Limn:
              "[WAVE=tri|sine] [SWAP=0]: the motors play a tune, V1 on motor A (stepper_x), V2 on B (SWAP=1: the "
              "other way), V3 on Z, BUZZ_TUNE's notes. shake: in place, AMP microsteps (the volume; 16 = a full step, "
              "very loud), a tone from ~A4 up; move: the head travels (homed, at motor_tune_min_z or higher, inside "
-             "motor_tune_area; Z within motor_tune_z_reach), loud low notes; MODEn: that voice's own. Ends where it began"),
+             "motor_tune_area; Z within motor_tune_z_reach), loud low notes; MODEn: that voice's own; BUZZ=..: a voice "
+             "on the piezo, started with the motors ([BUZZOCT=0]). Ends where it began"),
             ('MOTOR_SING', self.cmd_MOTOR_SING,
              "MOTOR_SING [ON=0|1]: singing moves (SING_MOVE) and motor chirps (MOTOR_CHIRP) on or off, kept over "
              "restarts (motor_sing); no ON: say which"),
@@ -2229,8 +2230,20 @@ class Limn:
         try:
             voices = [parse_voice(gcmd.get(f'V{i}'), gcmd.get_int(f'OCT{i}', 0, minval=-4, maxval=3))
                       if gcmd.get(f'V{i}', None) else [] for i in (1, 2, 3)]
+            buzz = parse_voice(gcmd.get('BUZZ', ''), gcmd.get_int('BUZZOCT', 0, minval=-3, maxval=3))
         except ValueError as e:
             raise gcmd.error(f"[Motor tune] {e}")
+        buzz_s = sum(ms + gap for _, ms, gap in buzz) / 1000.
+
+        def piezo(print_time):
+            '''The piezo's voice from the motors' start (print time -> reactor time), on LIT's clock.'''
+            if not (buzz and self.buzzers):
+                return
+            mcu = self.printer.lookup_object('mcu')
+            now = self.reactor.monotonic()
+            start = now + max(0., print_time - mcu.estimated_print_time(now))
+            self._sound_until = max(self._sound_until, start + buzz_s)
+            self.buzzers.play([buzz], start)
         if not any(voices):
             raise gcmd.error("[Motor tune] V1=, V2= or V3=: NAME:MS[:GAP] notes")
         shaken = [(v, turn_bytes(wave, a)) for v, m, a in zip(voices, modes, amps) if v and m == 'shake']
@@ -2274,7 +2287,7 @@ class Limn:
                     plans.append((s, *shake_plan(notes, a * s.get_step_dist(), wave)))
         except ValueError as e:
             raise gcmd.error(f"[Motor tune] {e}")
-        off = self.motors.play(plans, enable=not moving)
+        off = self.motors.play(plans, enable=not moving, at_start=piezo, length=buzz_s if self.buzzers else 0.)
         if any(off):
             toolhead.get_kinematics().clear_homing_state('xy')
             raise gcmd.error(f"[Motor tune] the motors ended {off} microsteps off where they began: XY "

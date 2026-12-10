@@ -187,9 +187,10 @@ class MotorPlayer:
                 return s
         raise ValueError(f"no stepper {name}")
 
-    def play(self, plans, enable=False):
+    def play(self, plans, enable=False, at_start=None, length=0.):
         '''plans [(stepper, [Segment], length)] -> the steps each motor ended off (all 0 when fine).
-        enable: motors that were off are turned on for it, and off again after.'''
+        enable: motors that were off are turned on for it, and off again after. at_start(print time):
+        told when the tune starts (the piezo's voice starts with it); length: the tune lasts at least.'''
         if self._pairs is None:
             self._setup()
         mq = self.printer.lookup_object('motion_queuing')
@@ -207,7 +208,9 @@ class MotorPlayer:
                 s.set_position((0., 0., 0.))
                 swapped.append((s, prev_sk, prev_tq, trapq, before))
             start = toolhead.get_last_move_time()
-            end = start
+            if at_start:
+                at_start(start)
+            end = start + length
             for (s, segs, length), (_, _, _, trapq, _) in zip(plans, swapped):
                 for g in segs:
                     self._append(trapq, start + g.t, g.accel_t, g.cruise_t, g.decel_t, g.start, 0., 0.,
