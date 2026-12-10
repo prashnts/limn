@@ -1122,7 +1122,7 @@ def create_app(data=None):
                 'paused': ps.get('state') == 'paused', 'run': ws.run.summary(), 'klippy': 'ready',
                 'strip': (ws.data / 'xy' / 'strip.json').exists(), 'live_mode': live_mode()[0],
                 'absolute': (st.get('gcode_move') or {}).get('absolute_coordinates'),
-                'lit': limn.get('lit'), 'manual': limn.get('manual'), 'phase': holder.get('phase'),
+                'lit': limn.get('lit'), 'vacuum': limn.get('vacuum'), 'manual': limn.get('manual'), 'phase': holder.get('phase'),
                 'last_manual': holder.get('last_manual'), 'position': (st.get('gcode_move') or {}).get('gcode_position'),
                 'carried': carried}
 

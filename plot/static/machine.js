@@ -236,6 +236,21 @@ const INFO = [
         <dt>armed</dt><dd>${yes(l.armed)}</dd><dt>calibrated</dt><dd>${yes(l.calibrated)}</dd><dt>ADC</dt><dd>${yes(l.adc_ok, 'ok', 'bad')}</dd>
         <dt>age</dt><dd>${l.age == null ? '—' : l.age + ' s'}</dd></dl>`;
     } },
+  // The vacuum bed: suction = the room's pressure (read with the fans off 5 s) - the chamber's (ext/limn/vacuum.py)
+  { id: 'vacuum', title: 'Vacuum',
+    tools: (p) => `<button data-i="vac" data-on="${p.vacuum && p.vacuum.on ? 1 : 0}" title="The fans (VACUUM ON=1|0). Off while plotting: press twice, the paper lets go">${p.vacuum && p.vacuum.on ? 'Off' : 'On'}</button><button data-i="vacstatus">Status</button>`,
+    render(p) {
+      const v = p.vacuum;
+      if (!v) return '<span class="note">No sensor: vacuum_sensor_address in [limn]</span>';
+      const s = v.suction, hPa = (pa) => (pa / 100).toFixed(2) + ' hPa';
+      return `<div class="big-num">${s == null ? '—' : Math.round(s)}<small> Pa suction</small></div>
+        <meter min="0" max="1000" value="${Math.max(0, s || 0)}"></meter>
+        <dl><dt>fans</dt><dd>${v.on == null ? '<span class="v-off" title="No output_pin vacuum: vacuum.cfg not included">?</span>' : yes(v.on, 'on', 'off')}</dd>
+        <dt>sensor</dt><dd>${v.ok ? esc(v.chip) : `<span class="v-off" title="${esc(v.error || '')}">down</span>`}</dd>
+        <dt>chamber</dt><dd>${v.pa == null ? '—' : hPa(v.pa)}</dd>
+        <dt>room</dt><dd>${v.ambient == null ? '<span class="note">fans off 5 s</span>' : `${hPa(v.ambient)} · ${Math.round(v.ambient_age / 60)} min ago`}</dd>
+        <dt>temp</dt><dd>${v.c == null ? '—' : v.c.toFixed(1) + ' °C'}</dd></dl>`;
+    } },
   { id: 'pos', title: 'Position', render(p) {
     const a = p.position || [];
     return `<dl>${['X', 'Y', 'Z'].map((n, i) => `<dt>${n}</dt><dd>${a[i] == null ? '—' : a[i].toFixed(3)}</dd>`).join('')}
@@ -254,6 +269,12 @@ $('#info').addEventListener('click', async (e) => {
   if (!b) return;
   if (b.dataset.i === 'tare') return gc2(b, 'tare', 'Tare the load cell', 'LIT_TARE');
   if (b.dataset.i === 'litstatus') return gc('LIT_STATUS');
+  if (b.dataset.i === 'vacstatus') return gc('VACUUM_STATUS');
+  if (b.dataset.i === 'vac') {
+    if (b.dataset.on !== '1') return gc('VACUUM ON=1');
+    const r = theRun(), busy = (r && r.status === 'running') || ['printing', 'paused'].includes((printer || {}).state);
+    return busy ? gc2(b, 'vac-off', 'Vacuum off: the paper lets go', 'VACUUM ON=0') : gc('VACUUM ON=0');
+  }
   if (b.dataset.i === 'g90') return gc('G90');
   if (b.dataset.i === 'ends') { endstops = await api('GET', '/api/printer/endstops'); renderMachineLive(); }
 });
@@ -261,8 +282,10 @@ function renderMachineLive() {
   const p = printer || {}, a = p.position || [], l = p.lit;
   $('#st-pos').textContent = p.ok ? `X${num(a[0], 1)} Y${num(a[1], 1)} Z${num(a[2], 2)} · ${p.homed ? 'homed ' + p.homed : 'not homed'}` : (p.klippy ? `Klipper ${p.klippy}` : 'offline');
   $('#st-lit').textContent = l ? `LIT ${l.connected ? (l.grams == null ? '—' : l.grams.toFixed(1) + ' g') : 'down'}` : '';
+  const v = p.vacuum;
+  $('#st-vac').textContent = v && v.on ? `vac ${v.suction == null ? '?' : Math.round(v.suction) + ' Pa'}` : '';
   if (!S || curPage !== 'machine') return;
-  fill($('#info'), INFO.map((c) => `<article><header><b>${c.title}</b><span class="grow"></span>${c.tools || ''}</header>${p.ok || c.id === 'ends' ? c.render(p) : '<span class="note">No printer</span>'}</article>`).join(''));
+  fill($('#info'), INFO.map((c) => `<article><header><b>${c.title}</b><span class="grow"></span>${typeof c.tools === 'function' ? (p.ok ? c.tools(p) : '') : c.tools || ''}</header>${p.ok || c.id === 'ends' ? c.render(p) : '<span class="note">No printer</span>'}</article>`).join(''));
   renderDock();
   const here = $('#jog-here');
   if (here) here.textContent = p.homed ? '' : 'not homed';
