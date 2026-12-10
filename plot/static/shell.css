@@ -168,6 +168,13 @@ dialog::backdrop { background: rgb(0 0 0 / .3); }
 .m-console { flex: 1.3 1 380px; min-width: 0; position: sticky; top: 0; padding: 0 !important; overflow: hidden; }
 .m-rest { flex: 2 1 520px; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
 .m-info { grid-column: 1 / -1; }
+.m-cal { grid-column: 1 / -1; } .m-cal h2 .note { text-transform: none; letter-spacing: 0; font-weight: normal; margin-left: 6px; }
+.cal-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.cal-steps > li > .row, .cal-steps > li > .note { margin-top: 3px; }
+.cal-sub { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+.cal-sub .row { margin-top: 3px; gap: 5px; }
+.cal-at { display: inline-flex; gap: 5px; align-items: center; } .cal-at input { flex: 0 0 6em; width: 6em; min-width: 0; }
+img.cal-label { display: block; margin-top: 6px; max-height: 260px; border: 1px solid var(--rule); image-rendering: pixelated; }
 .toast { bottom: calc(var(--status) + 14px); z-index: 30; pointer-events: none; }
 .console { display: flex; flex-direction: column; height: calc(100dvh - var(--top) - var(--status) - 22px); min-height: 320px; font-family: var(--mono); background: var(--panel); }
 .console .vbar { display: flex; gap: 6px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--rule); font-family: inherit; }

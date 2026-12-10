@@ -51,6 +51,7 @@ CLAD = '#3a4fb8'                    # a clad's outline: a blue (a pen of its own
 MOVES = {'placement', 'scale'}      # what a lock (the drawing's, the poster's) keeps as it is
 SETTINGS = {'printer_url': '',      # the web UI's own (settings.json): printer_url, where Fluidd and its cameras are;
             'endoscope_url': '',
+            'label_printer': '',    # Printher's printd (pi-thermal), eg. http://localhost:8631: calibration labels
             'live': {}}             # live plots: plot.live.Settings set apart from their defaults    # the endoscope's snapshot URL (limn_endoscope, /snapshot.jpg?flip=1): a camera too
 
 
@@ -1404,7 +1405,7 @@ def create_app(data=None):
                 cur['live'] = {**now, **got}
                 continue
             v = (v or '').strip().rstrip('/')
-            if k in ('printer_url', 'endoscope_url') and v and not re.match(r'^https?://[^\s/]+', v):
+            if k in ('printer_url', 'endoscope_url', 'label_printer') and v and not re.match(r'^https?://[^\s/]+', v):
                 raise HTTPException(400, f'{k} {v!r}: http(s)://host[:port][/path]')
             cur[k] = v
         ws.settings_path.write_text(json.dumps(cur, indent=2) + '\n')
@@ -1602,6 +1603,62 @@ def create_app(data=None):
             return {'error': str(e)}
         return {'lens': st.get('lens'), 'calibration': st.get('calibration'), 'boards': sorted(boards),
                 'fixed_boards': sorted(k for k, b in boards.items() if b.get('head_x'))}
+
+    # Calibration labels (2026-12-10, user: the tool camera's lens board printed on the thermal label to put on the
+    # bed): a board of limn_cam/boards.toml with a `page`, as an SVG, or previewed / printed by Printher's printd
+    def label_board(name):
+        from limn_cam import lenscal
+        b = lenscal.boards().get(name)
+        if b is None or not b.page:
+            raise HTTPException(404, f'no label board {name!r}: one of boards.toml with a page')
+        return b
+
+    @app.get('/api/calibration/label.svg')
+    def label_svg(board: str = 'b1-label'):
+        from limn_cam import lenscal
+        return Response(lenscal.label_svg(label_board(board)), media_type='image/svg+xml',
+                        headers={'Content-Disposition': f'inline; filename="limn-{board}.svg"'})
+
+    @app.post('/api/calibration/label')
+    def label_print(body: dict = Body(default={})):
+        '''{board, print}: the label on Printher (settings label_printer): its preview (PNG, nothing printed), or
+        print: true, printed on the next whole label.'''
+        from limn_cam import lenscal
+        url = ws.settings().get('label_printer')
+        if not url:
+            raise HTTPException(409, 'no label printer: Settings, Printer and cameras, Label printer (Printher\'s printd)')
+        svg_text = lenscal.label_svg(label_board(body.get('board') or 'b1-label'))
+        kind = 'print' if body.get('print') else 'preview'
+        try:
+            r = requests.post(f'{url}/api/v1/{kind}/svg', params={'whole': 1}, data=svg_text.encode(),
+                              headers={'Content-Type': 'image/svg+xml'}, timeout=90)
+        except requests.RequestException as e:
+            raise HTTPException(502, f'the label printer at {url}: {e}')
+        if r.status_code != 200:
+            try:
+                why = r.json().get('error') or r.text
+            except ValueError:
+                why = r.text
+            raise HTTPException(502, f'the label printer: {why[:300]}')
+        if kind == 'preview':
+            return Response(r.content, media_type='image/png', headers={'Cache-Control': 'no-store'})
+        return r.json()
+
+    @app.get('/api/calibration')
+    def calibration_state():
+        '''The calibration chain in one place: the tool camera (lens, centre, its job), the touch strip, the label
+        boards and printer.'''
+        from limn_cam import lenscal
+        strip = ws.data / 'xy' / 'strip.json'
+        try:
+            st = json.loads(strip.read_text()) if strip.exists() else None
+        except (OSError, ValueError):
+            st = None
+        return {'toolcam': toolcam_status(), 'label_printer': ws.settings().get('label_printer') or '',
+                'labels': {k: {'page': b.page, 'squares': b.squares, 'square': b.square, 'note': b.note}
+                           for k, b in lenscal.boards().items() if b.page},
+                'strip': None if st is None else {'surveyed': st.get('surveyed') or '', 'when': strip.stat().st_mtime,
+                                                  'squares': len(st.get('squares') or [])}}
 
     @app.patch('/api/camera')
     def camera_settings(body: dict = Body(...)):

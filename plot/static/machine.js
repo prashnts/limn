@@ -291,7 +291,7 @@ function renderMachineLive() {
   const here = $('#jog-here');
   if (here) here.textContent = p.homed ? '' : 'not homed';
 }
-function onMachinePage() { renderJog(); renderMachineLive(); conPoll(); }
+function onMachinePage() { renderJog(); renderMachineLive(); conPoll(); if (typeof loadCalib === 'function') loadCalib(); }
 $('#macro-find').addEventListener('input', (e) => {
   const q = e.target.value.toLowerCase();
   $$('#macros button').forEach((b) => { b.hidden = q && !`${b.textContent} ${b.dataset.gcode}`.toLowerCase().includes(q); });

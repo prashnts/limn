@@ -35,7 +35,18 @@ function renderPrinterUrl() {
     <label for="endoscope-url-in">Endoscope at</label>
     <div class="row nowrap"><input id="endoscope-url-in" type="url" inputmode="url" placeholder="http://laptop:4240/snapshot.jpg?flip=1" value="${esc((W.settings || {}).endoscope_url || '')}"
       title="The endoscope's snapshot URL (limn_endoscope's web server, as the plot server reaches it): it becomes a camera on the Scan tab, fixed on the carriage (no holder, Z never moved). Empty: none">
-      <button data-act="save-endoscope">Set</button></div>`);
+      <button data-act="save-endoscope">Set</button></div>
+    <label for="label-url-in">Label printer</label>
+    <div class="row nowrap"><input id="label-url-in" type="url" inputmode="url" placeholder="http://localhost:8631" value="${esc((W.settings || {}).label_printer || '')}"
+      title="Printher's printd (pi-thermal), as the plot server reaches it: calibration labels print there (Machine, Calibrate). Empty: none, the label as an SVG only">
+      <button data-act="save-label">Set</button></div>`);
+}
+async function saveLabelUrl() {
+  const v = $('#label-url-in').value.trim();
+  try { await api('PUT', '/api/settings', { label_printer: v }); } catch (e) { return toast(String(e.message || e), true); }
+  await loadWebcams();
+  if (typeof loadCalib === 'function') loadCalib();
+  toast(v ? `Labels print at ${v}` : 'No label printer');
 }
 async function savePrinterUrl() {
   const v = $('#printer-url-in').value.trim();
@@ -54,10 +65,12 @@ async function saveEndoscopeUrl() {
 $('#printer-url').addEventListener('click', (e) => {
   if (e.target.dataset.act === 'save-url') savePrinterUrl();
   if (e.target.dataset.act === 'save-endoscope') saveEndoscopeUrl();
+  if (e.target.dataset.act === 'save-label') saveLabelUrl();
 });
 $('#printer-url').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'printer-url-in') savePrinterUrl();
   if (e.key === 'Enter' && e.target.id === 'endoscope-url-in') saveEndoscopeUrl();
+  if (e.key === 'Enter' && e.target.id === 'label-url-in') saveLabelUrl();
 });
 
 async function showCams(name) {
